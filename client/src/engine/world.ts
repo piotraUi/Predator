@@ -406,6 +406,13 @@ export class WorldView {
     this.applySky();
   }
 
+  /** tło rysuje inny silnik (Apex w Studiu): płótno Babylona jest przezroczyste i bez kopuły nieba */
+  private overlay = false;
+  setOverlay(on: boolean) {
+    this.overlay = on;
+    this.applySky();
+  }
+
   private applySky() {
     const def = this.skyDef;
     const b = this.brightness * (def?.light ?? 1);
@@ -418,7 +425,8 @@ export class WorldView {
     const c = hexColor(def ? def.fog : this.skyColor);
     this.scene.clearColor = c.toColor4(1);
     this.scene.fogColor = c;
-    if (def) {
+    if (this.overlay) this.scene.clearColor.a = 0;
+    if (def && !this.overlay) {
       if (this.dome) this.dome.set(def);
       else this.dome = new SkyDome(this.scene, def);
     } else {

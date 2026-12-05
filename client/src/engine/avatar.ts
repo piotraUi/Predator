@@ -102,10 +102,11 @@ export class AvatarModel {
     this.neck.parent = this.upper;
     this.neck.position.y = 2;
 
-    // przód i tył tułowia: lewa połowa tekstury koszulki (nadruk), boki: prawa połowa (sam wzór)
+    // układ płótna opisany przy clothCanvas: przód i tył (nadruk), boki, wierzch i spód (ten sam układ co w Apexie)
     // wrap: boki pudełka mają teksturę pionowo (bez tego Babylon obraca ją o 90° i wzór nie pasuje)
-    const front = new Vector4(0, 0, 0.5, 1), side = new Vector4(0.5, 0, 1, 1);
-    this.torso = MeshBuilder.CreateBox("torso", { width: 2, height: 2, depth: 1, wrap: true, faceUV: [front, front, side, side, side, side] }, scene);
+    const front = new Vector4(0, 1 / 3, 0.5, 1), side = new Vector4(0.625, 1 / 3, 0.875, 1);
+    const top = new Vector4(0.5, 0, 1, 1 / 3), bottom = new Vector4(0, 0, 0.5, 1 / 3);
+    this.torso = MeshBuilder.CreateBox("torso", { width: 2, height: 2, depth: 1, wrap: true, faceUV: [front, front, side, side, top, bottom] }, scene);
     this.torso.parent = this.upper;
     this.torso.position.y = 1;
 
@@ -131,11 +132,11 @@ export class AvatarModel {
       // ręce wiszą na górnej połowie ciała (barki), nogi w biodrach
       pivot.parent = y > 3 ? this.upper : this.inner;
       pivot.position.set(x, y > 3 ? y - 2 : y, 0);
-      // boki: cała tekstura rękawa / nogawki (pionowo), góra i dół: pasek z góry i z dołu tekstury
-      const full = new Vector4(0, 0, 1, 1);
+      // boki: górna połowa płótna rękawa / nogawki, wierzch i spód mają własne pola pod nią
+      const full = new Vector4(0, 0.5, 1, 1);
       const mesh = MeshBuilder.CreateBox(
         name,
-        { width: 1, height: 2, depth: 1, wrap: true, faceUV: [full, full, full, full, new Vector4(0, 0.97, 1, 1), new Vector4(0, 0, 1, 0.03)] },
+        { width: 1, height: 2, depth: 1, wrap: true, faceUV: [full, full, full, full, new Vector4(0, 0, 1, 0.25), new Vector4(0, 0.25, 1, 0.5)] },
         scene,
       );
       mesh.parent = pivot;

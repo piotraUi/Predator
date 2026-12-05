@@ -70,9 +70,11 @@ void main(){
   vec3 lp = aPos * s; vec3 an = abs(aNrm);
   vec2 tp = an.x > 0.5 ? lp.zy : (an.y > 0.5 ? lp.xz : lp.xy);
   vec2 uv = aUv;
-  // uTile < 0: UV ściany (-1), tułów w koszulce (-2: przód i tył = lewa połowa, boki = prawa), kończyna (-3: paski z góry i z dołu)
-  if (uTile < -1.5 && uTile > -2.5) uv.x = an.z > 0.5 ? uv.x * 0.5 : 0.5 + uv.x * 0.5;
-  else if (uTile < -2.5 && uTile > -3.5) { if (aNrm.y > 0.5) uv.y = 0.97 + 0.03 * uv.y; else if (aNrm.y < -0.5) uv.y = 0.03 * uv.y; }
+  // uTile < 0: UV ściany (-1), tułów w koszulce (-2), kończyna (-3); układ płótna opisany przy clothCanvas
+  if (uTile < -1.5 && uTile > -2.5) {
+    if (an.y > 0.5) uv = vec2((aNrm.y > 0.0 ? 0.5 : 0.0) + uv.x * 0.5, uv.y / 3.0);
+    else uv = vec2(an.z > 0.5 ? uv.x * 0.5 : 0.625 + uv.x * 0.25, (1.0 + 2.0 * uv.y) / 3.0);
+  } else if (uTile < -2.5 && uTile > -3.5) uv.y = aNrm.y > 0.5 ? 0.25 * uv.y : (aNrm.y < -0.5 ? 0.25 + 0.25 * uv.y : 0.5 + 0.5 * uv.y);
   vT = uTile > 0.0 ? tp / uTile : uv;
   // przesunięcie wzdłuż normalnej przy liczeniu cienia - mniej plam na ścianach ustawionych bokiem do słońca
   vL = uLightVP * vec4(w.xyz + normalize(vN) * 0.4, 1.0);

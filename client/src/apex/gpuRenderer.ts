@@ -97,9 +97,13 @@ fn shade_vs(pos: vec3<f32>, nrm: vec3<f32>, uv0: vec2<f32>, M: mat4x4<f32>, col:
   var uv = uv0;
   let tile = B.tile;
   if (tile < -1.5 && tile > -2.5) {
-    if (an.z > 0.5) { uv.x = uv.x * 0.5; } else { uv.x = 0.5 + uv.x * 0.5; }
+    if (an.y > 0.5) {
+      uv = vec2<f32>(select(0.0, 0.5, nrm.y > 0.0) + uv.x * 0.5, uv.y / 3.0);
+    } else {
+      uv = vec2<f32>(select(0.625 + uv.x * 0.25, uv.x * 0.5, an.z > 0.5), (1.0 + 2.0 * uv.y) / 3.0);
+    }
   } else if (tile < -2.5 && tile > -3.5) {
-    if (nrm.y > 0.5) { uv.y = 0.97 + 0.03 * uv.y; } else if (nrm.y < -0.5) { uv.y = 0.03 * uv.y; }
+    if (nrm.y > 0.5) { uv.y = 0.25 * uv.y; } else if (nrm.y < -0.5) { uv.y = 0.25 + 0.25 * uv.y; } else { uv.y = 0.5 + 0.5 * uv.y; }
   }
   if (tile > 0.0) { o.t = tp / tile; } else { o.t = uv; }
   o.l = F.lvp * vec4<f32>(w.xyz + normalize(n) * 0.5, 1.0);

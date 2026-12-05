@@ -19,6 +19,7 @@ import {
 } from "@babylonjs/core";
 import { toolIcon, TOOL_TYPE_LABELS } from "../../../shared/tools.ts";
 import { openApexPreview } from "./apexPreview.ts";
+import { attachApexViewport } from "./apexViewport.ts";
 import type { AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript } from "../../../shared/types.ts";
 import { MAX_PLAYERS_LIMIT, PART_EMITTERS, PART_TEXTURES, WEATHERS } from "../../../shared/types.ts";
 import { baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
@@ -229,6 +230,9 @@ export function studioScreen(
     camera.minZ = 0.3;
     camera.maxZ = 3000;
     robloxCamera(camera, STUDIO_INPUTS);
+    // świat rysuje Apex (jak w grze), Babylon zostaje na narzędzia edytora
+    const apexView = attachApexViewport({ canvas, engine, scene, camera, view, data: () => data });
+    cleanups.push(() => apexView?.dispose());
     const vw0 = voxWorld as VoxelWorld | null;
     if (vw0) {
       const sp = vw0.spawn();
@@ -432,7 +436,7 @@ export function studioScreen(
     pg.onDragEndObservable.add(onGizmoEnd);
     sg.onDragEndObservable.add(onGizmoEnd);
     if (localStorage.getItem("predator.debug"))
-      (window as unknown as { __studio: unknown }).__studio = { scene, camera, sg, view, data, select: (name: string) => select(data.parts.find((p) => p.name === name) ?? null) };
+      (window as unknown as { __studio: unknown }).__studio = { scene, camera, sg, view, data, apexView, select: (name: string) => select(data.parts.find((p) => p.name === name) ?? null) };
 
     // ---------- wybieranie ----------
     /** klocek pod kursorem (bez zablokowanych i schowanych) */
@@ -1556,12 +1560,16 @@ export function studioScreen(
       const boxes = [...view.meshes.values()].filter((m) => m.showBoundingBox);
       try {
         boxes.forEach((m) => (m.showBoundingBox = false));
-        const url = await CreateScreenshotUsingRenderTargetAsync(engine, camera, { width: 640, height: 360 }, "image/jpeg", 1, true);
+        gizmos.attachToMesh(null);
+        const url = apexView
+          ? await apexView.thumbnail(640, 360)
+          : await CreateScreenshotUsingRenderTargetAsync(engine, camera, { width: 640, height: 360 }, "image/jpeg", 1, true);
         return url.length < 390_000 ? url : undefined;
       } catch {
         return undefined; // bez miniaturki też da się zapisać
       } finally {
         boxes.forEach((m) => (m.showBoundingBox = true));
+        showSelection();
       }
     }
 

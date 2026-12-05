@@ -217,8 +217,10 @@ export function createClothingRoom(engine: Engine): Scene {
   shirts.forEach((item, i) => {
     const tex = new DynamicTexture("hung" + i, clothCanvas("shirt", item.cloth!, "#d9c3b0"), scene, false);
     tex.update();
-    // lewa połowa płótna to przód koszulki
+    // przód koszulki to lewa góra płótna (układ przy clothCanvas)
     tex.uScale = 0.5;
+    tex.vScale = 2 / 3;
+    tex.vOffset = 1 / 3;
     const m = new StandardMaterial("hungMat" + i, scene);
     m.diffuseTexture = tex;
     m.specularColor = Color3.Black();

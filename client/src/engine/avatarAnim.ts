@@ -115,7 +115,7 @@ function lookAround(p: RigPose, t: number, g: number, k = 1) {
   p.head.x += ramp * 0.035 * sin(g * 0.47 + 2);
 }
 
-const WALK_W = 12;
+const WALK_W = 10;
 const CLIPS: Record<Anim, Clip> = {
   idle(p, t, g) {
     p.la.z = 0.07; p.ra.z = -0.07;
@@ -127,37 +127,22 @@ const CLIPS: Record<Anim, Clip> = {
     p.body.rz = 0.012 * sway;
     p.upper.z = -0.01 * sway;
   },
-  walk(p, t) {
-    const ph = t * WALK_W;
-    const s = sin(ph);
-    const leg = 0.82 * s;
-    p.ll.x = leg; p.rl.x = -leg;
-    p.la.x = -0.68 * s; p.ra.x = 0.68 * s;
-    p.la.z = 0.07; p.ra.z = -0.07;
-    // sztywne nogi: przy rozkroku biodra opadają (inaczej stopy wisiałyby w powietrzu)
-    p.body.y = -0.9 * (1 - cos(leg)) + 0.03 * cos(2 * ph);
-    p.body.rz = 0.025 * s;
-    p.upper.x = -0.06;
-    p.upper.y = -0.1 * s;
-    p.head.y = 0.07 * s;
-    p.head.x = 0.04 + 0.02 * cos(2 * ph);
+  // chodzenie i skok: klasyczne ruchy sprzed przebudowy animacji
+  walk(p, t, g) {
+    void t;
+    const s = sin(g * WALK_W) * 0.9;
+    p.la.x = s; p.ra.x = -s;
+    p.ll.x = -s; p.rl.x = s;
   },
-  jump(p, t) {
-    const up = 2.8 - 0.3 * smooth(clamp01((t - 0.15) / 0.5));
-    p.la.x = up; p.ra.x = up;
-    p.la.z = 0.32; p.ra.z = -0.32;
-    p.ll.x = 0.5; p.rl.x = -0.22;
-    p.upper.x = 0.06;
-    p.head.x = 0.12;
+  jump(p) {
+    p.la.x = PI * 0.9; p.ra.x = PI * 0.9;
+    p.la.z = 0.15; p.ra.z = -0.15;
+    p.ll.x = -0.3; p.rl.x = 0.3;
   },
-  fall(p, t, g) {
-    const k = smooth(clamp01(t / 0.6));
-    p.la.x = 2.25 + 0.16 * sin(g * 9); p.ra.x = 2.25 + 0.16 * sin(g * 9 + 2.1);
-    p.la.z = 0.7 + 0.12 * sin(g * 7.3) * k; p.ra.z = -0.7 - 0.12 * sin(g * 7.3 + 1.4) * k;
-    p.ll.x = 0.22 + 0.2 * sin(g * 6) * k; p.rl.x = -0.05 - 0.2 * sin(g * 6) * k;
-    p.ll.z = 0.07; p.rl.z = -0.07;
-    p.upper.x = -0.05;
-    p.head.x = -0.16;
+  fall(p) {
+    p.la.x = PI * 0.9; p.ra.x = PI * 0.9;
+    p.la.z = 0.15; p.ra.z = -0.15;
+    p.ll.x = 0.2; p.rl.x = -0.2;
   },
   swim(p, t, g) {
     // kraul: ciało poziomo, ręce zataczają pełne koła (wyciągnięta przed głową -> pod brzuchem -> nad plecami)
@@ -403,7 +388,6 @@ function sitBase(p: RigPose) {
 /** stany, w których ręka nie trzyma narzędzia przed sobą */
 const NO_HOLD = new Set<Anim>(["sit", "seated", "wave", "drive", "skate", "swim", "dead", "flip", "spin", "jumpjacks", "floss", "robotdance", "clap", "cheer", "dance", "bow"]);
 const AIRBORNE = new Set<Anim>(["jump", "fall"]);
-const GROUNDED = new Set<Anim>(["idle", "walk", "wave", "dance", "cheer", "point", "clap", "bow", "zombie", "floss", "robotdance", "skate"]);
 
 /** czas przejścia (s) między stanami */
 function blendTime(from: string, to: string): number {
@@ -436,7 +420,6 @@ export class AvatarAnimator {
   private stateT = 0;
   private g: number;
   private action: { type: ActionAnim; t: number } | null = null;
-  private landT = 9;
   private custom: { anim: AnimDef; t: number; joints: Set<Joint>; usesY: boolean; seq: number } | null = null;
   private customSeq = 0;
   private started = false;
@@ -469,11 +452,9 @@ export class AvatarAnimator {
     dt = Math.max(0, Math.min(dt, 0.1));
     this.g += dt;
     if (anim !== this.cur) {
-      if (AIRBORNE.has(this.cur) && GROUNDED.has(anim)) this.landT = 0;
       this.cur = anim;
       this.stateT = 0;
     } else this.stateT += dt;
-    this.landT += dt;
     const a = this.action;
     if (a) {
       a.t += dt / ACTION_TIME[a.type];
@@ -550,19 +531,9 @@ export class AvatarAnimator {
       return;
     }
     (CLIPS[anim] ?? CLIPS.idle)(p, t, g);
-    // lądowanie po skoku: ugięcie i pochylenie, które szybko się prostuje
-    const lt = this.landT + ahead;
-    if (lt < 0.4) {
-      const k = key(lt, [[0, 0], [0.07, 1, easeOut], [0.4, 0, smooth]]);
-      p.body.y -= 0.14 * k;
-      p.upper.x -= 0.22 * k;
-      p.head.x += 0.1 * k;
-      p.la.x -= 0.25 * k; p.ra.x -= 0.25 * k;
-      p.la.z += 0.15 * k; p.ra.z -= 0.15 * k;
-    }
     if (hold) {
       // narzędzie w prawej ręce: ręka przed sobą, lekko kołysze się w rytm kroków
-      const bob = anim === "walk" ? 0.06 * sin(t * WALK_W) : 0.02 * sin(g * 1.8);
+      const bob = anim === "walk" ? 0 : 0.02 * sin(g * 1.8);
       p.ra.x = HOLD + bob;
       p.ra.y = 0;
       p.ra.z = 0;

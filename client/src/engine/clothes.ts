@@ -22,10 +22,13 @@ function heart(ctx: Ctx, x: number, y: number, s: number) {
 const RAINBOW = ["#ff4d6d", "#ff9f1c", "#ffd60a", "#52b788", "#3a86ff", "#8338ec"];
 
 /** Tło z wzorem (paski, kropki, moro, galaktyka...) na całym prostokącie */
-function fillPattern(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h: number, seed = 1) {
+function fillPattern(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h: number, seed = 1, s = w / 128) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
   ctx.fillStyle = c.color;
   ctx.fillRect(x, y, w, h);
-  const s = w / 128;
   let r = seed * 9301;
   const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   switch (c.pattern) {
@@ -95,6 +98,18 @@ function fillPattern(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h:
       ctx.fillRect(x + w - 12 * s, y, 8 * s, h);
       break;
   }
+  ctx.restore();
+}
+
+/**
+ * Góra albo dół bryły (ramiona, dłoń, stopa): ten sam wzór w tej samej skali co boki, a nie rozciągnięty skrawek ścianki.
+ * Pasy i tęcza biegną poziomo dookoła ciała, więc na poziomej ściance są jednolite.
+ */
+function fillCap(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h: number, s: number, bottom: boolean) {
+  if (c.pattern === "stripes" || c.pattern === "sport" || c.pattern === "rainbow") {
+    ctx.fillStyle = c.pattern === "rainbow" ? RAINBOW[bottom ? RAINBOW.length - 1 : 0] : c.color;
+    ctx.fillRect(x, y, w, h);
+  } else fillPattern(ctx, c, x, y, w, h, bottom ? 13 : 17, s);
 }
 
 /** Przód koszulki na prostokącie (x, y, w, h) */
@@ -328,21 +343,37 @@ export function drawLeg(ctx: Ctx, c: ClothSpec, skin: string, x: number, y: numb
   }
 }
 
-/** Płótno z teksturą: koszulka (przód | gładki bok), rękaw albo nogawka */
+/**
+ * Płótno z teksturą. Układ musi zgadzać się z UV w engine/avatar.ts i w shaderach Apexa (tryby -2 i -3).
+ * Koszulka 256x192: u góry przód (0-128) i bok (160-224 z pola 128-256), na dole spód (0-128) i wierzch (128-256).
+ * Rękaw / nogawka 64x256: bok (0-128), spód (128-192), wierzch (192-256) - spód ma kolor dolnej krawędzi boku.
+ */
 export function clothCanvas(kind: "shirt" | "sleeve" | "leg", c: ClothSpec, skin: string): HTMLCanvasElement {
   const cv = document.createElement("canvas");
   if (kind === "shirt") {
     cv.width = 256;
-    cv.height = 128;
+    cv.height = 192;
     const ctx = cv.getContext("2d")!;
     drawShirtFront(ctx, c, 0, 0, 128, 128);
     fillPattern(ctx, c, 128, 0, 128, 128, 11);
+    // bok tułowia widzi tylko środek pola, więc lampasy rysujemy w jego granicach
+    if (c.pattern === "sport") fillPattern(ctx, c, 160, 0, 64, 128, 11, 1);
+    fillCap(ctx, c, 0, 128, 128, 64, 1, true);
+    // wierzch: lampasy przechodzą przez ramiona
+    if (c.pattern === "sport") fillPattern(ctx, c, 128, 128, 128, 64, 17, 1);
+    else fillCap(ctx, c, 128, 128, 128, 64, 1, false);
   } else {
     cv.width = 64;
-    cv.height = 128;
+    cv.height = 256;
     const ctx = cv.getContext("2d")!;
     if (kind === "sleeve") drawSleeve(ctx, c, skin, 0, 0, 64, 128);
     else drawLeg(ctx, c, skin, 0, 0, 64, 128);
+    // dół: skóra przy krótkim rękawie / szortach, mankiet przy długim rękawie, materiał przy długiej nogawce
+    if (c.short || kind === "sleeve") {
+      ctx.fillStyle = c.short ? skin : c.pattern === "tuxedo" ? "#ffffff" : c.accent;
+      ctx.fillRect(0, 128, 64, 64);
+    } else fillCap(ctx, c, 0, 128, 64, 64, 0.5, true);
+    fillCap(ctx, c, 0, 192, 64, 64, 0.5, false);
   }
   return cv;
 }
