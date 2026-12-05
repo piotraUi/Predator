@@ -30,7 +30,7 @@ function world(source: string): WorldData {
 }
 
 test("Szablony z paczki skilli działają w symulacji bez błędów", { skip: !file }, () => {
-  const text = fs.readFileSync(file, "utf8");
+  const text = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   const blocks = [...text.matchAll(/^## (\d+)\. ([^\n]+)\n[\s\S]*?```lua\n([\s\S]*?)```/gm)];
   assert.ok(blocks.length >= 12, "szablonów: " + blocks.length);
   for (const [, nr, title, src] of blocks) {

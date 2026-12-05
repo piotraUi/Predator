@@ -1,0 +1,413 @@
+// Cała platforma od strony API: prawdziwy serwer na pustej, tymczasowej bazie i zapytania jak z gry.
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { Client } from "colyseus.js";
+import { CATALOG } from "../../shared/catalog.ts";
+import { GROUP_COLORS, GROUP_ICONS, REPORT_REASONS } from "../../shared/types.ts";
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "predator-api-"));
+let server: ChildProcess;
+let base = "";
+let output = "";
+
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const s = net.createServer().listen(0, "127.0.0.1", () => {
+      const port = (s.address() as net.AddressInfo).port;
+      s.close(() => resolve(port));
+    });
+  });
+
+before(async () => {
+  const port = await freePort();
+  base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, PORT: String(port), HOST: "127.0.0.1", DATA_DIR: dataDir, GROQ_API_KEY: "" };
+  server = spawn(process.execPath, ["--import", "tsx", path.join(import.meta.dirname, "index.ts")], { cwd: path.join(import.meta.dirname, ".."), env });
+  server.stdout!.on("data", (d) => (output += d));
+  server.stderr!.on("data", (d) => (output += d));
+  for (let i = 0; i < 300; i++) {
+    if ((await fetch(base + "/health").catch(() => null))?.ok) return;
+    if (server.exitCode !== null) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("Serwer nie wystartował:\n" + output);
+});
+
+after(async () => {
+  if (server.exitCode === null) {
+    const gone = new Promise((r) => server.once("exit", r));
+    server.kill();
+    await gone;
+  }
+  fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Res = { status: number; body: any };
+async function call(method: string, url: string, token?: string, body?: unknown): Promise<Res> {
+  const r = await fetch(base + url, {
+    method,
+    headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const text = await r.text();
+  let parsed: unknown = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    /* nie JSON */
+  }
+  return { status: r.status, body: parsed };
+}
+async function ok(method: string, url: string, token?: string, body?: unknown) {
+  const r = await call(method, url, token, body);
+  assert.equal(r.status, 200, `${method} ${url} -> ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  return r.body;
+}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface Player {
+  token: string;
+  id: number;
+  name: string;
+}
+async function register(name: string): Promise<Player> {
+  const r = await ok("POST", "/api/register", undefined, { username: name, password: "tajne123" });
+  return { token: r.token, id: r.user.id, name };
+}
+
+let boss: Player; // konto główne
+let ala: Player;
+let bob: Player;
+let eve: Player; // obca osoba
+const players = async () => {
+  boss ??= await register("piotrek53_3");
+  ala ??= await register("Ala_test");
+  bob ??= await register("Bob_test");
+  eve ??= await register("Eve_test");
+};
+
+test("strona, wersja i pliki publiczne", async () => {
+  assert.equal((await ok("GET", "/health")).ok, true);
+  assert.ok((await ok("GET", "/api/version")).hash);
+  assert.equal((await ok("GET", "/api/catalog")).length, CATALOG.length);
+  await ok("GET", "/api/app-info");
+  const pack = await ok("GET", "/skills/pack.json");
+  assert.ok(pack.files.every((f: { content: string }) => !f.content.includes("\r")), "paczka skilli bez CRLF");
+  assert.equal((await call("GET", "/game-assets/nie-ma.mp3")).status, 404);
+});
+
+test("konta: rejestracja, logowanie, wylogowanie", async () => {
+  await players();
+  assert.equal((await call("POST", "/api/register", undefined, { username: "ala_TEST", password: "tajne123" })).status, 409);
+  assert.equal((await call("POST", "/api/register", undefined, { username: "x", password: "tajne123" })).status, 400);
+  assert.equal((await call("POST", "/api/register", undefined, { username: "Krotkie", password: "1" })).status, 400);
+  assert.equal((await call("POST", "/api/login", undefined, { username: "Ala_test", password: "zle" })).status, 401);
+  const again = await ok("POST", "/api/login", undefined, { username: "ala_test", password: "tajne123" });
+  await ok("POST", "/api/logout", again.token);
+  assert.equal((await call("GET", "/api/me", again.token)).status, 401);
+  assert.equal((await ok("GET", "/api/me", ala.token)).user.username, "Ala_test");
+  assert.equal((await call("GET", "/api/me")).status, 401);
+});
+
+test("awatar, sklep i zapisane skiny", async () => {
+  await players();
+  const paid = CATALOG.find((i) => i.type === "hat" && i.price > 0 && !i.offsale && !i.limited)!;
+  assert.equal((await call("PUT", "/api/avatar", ala.token, { hat: paid.id })).status, 403);
+  assert.equal((await call("PUT", "/api/avatar", ala.token, { hat: "nie-ma" })).status, 400);
+  assert.equal((await call("POST", "/api/buy", ala.token, { itemId: "nie-ma" })).status, 404);
+  await ok("POST", `/api/admin/users/${ala.id}/coins`, boss.token, { amount: 100_000 });
+  await ok("POST", "/api/buy", ala.token, { itemId: paid.id });
+  assert.equal((await call("POST", "/api/buy", ala.token, { itemId: paid.id })).status, 400);
+  const worn = await ok("PUT", "/api/avatar", ala.token, { hat: paid.id, head: "#112233", torso: "czerwony" });
+  assert.equal(worn.user.avatar.hat, paid.id);
+  assert.equal(worn.user.avatar.head, "#112233");
+  const face = CATALOG.find((i) => i.type === "face" && i.animated && i.price === 0)!;
+  assert.equal((await ok("PUT", "/api/avatar", ala.token, { face: face.id })).user.avatar.face, face.id);
+  const skins = await ok("POST", "/api/skins", ala.token, { name: "Mój" });
+  await ok("PUT", "/api/avatar", ala.token, { hat: "none" });
+  assert.equal((await ok("POST", `/api/skins/${skins[0].id}/wear`, ala.token)).user.avatar.hat, paid.id);
+  assert.equal((await call("POST", `/api/skins/${skins[0].id}/wear`, bob.token)).status, 404);
+  await ok("DELETE", `/api/skins/${skins[0].id}`, bob.token);
+  assert.equal((await ok("GET", "/api/skins", ala.token)).length, 1, "obcy nie usunie mojego skina");
+  await ok("DELETE", `/api/skins/${skins[0].id}`, ala.token);
+});
+
+test("gry: tworzenie, zapis, publikacja, głosy, uprawnienia", async () => {
+  await players();
+  const list = await ok("GET", "/api/worlds?sort=popular", ala.token);
+  assert.ok(list.some((w: { name: string }) => w.name === "Hard Obby"), "gry przykładowe utworzone");
+  for (const w of list) {
+    const info = await ok("GET", `/api/worlds/${w.id}/info`, ala.token);
+    assert.equal(info.id, w.id);
+  }
+  for (const mode of [undefined, "2d", "2dtop", "blocks", "html"]) {
+    const w = await ok("POST", "/api/worlds", ala.token, { name: "Gra " + mode, mode });
+    const full = await ok("GET", `/api/worlds/${w.id}`, ala.token);
+    await ok("PUT", `/api/worlds/${w.id}`, ala.token, { data: full.data });
+  }
+  const mine = await ok("GET", "/api/worlds/mine", ala.token);
+  const game = mine[0];
+  assert.equal((await call("GET", `/api/worlds/${game.id}`, eve.token)).status, 403);
+  assert.equal((await call("PUT", `/api/worlds/${game.id}`, eve.token, { name: "ukradzione" })).status, 403);
+  assert.equal((await call("DELETE", `/api/worlds/${game.id}`, eve.token)).status, 403);
+  assert.equal((await call("GET", `/api/worlds/${game.id}/info`, eve.token)).status, 404);
+  assert.equal((await call("POST", `/api/worlds/${game.id}/vote`, eve.token, { value: 1 })).status, 404);
+  const thumb = "data:image/png;base64,iVBORw0KGgo=";
+  await ok("PUT", `/api/worlds/${game.id}`, ala.token, { published: true, name: "Publiczna", maxPlayers: 9999, thumbnail: thumb });
+  assert.equal((await call("GET", `/api/worlds/${game.id}/thumbnail`)).status, 200);
+  assert.equal((await ok("POST", `/api/worlds/${game.id}/vote`, eve.token, { value: 5 })).likes, 1);
+  assert.equal((await ok("POST", `/api/worlds/${game.id}/favorite`, eve.token)).favorite, true);
+  assert.equal((await ok("GET", `/api/worlds/${game.id}/favorite`, eve.token)).favorites, 1);
+  assert.ok((await ok("GET", "/api/worlds?q=Publiczn", eve.token)).length);
+  await ok("GET", `/api/worlds/${game.id}/rooms`, eve.token);
+  assert.equal((await call("GET", `/api/worlds/${game.id}/rooms?code=ZZZZ`, eve.token)).status, 404);
+  assert.equal((await ok("GET", `/api/worlds/${game.id}/pick`, eve.token)).roomId, null);
+
+  // prywatne serwery
+  const srv = await ok("POST", `/api/worlds/${game.id}/servers`, eve.token, { name: "u mnie" });
+  assert.match(srv.code, /^[A-Z2-9]{6}$/);
+  assert.equal((await ok("GET", `/api/servers/code/${srv.code.toLowerCase()}`, bob.token)).server.id, srv.id);
+  assert.equal((await call("DELETE", `/api/servers/${srv.id}`, bob.token)).status, 404);
+  assert.notEqual((await ok("POST", `/api/servers/${srv.id}/code`, eve.token)).code, srv.code);
+  await ok("GET", `/api/worlds/${game.id}/servers`, eve.token);
+  await ok("DELETE", `/api/servers/${srv.id}`, eve.token);
+
+  // gra HTML
+  const html = mine.find((w: { name: string }) => w.name === "Gra html");
+  assert.ok((await ok("GET", `/api/worlds/${html.id}/html`, ala.token)).html);
+  await ok("POST", `/api/worlds/${html.id}/visit`, ala.token);
+  if (html.id !== game.id) assert.equal((await call("GET", `/api/worlds/${html.id}/html`, eve.token)).status, 404);
+});
+
+test("biblioteka modeli", async () => {
+  await players();
+  assert.equal((await call("POST", "/api/models", ala.token, { name: "pusty", model: {} })).status, 400);
+  const part = { id: "a", name: "k", shape: "box", x: 0, y: 0, z: 0, sx: 1, sy: 1, sz: 1, color: "#ff0000" };
+  const { id } = await ok("POST", "/api/models", ala.token, { name: "Domek", model: { parts: [part] } });
+  assert.ok((await ok("GET", "/api/models?q=Dom", eve.token)).some((m: { id: number }) => m.id === id));
+  assert.equal((await ok("GET", `/api/models/${id}`, eve.token)).parts.length, 1);
+  assert.equal((await call("DELETE", `/api/models/${id}`, eve.token)).status, 403);
+  await ok("DELETE", `/api/models/${id}`, ala.token);
+});
+
+test("znajomi, czat, blokady, prywatność, współtwórcy, wymiany", async () => {
+  await players();
+  assert.equal((await call("POST", "/api/chat/" + bob.id, ala.token, { text: "hej" })).status, 403);
+  assert.equal((await call("POST", "/api/friends/request", ala.token, { username: ala.name })).status, 400);
+  await ok("POST", "/api/friends/request", ala.token, { username: bob.name });
+  assert.equal((await ok("GET", "/api/notifications", bob.token)).friendRequests, 1);
+  assert.equal((await call("POST", `/api/friends/${bob.id}/accept`, ala.token)).status, 404);
+  await ok("POST", `/api/friends/${ala.id}/accept`, bob.token);
+  assert.equal((await ok("GET", "/api/friends", ala.token))[0].status, "accepted");
+  await ok("POST", "/api/chat/" + bob.id, ala.token, { text: "cześć" });
+  assert.equal((await ok("GET", "/api/chat", bob.token))[0].unread, 1);
+  assert.equal((await ok("GET", "/api/chat/" + ala.id, bob.token))[0].text, "cześć");
+  await ok("GET", "/api/live", bob.token);
+  await ok("POST", "/api/notifications/read", bob.token);
+  assert.equal((await call("POST", "/api/invite", ala.token, { friendId: bob.id })).status, 400);
+  await ok("GET", `/api/users/${bob.name}/profile`, ala.token);
+
+  const world = (await ok("GET", "/api/worlds/mine", ala.token))[0];
+  assert.equal((await call("POST", `/api/worlds/${world.id}/editors`, ala.token, { username: eve.name })).status, 400);
+  await ok("POST", `/api/worlds/${world.id}/editors`, ala.token, { username: bob.name });
+  await ok("GET", `/api/worlds/${world.id}`, bob.token);
+  assert.equal((await call("DELETE", `/api/worlds/${world.id}`, bob.token)).status, 403);
+  await ok("GET", `/api/worlds/${world.id}/editors`, bob.token);
+  await ok("DELETE", `/api/worlds/${world.id}/editors/${bob.id}`, bob.token);
+
+  const item = CATALOG.find((i) => i.type === "back" && i.price > 0 && !i.offsale && !i.limited)!;
+  await ok("POST", `/api/admin/users/${ala.id}/give`, boss.token, { itemId: item.id });
+  assert.equal((await call("POST", "/api/trades", ala.token, { to: eve.name, give: [item.id] })).status, 403);
+  assert.ok((await ok("GET", `/api/users/${ala.name}/tradeable`, bob.token)).includes(item.id));
+  await ok("PUT", "/api/avatar", ala.token, { back: item.id });
+  const trade = await ok("POST", "/api/trades", ala.token, { to: bob.name, give: [item.id] });
+  assert.equal((await call("POST", `/api/trades/${trade.id}/accept`, ala.token)).status, 400);
+  assert.equal((await call("POST", `/api/trades/${trade.id}/accept`, eve.token)).status, 404);
+  assert.ok((await ok("POST", `/api/trades/${trade.id}/accept`, bob.token)).user.inventory.includes(item.id));
+  assert.equal((await ok("GET", "/api/me", ala.token)).user.avatar.back, "none", "oddana rzecz znika z awatara");
+  await ok("GET", "/api/trades", ala.token);
+
+  await ok("PUT", "/api/privacy", bob.token, { messages: "none" });
+  await pause(600);
+  assert.equal((await call("POST", "/api/chat/" + bob.id, ala.token, { text: "halo" })).status, 403);
+  await ok("POST", "/api/blocks", bob.token, { userId: ala.id });
+  assert.equal((await ok("GET", "/api/friends", ala.token)).length, 0);
+  assert.equal((await call("POST", "/api/friends/request", ala.token, { username: bob.name })).status, 403);
+  await ok("DELETE", "/api/blocks/" + ala.id, bob.token);
+  await ok("PUT", "/api/privacy", bob.token, {});
+});
+
+test("grupy i zgłoszenia", async () => {
+  await players();
+  await ok("POST", `/api/admin/users/${ala.id}/coins`, boss.token, { amount: 100_000 });
+  const spec = { name: "Testerzy", description: "opis", icon: GROUP_ICONS[0], color: GROUP_COLORS[0] };
+  const { group } = await ok("POST", "/api/groups", ala.token, spec);
+  assert.equal((await call("POST", "/api/groups", ala.token, spec)).status, 409);
+  assert.equal((await call("GET", `/api/groups/${group.id}/chat`, eve.token)).status, 403);
+  await ok("POST", `/api/groups/${group.id}/join`, eve.token);
+  const msg = await ok("POST", `/api/groups/${group.id}/chat`, eve.token, { text: "siema" });
+  assert.equal((await ok("GET", `/api/groups/${group.id}/chat`, ala.token)).length, 1);
+  assert.equal((await call("DELETE", `/api/groups/${group.id}/chat/${msg.id}`, eve.token)).status, 403);
+  await ok("DELETE", `/api/groups/${group.id}/chat/${msg.id}`, ala.token);
+  assert.equal((await call("PUT", `/api/groups/${group.id}`, eve.token, { description: "x" })).status, 403);
+  await ok("PUT", `/api/groups/${group.id}`, ala.token, { description: "nowy" });
+  await ok("POST", `/api/groups/${group.id}/members/${eve.id}`, ala.token, { action: "admin" });
+  await ok("POST", `/api/groups/${group.id}/members/${eve.id}`, ala.token, { action: "kick" });
+  assert.equal((await call("POST", `/api/groups/${group.id}/leave`, ala.token)).status, 400);
+  await ok("GET", "/api/groups?q=Test", eve.token);
+  await ok("GET", "/api/groups/mine", ala.token);
+  await ok("GET", `/api/groups/${group.id}`, eve.token);
+
+  await ok("POST", "/api/reports", eve.token, { kind: "group", targetId: group.id, reason: REPORT_REASONS[0] });
+  assert.equal((await call("POST", "/api/reports", eve.token, { kind: "group", targetId: group.id, reason: REPORT_REASONS[0] })).status, 400);
+  const reports = await ok("GET", "/api/admin/reports", boss.token);
+  await ok("POST", `/api/admin/reports/${reports[0].id}/close`, boss.token);
+  await ok("DELETE", `/api/groups/${group.id}`, ala.token);
+});
+
+test("panel admina i role", async () => {
+  await players();
+  assert.equal((await call("GET", "/api/admin/stats", eve.token)).status, 403);
+  for (const url of ["/stats", "/users?q=Ala", "/bans", "/roles", "/worlds", "/maintenance", "/log", "/reports", "/backups", "/update", "/moderation", "/ai", "/media"]) await ok("GET", "/api/admin" + url, boss.token);
+  await ok("POST", "/api/admin/maintenance", boss.token, { on: true, message: "test" });
+  assert.equal((await ok("GET", "/api/version")).maintenance.message, "test");
+  await ok("POST", "/api/admin/maintenance", boss.token, { on: false });
+  await ok("POST", "/api/admin/announce", boss.token, { text: "hej wszystkim" });
+  const backup = await ok("POST", "/api/admin/backups", boss.token);
+  await ok("GET", "/api/admin/backups/" + backup.name, boss.token);
+  assert.equal((await call("GET", "/api/admin/backups/..%2Fpredator.db", boss.token)).status, 404);
+
+  // moderator: tylko swoje narzędzia
+  await ok("POST", `/api/admin/users/${bob.id}/role`, boss.token, { role: "moderator" });
+  await ok("GET", "/api/admin/users", bob.token);
+  assert.equal((await call("POST", `/api/admin/users/${bob.id}/coins`, bob.token, { amount: 5 })).status, 403);
+  assert.equal((await call("POST", `/api/admin/users/${boss.id}/ban`, bob.token, { reason: "bo tak" })).status, 400);
+  await ok("POST", `/api/admin/users/${eve.id}/mute`, bob.token, { minutes: 5 });
+  await ok("POST", `/api/admin/users/${eve.id}/mute`, bob.token, { minutes: 0 });
+  await ok("POST", `/api/admin/users/${eve.id}/kick`, bob.token);
+  await ok("POST", `/api/admin/users/${eve.id}/ban`, bob.token, { reason: "testowy ban", days: 1 });
+  assert.equal((await call("GET", "/api/me", eve.token)).status, 403);
+  await ok("POST", `/api/admin/users/${eve.id}/ban`, bob.token, { banned: false });
+  await ok("GET", "/api/me", eve.token);
+
+  // admin z nadaną rolą nie przejmie konta głównego ani innego admina
+  await ok("POST", `/api/admin/users/${bob.id}/role`, boss.token, { role: "admin" });
+  assert.equal((await call("POST", `/api/admin/users/${boss.id}/password`, bob.token, { password: "przejete1" })).status, 403);
+  await ok("POST", "/api/login", undefined, { username: boss.name, password: "tajne123" });
+  assert.equal((await call("POST", `/api/admin/users/${bob.id}/role`, bob.token, { role: "admin" })).status, 403);
+  await ok("POST", `/api/admin/users/${bob.id}/role`, boss.token, { role: "" });
+
+  // zmiana hasła przez admina wylogowuje stare sesje (np. kogoś, kto przejął konto)
+  const victim = await register("Haslo_test");
+  await ok("POST", `/api/admin/users/${victim.id}/password`, boss.token, { password: "nowehaslo1" });
+  assert.equal((await call("GET", "/api/me", victim.token)).status, 401);
+  await ok("POST", "/api/login", undefined, { username: victim.name, password: "nowehaslo1" });
+
+  const world = (await ok("GET", "/api/admin/worlds?q=Publiczna", boss.token))[0];
+  await ok("POST", `/api/admin/worlds/${world.id}/publish`, boss.token, { published: false });
+  await ok("POST", `/api/admin/worlds/${world.id}/owner`, boss.token, { username: eve.name });
+  await ok("DELETE", `/api/admin/worlds/${world.id}`, boss.token);
+});
+
+test("złe dane nie wywracają serwera i nie dają błędu 500", async () => {
+  await players();
+  const bad = { toString: 1, valueOf: 1 }; // String(...) na tym rzuca wyjątek
+  const bodies: unknown[] = [{}, { name: bad, text: bad, username: bad, itemId: bad, kind: bad, reason: bad, action: bad, give: [bad], to: bad, role: bad, password: bad, description: bad, message: bad, key: bad, userId: bad, amount: bad, title: bad, icon: bad, data: 5, model: 5 }, "[1,2]", "{zepsuty json"];
+  const posts = [
+    "/api/register", "/api/login", "/api/blocks", "/api/avatar", "/api/skins", "/api/buy", "/api/models", "/api/worlds", "/api/friends/request",
+    `/api/chat/${bob.id}`, "/api/invite", "/api/reports", "/api/groups", "/api/trades", "/api/worlds/1/servers", "/api/worlds/1/vote",
+    "/api/ai/assistant", "/api/ai/image", "/api/ai/video",
+    `/api/admin/users/${eve.id}/coins`, `/api/admin/users/${eve.id}/give`, `/api/admin/users/${eve.id}/role`, `/api/admin/announce`, "/api/admin/moderation/test",
+  ];
+  const failures: string[] = [];
+  for (const url of posts) {
+    for (const body of bodies) {
+      const method = url === "/api/avatar" ? "PUT" : "POST";
+      const r = await call(method, url, url.startsWith("/api/admin") ? boss.token : ala.token, body).catch((e) => ({ status: 0, body: String(e) }));
+      if (r.status === 0 || r.status === 500) failures.push(`${method} ${url} ${JSON.stringify(body).slice(0, 40)} -> ${r.status}`);
+      if (server.exitCode !== null) assert.fail(`serwer się wyłączył po ${method} ${url}\n${output.slice(-1500)}`);
+    }
+  }
+  assert.deepEqual(failures, []);
+  await ok("GET", "/health");
+});
+
+// ---------- gra przez sieć ----------
+
+/** rodzaje wiadomości, które przyjmuje pokój gry (WorldRoom) */
+const MESSAGES = ["m", "chat", "touch", "equip", "use", "anim", "died", "respawned", "char", "goto", "answer", "cev", "sit", "unsit", "gui", "vb", "vp", "vs", "vsw", "vd", "vg", "vc", "ve", "vh", "vf"];
+
+const wsClient = () => new Client(base.replace("http", "ws"));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function join(room: string, p: Player, options: Record<string, unknown>) {
+  const r = await wsClient().joinOrCreate<any>(room, { token: p.token, v: 99, ...options });
+  const got: [string, unknown][] = [];
+  r.onMessage("*", (type, msg) => got.push([String(type), msg]));
+  return { r, got };
+}
+
+test("każda wbudowana gra: dwóch graczy wchodzi, rusza się i rozmawia bez błędów skryptów", async () => {
+  await players();
+  const list = (await ok("GET", "/api/worlds", ala.token)) as { id: number; name: string; mode?: string; kind?: string; ownerName: string }[];
+  const problems: string[] = [];
+  let played = 0;
+  for (const w of list.filter((x) => x.ownerName === "Predator" && x.kind !== "html")) {
+    try {
+      const a = await join("world", ala, { worldId: w.id });
+      const b = await join("world", bob, { worldId: w.id });
+      a.r.send("chat", "cześć wszystkim");
+      a.r.send("anim", "wave");
+      await pause(700);
+      const errors = [...a.got, ...b.got].map(([, m]) => JSON.stringify(m) ?? "").filter((m) => /błąd skryptu|Błąd w skrypcie|attempt to|stack traceback/i.test(m));
+      if (errors.length) problems.push(`${w.name}: ${errors[0].slice(0, 200)}`);
+      if (!a.got.length) problems.push(`${w.name}: serwer nic nie wysłał`);
+      assert.ok(a.r.connection.isOpen && b.r.connection.isOpen, "serwer rozłączył gracza");
+      await a.r.leave();
+      await b.r.leave();
+      played++;
+    } catch (e) {
+      problems.push(`${w.name}: ${(e as Error).message}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+  assert.ok(played >= 10, "zagrano w " + played);
+});
+
+test("wspólne Studio: tylko dla twórców gry", async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Studio razem" });
+  const a = await join("studio", ala, { worldId: w.id });
+  a.r.send("cursor", { p: [0, 1, 2], t: [0, 0, 0] });
+  await assert.rejects(join("studio", eve, { worldId: w.id }));
+  await assert.rejects(join("world", eve, { worldId: w.id }), "nieopublikowana gra");
+  await assert.rejects(wsClient().joinOrCreate("world", { token: "zly", worldId: w.id }));
+  await a.r.leave();
+});
+
+test("złośliwe wiadomości w grze nie wywracają serwera", async () => {
+  await players();
+  const list = (await ok("GET", "/api/worlds", ala.token)) as { id: number; name: string }[];
+  const bad = { toString: 1, valueOf: 1 };
+  const payloads: unknown[] = [undefined, null, 5, "x", [], {}, bad, { id: bad, sid: bad, to: bad, name: bad, action: bad, reason: bad, text: bad, tool: bad, data: bad, x: bad, y: bad, z: bad, minutes: bad, event: bad, element: bad, args: bad }];
+  const types = new Set(["chat", "buy", "gadmin", "report", "block", "befriend", "voice", "voicemode", "rtc", ...MESSAGES]);
+  for (const name of ["Tor przeszkód", "Arena", "Ludzik 4"]) {
+    const w = list.find((x) => x.name === name);
+    if (!w) continue;
+    const a = await join("world", boss, { worldId: w.id });
+    for (const type of types)
+      for (const p of payloads) a.r.send(type, p);
+    await pause(800);
+    assert.equal(server.exitCode, null, `serwer się wyłączył (${name})\n${output.slice(-1500)}`);
+    await ok("GET", "/health");
+    await a.r.leave().catch(() => {});
+  }
+  const crashes = output.split("\n").filter((l) => /uncaughtException|unhandledRejection/i.test(l));
+  assert.deepEqual([...new Set(crashes)].slice(0, 15), []);
+});

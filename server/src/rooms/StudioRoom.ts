@@ -27,6 +27,11 @@ interface Editor {
 }
 
 export class StudioRoom extends Room {
+  /** błąd w wiadomości od gracza albo w zegarze gry nie może wyłączyć całego serwera (Colyseus owija je w try/catch) */
+  onUncaughtException(err: Error) {
+    console.warn("Błąd w pokoju StudioRoom (${this.roomId}):", err.cause instanceof Error ? err.cause.message : err.message);
+  }
+
   private worldId = 0;
   private data!: WorldData;
   private editors = new Map<string, Editor>();

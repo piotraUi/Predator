@@ -1,6 +1,7 @@
 // Asystent AI w Studio (Gemini): twórca pisze, co chce zrobić, a agent sam buduje klocki, obiekty, skrypty i GUI.
 // Serwer tylko pośredniczy: dodaje instrukcje i listę narzędzi, pilnuje limitów i klucza.
 // Narzędzia wykonuje Studio w przeglądarce (na otwartej grze, z cofaniem), a wyniki wracają w kolejnym zapytaniu.
+import { jsonBody } from "./body.ts";
 import express from "express";
 import { MAX_ASSISTANT_STEPS, TOOLS_2D, TOOLS_3D } from "../../shared/ai/assistantTools.ts";
 import { requireAuth, type AuthedRequest } from "./auth.ts";
@@ -106,7 +107,7 @@ assistantRouter.post("/buy", requireAuth, (req, res) => {
   res.json({ ok: true, limit: limitFor(u.id), used: used(u.id), coins: users.byId(u.id)!.coins, user: toPublicUser(users.byId(u.id)!) });
 });
 
-assistantRouter.post("/assistant", express.json({ limit: "12mb" }), requireAuth, async (req, res) => {
+assistantRouter.post("/assistant", jsonBody("12mb"), requireAuth, async (req, res) => {
   const u = (req as AuthedRequest).user;
   if (!enabled()) return void res.status(503).json({ error: "Asystent AI jest wyłączony na tym serwerze (admin musi wgrać klucz Gemini)" });
   const mode = req.body?.mode === "2d" ? "2d" : "3d";

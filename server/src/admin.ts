@@ -1,9 +1,10 @@
 // Panel admina (konta z config.admins): statystyki, gracze, gry, ogłoszenia.
+import { jsonBody } from "./body.ts";
 import express from "express";
 import { matchMaker } from "colyseus";
 import { CATALOG, findItem } from "../../shared/catalog.ts";
 import { hashPassword, requireAuth, type AuthedRequest } from "./auth.ts";
-import { alerts, isAdminName, isModeratorName, isSuperAdmin, users, worlds } from "./db.ts";
+import { alerts, isAdminName, isModeratorName, isSuperAdmin, sessions, users, worlds } from "./db.ts";
 import { kickUserEverywhere } from "./kick.ts";
 import { presence } from "./presence.ts";
 import { adminLog, groups, mutes, reports } from "./social.ts";
@@ -19,7 +20,7 @@ import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBac
 
 export const admin = express.Router();
 
-admin.use(express.json({ limit: "100kb" }));
+admin.use(jsonBody("100kb"));
 /** to, co wolno moderatorowi (reszta panelu tylko dla adminów): zgłoszenia, szukanie graczy, bany i wyciszenia */
 const MOD_ROUTES: [string, RegExp][] = [
   ["GET", /^\/users$/], ["POST", /^\/users\/\d+\/ban$/], ["POST", /^\/users\/\d+\/mute$/], ["POST", /^\/users\/\d+\/kick$/],
@@ -166,10 +167,16 @@ admin.post("/users/:id/give", (req, res) => {
 admin.post("/users/:id/password", (req, res) => {
   const u = target(req, res);
   if (!u) return;
+  const me = (req as unknown as AuthedRequest).user;
+  // hasło konta z uprawnieniami zmienia tylko konto główne (albo właściciel) - inaczej admin z rolą przejąłby je
+  if (u.id !== me.id && isModeratorName(u.username) && !isSuperAdmin(me.username))
+    return fail(res, 403, "Hasło konta z uprawnieniami może zmienić tylko konto główne");
   const pass = String(req.body?.password ?? "");
   if (pass.length < 6 || pass.length > 100) return fail(res, 400, "Hasło musi mieć co najmniej 6 znaków");
   const { hash, salt } = hashPassword(pass);
   users.setPassword(u.id, hash, salt);
+  // stare sesje przestają działać (np. kogoś, kto przejął konto)
+  sessions.removeAll(u.id, (req as unknown as AuthedRequest).token);
   log(req, "Zmienił hasło", u.username);
   res.json({ ok: true });
 });
@@ -371,7 +378,7 @@ const aiStatus = () => ({ ...geminiStatus(), local: localStatus(), assistant: se
 admin.get("/ai", (_req, res) => res.json(aiStatus()));
 
 /** wgranie pliku klucza konta usługi (JSON) */
-admin.post("/ai/key", express.json({ limit: "64kb" }), (req, res) => {
+admin.post("/ai/key", jsonBody("64kb"), (req, res) => {
   const text = String(req.body?.json ?? "");
   const sa = saveServiceAccount(text);
   if (typeof sa === "string") return fail(res, 400, sa);

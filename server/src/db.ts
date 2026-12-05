@@ -344,6 +344,8 @@ export const sessions = {
     return s ? users.byId(s.user_id) : undefined;
   },
   remove: (token: string) => db.prepare("DELETE FROM sessions WHERE token = ?").run(token),
+  /** wylogowuje gracza wszędzie (poza podaną sesją) */
+  removeAll: (userId: number, keep = "") => db.prepare("DELETE FROM sessions WHERE user_id = ? AND token != ?").run(userId, keep),
 };
 
 export const worlds = {

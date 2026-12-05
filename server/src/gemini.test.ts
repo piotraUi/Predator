@@ -60,7 +60,8 @@ test("plik klucza: sprawdzanie, zapis tylko na serwerze (0600), status bez klucz
   const sa = gem.saveServiceAccount(JSON.stringify(SA));
   assert.equal(typeof sa, "object");
   const file = path.join(process.env.DATA_DIR!, "gemini-key.json");
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // Windows nie ma uprawnień uniksowych
+  if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   const st = gem.geminiStatus();
   assert.equal(st.ready, true);
   assert.equal(st.email, SA.client_email);

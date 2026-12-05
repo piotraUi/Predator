@@ -1,3 +1,4 @@
+import { jsonBody } from "./body.ts";
 import { demoBlocks } from "../../shared/demos/blocks.ts";
 import { HTML_STARTER } from "../../shared/htmlGame.ts";
 import { giveGamesToCreator } from "./creators.ts";
@@ -27,7 +28,7 @@ import { beforePublish, moderateMessage, moderateName, queueWorldScan } from "./
 
 export const api = express.Router();
 // gry mogą zawierać modele 3D postaci (.glb), więc limit jest duży
-api.use(express.json({ limit: "60mb" }));
+api.use(jsonBody("60mb"));
 
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
 

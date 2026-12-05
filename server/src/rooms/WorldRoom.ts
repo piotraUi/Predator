@@ -26,6 +26,11 @@ const VISIT_MILESTONES: [number, number][] = [
 const MESSAGES = ["m", "chat", "touch", "equip", "use", "anim", "died", "respawned", "char", "goto", "answer", "cev", "sit", "unsit", "gui", "vb", "vp", "vs", "vsw", "vd", "vg", "vc", "ve", "vh", "vf"];
 
 export class WorldRoom extends Room {
+  /** błąd w wiadomości od gracza albo w zegarze gry nie może wyłączyć całego serwera (Colyseus owija je w try/catch) */
+  onUncaughtException(err: Error) {
+    console.warn("Błąd w pokoju WorldRoom (${this.roomId}):", err.cause instanceof Error ? err.cause.message : err.message);
+  }
+
   private world!: WorldRow;
   private sim!: GameSim | Sim2D;
   private joinedAt = new Map<string, { userId: number; at: number }>();

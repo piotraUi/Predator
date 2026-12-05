@@ -1,6 +1,7 @@
 // Obrazy i filmiki generowane przez AI (Vertex AI): obrazy - Nano Banana, filmy - Veo 3.1.
 // Używa tego samego klucza konta usługi co Gemini. Pliki leżą w data/ai-media/ i są pod nieodgadywalnym adresem.
 // Generowanie kosztuje monety (admini mają za darmo); nieudane generowanie zwraca monety.
+import { jsonBody } from "./body.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -124,7 +125,7 @@ mediaRouter.get("/media-status", requireAuth, (req, res) => {
   });
 });
 
-mediaRouter.post("/image", express.json({ limit: "8mb" }), requireAuth, async (req, res) => {
+mediaRouter.post("/image", jsonBody("8mb"), requireAuth, async (req, res) => {
   const u = (req as AuthedRequest).user;
   if (!enabled()) return void res.status(503).json({ error: "Generowanie obrazów jest wyłączone na tym serwerze (admin musi wgrać klucz Gemini)" });
   const prompt = String(req.body?.prompt ?? "").trim().slice(0, 1500);
@@ -203,7 +204,7 @@ async function veoCall(method: string, body: unknown) {
   return j;
 }
 
-mediaRouter.post("/video", express.json({ limit: "8mb" }), requireAuth, async (req, res) => {
+mediaRouter.post("/video", jsonBody("8mb"), requireAuth, async (req, res) => {
   const u = (req as AuthedRequest).user;
   if (!enabled()) return void res.status(503).json({ error: "Generowanie filmów jest wyłączone na tym serwerze (admin musi wgrać klucz Gemini)" });
   const prompt = String(req.body?.prompt ?? "").trim().slice(0, 1500);

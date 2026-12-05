@@ -20,7 +20,7 @@ function collect(dir: string, rel = ""): SkillFile[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const abs = path.join(dir, e.name);
     const r = rel ? rel + "/" + e.name : e.name;
-    return e.isDirectory() ? collect(abs, r) : e.name.endsWith(".md") ? [{ path: r, data: fs.readFileSync(abs), mtime: Math.floor(fs.statSync(abs).mtimeMs / 1000) }] : [];
+    return e.isDirectory() ? collect(abs, r) : e.name.endsWith(".md") ? [{ path: r, data: Buffer.from(fs.readFileSync(abs, "utf8").replace(/\r\n/g, "\n")), mtime: Math.floor(fs.statSync(abs).mtimeMs / 1000) }] : [];
   });
 }
 

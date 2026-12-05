@@ -1,4 +1,5 @@
 // API społecznościowe: zgłoszenia, profile, ulubione, grupy, wymiany i prywatne serwery.
+import { jsonBody } from "./body.ts";
 import crypto from "node:crypto";
 import express, { type Response } from "express";
 import { findItem, WEAR_TYPES } from "../../shared/catalog.ts";
@@ -33,7 +34,7 @@ import {
 } from "./social.ts";
 
 export const social = express.Router();
-social.use(express.json({ limit: "100kb" }));
+social.use(jsonBody("100kb"));
 
 const fail = (res: Response, status: number, error: string) => res.status(status).json({ error });
 const me = (req: express.Request) => (req as AuthedRequest).user;

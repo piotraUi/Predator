@@ -6,13 +6,14 @@ import { test } from "node:test";
 import { luaSyntaxError } from "./scripting/lua.ts";
 
 const root = [path.resolve("skills"), path.resolve("..", "skills")].find((d) => fs.existsSync(d)) ?? "";
+const read = (f: string) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
 test("Skille: każdy folder ma SKILL.md z nazwą zgodną z folderem i opisem", { skip: !root }, () => {
   const dirs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory());
   assert.ok(dirs.length >= 9, "paczka ma co najmniej 9 skilli");
   for (const d of dirs) {
-    const t = fs.readFileSync(path.join(root, d.name, "SKILL.md"), "utf8");
+    const t = read(path.join(root, d.name, "SKILL.md"));
     const fm = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(t);
     assert.ok(fm, d.name + ": brak nagłówka");
     assert.equal(fm![1], d.name, "nazwa = folder");
@@ -24,7 +25,7 @@ test("Skille: bloki Lua mają poprawną składnię", { skip: !root }, () => {
   let n = 0;
   const bad: string[] = [];
   for (const f of walk(root).filter((x) => x.endsWith(".md"))) {
-    const text = fs.readFileSync(f, "utf8");
+    const text = read(f);
     for (const m of text.matchAll(/```lua\n([\s\S]*?)```/g)) {
       n++;
       const err = luaSyntaxError(m[1], path.basename(f));

@@ -579,6 +579,13 @@ export function gpuTierHint(adapter: GPUAdapter): { start: TierId; max: TierId }
   return { start: "high", max: "ultra" };
 }
 
+/** WebGPU przyjmuje zapisy tylko po 4 bajty, a nieparzysta liczba indeksów 16-bitowych to o 2 za mało */
+function writeIndices(d: GPUDevice, buf: GPUBuffer, index: Uint16Array | Uint32Array) {
+  const padded = new Uint8Array(Math.ceil(index.byteLength / 4) * 4);
+  padded.set(new Uint8Array(index.buffer, index.byteOffset, index.byteLength));
+  d.queue.writeBuffer(buf, 0, padded);
+}
+
 export class GpuRenderer {
   readonly isGpu = true;
   readonly device: GPUDevice;
@@ -779,7 +786,7 @@ export class GpuRenderer {
     d.queue.writeBuffer(vb, 0, m.verts.buffer, m.verts.byteOffset, m.verts.byteLength);
     const idxBytes = Math.ceil(m.index.byteLength / 4) * 4;
     const ib = d.createBuffer({ size: idxBytes, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-    d.queue.writeBuffer(ib, 0, m.index.buffer, m.index.byteOffset, m.index.byteLength);
+    writeIndices(d, ib, m.index);
     return { vb, ib, n: m.index.length, fmt: m.index instanceof Uint32Array ? "uint32" : "uint16" };
   }
 
@@ -1340,7 +1347,7 @@ export class GpuRenderer {
       const vb = d.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       d.queue.writeBuffer(vb, 0, data);
       const ib = d.createBuffer({ size: Math.ceil(idx.byteLength / 4) * 4, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
-      d.queue.writeBuffer(ib, 0, idx.buffer, idx.byteOffset, idx.byteLength);
+      writeIndices(d, ib, idx);
       list.push({ bucket, vb, ib, n: g.idx.length, fmt: big ? "uint32" : "uint16" });
     }
     this.voxChunks.set(key, list);

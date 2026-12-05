@@ -15,7 +15,8 @@ export interface SkillInfo {
 
 export function skillFiles(): SkillFile[] {
   return Object.entries(raw)
-    .map(([p, content]) => ({ path: p.replace(/^.*\/skills\//, ""), content }))
+    // pliki z Windowsa mają końce linii CRLF - pakujemy zawsze z LF
+    .map(([p, content]) => ({ path: p.replace(/^.*\/skills\//, ""), content: content.replace(/\r\n/g, "\n") }))
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
