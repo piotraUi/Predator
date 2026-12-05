@@ -537,6 +537,7 @@ export function studioScreen(
       if (next === hovered) return;
       if (hovered) hovered.renderOutline = false;
       hovered = next;
+      if (apexView?.outline(hovered)) return;
       if (hovered) {
         hovered.renderOutline = true;
         hovered.outlineColor = new Color3(1, 1, 1);

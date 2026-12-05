@@ -1,7 +1,7 @@
 // Studio na silniku Apex: świat (klocki, teren, niebo, światło, cienie, woda, trawa, cząsteczki) rysuje Apex na płótnie pod spodem,
 // a płótno Babylona nad nim jest przezroczyste i zostaje tylko do narzędzi: gizma, ramek, siatki, napisów i postaci NPC.
 // Klocki w Babylonie piszą samą głębię - dalej da się je klikać i zasłaniają to, co za nimi, ale nie widać ich koloru.
-import { Color4, CreateScreenshotUsingRenderTargetAsync, StandardMaterial, type AbstractMesh, type ArcRotateCamera, type Engine, type Scene } from "@babylonjs/core";
+import { Color3, Color4, CreateScreenshotUsingRenderTargetAsync, Mesh, StandardMaterial, VertexData, type AbstractMesh, type ArcRotateCamera, type Engine, type Scene } from "@babylonjs/core";
 import { findSkybox } from "../../../shared/skybox.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
 import { DEFAULT_LIGHT, type Part, type WorldData } from "../../../shared/types.ts";
@@ -26,6 +26,8 @@ export interface ApexViewportOptions {
 export interface ApexViewport {
   /** miniaturka: obraz Apexa + to, co rysuje Babylon (NPC, napisy) */
   thumbnail(width: number, height: number): Promise<string>;
+  /** biały obrys klocka pod kursorem (null = brak); false = klocek rysuje sam Babylon */
+  outline(mesh: Mesh | null): boolean;
   dispose(): void;
 }
 
@@ -54,6 +56,34 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   ghostThin.disableColorWrite = true;
   ghostThin.disableDepthWrite = true;
   view.setOverlay(true);
+
+  // Obrys pod kursorem. renderOutline Babylona zalałby cały klocek bielą (klocek nie rysuje koloru),
+  // więc rysujemy tylne ściany trochę większej kopii - głębia klocka zostawia z niej tylko brzeg.
+  const rim = new StandardMaterial("apex-rim", scene);
+  rim.disableLighting = true;
+  rim.emissiveColor = new Color3(1, 1, 1);
+  rim.cullBackFaces = false;
+  rim.alpha = 0.999; // rysowany po klockach, które zapisują głębię
+  let hull: Mesh | null = null;
+  let outlined: Mesh | null = null;
+  const outline = (mesh: Mesh | null) => {
+    hull?.dispose();
+    hull = null;
+    outlined = null;
+    if (!mesh) return true;
+    if (mesh.material !== ghost && mesh.material !== ghostThin) return false;
+    outlined = mesh;
+    mesh.material = ghost;
+    hull = new Mesh("apex-outline", scene);
+    VertexData.ExtractFromMesh(mesh).applyToMesh(hull);
+    hull.parent = mesh;
+    hull.material = rim;
+    hull.isPickable = false;
+    const e = mesh.getBoundingInfo().boundingBox.extendSize;
+    const k = (half: number, s: number) => 1 + 0.06 / Math.max(0.01, half * Math.abs(s));
+    hull.scaling.set(k(e.x, mesh.scaling.x), k(e.y, mesh.scaling.y), k(e.z, mesh.scaling.z));
+    return true;
+  };
 
   // ---------- teren, trawa i drzewa ----------
   let grid: TerrainGrid | null = view.terrain.current;
@@ -134,7 +164,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       // NPC i pola z narzędziami zostają w Babylonie (razem z modelami)
       if (!p || p.kind === "npc" || p.kind === "pickup") continue;
       const thin = p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
-      const want = thin ? ghostThin : ghost;
+      const want = thin && mesh !== outlined ? ghostThin : ghost;
       if (mesh.material !== want) mesh.material = want;
       if (!mesh.isVisible) continue;
       const m = (mesh as AbstractMesh).computeWorldMatrix().m;
@@ -209,6 +239,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   });
 
   return {
+    outline,
     async thumbnail(width, height) {
       const front = await CreateScreenshotUsingRenderTargetAsync(engine, camera, { width, height }, "image/png", 1, true);
       const img = new Image();
