@@ -3,6 +3,7 @@
 // na telefonie wtyczka Capgo (aktualizacje "na żywo"). Gdy się nie uda - zostaje stary komunikat.
 import { Capacitor } from "@capacitor/core";
 import { h } from "./ui/dom.ts";
+import { nextTry, readTries } from "./updateRetry.ts";
 
 declare const __APP_MODE__: boolean;
 
@@ -33,18 +34,25 @@ function overlay(text: string) {
   return el;
 }
 
+/** trwa pobieranie - kolejne sprawdzenie wersji nie może uruchomić drugiego */
+let busy = false;
+
 /**
- * Pobiera nową wersję gry i uruchamia ją. Zwraca false, gdy się nie da (wtedy pokazujemy komunikat).
- * Każdą wersję serwera próbujemy tylko raz (żeby nie wpaść w pętlę, gdyby coś poszło nie tak).
+ * Pobiera nową wersję gry i uruchamia ją. Zwraca true, gdy aplikacja się tym zajmuje (pobiera albo spróbuje
+ * za chwilę), a false, gdy się nie da - wtedy pokazujemy komunikat. Liczbę prób pilnuje updateRetry.ts.
  */
 export async function autoUpdate(server: string, hash: string): Promise<boolean> {
   if (!canAutoUpdate()) return false;
+  if (busy) return true;
   try {
-    if (localStorage.getItem(TRIED) === hash) return false;
-    localStorage.setItem(TRIED, hash);
+    const tries = readTries(localStorage.getItem(TRIED), hash);
+    const step = nextTry(tries, Date.now());
+    if (step !== "go") return step === "wait";
+    localStorage.setItem(TRIED, JSON.stringify({ hash, n: tries.n + 1, at: Date.now() }));
   } catch {
     return false;
   }
+  busy = true;
   const ui = overlay("Pobieram nową wersję gry…");
   try {
     const d = desktopApi();
@@ -62,6 +70,9 @@ export async function autoUpdate(server: string, hash: string): Promise<boolean>
   } catch (e) {
     console.warn("Aktualizacja nie udała się:", e);
     ui.remove();
-    return false;
+    // następne sprawdzenie wersji spróbuje jeszcze raz (do limitu prób)
+    return nextTry(readTries(localStorage.getItem(TRIED), hash), Date.now()) !== "stop";
+  } finally {
+    busy = false;
   }
 }

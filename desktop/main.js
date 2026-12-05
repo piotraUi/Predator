@@ -16,6 +16,9 @@ const GAME_EXT = ".pgame";
 // Nie oznaczamy go jako "secure", żeby gra mogła łączyć się z serwerem po zwykłym http:// w sieci lokalnej.
 // ...ale mikrofon (czat głosowy) wymaga "bezpiecznej" strony - ten przełącznik daje go bez blokowania http://
 app.commandLine.appendSwitch("unsafely-treat-insecure-origin-as-secure", "app://predator");
+// Laptop z dwiema kartami: Windows domyślnie daje aplikacji tę zintegrowaną (np. Intel UHD).
+// Ten przełącznik prosi o dedykowaną (np. RTX); gdy jest tylko jedna karta, niczego nie zmienia.
+app.commandLine.appendSwitch("force_high_performance_gpu");
 // Windows: cała grafika przez DirectX 11 (WebGL2 tłumaczy na niego ANGLE).
 // WebGPU w Chromium rysuje przez DirectX 12, więc w aplikacji jest wyłączone i gra sama wybiera WebGL2.
 if (process.platform === "win32") {

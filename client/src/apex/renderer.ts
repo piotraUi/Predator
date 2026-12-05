@@ -917,13 +917,16 @@ export class ApexRenderer {
   }
 
   /** (re)tworzy bufory poświaty dla bieżącego rozmiaru; przy braku obsługi HDR wyłącza poświatę */
+  private maxSamples: number | null = null;
   private ensurePost() {
     if (!this.bloom || this.postFailed) {
       if (this.post) this.freePost();
       return;
     }
     const gl = this.gl;
-    const want = Math.min(this.msaa, (gl.getParameter(gl.MAX_SAMPLES) as number) || 0);
+    // pytanie karty o limit zatrzymuje procesor do jej odpowiedzi - pytamy raz, nie co klatkę
+    this.maxSamples ??= (gl.getParameter(gl.MAX_SAMPLES) as number) || 0;
+    const want = Math.min(this.msaa, this.maxSamples);
     if (this.post && this.post.w === this.width && this.post.h === this.height && this.post.samples === want) return;
     this.freePost();
     if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return void (this.postFailed = true);

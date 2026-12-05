@@ -140,7 +140,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
 
   // ---------- klocki: Apex pokazuje dokładnie to, gdzie stoją siatki (także w trakcie przeciągania) ----------
   const shown = new Map<string, { sig: string; seen: number; emitter: boolean }>();
-  const npcs = new Map<string, { model: ApexAvatar; key: string; seen: number }>();
+  const npcs = new Map<string, { model: ApexAvatar; char: unknown; anim: unknown; seen: number }>();
   /** to, co trzeba dorysować w każdej klatce (kamera jest już wtedy na miejscu) */
   let tools: { id: string; pos: V3 }[] = [];
   let labels: { text: string; pos: V3 }[] = [];
@@ -172,11 +172,12 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       if (npc && p.transparency < 0.999) {
         const char = p.characterId ? data.characters.find((c) => c.id === p.characterId) : undefined;
         const anim = p.animId ? data.animations.find((a) => a.id === p.animId) : undefined;
-        const key = `${char ? JSON.stringify(char) : ""}|${anim ? JSON.stringify(anim) : ""}`;
         let n = npcs.get(id);
-        if (!n) npcs.set(id, (n = { model: new ApexAvatar(rend, DEFAULT_AVATAR), key: "?", seen: 0 }));
-        if (n.key !== key) {
-          n.key = key;
+        if (!n) npcs.set(id, (n = { model: new ApexAvatar(rend, DEFAULT_AVATAR), char: null, anim: null, seen: 0 }));
+        // edytory oddają nowy obiekt po każdej zmianie, więc wystarczy porównać odwołania (bez składania napisów co klatkę)
+        if (n.char !== char || n.anim !== anim) {
+          n.char = char;
+          n.anim = anim;
           n.model.setCharacter(DEFAULT_AVATAR, char ?? null);
           n.model.playCustom(anim ?? null);
         }

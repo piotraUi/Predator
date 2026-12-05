@@ -1,6 +1,7 @@
 // Mała scena 3D na silniku Apex dla ekranów spoza gry (awatar, edytory, ekran przerwy):
 // płótno, pętla rysowania, dopasowanie rozmiaru i obracanie kamery myszką / palcem.
-import { TIERS } from "./quality.ts";
+import { settings } from "../settings.ts";
+import { detectTier, TIERS } from "./quality.ts";
 import { ApexRenderer, type Look } from "./renderer.ts";
 import type { V3 } from "./math.ts";
 
@@ -70,7 +71,9 @@ export function orbitControls(canvas: HTMLCanvasElement, o: Orbit, tap?: (nx: nu
  */
 export function apexStage(canvas: HTMLCanvasElement, setup: (r: ApexRenderer) => (dt: number) => Look) {
   const r = new ApexRenderer(canvas);
-  r.setQuality(TIERS.high, true);
+  // jakość jak w grze: z ustawień, a w trybie auto według karty (słabsza nie dostaje SSAO ani MSAA)
+  const tier = TIERS[settings.quality === "auto" ? detectTier(r.gl).start : settings.quality];
+  r.setQuality(tier, settings.apexBloom);
   const frame = setup(r);
   let raf = 0;
   let last = performance.now();
@@ -81,7 +84,7 @@ export function apexStage(canvas: HTMLCanvasElement, setup: (r: ApexRenderer) =>
     last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    r.resize(w, h, Math.min(2, window.devicePixelRatio || 1));
+    r.resize(w, h, Math.min(tier.dprCap, window.devicePixelRatio || 1) * tier.renderScale);
     r.time += dt;
     look = frame(dt);
     r.render(look);

@@ -220,7 +220,13 @@ export function createClothingRoom(r: ApexRenderer) {
       const look: Look = { eye: from, target: MIRROR, fov: 2 * Math.atan(3 / dist), near: 0.5, far: 80 };
       draw(true);
       drawOthers();
+      // bez cieni i poświaty: inaczej przebieg lustra (bez szafy i tylnej ściany) nadpisywał mapę cieni
+      // głównego widoku i światło przy przymierzalni migało; przy okazji odbicie jest dużo tańsze
+      const { shadows, bloom } = r;
+      r.shadows = r.bloom = false;
       r.render(look);
+      r.shadows = shadows;
+      r.bloom = bloom;
       const ctx = reflection.getContext("2d")!;
       const sw = Math.min(r.canvas.width, r.canvas.height / 2);
       ctx.setTransform(-1, 0, 0, 1, 256, 0);
