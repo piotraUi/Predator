@@ -1,15 +1,18 @@
-// Studio na silniku Apex: świat (klocki, teren, niebo, światło, cienie, woda, trawa, cząsteczki) rysuje Apex na płótnie pod spodem,
-// a płótno Babylona nad nim jest przezroczyste i zostaje tylko do narzędzi: gizma, ramek, siatki, napisów i postaci NPC.
-// Klocki w Babylonie piszą samą głębię - dalej da się je klikać i zasłaniają to, co za nimi, ale nie widać ich koloru.
-import { Color3, Color4, CreateScreenshotUsingRenderTargetAsync, Mesh, StandardMaterial, VertexData, type AbstractMesh, type ArcRotateCamera, type Engine, type Scene } from "@babylonjs/core";
+// Studio na silniku Apex: cały widoczny obraz (klocki, teren, niebo, światło, NPC, napisy, narzędzia do podniesienia,
+// siatka, ramki i obrys) rysuje Apex na płótnie pod spodem. Płótno Babylona nad nim jest przezroczyste i zostaje
+// tylko do klikania i gizm. Klocki w Babylonie piszą samą głębię - dalej da się je klikać.
+import { Color4, CreateScreenshotUsingRenderTargetAsync, StandardMaterial, type AbstractMesh, type ArcRotateCamera, type Engine, type Mesh, type Scene } from "@babylonjs/core";
+import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { findSkybox } from "../../../shared/skybox.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
 import { DEFAULT_LIGHT, type Part, type WorldData } from "../../../shared/types.ts";
-import { ApexRenderer } from "../apex/renderer.ts";
+import { ApexAvatar } from "../apex/avatar.ts";
+import { ApexRenderer, MAT, rgb } from "../apex/renderer.ts";
 import { Particles } from "../apex/particles.ts";
 import { TIERS, detectTier } from "../apex/quality.ts";
 import { buildGrass, scatterTrees } from "../apex/nature.ts";
-import type { V3 } from "../apex/math.ts";
+import { apply3, lookRot, rotY, type V3 } from "../apex/math.ts";
+import { cachedToolShape, drawTool } from "../apex/toolModel.ts";
 import type { WorldView } from "../engine/world.ts";
 import { h } from "../ui/dom.ts";
 
@@ -21,12 +24,14 @@ export interface ApexViewportOptions {
   view: WorldView;
   /** dane gry (funkcja, bo Studio może je podmienić) */
   data: () => WorldData;
+  /** bok kratki siatki na ziemi (0 = siatka wyłączona) */
+  gridStep: () => number;
 }
 
 export interface ApexViewport {
-  /** miniaturka: obraz Apexa + to, co rysuje Babylon (NPC, napisy) */
+  /** miniaturka gry */
   thumbnail(width: number, height: number): Promise<string>;
-  /** biały obrys klocka pod kursorem (null = brak); false = klocek rysuje sam Babylon */
+  /** biały obrys klocka pod kursorem (null = brak); zawsze true - rysuje go Apex */
   outline(mesh: Mesh | null): boolean;
   dispose(): void;
 }
@@ -57,31 +62,11 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   ghostThin.disableDepthWrite = true;
   view.setOverlay(true);
 
-  // Obrys pod kursorem. renderOutline Babylona zalałby cały klocek bielą (klocek nie rysuje koloru),
-  // więc rysujemy tylne ściany trochę większej kopii - głębia klocka zostawia z niej tylko brzeg.
-  const rim = new StandardMaterial("apex-rim", scene);
-  rim.disableLighting = true;
-  rim.emissiveColor = new Color3(1, 1, 1);
-  rim.cullBackFaces = false;
-  rim.alpha = 0.999; // rysowany po klockach, które zapisują głębię
-  let hull: Mesh | null = null;
+  // ramki zaznaczenia rysuje Apex; Babylon tylko pamięta, które klocki je mają (showBoundingBox)
+  scene.getBoundingBoxRenderer().enabled = false;
   let outlined: Mesh | null = null;
   const outline = (mesh: Mesh | null) => {
-    hull?.dispose();
-    hull = null;
-    outlined = null;
-    if (!mesh) return true;
-    if (mesh.material !== ghost && mesh.material !== ghostThin) return false;
     outlined = mesh;
-    mesh.material = ghost;
-    hull = new Mesh("apex-outline", scene);
-    VertexData.ExtractFromMesh(mesh).applyToMesh(hull);
-    hull.parent = mesh;
-    hull.material = rim;
-    hull.isPickable = false;
-    const e = mesh.getBoundingInfo().boundingBox.extendSize;
-    const k = (half: number, s: number) => 1 + 0.06 / Math.max(0.01, half * Math.abs(s));
-    hull.scaling.set(k(e.x, mesh.scaling.x), k(e.y, mesh.scaling.y), k(e.z, mesh.scaling.z));
     return true;
   };
 
@@ -155,32 +140,65 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
 
   // ---------- klocki: Apex pokazuje dokładnie to, gdzie stoją siatki (także w trakcie przeciągania) ----------
   const shown = new Map<string, { sig: string; seen: number; emitter: boolean }>();
+  const npcs = new Map<string, { model: ApexAvatar; key: string; seen: number }>();
+  /** to, co trzeba dorysować w każdej klatce (kamera jest już wtedy na miejscu) */
+  let tools: { id: string; pos: V3 }[] = [];
+  let labels: { text: string; pos: V3 }[] = [];
+  let boxes: { rot: number[]; pos: V3; size: V3 }[] = [];
   let frameNo = 0;
   const syncParts = () => {
     frameNo++;
-    const byId = new Map(o.data().parts.map((p) => [p.id, p]));
+    tools = [];
+    labels = [];
+    boxes = [];
+    const data = o.data();
+    const byId = new Map(data.parts.map((p) => [p.id, p]));
     for (const [id, mesh] of view.meshes) {
       const p = byId.get(id);
-      // NPC i pola z narzędziami zostają w Babylonie (razem z modelami)
-      if (!p || p.kind === "npc" || p.kind === "pickup") continue;
-      const thin = p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
-      const want = thin && mesh !== outlined ? ghostThin : ghost;
+      if (!p) continue;
+      const npc = p.kind === "npc";
+      const thin = npc || p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
+      const want = thin ? ghostThin : ghost;
       if (mesh.material !== want) mesh.material = want;
       if (!mesh.isVisible) continue;
       const m = (mesh as AbstractMesh).computeWorldMatrix().m;
       const sx = Math.abs(mesh.scaling.x), sy = Math.abs(mesh.scaling.y), sz = Math.abs(mesh.scaling.z);
+      const kx = Math.hypot(m[0], m[1], m[2]) || 1, ky = Math.hypot(m[4], m[5], m[6]) || 1, kz = Math.hypot(m[8], m[9], m[10]) || 1;
+      const rot = [m[0] / kx, m[4] / ky, m[8] / kz, m[1] / kx, m[5] / ky, m[9] / kz, m[2] / kx, m[6] / ky, m[10] / kz];
+      const pos: V3 = [m[12], m[13], m[14]];
+      if (mesh.showBoundingBox || mesh === outlined) boxes.push({ rot, pos, size: [sx, sy, sz] });
+      if (p.kind === "pickup" && p.toolId && p.transparency < 0.999) tools.push({ id: p.toolId, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
+      if (p.label && !npc && p.transparency < 0.999) labels.push({ text: p.label, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
+      if (npc && p.transparency < 0.999) {
+        const char = p.characterId ? data.characters.find((c) => c.id === p.characterId) : undefined;
+        const anim = p.animId ? data.animations.find((a) => a.id === p.animId) : undefined;
+        const key = `${char ? JSON.stringify(char) : ""}|${anim ? JSON.stringify(anim) : ""}`;
+        let n = npcs.get(id);
+        if (!n) npcs.set(id, (n = { model: new ApexAvatar(rend, DEFAULT_AVATAR), key: "?", seen: 0 }));
+        if (n.key !== key) {
+          n.key = key;
+          n.model.setCharacter(DEFAULT_AVATAR, char ?? null);
+          n.model.playCustom(anim ?? null);
+        }
+        n.seen = frameNo;
+        // postać stoi stopami na dole klocka
+        n.model.x = pos[0];
+        n.model.y = pos[1] - sy / 2;
+        n.model.z = pos[2];
+        n.model.ry = Math.atan2(rot[2], rot[8]);
+      }
+      // klocek postaci to tylko uchwyt do klikania - widać samą postać
+      if (npc) continue;
       const sig = `${m[0]},${m[1]},${m[2]},${m[4]},${m[5]},${m[6]},${m[12]},${m[13]},${m[14]},${sx},${sy},${sz},${p.shape},${p.color},${p.material},${p.transparency},${p.kind},${p.texture?.length},${p.emitter},${p.emitterCfg ? JSON.stringify(p.emitterCfg) : ""}`;
       let s = shown.get(id);
       if (!s) shown.set(id, (s = { sig: "", seen: 0, emitter: false }));
       s.seen = frameNo;
       if (s.sig === sig) continue;
       s.sig = sig;
-      const kx = Math.hypot(m[0], m[1], m[2]) || 1, ky = Math.hypot(m[4], m[5], m[6]) || 1, kz = Math.hypot(m[8], m[9], m[10]) || 1;
-      const rot = [m[0] / kx, m[4] / ky, m[8] / kz, m[1] / kx, m[5] / ky, m[9] / kz, m[2] / kx, m[6] / ky, m[10] / kz];
       rend.updatePart({ ...p, x: m[12], y: m[13], z: m[14], sx, sy, sz }, rot);
       if (p.emitter || s.emitter) {
         s.emitter = !!p.emitter;
-        fx.setEmitter(id, p.emitter ?? null, [m[12], m[13], m[14]], [sx, sy, sz], p.emitterCfg);
+        fx.setEmitter(id, p.emitter ?? null, pos, [sx, sy, sz], p.emitterCfg);
       }
     }
     for (const [id, s] of shown) {
@@ -189,10 +207,107 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       if (s.emitter) fx.setEmitter(id, null, [0, 0, 0], [1, 1, 1]);
       shown.delete(id);
     }
+    for (const [id, n] of npcs) {
+      if (n.seen === frameNo) continue;
+      n.model.dispose();
+      npcs.delete(id);
+    }
     // teren w Babylonie też tylko do klikania pędzlem
     const t = view.terrain;
     if (t.mesh && t.mesh.material !== ghost) t.mesh.material = ghost;
     if (t.water && t.water.material !== ghostThin) t.water.material = ghostThin;
+  };
+
+  // ---------- napisy, siatka, ramki ----------
+  const labelTex = new Map<string, { tex: WebGLTexture; w: number }>();
+  const labelFor = (text: string) => {
+    let l = labelTex.get(text);
+    if (l) return l;
+    const font = "bold 44px system-ui, sans-serif";
+    const c = document.createElement("canvas");
+    const probe = c.getContext("2d")!;
+    probe.font = font;
+    c.width = Math.min(1024, Math.ceil(probe.measureText(text).width) + 48);
+    c.height = 72;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "rgba(10, 12, 20, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(2, 2, c.width - 4, c.height - 4, 22);
+    ctx.fill();
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, c.width / 2, c.height / 2 + 2);
+    l = { tex: rend.makeTexture(c), w: c.width };
+    labelTex.set(text, l);
+    // przy edycji napisu powstaje tekstura na każdą wersję - stare zwalniamy
+    if (labelTex.size > 200)
+      for (const [k, v] of [...labelTex].slice(0, 50)) {
+        rend.deleteTexture(v.tex);
+        labelTex.delete(k);
+      }
+    return l;
+  };
+
+  /** siatka: kafel 10 x 10 kratek jako przezroczysta naklejka na ziemi */
+  const FLAT = [1, 0, 0, 0, 0, -1, 0, 1, 0];
+  let gridTex: WebGLTexture | null = null;
+  const drawGrid = (at: V3) => {
+    const step = o.gridStep();
+    if (!step) return;
+    if (!gridTex) {
+      const c = h("canvas", { width: "512", height: "512" });
+      const g = c.getContext("2d")!;
+      g.fillStyle = "rgba(255,255,255,0.28)";
+      for (let i = 0; i <= 10; i++) {
+        const v = Math.min(510, Math.round(i * 51.2));
+        g.fillRect(v, 0, 2, 512);
+        g.fillRect(0, v, 512, 2);
+      }
+      gridTex = rend.makeTexture(c);
+    }
+    const tile = step * 10;
+    const cx = Math.round(at[0] / tile) * tile, cz = Math.round(at[2] / tile) * tile;
+    for (let i = -6; i < 6; i++) for (let k = -6; k < 6; k++) rend.drawDecal(gridTex, FLAT, [cx + (i + 0.5) * tile, 0.03, cz + (k + 0.5) * tile], tile, tile);
+  };
+
+  /** 12 krawędzi prostopadłościanu jako cienkie świecące listwy; grubość rośnie z odległością */
+  const drawBoxEdges = (b: { rot: number[]; pos: V3; size: V3 }, eye: V3) => {
+    const t = Math.max(0.03, Math.hypot(b.pos[0] - eye[0], b.pos[1] - eye[1], b.pos[2] - eye[2]) * 0.0016);
+    for (let axis = 0; axis < 3; axis++) {
+      const u = (axis + 1) % 3, v = (axis + 2) % 3;
+      for (const su of [-0.5, 0.5])
+        for (const sv of [-0.5, 0.5]) {
+          const local: V3 = [0, 0, 0];
+          local[u] = su * b.size[u];
+          local[v] = sv * b.size[v];
+          const size: V3 = [t, t, t];
+          size[axis] = b.size[axis] + t;
+          const p = apply3(b.rot, local);
+          rend.drawBox("box", b.rot, [b.pos[0] + p[0], b.pos[1] + p[1], b.pos[2] + p[2]], size, [1, 1, 1], 1, MAT.neon);
+        }
+    }
+  };
+
+  const drawExtras = (eye: V3, target: V3, dt: number) => {
+    for (const n of npcs.values()) {
+      n.model.update(dt);
+      n.model.draw();
+    }
+    const secs = performance.now() / 1000;
+    for (const p of tools) {
+      const def = o.data().tools.find((t) => t.id === p.id);
+      if (def) drawTool(rend, cachedToolShape(def), rotY(secs * 1.6), [p.pos[0], p.pos[1] + Math.sin(secs * 2.5) * 0.25, p.pos[2]], 1.3);
+    }
+    for (const l of labels) {
+      const { tex, w } = labelFor(l.text);
+      // długie napisy mniejsze (najwyżej ~14 jednostek szerokości); tabliczka zawsze przodem do kamery
+      const k = Math.min(0.028, 14 / w);
+      rend.drawDecal(tex, lookRot([l.pos[0] - eye[0], l.pos[1] - eye[1], l.pos[2] - eye[2]]), l.pos, w * k, 72 * k);
+    }
+    drawGrid(target);
+    for (const b of boxes) drawBoxEdges(b, eye);
   };
 
   // ---------- klatka ----------
@@ -205,11 +320,13 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     size = key;
     rend.resize(w, hgt, dpr);
   };
-  const draw = () => {
-    const eye = camera.globalPosition, at = camera.target;
-    const target: V3 = [at.x, at.y, at.z];
+  const draw = (dt = 0) => {
+    const e = camera.globalPosition, at = camera.target;
+    const eye: V3 = [e.x, e.y, e.z], target: V3 = [at.x, at.y, at.z];
+    fx.draw(rend);
+    drawExtras(eye, target, dt);
     rend.followShadows(target);
-    rend.render({ eye: [eye.x, eye.y, eye.z], target, fov: camera.fov, near: camera.minZ, far: camera.maxZ });
+    rend.render({ eye, target, fov: camera.fov, near: camera.minZ, far: camera.maxZ });
   };
   let last = performance.now();
   // przed rysowaniem: siatki w Babylonie dostają materiał "sama głębia"
@@ -234,8 +351,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     }
     rend.time += dt;
     fx.update(dt);
-    fx.draw(rend);
-    draw();
+    draw(dt);
   });
 
   return {
@@ -261,6 +377,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     dispose() {
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);
+      for (const n of npcs.values()) n.model.dispose();
       rend.dispose();
       under.remove();
     },

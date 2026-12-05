@@ -1,13 +1,13 @@
 // Edytor awatara z podglądem 3D - osobny moduł, żeby menu nie musiało wczytywać Babylona.
-import { ArcRotateCamera, Vector2, Vector3 } from "@babylonjs/core";
+import { ApexAvatar } from "../apex/avatar.ts";
+import type { V3 } from "../apex/math.ts";
+import { apexStage, orbitEye } from "../apex/stage.ts";
 import { HAIR_COLORS, ITEM_TYPES, RARITY_LABELS, type CatalogItem, type ItemType, type WearType } from "../../../shared/catalog.ts";
-import type { Emote } from "../../../shared/types.ts";
+import type { Anim, Emote } from "../../../shared/types.ts";
 import { drawLeg, drawShirtFront } from "../engine/clothes.ts";
 import { headshot } from "./headshot.ts";
 import type { Avatar } from "../../../shared/types.ts";
 import { api, type SavedSkin } from "../api.ts";
-import { AvatarModel } from "../engine/avatar.ts";
-import { createEngine } from "../engine/world.ts";
 import { session } from "../state.ts";
 import { ask, h, toast } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -29,35 +29,54 @@ export function avatarEditor(el: HTMLElement): () => void {
   let saveTimer = 0;
 
   const canvas = h("canvas", { class: "dress-canvas", "aria-label": "Twój awatar w przymierzalni - przeciągnij, aby obrócić" });
-  const { engine, dispose } = createEngine(canvas);
-  const scene = createClothingRoom(engine);
-  const cam = new ArcRotateCamera("c", -Math.PI / 2, 1.42, 15, new Vector3(0, 2.9, 0), scene);
-  cam.fov = 0.8;
-  const model = new AvatarModel(scene, avatar);
+  // kamera: odległość i przesunięcie kadru ustawia layout()
+  const FOV = 0.8;
+  const cam = { beta: 1.42, radius: 15, shiftX: 0, shiftY: 0 };
+  let model: ApexAvatar | null = null;
+  /** obrót postaci (przeciąganie) i bieżąca emotka */
+  let turn = 0;
+  let anim: Anim = "idle";
   // podgląd emotki przez kilka sekund
   let previewUntil = 0;
   const previewEmote = (e: string) => {
-    model.anim = e as Emote;
+    anim = e as Emote;
     previewUntil = performance.now() + 3500;
   };
   // podgląd mówienia twarzy animowanej: udawana mowa albo prawdziwy mikrofon
   let fakeTalk = false;
   let mic: { stop: () => void; level: () => number } | null = null;
   let talkT = 0;
-  scene.onBeforeRenderObservable.add(() => {
-    if (previewUntil && performance.now() > previewUntil) {
-      previewUntil = 0;
-      model.anim = "idle";
-    }
-    const dt = engine.getDeltaTime() / 1000;
-    talkT += dt;
-    model.talk = mic ? mic.level() : fakeTalk ? demoTalkLevel(talkT) : 0;
-    model.update(dt);
-  });
-  engine.runRenderLoop(() => scene.render());
+  let view3d: ReturnType<typeof apexStage> | null = null;
+  try {
+    view3d = apexStage(canvas, (r) => {
+      const room = createClothingRoom(r);
+      const body = (model = new ApexAvatar(r, avatar));
+      return (dt) => {
+        if (previewUntil && performance.now() > previewUntil) {
+          previewUntil = 0;
+          anim = "idle";
+        }
+        talkT += dt;
+        body.anim = anim;
+        body.ry = turn;
+        body.talk = mic ? mic.level() : fakeTalk ? demoTalkLevel(talkT) : 0;
+        body.update(dt);
+        // kadr przesunięty w bok i w dół, żeby postać nie chowała się pod panelem
+        const target: V3 = [-cam.shiftX, 2.9 - cam.shiftY, 0];
+        const eye = orbitEye({ alpha: -Math.PI / 2, beta: cam.beta, radius: cam.radius, target });
+        room.mirror(eye, () => body.draw());
+        room.draw();
+        body.draw();
+        return { eye, target, fov: FOV, near: 0.5, far: 120 };
+      };
+    });
+  } catch (e) {
+    console.warn("podgląd awatara: brak WebGL2", e);
+    toast("Podgląd 3D wymaga WebGL2 - tej przeglądarce go brakuje", "error");
+  }
 
   const save = () => {
-    model.setAvatar(avatar);
+    model?.setLook(avatar);
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
       try {
@@ -404,7 +423,7 @@ export function avatarEditor(el: HTMLElement): () => void {
                           const r = await api.wearSkin(sk.id);
                           session.set(r.user);
                           Object.assign(avatar, r.user.avatar);
-                          model.setAvatar(avatar);
+                          model?.setLook(avatar);
                           renderColors();
                           if (catalogCache) renderShop(catalogCache);
                           toast("Założono skin", "good");
@@ -476,15 +495,15 @@ export function avatarEditor(el: HTMLElement): () => void {
     stage.classList.toggle("sheet", sheet);
     const coveredX = sheet ? 0 : (w - panel.offsetLeft) / w;
     const coveredY = sheet ? (ht - panel.offsetTop) / ht : 0;
-    const tan = 2 * Math.tan(cam.fov / 2);
+    const tan = 2 * Math.tan(FOV / 2);
     // tyle jednostek świata musi się zmieścić w wolnej części ekranu
     const radius = Math.max(8.6 / (1 - coveredY), 6 / ((1 - coveredX) * (w / ht))) / tan;
     cam.radius = radius * zoom;
     const worldH = cam.radius * tan;
-    cam.targetScreenOffset = new Vector2((-coveredX / 2) * worldH * (w / ht), (coveredY / 2) * worldH);
+    cam.shiftX = (-coveredX / 2) * worldH * (w / ht);
+    cam.shiftY = (coveredY / 2) * worldH;
     hint.style.right = sheet ? "0" : coveredX * 100 + "%";
     hint.style.bottom = coveredY * 100 + "%";
-    engine.resize();
   };
 
   // ---------- obracanie (mysz / palec) i przybliżanie (kółko / szczypanie) ----------
@@ -510,7 +529,7 @@ export function avatarEditor(el: HTMLElement): () => void {
     p.x = ev.clientX;
     p.y = ev.clientY;
     if (pointers.size === 1) {
-      model.root.rotation.y -= dx * 0.012;
+      turn -= dx * 0.012;
       cam.beta = Math.min(1.52, Math.max(1.2, cam.beta - dy * 0.004));
       hint.classList.add("gone");
     } else if (before) {
@@ -538,7 +557,7 @@ export function avatarEditor(el: HTMLElement): () => void {
     cancelAnimationFrame(liveRaf);
     live = [];
     observer.disconnect();
-    scene.dispose();
-    dispose();
+    model?.dispose();
+    view3d?.dispose();
   };
 }

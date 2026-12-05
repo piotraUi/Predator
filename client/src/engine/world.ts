@@ -334,7 +334,7 @@ export class WorldView {
 
   private updateNpc(part: Part) {
     const existing = this.npcs.get(part.id);
-    if (part.kind !== "npc" || part.transparency >= 0.999) {
+    if (part.kind !== "npc" || part.transparency >= 0.999 || this.overlay) {
       existing?.model.dispose();
       this.npcs.delete(part.id);
       return;
@@ -367,7 +367,7 @@ export class WorldView {
     this.pickups.get(part.id)?.node.dispose();
     this.pickups.delete(part.id);
     const def = part.kind === "pickup" && part.toolId ? this.tools.get(part.toolId) : undefined;
-    if (!def || part.transparency >= 0.999) return;
+    if (!def || part.transparency >= 0.999 || this.overlay) return;
     const model = buildToolModel(this.scene, def);
     const baseY = part.y + part.sy / 2 + 1.6;
     model.root.position.set(part.x, baseY, part.z);
@@ -411,6 +411,16 @@ export class WorldView {
   setOverlay(on: boolean) {
     this.overlay = on;
     this.applySky();
+    // postacie, narzędzia do podniesienia i napisy rysuje wtedy Apex - własne kopie znikają
+    for (const p of this.parts.values()) {
+      if (p.kind === "npc") {
+        const m = this.meshes.get(p.id);
+        if (m) m.isVisible = on || this.editor;
+      }
+      this.updatePickup(p);
+      this.updateNpc(p);
+      this.updateLabel(p);
+    }
   }
 
   private applySky() {
@@ -505,7 +515,8 @@ export class WorldView {
     else this.spinning.delete(part.id);
     if (part.kind === "npc") {
       // w grze widać samą postać; w Studio półprzezroczysty klocek, żeby dało się go zaznaczyć
-      mesh.isVisible = this.editor;
+      // z Apexem klocek jest w Studiu niewidocznym uchwytem do klikania (obraz rysuje Apex)
+      mesh.isVisible = this.editor || this.overlay;
       if (this.editor) mesh.material = this.materials.get("#7fb8ff", "glass", 0.6);
     }
     this.updatePickup(part);
@@ -527,7 +538,7 @@ export class WorldView {
   /** napis nad klockiem - tabliczka z tekstem, zawsze przodem do kamery */
   private updateLabel(part: Part) {
     const cur = this.labels.get(part.id);
-    const text = part.transparency < 0.999 && part.kind !== "npc" ? (part.label ?? "") : "";
+    const text = part.transparency < 0.999 && part.kind !== "npc" && !this.overlay ? (part.label ?? "") : "";
     if (!text) {
       if (cur) {
         cur.plane.material?.dispose(false, true);

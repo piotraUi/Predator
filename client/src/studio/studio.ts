@@ -231,7 +231,7 @@ export function studioScreen(
     camera.maxZ = 3000;
     robloxCamera(camera, STUDIO_INPUTS);
     // świat rysuje Apex (jak w grze), Babylon zostaje na narzędzia edytora
-    const apexView = attachApexViewport({ canvas, engine, scene, camera, view, data: () => data });
+    const apexView = attachApexViewport({ canvas, engine, scene, camera, view, data: () => data, gridStep: () => (showGridFloor ? Math.max(1, gridStep) : 0) });
     cleanups.push(() => apexView?.dispose());
     const vw0 = voxWorld as VoxelWorld | null;
     if (vw0) {
@@ -549,7 +549,8 @@ export function studioScreen(
     let gridMesh: LinesMesh | null = null;
     let gridKey = "";
     scene.onBeforeRenderObservable.add(() => {
-      if (!showGridFloor) {
+      // z Apexem siatkę rysuje on sam
+      if (!showGridFloor || apexView) {
         if (gridMesh) (gridMesh.dispose(), (gridMesh = null), (gridKey = ""));
         return;
       }

@@ -1,6 +1,6 @@
 // Apex: postać złożona z klocków (jak awatar Predatora). Animacje chodu, skoku, pływania i emotek liczone na bieżąco,
 // twarz jako naklejka z płótna `drawFace`. Rysowana co klatkę przez renderer (bez własnych obiektów w scenie).
-import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, ToolDef } from "../../../shared/types.ts";
+import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose, ToolDef } from "../../../shared/types.ts";
 import { AvatarAnimator, HOLD, rigFrames, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
 import { loadGlb, type GlbModel } from "./glb.ts";
 import { drawFace } from "../engine/face.ts";
@@ -81,6 +81,10 @@ export class ApexAvatar {
   visible = true;
   /** pierwsza osoba: bez głowy (twarz, włosy, czapka), reszta ciała widoczna */
   firstPerson = false;
+  /** poza ustawiana z edytora animacji (zamiast zwykłej animacji) */
+  previewPose: Pose | null = null;
+  /** spełnia się, gdy model .glb postaci jest wczytany (od razu, gdy go nie ma) */
+  modelReady: Promise<void> = Promise.resolve();
   private t = Math.random() * 10;
   private look!: Avatar;
   private colors: { head: Rgb; torso: Rgb; arms: Rgb; legs: Rgb } = { head: [1, 1, 1], torso: [1, 1, 1], arms: [1, 1, 1], legs: [1, 1, 1] };
@@ -155,6 +159,7 @@ export class ApexAvatar {
     this.modelDef = def;
     const token = ++this.modelToken;
     this.freeModel();
+    this.modelReady = Promise.resolve();
     if (!def) return;
     let cache = sharedModels.get(this.r);
     if (!cache) sharedModels.set(this.r, (cache = new Map()));
@@ -174,7 +179,7 @@ export class ApexAvatar {
       loading.catch(() => cache!.delete(def.data));
     }
     const key = def.data;
-    pr.then((m) => {
+    this.modelReady = pr.then((m) => {
       if (token !== this.modelToken) return;
       m.refs++;
       this.model = m;
@@ -269,6 +274,57 @@ export class ApexAvatar {
     this.freeModel();
   }
 
+  /** skala i przesunięcie, przy których model ma wysokość zwykłej postaci i stoi na ziemi */
+  fitModel(targetHeight = 5.2): { scale: number; y: number } | null {
+    const g = this.model?.glb;
+    if (!g) return null;
+    const h = g.max[1] - g.min[1];
+    if (!isFinite(h) || h <= 0) return null;
+    const scale = targetHeight / h;
+    return { scale, y: -g.min[1] * scale };
+  }
+
+  /** nazwy animacji zapisanych w zaimportowanym modelu (.glb) */
+  get modelAnimations(): string[] {
+    return this.model?.glb.rig?.clips.map((c) => c.name) ?? [];
+  }
+
+  /** która część ciała (albo dodatek na niej) leży pod promieniem; null = żadna */
+  pickJoint(origin: V3, dir: V3): Joint | null {
+    const s = this.scale;
+    const parts: [Joint, PartFrame, V3][] = [
+      ["head", this.rig.head, [1.2, 1.2, 1.2]], ["torso", this.rig.torso, [2, 2, 1]],
+      ["leftArm", this.rig.la, [1, 2, 1]], ["rightArm", this.rig.ra, [1, 2, 1]],
+      ["leftLeg", this.rig.ll, [1, 2, 1]], ["rightLeg", this.rig.rl, [1, 2, 1]],
+    ];
+    let best: Joint | null = null;
+    let bestT = Infinity;
+    for (const [joint, f, size] of parts) {
+      const w = this.toWorld(f, this.ry);
+      // promień w układzie bryły (obrót odwracamy transpozycją)
+      const m = w.rot;
+      const inv = [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+      const o = apply3(inv, [origin[0] - w.pos[0], origin[1] - w.pos[1], origin[2] - w.pos[2]]);
+      const d = apply3(inv, dir);
+      const boxes: [V3, V3][] = [[[0, 0, 0], size]];
+      for (const acc of this.accessories) if (acc.joint === joint) boxes.push([[acc.x, acc.y, acc.z], [acc.sx, acc.sy, acc.sz]]);
+      for (const [c, b] of boxes) {
+        let near = 0, far = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const half = (b[i] * s) / 2;
+          const t0 = (c[i] * s - half - o[i]) / d[i], t1 = (c[i] * s + half - o[i]) / d[i];
+          near = Math.max(near, Math.min(t0, t1));
+          far = Math.min(far, Math.max(t0, t1));
+        }
+        if (near <= far && near < bestT) {
+          bestT = near;
+          best = joint;
+        }
+      }
+    }
+    return best;
+  }
+
   /** wysokość ziemi pod punktem (do ragdolla); brak = ragdoll wyłączony */
   groundAt: ((x: number, z: number) => number) | null = null;
   private rag: Ragdoll | null = null;
@@ -285,7 +341,7 @@ export class ApexAvatar {
       this.glbAnim.play(pickClip(this.glbAnim.rig, this.anim));
       this.glbAnim.update(dt, this.anim === "walk" ? 1.15 : 1);
     }
-    this.rig = rigFrames(this.animator.update(dt, this.anim, !!this.tool));
+    this.rig = rigFrames(this.animator.update(dt, this.anim, !!this.tool, this.previewPose));
     if (this.faceAnim?.update(dt, this.anim, this.talk)) this.faceWant = this.faceId + "|" + this.faceAnim.key;
   }
 

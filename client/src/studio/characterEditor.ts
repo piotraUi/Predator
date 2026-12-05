@@ -1,14 +1,13 @@
 // Edytor postaci: kolory, twarz, czapka, skala, dodatki doczepione do części ciała i zaimportowany model 3D.
 import { ic } from "./glyphs.ts";
-import { ArcRotateCamera, Color4, HemisphericLight, Scene, Vector3 } from "@babylonjs/core";
+import { ApexAvatar } from "../apex/avatar.ts";
+import { apexStage, orbitControls, orbitEye, type Orbit } from "../apex/stage.ts";
 import { JOINT_LABELS } from "../../../shared/anim.ts";
 import { CATALOG, DEFAULT_AVATAR, type WearType } from "../../../shared/catalog.ts";
 import { CHAR_EXT, fileNameFor, makeCharacterFile } from "../../../shared/gamefile.ts";
 import type { Accessory, AnimDef, CharacterDef, Joint, PartShape } from "../../../shared/types.ts";
 import { JOINTS } from "../../../shared/types.ts";
 import { MAX_ACCESSORIES, MAX_MODEL_CHARS, newId } from "../../../shared/world.ts";
-import { AvatarModel } from "../engine/avatar.ts";
-import { createEngine } from "../engine/world.ts";
 import { pickDataUrl, saveTextFile } from "../files.ts";
 import { ask, h, toast } from "../ui/dom.ts";
 
@@ -25,23 +24,23 @@ export function openCharacterEditor(
 
   // ---------- podgląd 3D ----------
   const canvas = h("canvas", { class: "char-canvas" });
-  const { engine, dispose } = createEngine(canvas);
-  const scene = new Scene(engine);
-  scene.clearColor = new Color4(0.12, 0.13, 0.16, 1);
-  const cam = new ArcRotateCamera("c", -Math.PI / 2, 1.3, 16, new Vector3(0, 2.8, 0), scene);
-  cam.attachControl(true);
-  cam.lowerRadiusLimit = 4;
-  cam.upperRadiusLimit = 60;
-  cam.wheelDeltaPercentage = 0.05;
-  new HemisphericLight("l", new Vector3(0.3, 1, -0.6), scene).intensity = 1.1;
-  const model = new AvatarModel(scene, DEFAULT_AVATAR);
-  engine.runRenderLoop(() => {
-    model.update(engine.getDeltaTime() / 1000);
-    scene.render();
+  const cam: Orbit = { alpha: -Math.PI / 2, beta: 1.3, radius: 16, target: [0, 2.8, 0], min: 4, max: 60 };
+  let model!: ApexAvatar;
+  const stage = apexStage(canvas, (r) => {
+    r.setSky("#1f2129", null);
+    r.setSunDir([0.3, 0.8, -0.6]);
+    r.setLight(1.1, 0);
+    model = new ApexAvatar(r, DEFAULT_AVATAR);
+    return (dt) => {
+      model.update(dt);
+      model.draw();
+      return { eye: orbitEye(cam), target: cam.target, fov: 0.8, near: 0.5, far: 200 };
+    };
   });
+  orbitControls(canvas, cam);
   const refresh = () => {
     dirty = true;
-    model.setLook(DEFAULT_AVATAR, c);
+    model.setCharacter(DEFAULT_AVATAR, c);
   };
 
   // ---------- pola ----------
@@ -211,9 +210,8 @@ export function openCharacterEditor(
   const close = async (save: boolean) => {
     if (save) onSave(c);
     else if (dirty && !(await ask("Zamknąć bez zapisywania zmian w postaci?", "Zamknij", "Wróć", true))) return;
-    engine.stopRenderLoop();
-    scene.dispose();
-    dispose();
+    model.dispose();
+    stage.dispose();
     overlay.remove();
   };
   overlay.append(
@@ -253,8 +251,7 @@ export function openCharacterEditor(
     ),
   );
   document.body.append(overlay);
-  engine.resize();
-  model.setLook(DEFAULT_AVATAR, c);
+  model.setCharacter(DEFAULT_AVATAR, c);
   renderAcc();
   renderModel();
   if (opts.fitModel) model.modelReady.then(() => fit());

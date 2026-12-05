@@ -1,14 +1,13 @@
 // Edytor animacji: postać na środku, suwaki obrotu stawów, oś czasu z klatkami kluczowymi.
 import { ic } from "./glyphs.ts";
-import { ArcRotateCamera, Color4, HemisphericLight, MeshBuilder, PointerEventTypes, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
+import { ApexAvatar } from "../apex/avatar.ts";
+import { rgb } from "../apex/renderer.ts";
+import { apexStage, orbitControls, orbitEye, type Orbit } from "../apex/stage.ts";
 import { clonePose, JOINT_LABELS, samplePose } from "../../../shared/anim.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import type { AnimDef, CharacterDef, Joint, JointRot, Pose } from "../../../shared/types.ts";
 import { JOINTS } from "../../../shared/types.ts";
 import { MAX_KEYFRAMES } from "../../../shared/world.ts";
-import { AvatarModel } from "../engine/avatar.ts";
-import { hexColor } from "../engine/color.ts";
-import { createEngine } from "../engine/world.ts";
 import { ask, h, toast } from "../ui/dom.ts";
 
 const round = (v: number, d = 100) => Math.round(v * d) / d;
@@ -24,60 +23,42 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
 
   // ---------- podgląd 3D ----------
   const canvas = h("canvas", { class: "char-canvas" });
-  const { engine, dispose } = createEngine(canvas);
-  const scene = new Scene(engine);
-  scene.clearColor = new Color4(0.12, 0.13, 0.16, 1);
-  const cam = new ArcRotateCamera("c", -Math.PI / 2 - 0.5, 1.2, 15, new Vector3(0, 2.8, 0), scene);
-  cam.attachControl(true);
-  cam.lowerRadiusLimit = 5;
-  cam.upperRadiusLimit = 40;
-  cam.wheelDeltaPercentage = 0.05;
-  new HemisphericLight("l", new Vector3(0.3, 1, -0.6), scene).intensity = 1.1;
-  const floor = MeshBuilder.CreateDisc("floor", { radius: 5, tessellation: 40 }, scene);
-  floor.rotation.x = Math.PI / 2;
-  const floorMat = new StandardMaterial("floor", scene);
-  floorMat.diffuseColor = hexColor("#2a2d35");
-  floor.material = floorMat;
-  floor.isPickable = false;
-  const model = new AvatarModel(scene, DEFAULT_AVATAR, null, true);
-
-  // kliknięcie w część ciała wybiera staw
-  scene.onPointerObservable.add((pi) => {
-    if (pi.type !== PointerEventTypes.POINTERTAP) return;
-    const pick = scene.pick(scene.pointerX, scene.pointerY);
-    const mesh = pick?.pickedMesh;
-    if (!mesh) return;
-    for (const j of JOINTS) {
-      let m: typeof mesh | null = mesh;
-      while (m) {
-        if (m === model.jointMesh(j)) {
-          selectJoint(j);
-          return;
-        }
-        m = m.parent as typeof mesh | null;
-      }
-    }
-  });
-
+  const cam: Orbit = { alpha: -Math.PI / 2 - 0.5, beta: 1.2, radius: 15, target: [0, 2.8, 0], min: 5, max: 40 };
   const currentPose = (): Pose => (selKey !== null && !playing ? a.keyframes[selKey].pose : samplePose(a, time));
-
-  engine.runRenderLoop(() => {
-    const dt = engine.getDeltaTime() / 1000;
-    if (playing) {
-      time += dt;
-      if (time >= a.duration) {
-        if (a.loop) time %= a.duration;
-        else {
-          time = a.duration;
-          playing = false;
-          renderControls();
+  let model!: ApexAvatar;
+  const stage = apexStage(canvas, (r) => {
+    r.setSky("#1f2129", null);
+    r.setSunDir([0.3, 0.8, -0.6]);
+    r.setLight(1.1, 0);
+    r.extent = 12;
+    r.followShadows([0, 2, 0]);
+    model = new ApexAvatar(r, DEFAULT_AVATAR);
+    return (dt) => {
+      if (playing) {
+        time += dt;
+        if (time >= a.duration) {
+          if (a.loop) time %= a.duration;
+          else {
+            time = a.duration;
+            playing = false;
+            renderControls();
+          }
         }
+        renderPlayhead();
       }
-      renderPlayhead();
-    }
-    model.previewPose = currentPose();
-    model.update(dt);
-    scene.render();
+      model.previewPose = currentPose();
+      model.update(dt);
+      model.draw();
+      // podłoga: płaski krążek
+      r.drawBox("cylinder", [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, -0.06, 0], [10, 0.1, 10], rgb("#2a2d35"));
+      return { eye: orbitEye(cam), target: cam.target, fov: 0.8, near: 0.5, far: 120 };
+    };
+  });
+  // kliknięcie w część ciała wybiera staw
+  orbitControls(canvas, cam, (nx, ny) => {
+    const ray = stage.pickRay(nx, ny);
+    const j = ray && model.pickJoint(ray.origin, ray.dir);
+    if (j) selectJoint(j);
   });
 
   // ---------- górny pasek ----------
@@ -106,7 +87,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     h("option", { value: "" }, "Postać: domyślna"),
     characters.map((c) => h("option", { value: c.id }, "Postać: " + c.name)),
   );
-  charSel.addEventListener("change", () => model.setLook(DEFAULT_AVATAR, characters.find((c) => c.id === charSel.value) ?? null));
+  charSel.addEventListener("change", () => model.setCharacter(DEFAULT_AVATAR, characters.find((c) => c.id === charSel.value) ?? null));
 
   // ---------- stawy i suwaki ----------
   const jointList = h("div", { class: "joint-list" });
@@ -262,9 +243,8 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
       if (a.keyframes.length === 0) return toast("Dodaj co najmniej jedną klatkę", "error");
       onSave(a);
     } else if (dirty && !(await ask("Zamknąć bez zapisywania animacji?", "Zamknij", "Wróć", true))) return;
-    engine.stopRenderLoop();
-    scene.dispose();
-    dispose();
+    model.dispose();
+    stage.dispose();
     overlay.remove();
   };
   overlay.append(
@@ -347,6 +327,5 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     ),
   );
   document.body.append(overlay);
-  engine.resize();
   renderTimeline();
 }

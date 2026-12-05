@@ -1598,6 +1598,11 @@ export class ApexRenderer {
   }
   private skyLight = 1;
 
+  /** kierunek słońca (po setSky), np. od przodu w przymierzalni */
+  setSunDir(d: V3) {
+    this.sky.sunDir = norm3(d);
+  }
+
   /** godzina, pogoda i wiatr; null = zwykłe niebo ze skyboxa */
   setAtmosphere(a: { hour: number; weather: WeatherId; wind: number } | null) {
     this.atm = a ? { ...a } : null;
