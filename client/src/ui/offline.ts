@@ -5,6 +5,7 @@ import { GAME_EXT, parseGameFile, type GameMeta } from "../../../shared/gamefile
 import type { WorldData } from "../../../shared/types.ts";
 import { demoArena, demoObby, emptyWorld } from "../../../shared/world.ts";
 import { demoCity } from "../../../shared/demos/city.ts";
+import { demoHardObby } from "../../../shared/demos/hardObby.ts";
 import { demoHideSeek, demoRace, demoTower, demoTycoon } from "../../../shared/demos/minigames.ts";
 import { emptyWorld2D } from "../../../shared/world2d.ts";
 import { pickFile } from "../files.ts";
@@ -26,6 +27,7 @@ const TEMPLATES: { icon: IconName; name: string; description: string; make: () =
   { icon: "eyeOff", name: "Chowany", description: "Jeden szuka, reszta się chowa", make: demoHideSeek },
   { icon: "car", name: "Wyścigi", description: "Tor z turbo, skocznią i metą", make: demoRace },
   { icon: "layers", name: "Wieża Piekieł", description: "Wespnij się na szczyt, zanim minie czas", make: demoTower },
+  { icon: "fire", name: "Hard Obby", description: "Bardzo trudny tor przeszkód: 9 etapów, checkpointy i rekordy", make: demoHardObby },
 ];
 
 export function offlineScreen(root: HTMLElement, _p: unknown, go: Go) {

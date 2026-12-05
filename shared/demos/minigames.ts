@@ -3,6 +3,7 @@
 import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
 import { makePart, makeTool, newId, spawnPart, welcomeBadge } from "../world.ts";
 import { demoCandyTycoon } from "./candyTycoon.ts";
+import { demoHardObby } from "./hardObby.ts";
 
 type Opts = Partial<Part>;
 
@@ -704,4 +705,5 @@ export const MINIGAMES: { name: string; description: string; make: () => WorldDa
   { name: "Chowany", description: "Jeden gracz szuka z piankowym młotkiem, reszta chowa się w miasteczku: w szafach, krzakach i domach. 🙈", make: demoHideSeek, thumb: "hideseek" },
   { name: "Wyścigi", description: "Wyścig na torze: turbo, błoto, skocznia nad wodą, ruchome przeszkody i checkpointy. Kto pierwszy na mecie? 🏎️", make: demoRace, thumb: "race" },
   { name: "Wieża Piekieł", description: "Wespnij się na szczyt wieży bez checkpointów, zanim skończy się czas! Lawa, belki i znikające płytki. 🗼", make: demoTower, thumb: "tower" },
+  { name: "Hard Obby", description: "Bardzo trudny tor przeszkód: 9 etapów z punktami kontrolnymi, lawa, belki, ruchome i znikające platformy, wirniki, trampoliny i lasery. Pobij swój rekord czasu! 🔥", make: demoHardObby, thumb: "obby" },
 ];

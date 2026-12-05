@@ -21,6 +21,8 @@ import { drawFace } from "./face.ts";
 import { clothCanvas } from "./clothes.ts";
 import { buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
 import { buildHair, hairFit } from "./hair.ts";
+import { loadWear, wearReady } from "./wearMesh.ts";
+import { babylonHair, babylonHat, babylonItem } from "./wearBabylon.ts";
 import { findItem } from "../../../shared/catalog.ts";
 import { buildToolModel, type ToolModelNode } from "./toolModels.ts";
 import { createWedge } from "./world.ts";
@@ -65,6 +67,7 @@ export class AvatarModel {
   private backNode: TransformNode | null = null;
   private neckNode: TransformNode | null = null;
   private spinning: Mesh[] = [];
+  private look: Avatar | null = null;
   private clothTex: DynamicTexture[] = [];
   private faceTex: DynamicTexture;
   private t = 0;
@@ -186,24 +189,49 @@ export class AvatarModel {
     const ctx = this.faceTex.getContext() as unknown as CanvasRenderingContext2D;
     drawFace(ctx, a.face);
     this.faceTex.update();
+    this.buildWear(a);
+  }
+
+  /** włosy, czapka, plecy i szyja; modele są doczytywane w tle (do tego czasu stare, klockowe) */
+  private buildWear(a: Avatar) {
+    const s = this.scene;
+    this.look = a;
+    if (!wearReady())
+      void loadWear().then((ok) => {
+        if (ok && !this.root.isDisposed() && this.look === a) this.buildWear(a);
+      });
     this.hatNode?.dispose();
     this.hairNode?.dispose();
     this.backNode?.dispose();
     this.neckNode?.dispose();
     this.spinning = [];
     // najpierw włosy (czapka ścina je albo dopasowuje się do ich wymiarów)
-    this.hairNode = buildHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.head, mat, hatHairCut(a.hat));
-    const hat = buildHat(s, a.hat, this.head, mat, hairFit(this.hairNode));
-    const back = buildBack(s, a.back ?? "none", this.torso, mat);
-    this.hatNode = hat.node;
-    this.backNode = back.node;
-    this.neckNode = buildNeck(s, a.neck ?? "none", this.torso, mat);
-    if (hat.spin) this.spinning.push(hat.spin);
-    if (back.spin) this.spinning.push(back.spin);
+    if (wearReady()) {
+      const style = hatHairCut(a.hat);
+      const hair = babylonHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.head, a.hat, style)!;
+      const hat = babylonHat(s, a.hat, this.head, style, hair.fit);
+      const back = babylonItem(s, "back", a.back ?? "none", this.torso);
+      const neck = babylonItem(s, "neck", a.neck ?? "none", this.torso);
+      this.hairNode = hair.node;
+      this.hatNode = hat.node;
+      this.backNode = back.node;
+      this.neckNode = neck.node;
+      this.spinning.push(...hat.spins, ...back.spins);
+    } else {
+      this.hairNode = buildHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.head, mat, hatHairCut(a.hat));
+      const hat = buildHat(s, a.hat, this.head, mat, hairFit(this.hairNode));
+      const back = buildBack(s, a.back ?? "none", this.torso, mat);
+      this.hatNode = hat.node;
+      this.backNode = back.node;
+      this.neckNode = buildNeck(s, a.neck ?? "none", this.torso, mat);
+      if (hat.spin) this.spinning.push(hat.spin);
+      if (back.spin) this.spinning.push(back.spin);
+    }
     for (const n of [this.hatNode, this.backNode, this.neckNode, this.hairNode])
       for (const m of n.getChildMeshes()) {
         m.isPickable = false;
         this.shadows?.addShadowCaster(m);
+        if (this.bodyHidden) m.isVisible = false;
       }
   }
 

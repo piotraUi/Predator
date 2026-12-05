@@ -5,12 +5,24 @@ import { MAT, rgb, type Renderer } from "./renderer.ts";
 import { buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
 import { buildHair, hairFit } from "./hair.ts";
 import { Mesh, Scene, StandardMaterial, TransformNode } from "./sceneShim.ts";
+import { BALD_WEAR, hatPlace, partColor, shadeRamp, wearCut, wearModel, wearReady, type WearPart } from "../engine/wearMesh.ts";
 
 const scene = new Scene();
 const mat = (_s: Scene, color: unknown, emissive = false) => new StandardMaterial(typeof color === "string" ? color : "#ffffff", emissive);
 const euler = (x: number, y: number, z: number) => mul3(rotY(y), mul3(rotX(x), rotZ(z)));
 
 type Rgb = [number, number, number];
+const registered = new WeakMap<Renderer, Set<string>>();
+function apexMesh(p: WearPart) {
+  const n = p.positions.length / 3;
+  const verts = new Float32Array(n * 8);
+  for (let i = 0; i < n; i++) {
+    verts.set(p.positions.subarray(i * 3, i * 3 + 3), i * 8);
+    verts.set(p.normals.subarray(i * 3, i * 3 + 3), i * 8 + 3);
+    verts.set(p.uvs.subarray(i * 2, i * 2 + 2), i * 8 + 6);
+  }
+  return { verts, index: p.indices };
+}
 export interface WearFrame {
   headRot: number[]; headPos: V3;
   torsoRot: number[]; torsoPos: V3;
@@ -20,11 +32,22 @@ export interface WearFrame {
   time: number;
 }
 
+/** pasek cieniowania - jedna tekstura na renderer */
+const ramps = new WeakMap<Renderer, WebGLTexture>();
+
+interface Smooth { part: WearPart; color: Rgb; at: "head" | "torso"; sx: number; sy: number; dy: number }
+
 export class Wear {
+  private smooth: Smooth[] = [];
   private nodes: { node: TransformNode; at: "head" | "torso" }[] = [];
   private spins: Mesh[] = [];
 
   constructor(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor">) {
+    if (wearReady()) {
+      this.buildSmooth(a);
+      return;
+    }
+    // dopóki modele się nie wczytały: stare, klockowe dodatki
     const head = new TransformNode("head");
     const torso = new TransformNode("torso");
     // najpierw włosy (czapka ścina je albo dopasowuje się do ich wymiarów)
@@ -43,7 +66,51 @@ export class Wear {
     if (a.neck && a.neck !== "none") this.nodes.push({ node: buildNeck(scene, a.neck, torso as never, mat as never) as TransformNode, at: "torso" });
   }
 
+  private buildSmooth(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor">) {
+    const style = hatHairCut(a.hat);
+    const cut = wearCut(a.hat, style);
+    const add = (parts: WearPart[], at: "head" | "torso", sx = 1, sy = 1, dy = 0) => {
+      for (const part of parts) this.smooth.push({ part, color: partColor(part, a.hairColor ?? "#4a2f1b"), at, sx, sy, dy });
+    };
+    const hair = a.hair && a.hair !== "none" && cut !== "full" ? wearModel(`hair:${a.hair}`, cut) : null;
+    if (hair) add(hair.parts, "head");
+    if (a.hat && a.hat !== "none") {
+      const p = hatPlace(a.hat, style, hair?.fit ?? BALD_WEAR);
+      add(wearModel(`hat:${a.hat}`)?.parts ?? [], "head", p.sx, p.sy, p.dy);
+    }
+    if (a.back && a.back !== "none") add(wearModel(`back:${a.back}`)?.parts ?? [], "torso");
+    if (a.neck && a.neck !== "none") add(wearModel(`neck:${a.neck}`)?.parts ?? [], "torso");
+  }
+
+  private drawSmooth(r: Renderer, f: WearFrame) {
+    if (!this.smooth.length) return;
+    let ramp = ramps.get(r);
+    if (!ramp) ramps.set(r, (ramp = r.makeTexture(shadeRamp())));
+    for (const { part, color, at, sx, sy, dy } of this.smooth) {
+      const key = "glb:wear:" + part.key;
+      if (!registered.get(r)?.has(key)) {
+        let set = registered.get(r);
+        if (!set) registered.set(r, (set = new Set()));
+        set.add(key);
+        r.registerMesh(key, apexMesh(part));
+      }
+      const rot = at === "head" ? f.headRot : f.torsoRot;
+      const pos = at === "head" ? f.headPos : f.torsoPos;
+      const sp = part.spin;
+      const o = apply3(rot, [(sp?.[0] ?? 0) * sx * f.s, ((sp?.[1] ?? 0) * sy + dy) * f.s, (sp?.[2] ?? 0) * sx * f.s]);
+      let R = rot;
+      let ky = 1;
+      if (sp) {
+        // płomień plecaka migocze, śmigło i aureola się kręcą
+        if (at === "torso") ky = 0.8 + Math.sin(f.time * 30) * 0.2;
+        else R = mul3(rot, rotY(f.time * 12));
+      }
+      r.drawBox(key, R, [pos[0] + o[0], pos[1] + o[1], pos[2] + o[2]], [sx * f.s, sy * ky * f.s, sx * f.s], f.tint(color), part.alpha, part.emissive ? MAT.neon : MAT.plastic, ramp);
+    }
+  }
+
   draw(r: Renderer, f: WearFrame) {
+    this.drawSmooth(r, f);
     // śmigło czapki / płomień plecaka odrzutowego
     for (const m of this.spins) {
       if (m.parent?.name === "back") m.scaling.y = 0.8 + Math.sin(f.time * 30) * 0.2;

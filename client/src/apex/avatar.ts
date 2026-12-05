@@ -7,6 +7,7 @@ import { drawFace } from "../engine/face.ts";
 import { clothCanvas } from "../engine/clothes.ts";
 import { findItem } from "../../../shared/catalog.ts";
 import { Wear } from "./wear.ts";
+import { loadWear, wearReady } from "../engine/wearMesh.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { rgb, type Renderer } from "./renderer.ts";
 import { cachedToolShape, drawTool } from "./toolModel.ts";
@@ -74,6 +75,10 @@ export class ApexAvatar {
       legs: pants ? this.r.makeTexture(clothCanvas("leg", pants, a.legs)) : null,
     };
     this.wear = new Wear(a);
+    if (!wearReady())
+      void loadWear().then((ok) => {
+        if (ok && this.look === a) this.wear = new Wear(a);
+      });
   }
 
   get avatar() {

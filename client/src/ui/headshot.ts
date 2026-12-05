@@ -4,6 +4,7 @@ import { drawFace } from "../engine/face.ts";
 import { drawShirtFront } from "../engine/clothes.ts";
 import { findItem } from "../../../shared/catalog.ts";
 import { headshot3d, portrait3d } from "./headshot3d.ts";
+import { wearReady } from "../engine/wearMesh.ts";
 
 const cache = new Map<string, string>();
 
@@ -314,7 +315,7 @@ export function portrait(a: Avatar): string {
   const hit = portraits.get(key);
   if (hit) return hit;
   const url = portrait3d(a) ?? headshot(a);
-  portraits.set(key, url);
+  if (wearReady()) portraits.set(key, url);
   return url;
 }
 
@@ -326,7 +327,7 @@ export function headshot(a: Avatar): string {
   // najpierw prawdziwy render 3D; płaski rysunek tylko, gdy WebGL2 nie działa
   const r3 = headshot3d(a);
   if (r3) {
-    cache.set(key, r3);
+    if (wearReady()) cache.set(key, r3);
     return r3;
   }
   const c = document.createElement("canvas");
