@@ -4,6 +4,7 @@
 import { h, toast } from "../ui/dom.ts";
 import type { GameConnection } from "./connection.ts";
 import { icon } from "../ui/icons.ts";
+import { voiceLevel } from "../engine/faceAnim.ts";
 
 const ICE: RTCConfiguration = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 
@@ -17,6 +18,8 @@ interface Peer {
   muted: boolean;
   speaking: boolean;
   level?: () => number;
+  /** poziom głosu 0..1 do ruchu ust (odczytywany najwyżej co ~40 ms) */
+  talk?: () => number;
 }
 
 export class VoiceChat {
@@ -26,6 +29,8 @@ export class VoiceChat {
   private selfMuted = false;
   private audioCtx: AudioContext | null = null;
   private timer = 0;
+  /** mój mikrofon: poziom głosu do ruchu ust mojej postaci */
+  private selfTalk: (() => number) | undefined;
   /** wyciszeni wszyscy inni */
   private allMuted = false;
   /** słyszą mnie tylko znajomi */
@@ -78,6 +83,14 @@ export class VoiceChat {
     }
     this.on = true;
     this.selfMuted = false;
+    try {
+      // tworzony po kliknięciu, żeby przeglądarka pozwoliła mu grać (pomiar głosu do ruchu ust)
+      this.audioCtx ??= new AudioContext();
+      void this.audioCtx.resume().catch(() => {});
+    } catch {
+      /* brak Web Audio - usta po prostu się nie ruszają */
+    }
+    this.selfTalk = this.meter(this.stream)?.talk;
     this.conn.send("voicemode", this.friendsOnly ? "friends" : "all");
     this.conn.send("voice", true);
     this.timer = window.setInterval(() => this.tickLevels(), 150);
@@ -95,6 +108,7 @@ export class VoiceChat {
     this.peers.clear();
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    this.selfTalk = undefined;
     clearInterval(this.timer);
     this.render();
   }
@@ -135,7 +149,9 @@ export class VoiceChat {
       const s = e.streams[0] ?? new MediaStream([e.track]);
       audio.srcObject = s;
       audio.play().catch(() => {});
-      peer.level = this.meter(s);
+      const m = this.meter(s);
+      peer.level = m?.peak;
+      peer.talk = m?.talk;
     };
     pc.onconnectionstatechange = () => this.render();
     this.peers.set(sid, peer);
@@ -186,15 +202,38 @@ export class VoiceChat {
       an.fftSize = 256;
       src.connect(an);
       const buf = new Uint8Array(an.fftSize);
-      return () => {
-        an.getByteTimeDomainData(buf);
-        let m = 0;
-        for (const v of buf) m = Math.max(m, Math.abs(v - 128));
-        return m;
+      let at = 0;
+      let last = 0;
+      return {
+        peak: () => {
+          an.getByteTimeDomainData(buf);
+          let m = 0;
+          for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+          return m;
+        },
+        talk: () => {
+          const now = performance.now();
+          if (now - at < 40) return last;
+          at = now;
+          an.getByteTimeDomainData(buf);
+          return (last = voiceLevel(buf));
+        },
       };
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * Jak głośno mówi gracz `sid` (0..1) - porusza ustami twarzy animowanej. Działa dla mnie (mój mikrofon) i dla osób,
+   * które słyszę; wyciszeni (przeze mnie albo przez siebie), zablokowani i gracze bez głosu mają zawsze 0.
+   */
+  talkLevel(sid: string): number {
+    if (!this.on) return 0;
+    if (sid === this.mySid) return this.selfMuted ? 0 : (this.selfTalk?.() ?? 0);
+    const p = this.peers.get(sid);
+    if (!p || p.muted) return 0;
+    return p.talk?.() ?? 0;
   }
 
   private tickLevels() {

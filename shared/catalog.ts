@@ -47,6 +47,8 @@ export interface CatalogItem {
   limited?: number;
   /** z serwera: ile sztuk zostało w sklepie (limitowane) */
   stockLeft?: number;
+  /** twarz animowana: mruga, rusza ustami przy mówieniu na czacie głosowym i zmienia minę przy emotkach */
+  animated?: boolean;
 }
 
 const hat = (id: string, name: string, price: number, icon: string, color: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "hat", price, icon, color, ...extra });
@@ -58,6 +60,8 @@ const back = (id: string, name: string, price: number, icon: string, color: stri
 const neck = (id: string, name: string, price: number, icon: string, color: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "neck", price, icon, color, ...extra });
 const emote = (id: string, name: string, price: number, icon: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "emote", price, icon, isNew: true, ...extra });
 const N = { isNew: true };
+/** twarz animowana */
+const A = { isNew: true, animated: true };
 
 export const CATALOG: CatalogItem[] = [
   // ---------- włosy (kolor wybiera gracz; czapka zasłania górę fryzury) ----------
@@ -159,6 +163,22 @@ export const CATALOG: CatalogItem[] = [
   face("pirateface", "Opaska pirata", 60, "🏴‍☠️", N),
   face("robot", "Robot", 90, "🤖", { ...N, rarity: "epic" }),
   face("clown", "Klaun", 80, "🤡", { ...N, rarity: "rare" }),
+
+  // ---------- twarze animowane (zakładka „Twarze animowane”) ----------
+  face("af-buddy", "Kumpel", 0, "🙂", { ...A }),
+  face("af-chatter", "Gaduła", 35, "😃", { ...A }),
+  face("af-freckles", "Piegus", 40, "😄", { ...A }),
+  face("af-sleepy", "Śpioszek", 40, "😪", { ...A }),
+  face("af-grumpy", "Maruda", 45, "😒", { ...A }),
+  face("af-sunny", "Promyczek", 50, "😊", { ...A }),
+  face("af-cool", "Luzak", 60, "😏", { ...A }),
+  face("af-mustache", "Pan Wąsik", 65, "🥸", { ...A }),
+  face("af-cat", "Kociak", 80, "😺", { ...A, rarity: "rare" }),
+  face("af-kawaii", "Kawaii", 90, "🥺", { ...A, rarity: "rare" }),
+  face("af-vampire", "Hrabia", 90, "🧛", { ...A, rarity: "rare" }),
+  face("af-alien", "Kosmita", 120, "👽", { ...A, rarity: "epic" }),
+  face("af-robot", "Robot LED", 150, "🤖", { ...A, rarity: "epic" }),
+  face("af-star", "Gwiazdor", 220, "🤩", { ...A, rarity: "legendary" }),
 
   // nowe czapki
   hat("hardhat", "Kask budowlany", 35, "👷", "#ffc300", N),

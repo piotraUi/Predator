@@ -12,6 +12,8 @@ import { session } from "../state.ts";
 import { ask, h, toast } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { createClothingRoom } from "./clothingRoom.ts";
+import { drawFace } from "../engine/face.ts";
+import { demoTalkLevel, FaceAnimator, voiceLevel, type FaceExpr } from "../engine/faceAnim.ts";
 import "./clothingRoom.css";
 
 const PALETTE = [
@@ -38,12 +40,19 @@ export function avatarEditor(el: HTMLElement): () => void {
     model.anim = e as Emote;
     previewUntil = performance.now() + 3500;
   };
+  // podgląd mówienia twarzy animowanej: udawana mowa albo prawdziwy mikrofon
+  let fakeTalk = false;
+  let mic: { stop: () => void; level: () => number } | null = null;
+  let talkT = 0;
   scene.onBeforeRenderObservable.add(() => {
     if (previewUntil && performance.now() > previewUntil) {
       previewUntil = 0;
       model.anim = "idle";
     }
-    model.update(engine.getDeltaTime() / 1000);
+    const dt = engine.getDeltaTime() / 1000;
+    talkT += dt;
+    model.talk = mic ? mic.level() : fakeTalk ? demoTalkLevel(talkT) : 0;
+    model.update(dt);
   });
   engine.runRenderLoop(() => scene.render());
 
@@ -105,10 +114,139 @@ export function avatarEditor(el: HTMLElement): () => void {
   renderColors();
 
   const shop = h("div", { class: "shop" });
-  let tab: ItemType = "hair";
+  /** zakładka sklepu: typ przedmiotu albo twarze animowane (też typ "face", ale osobno) */
+  type Tab = ItemType | "animface";
+  let tab: Tab = "hair";
+  const TABS: { type: Tab; label: string }[] = ITEM_TYPES.flatMap((t) => (t.type === "face" ? [t, { type: "animface" as const, label: "Twarze animowane" }] : [t]));
+
+  // ---------- twarze animowane: żywe miniaturki (rysowane tylko, gdy klatka się zmienia) ----------
+  interface LiveThumb { canvas: HTMLCanvasElement; id: string; anim: FaceAnimator; offset: number }
+  let live: LiveThumb[] = [];
+  let liveRaf = 0;
+  let liveLast = 0;
+  let liveT = 0;
+  const faceBuf = Object.assign(document.createElement("canvas"), { width: 128, height: 128 });
+  const DEMO_EXPR: [FaceExpr, string][] = [["happy", "cheer"], ["wink", "wave"], ["wow", "flip"], ["zombie", "zombie"], ["calm", "bow"]];
+  /** co pokazuje miniaturka w chwili `t`: spokój i mruganie, potem mówienie, potem jedna z min */
+  const demoAt = (t: number) => {
+    const cycle = 7.5;
+    const n = Math.floor(t / cycle);
+    const p = t - n * cycle;
+    if (p < 2.6) return { anim: "idle", talk: 0 };
+    if (p < 5.4) return { anim: "idle", talk: demoTalkLevel(p) };
+    return { anim: DEMO_EXPR[n % DEMO_EXPR.length][1], talk: 0 };
+  };
+  const paintThumb = (th: LiveThumb) => {
+    const g = th.canvas.getContext("2d")!;
+    const W = th.canvas.width;
+    g.clearRect(0, 0, W, W);
+    // głowa w kolorze skóry gracza, z lekkim cieniem jak klocek
+    const head = avatar.head;
+    g.fillStyle = "rgba(0,0,0,.18)";
+    g.beginPath();
+    g.roundRect(W * 0.1, W * 0.12, W * 0.8, W * 0.8, W * 0.16);
+    g.fill();
+    g.fillStyle = head;
+    g.beginPath();
+    g.roundRect(W * 0.1, W * 0.08, W * 0.8, W * 0.8, W * 0.16);
+    g.fill();
+    drawFace(faceBuf.getContext("2d")!, th.id, th.anim.state);
+    g.drawImage(faceBuf, W * 0.12, W * 0.1, W * 0.76, W * 0.76);
+  };
+  const liveLoop = (now: number) => {
+    liveRaf = 0;
+    if (!live.length || !shop.isConnected) return;
+    const dt = liveLast ? Math.min(0.1, (now - liveLast) / 1000) : 0;
+    liveLast = now;
+    liveT += dt;
+    for (const th of live) {
+      const d = demoAt(liveT + th.offset);
+      if (th.anim.update(dt, d.anim, d.talk)) paintThumb(th);
+    }
+    liveRaf = requestAnimationFrame(liveLoop);
+  };
+  const animThumb = (item: CatalogItem): Node => {
+    const c = h("canvas", { class: "item-thumb item-thumb-anim", width: 144, height: 144, "aria-hidden": "true" });
+    const th: LiveThumb = { canvas: c, id: item.id, anim: new FaceAnimator({}, live.length * 7919 + 13), offset: live.length * 1.7 };
+    live.push(th);
+    paintThumb(th);
+    if (!liveRaf) {
+      liveLast = 0;
+      liveRaf = requestAnimationFrame(liveLoop);
+    }
+    return c;
+  };
+
+  // przyciski podglądu na postaci (zakładka twarzy animowanych)
+  const stopMic = () => {
+    mic?.stop();
+    mic = null;
+  };
+  const startMic = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 256;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      mic = {
+        level: () => (an.getByteTimeDomainData(buf), voiceLevel(buf)),
+        stop: () => {
+          stream.getTracks().forEach((t) => t.stop());
+          void ctx.close().catch(() => {});
+        },
+      };
+      fakeTalk = false;
+    } catch {
+      toast("Brak dostępu do mikrofonu - zezwól na mikrofon w ustawieniach.", "error");
+    }
+  };
+  const facePreview = () => {
+    const box = h("div", { class: "face-lab" });
+    const render = () => {
+      const animated = catalogCache?.find((i) => i.id === avatar.face)?.animated;
+      box.replaceChildren(
+        h("div", { class: "face-lab-head" }, h("b", null, "Podgląd na postaci"), animated ? "" : h("span", { class: "muted small" }, "Załóż twarz animowaną, żeby zobaczyć ją na postaci")),
+        h(
+          "div",
+          { class: "face-lab-row" },
+          h("button", { class: "btn small" + (fakeTalk ? " primary" : ""), "aria-pressed": String(fakeTalk), onClick: () => ((fakeTalk = !fakeTalk), fakeTalk && stopMic(), (talkT = 0), render()) }, icon("sound", 14), "Mów"),
+          typeof navigator.mediaDevices?.getUserMedia === "function"
+            ? h(
+                "button",
+                {
+                  class: "btn small" + (mic ? " primary" : ""),
+                  "aria-pressed": String(!!mic),
+                  title: "Mów do mikrofonu - usta postaci ruszają się tak jak na czacie głosowym",
+                  onClick: async () => {
+                    if (mic) stopMic();
+                    else await startMic();
+                    render();
+                  },
+                },
+                icon(mic ? "micOff" : "mic", 14),
+                mic ? "Wyłącz mikrofon" : "Mikrofon",
+              )
+            : "",
+        ),
+        h(
+          "div",
+          { class: "face-lab-row" },
+          ...([["Radość", "cheer"], ["Taniec", "dance"], ["Machanie", "wave"], ["Zdziwienie", "flip"], ["Ukłon", "bow"], ["Zombie", "zombie"]] as const).map(([label, e]) =>
+            h("button", { class: "btn small", onClick: () => previewEmote(e) }, label),
+          ),
+        ),
+        h("p", { class: "muted small face-lab-info" }, "Twarz sama mruga i rozgląda się. W grze usta ruszają się, gdy mówisz na czacie głosowym, a emotki zmieniają minę."),
+      );
+    };
+    render();
+    return box;
+  };
   let showOwned = false;
   const tabs = h("div", { class: "shop-tabs" });
   const thumb = (item: CatalogItem): Node => {
+    if (item.animated) return animThumb(item);
     if (item.type === "hair" || item.type === "hat" || item.type === "face" || item.type === "neck")
       return h("img", { class: "item-thumb", alt: "", src: headshot({ ...user.avatar, ...avatar, shirt: "none", [item.type]: item.id } as Avatar) });
     if (item.cloth) {
@@ -129,8 +267,9 @@ export function avatarEditor(el: HTMLElement): () => void {
   const renderShop = (catalog: CatalogItem[]) => {
     catalogCache = catalog;
     const u = session.user!;
+    live = [];
     tabs.replaceChildren(
-      ...ITEM_TYPES.map((t) =>
+      ...TABS.map((t) =>
         h(
           "button",
           {
@@ -148,7 +287,7 @@ export function avatarEditor(el: HTMLElement): () => void {
     );
     const owns = (i: CatalogItem) => u.inventory.includes(i.id) || (i.price === 0 && !i.offsale);
     const list = catalog
-      .filter((i) => i.type === tab && i.id !== "none")
+      .filter((i) => (tab === "animface" ? i.type === "face" && i.animated : i.type === tab && !i.animated) && i.id !== "none")
       .filter((i) => (showOwned ? owns(i) : !i.offsale || owns(i)))
       .sort((p, q) => Number(owns(q)) - Number(owns(p)) || Number(!!q.limited) - Number(!!p.limited) || p.price - q.price);
     const card = (item: CatalogItem) => {
@@ -201,7 +340,7 @@ export function avatarEditor(el: HTMLElement): () => void {
     };
     const slot = tab as WearType;
     const none =
-      tab !== "face" && tab !== "emote"
+      tab !== "face" && tab !== "emote" && tab !== "animface"
         ? h(
             "button",
             { class: "item " + (avatar[slot] === "none" ? "worn" : ""), onClick: () => ((avatar[slot] = "none"), save(), renderShop(catalog)) },
@@ -210,7 +349,7 @@ export function avatarEditor(el: HTMLElement): () => void {
             h("div", { class: "item-price" }, avatar[slot] === "none" ? icon("check", 14) : "Zdejmij"),
           )
         : "";
-    shop.replaceChildren(tabs, tab === "hair" ? hairColors : "", h("div", { class: "items" }, none, ...list.map(card)));
+    shop.replaceChildren(tabs, tab === "hair" ? hairColors : "", tab === "animface" ? facePreview() : "", h("div", { class: "items" }, none, ...list.map(card)));
     renderHairColors();
   };
   api.catalog().then(renderShop).catch((e) => toast(e.message, "error"));
@@ -395,6 +534,9 @@ export function avatarEditor(el: HTMLElement): () => void {
   observer.observe(stage);
   return () => {
     clearTimeout(saveTimer);
+    stopMic();
+    cancelAnimationFrame(liveRaf);
+    live = [];
     observer.disconnect();
     scene.dispose();
     dispose();

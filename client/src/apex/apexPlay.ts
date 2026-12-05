@@ -656,9 +656,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     body.onGround = false;
   }
   wrap.append(topbar, chat.box, board, consoleBox, menu, hpBox, hurt, emoteMenu, debug, crosshair, actionBtn, exitBtn, enterBtn);
-  // czat głosowy ze znajomymi, lista graczy (znajomi / zablokuj / zgłoś) i sklep gry
+  // czat głosowy ze znajomymi, lista graczy (znajomi / zablokuj / zgłoś) i sklep gry;
+  // poziom głosu porusza ustami twarzy animowanych (moja postać i osoby, które słyszę)
+  let voiceChat: VoiceChat | null = null;
   if (!params.offline) {
     const voice = new VoiceChat(r, init.you);
+    voiceChat = voice;
     voice.volumeFor = (sid) => {
       const rm = remotes.get(sid);
       if (!rm) return 1;
@@ -1291,6 +1294,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       } else if (emote) anim = emote;
     }
     local.x = body.x; local.y = body.y; local.z = body.z; local.ry = ry; local.anim = anim;
+    local.talk = voiceChat?.talkLevel(init.you) ?? 0;
     local.update(dt);
     if ((seatScan += dt) > 0.2) {
       seatScan = 0;
@@ -1350,8 +1354,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
 
     // inni gracze
     const k = Math.min(1, dt * 12);
-    for (const rm of remotes.values()) {
+    for (const [sid, rm] of remotes) {
       const a = rm.av;
+      a.talk = voiceChat?.talkLevel(sid) ?? 0;
       if (Math.abs(rm.tx - a.x) + Math.abs(rm.ty - a.y) + Math.abs(rm.tz - a.z) > 40) { a.x = rm.tx; a.y = rm.ty; a.z = rm.tz; }
       else { a.x += (rm.tx - a.x) * k; a.y += (rm.ty - a.y) * k; a.z += (rm.tz - a.z) * k; }
       let d = rm.tr - a.ry;

@@ -1,6 +1,10 @@
 // Twarz postaci rysowana na płótnie 128x128 - używa jej model 3D i miniaturki awatarów (bez Babylona).
+import { drawAnimFace } from "./animFaces.ts";
+import { isAnimFace, NEUTRAL_FACE, type FaceState } from "./faceAnim.ts";
 
-export function drawFace(ctx: CanvasRenderingContext2D, face: string) {
+/** rysuje twarz; twarze animowane w stanie `state` (domyślnie spokojna klatka - miniaturki, portrety) */
+export function drawFace(ctx: CanvasRenderingContext2D, face: string, state: FaceState = NEUTRAL_FACE) {
+  if (isAnimFace(face)) return drawAnimFace(ctx, face, state);
   const W = 128;
   ctx.clearRect(0, 0, W, W);
   ctx.fillStyle = "#111";

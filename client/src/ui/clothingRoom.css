@@ -32,3 +32,14 @@
 .dress.sheet .shop-tab, .dress.sheet .shop-owned { flex-shrink: 0; white-space: nowrap; }
 .dress.sheet .dress-body .dress-hair { flex-wrap: nowrap; overflow-x: auto; padding: 4px; }
 .dress.sheet .dress-hair .swatch { flex-shrink: 0; }
+
+/* twarze animowane: podgląd na postaci i żywe miniaturki */
+.face-lab { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg3); padding: 10px; margin: 0 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.face-lab-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+.face-lab-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.face-lab-row .btn { display: inline-flex; align-items: center; gap: 5px; }
+.face-lab-info { margin: 0; }
+.item-thumb-anim { background: linear-gradient(160deg, #e6e7eb, #c9cbd2); }
+.dress.sheet .face-lab-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.dress.sheet .face-lab-row .btn { flex-shrink: 0; white-space: nowrap; }
+.dress.sheet .face-lab-info { display: none; }

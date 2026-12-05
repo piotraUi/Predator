@@ -4,6 +4,7 @@ import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint,
 import { AvatarAnimator, HOLD, rigFrames, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
 import { loadGlb, type GlbModel } from "./glb.ts";
 import { drawFace } from "../engine/face.ts";
+import { faceAnimatorFor, type FaceAnimator } from "../engine/faceAnim.ts";
 import { clothCanvas } from "../engine/clothes.ts";
 import { findItem } from "../../../shared/catalog.ts";
 import { Wear } from "./wear.ts";
@@ -25,6 +26,53 @@ let glbUid = 0;
 interface SharedModel { uid: number; glb: GlbModel; tex: (WebGLTexture | null)[]; refs: number }
 const sharedModels = new WeakMap<object, Map<string, Promise<SharedModel>>>();
 
+/**
+ * Tekstury twarzy współdzielone przez wszystkie postacie (klucz: twarz + klatka). Dwudziestu graczy z tą samą twarzą
+ * to jedna tekstura, a klatki twarzy animowanych (mrugnięcie, usta...) rysują się raz i potem tylko się je wybiera.
+ * Dawno nieużywane klatki są zwalniane.
+ */
+interface FaceEntry { tex: WebGLTexture; used: number }
+const faceCaches = new WeakMap<object, Map<string, FaceEntry>>();
+let faceCanvas: HTMLCanvasElement | null = null;
+const FACE_CACHE_MAX = 160;
+/** ile nowych klatek twarzy wolno narysować w jednej klatce gry (reszta czeka - nie ma zacięć przy wielu graczach) */
+const FACE_BUDGET = 6;
+let budgetFrame = -1;
+let budgetLeft = FACE_BUDGET;
+
+/** tekstura klatki `key` twarzy `face`; gdy limit rysowania w tej klatce się wyczerpał, poprzednia klatka `prev` (jeśli jeszcze jest) */
+function faceTexture(r: Renderer, face: string, anim: FaceAnimator | null, key: string, prev: string): { tex: WebGLTexture; key: string } {
+  let cache = faceCaches.get(r);
+  if (!cache) faceCaches.set(r, (cache = new Map()));
+  const now = performance.now();
+  const frame = Math.floor(now / 16);
+  if (frame !== budgetFrame) {
+    budgetFrame = frame;
+    budgetLeft = FACE_BUDGET;
+  }
+  for (const k of budgetLeft > 0 ? [key] : [key, prev]) {
+    const hit = cache.get(k);
+    if (hit) {
+      hit.used = now;
+      return { tex: hit.tex, key: k };
+    }
+  }
+  budgetLeft--;
+  faceCanvas ??= Object.assign(document.createElement("canvas"), { width: 128, height: 128 });
+  drawFace(faceCanvas.getContext("2d")!, face, anim?.state);
+  const tex = r.makeTexture(faceCanvas);
+  cache.set(key, { tex, used: now });
+  if (cache.size > FACE_CACHE_MAX) {
+    // zwalniamy najdawniej używane klatki (nie te z ostatnich 2 s - mogą być w tej klatce na ekranie)
+    const old = [...cache.entries()].filter(([, e]) => now - e.used > 2000).sort((a, b) => a[1].used - b[1].used);
+    for (const [k, e] of old.slice(0, cache.size - FACE_CACHE_MAX + 24)) {
+      r.deleteTexture(e.tex);
+      cache.delete(k);
+    }
+  }
+  return { tex, key };
+}
+
 export class ApexAvatar {
   x = 0; y = 0; z = 0; ry = 0;
   anim: Anim = "idle";
@@ -36,7 +84,14 @@ export class ApexAvatar {
   private t = Math.random() * 10;
   private look!: Avatar;
   private colors: { head: Rgb; torso: Rgb; arms: Rgb; legs: Rgb } = { head: [1, 1, 1], torso: [1, 1, 1], arms: [1, 1, 1], legs: [1, 1, 1] };
-  private face: WebGLTexture | null = null;
+  /** klucz klatki twarzy pokazanej ostatnio (tekstury są we wspólnej pamięci - nie zwalniamy ich sami) */
+  private faceKey = "";
+  /** klucz klatki, którą twarz chce teraz pokazać */
+  private faceWant = "";
+  private faceAnim: FaceAnimator | null = null;
+  private faceId = "";
+  /** poziom głosu 0..1 - porusza ustami twarzy animowanej */
+  talk = 0;
   private wear: Wear | null = null;
   /** koszulka i spodnie jako tekstury (null = sam kolor) */
   private cloth: { torso: WebGLTexture | null; arms: WebGLTexture | null; legs: WebGLTexture | null } = { torso: null, arms: null, legs: null };
@@ -61,11 +116,12 @@ export class ApexAvatar {
   setLook(a: Avatar) {
     this.look = a;
     this.colors = { head: rgb(a.head), torso: rgb(a.torso), arms: rgb(a.arms), legs: rgb(a.legs) };
-    if (this.face) this.r.deleteTexture(this.face);
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    drawFace(c.getContext("2d")!, a.face);
-    this.face = this.r.makeTexture(c);
+    if (a.face !== this.faceId) {
+      this.faceId = a.face;
+      this.faceAnim = faceAnimatorFor(a.face);
+      this.faceKey = "";
+      this.faceWant = this.faceAnim ? a.face + "|" + this.faceAnim.key : a.face;
+    }
     for (const t of Object.values(this.cloth)) if (t) this.r.deleteTexture(t);
     const shirt = findItem(a.shirt ?? "none")?.cloth;
     const pants = findItem(a.pants ?? "none")?.cloth;
@@ -207,8 +263,6 @@ export class ApexAvatar {
   }
 
   dispose() {
-    if (this.face) this.r.deleteTexture(this.face);
-    this.face = null;
     for (const t of Object.values(this.cloth)) if (t) this.r.deleteTexture(t);
     this.cloth = { torso: null, arms: null, legs: null };
     this.modelToken++;
@@ -232,6 +286,7 @@ export class ApexAvatar {
       this.glbAnim.update(dt, this.anim === "walk" ? 1.15 : 1);
     }
     this.rig = rigFrames(this.animator.update(dt, this.anim, !!this.tool));
+    if (this.faceAnim?.update(dt, this.anim, this.talk)) this.faceWant = this.faceId + "|" + this.faceAnim.key;
   }
 
   draw() {
@@ -270,9 +325,12 @@ export class ApexAvatar {
     if (!hidden) {
       r.drawBox("box", frames.torso.rot, frames.torso.pos, [2 * s, 2 * s, s], tint(C.torso ? [1, 1, 1] : c.torso), 1, 0, C.torso, -2);
       if (!fpv) r.drawBox("box", hr, frames.head.pos, [1.2 * s, 1.2 * s, 1.2 * s], tint(c.head));
-      if (this.face && !fpv) {
+      if (!fpv) {
+        // klatka twarzy ze wspólnej pamięci (gdy nowej nie zdążyliśmy narysować - zostaje poprzednia)
+        const f = faceTexture(r, this.faceId, this.faceAnim, this.faceWant, this.faceKey);
+        this.faceKey = f.key;
         const fo = apply3(hr, [0, 0, -0.61 * s]);
-        r.drawDecal(this.face, hr, [frames.head.pos[0] + fo[0], frames.head.pos[1] + fo[1], frames.head.pos[2] + fo[2]], 1.1 * s, 1.1 * s);
+        r.drawDecal(f.tex, hr, [frames.head.pos[0] + fo[0], frames.head.pos[1] + fo[1], frames.head.pos[2] + fo[2]], 1.1 * s, 1.1 * s);
       }
       for (const [col, j, ct] of [[c.arms, "leftArm", C.arms], [c.arms, "rightArm", C.arms], [c.legs, "leftLeg", C.legs], [c.legs, "rightLeg", C.legs]] as const)
         r.drawBox("box", frames[j].rot, frames[j].pos, [s, 2 * s, s], tint(ct ? [1, 1, 1] : col), 1, 0, ct, -3);

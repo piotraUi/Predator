@@ -736,9 +736,11 @@ export function playScreen(
     hotbar.set(toolDefs(init.inventory));
 
     wrap.append(topbar, chat.box, board, consoleBox, menu, hpBox, hurt, emoteMenu, actionBtn, exitBtn, enterBtn);
-    // czat głosowy ze znajomymi (tylko w grze na serwerze)
+    // czat głosowy ze znajomymi (tylko w grze na serwerze); poziom głosu porusza ustami twarzy animowanych
+    let voiceChat: VoiceChat | null = null;
     if (!params.offline) {
       const voice = new VoiceChat(r, init.you);
+      voiceChat = voice;
       // głos cichnie z odległością, a przy nicku mówiącej osoby pokazuje się 🔊
       voice.volumeFor = (sid) => {
         const rm = remotes.get(sid);
@@ -1266,6 +1268,7 @@ export function playScreen(
           return rm ? { x: rm.model.root.position.x, y: rm.model.root.position.y, z: rm.model.root.position.z, ry: rm.model.root.rotation.y } : null;
         });
       local.anim = anim;
+      local.talk = voiceChat?.talkLevel(init.you) ?? 0;
       local.update(dt);
       local.setFirstPerson(firstPerson);
 
@@ -1313,7 +1316,8 @@ export function playScreen(
 
       // inni gracze - płynne przejście do pozycji z serwera
       const k = Math.min(1, dt * 12);
-      for (const rm of remotes.values()) {
+      for (const [sid, rm] of remotes) {
+        rm.model.talk = voiceChat?.talkLevel(sid) ?? 0;
         const p = rm.model.root.position;
         if (Math.abs(rm.tx - p.x) + Math.abs(rm.ty - p.y) + Math.abs(rm.tz - p.z) > 40) p.set(rm.tx, rm.ty, rm.tz);
         else p.set(p.x + (rm.tx - p.x) * k, p.y + (rm.ty - p.y) * k, p.z + (rm.tz - p.z) * k);

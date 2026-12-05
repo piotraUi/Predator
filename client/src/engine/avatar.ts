@@ -18,6 +18,7 @@ import type { ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose, Tool
 import { AvatarAnimator, HOLD, type Rot3 } from "./avatarAnim.ts";
 import { hexColor } from "./color.ts";
 import { drawFace } from "./face.ts";
+import { faceAnimatorFor, type FaceAnimator } from "./faceAnim.ts";
 import { clothCanvas } from "./clothes.ts";
 import { buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
 import { buildHair, hairFit } from "./hair.ts";
@@ -70,6 +71,11 @@ export class AvatarModel {
   private look: Avatar | null = null;
   private clothTex: DynamicTexture[] = [];
   private faceTex: DynamicTexture;
+  /** twarz animowana (null = zwykła, nieruchoma) */
+  private faceAnim: FaceAnimator | null = null;
+  private faceId = "";
+  /** poziom głosu 0..1 - porusza ustami twarzy animowanej (czat głosowy, podgląd w szatni) */
+  talk = 0;
   private t = 0;
   private dead = false;
   private debris: { mesh: Mesh; v: Vector3; spin: Vector3 }[] = [];
@@ -186,10 +192,18 @@ export class AvatarModel {
     this.torso.material = torso;
     this.limbs.la.mesh.material = this.limbs.ra.mesh.material = arms;
     this.limbs.ll.mesh.material = this.limbs.rl.mesh.material = legs;
-    const ctx = this.faceTex.getContext() as unknown as CanvasRenderingContext2D;
-    drawFace(ctx, a.face);
-    this.faceTex.update();
+    if (a.face !== this.faceId) {
+      this.faceId = a.face;
+      this.faceAnim = faceAnimatorFor(a.face);
+      this.drawFaceTex();
+    }
     this.buildWear(a);
+  }
+
+  private drawFaceTex() {
+    const ctx = this.faceTex.getContext() as unknown as CanvasRenderingContext2D;
+    drawFace(ctx, this.faceId, this.faceAnim?.state);
+    this.faceTex.update();
   }
 
   /** włosy, czapka, plecy i szyja; modele są doczytywane w tle (do tego czasu stare, klockowe) */
@@ -467,6 +481,8 @@ export class AvatarModel {
       const k = this.flashT / 0.3;
       for (const m of this.bodyMats) m.emissiveColor.set(k * 0.8, 0, 0);
     }
+    // twarz animowana: nowa klatka tylko wtedy, gdy obrazek naprawdę się zmienia
+    if (this.faceAnim?.update(dt, this.anim, this.talk) && !this.firstPerson) this.drawFaceTex();
     if (this.anim === "dead") {
       if (!this.dead) this.explode();
       for (const d of this.debris) {
