@@ -1,4 +1,5 @@
 // Ekran gry - łączy się z serwerem, steruje postacią i pokazuje innych graczy.
+import { toolHold } from "./toolHold.ts";
 import { openRoomsWindow } from "./rooms.ts";
 import { PadMenuNav, type PadState } from "../engine/gamepad.ts";
 import { GuiOverlay } from "../ui/guiOverlay.ts";
@@ -8,7 +9,6 @@ import {
   Color3,
   Matrix,
   MeshBuilder,
-  PointerEventTypes,
   PointLight,
   Scene,
   SpotLight,
@@ -718,11 +718,10 @@ export function playScreen(
 
     // przycisk akcji na dotyku (strzał / cios w stronę środka ekranu)
     const actionBtn = h("div", { class: "action-btn hidden" }, icon("sword", 30));
-    actionBtn.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      useTool();
-    });
+    // narzędzie: wciśnięcie używa od razu, trzymanie powtarza po odnowieniu
+    const holdUse = toolHold(canvas, { holding: () => !!hotbar.current, use: (x, y) => useTool(x, y), firstPerson: () => fp });
+    holdUse.button(actionBtn);
+    cleanups.push(() => holdUse.dispose());
 
     const hotbar = new Hotbar(wrap, (id) => {
       const def = id ? (toolsById.get(id) ?? null) : null;
@@ -1019,13 +1018,7 @@ export function playScreen(
       r.send("use", msg);
     }
 
-    scene.onPointerObservable.add((pi) => {
-      if (pi.type !== PointerEventTypes.POINTERTAP || !hotbar.current) return;
-      if ((pi.event as PointerEvent).button !== 0 && (pi.event as PointerEvent).pointerType === "mouse") return;
-      // w pierwszej osobie celujemy zawsze w kropkę na środku (kursor jest schowany albo złapany)
-      if (fp) useTool();
-      else useTool(scene.pointerX, scene.pointerY);
-    });
+    scene.onBeforeRenderObservable.add(() => holdUse.tick());
     r.onMessage("tp", (t: { x: number; y: number; z: number }) => {
       Object.assign(body, t, { vx: 0, vy: 0, vz: 0 });
     });

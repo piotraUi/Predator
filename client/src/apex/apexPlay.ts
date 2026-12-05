@@ -1,6 +1,7 @@
 // Apex (eksperymentalny): ekran gry 3D na własnym silniku WebGL2. Używa tej samej sieci, fizyki (CollisionWorld/stepBody),
 // czatu, GUI i sterowania co silnik Babylon - zmienia się tylko warstwa rysowania. Gry, których Apex jeszcze nie
 // umie (narzędzia, siedzenia, światy z blokami), uruchamiają się w Babylonie (patrz apexUnsupported).
+import { toolHold } from "../game/toolHold.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Ride, type RideHost } from "../game/vehicles.ts";
 import { CollisionWorld, PLAYER_HEIGHT, PLAYER_RADIUS, rayBox, raycastParts, rotationMatrix, stepBody, SWIM_CHEST, waterAt, type Body, type SwimInput } from "../../../shared/physics.ts";
@@ -299,11 +300,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   };
   const pointers = new Map<number, { x: number; y: number }>();
   let pinch = 0;
-  /** tapnięcie (krótkie, bez przesunięcia) = użycie narzędzia w to miejsce ekranu */
-  const taps = new Map<number, { x: number; y: number; t: number; moved: boolean; button: number }>();
   const onDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 2 && e.button !== 0) return;
-    taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, button: e.button });
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try {
       canvas.setPointerCapture(e.pointerId);
@@ -319,8 +317,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const p = pointers.get(e.pointerId);
     if (!p) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    const tp = taps.get(e.pointerId);
-    if (tp && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 8) tp.moved = true;
     p.x = e.clientX; p.y = e.clientY;
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
@@ -336,13 +332,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     look(dx, dy, ((deg * settings.sensitivity) * Math.PI) / 180);
   };
   const onUp = (e: PointerEvent) => {
-    const tp = taps.get(e.pointerId);
-    taps.delete(e.pointerId);
-    if (tp && !tp.moved && performance.now() - tp.t < 400 && e.type === "pointerup" && hotbar.current && (e.pointerType !== "mouse" || tp.button === 0)) {
-      const rc = canvas.getBoundingClientRect();
-      if (firstPerson()) useTool();
-      else useTool(e.clientX - rc.left, e.clientY - rc.top);
-    }
     pointers.delete(e.pointerId);
     pinch = 0;
   };
@@ -566,11 +555,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const lastUse = new Map<string, number>();
   let lastUseAt = 0;
   const actionBtn = h("div", { class: "action-btn hidden" }, icon("sword", 30));
-  actionBtn.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    useTool();
-  });
+  // narzędzie: wciśnięcie używa od razu, trzymanie powtarza po odnowieniu
+  const holdUse = toolHold(canvas, { holding: () => !!hotbar.current, use: (x, y) => useTool(x, y), firstPerson });
+  holdUse.button(actionBtn);
+  cleanups.push(() => holdUse.dispose());
   const hotbar = new Hotbar(wrap, (id) => {
     const def = id ? (toolsById.get(id) ?? null) : null;
     local.setTool(def);
@@ -1152,6 +1140,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       canvas.classList.toggle("fp-mouse", fp && !touchDevice);
       if (!fp && document.pointerLockElement === canvas) document.exitPointerLock();
     }
+    holdUse.tick();
     // gamepad: prawa gałka obraca kamerę
     if (input.pad?.connected && !vr) {
       const sens = dt * 2.6 * settings.sensitivity;
