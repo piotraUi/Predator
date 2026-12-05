@@ -5,6 +5,7 @@ import { guiTemplate, MAX_GUI_ELEMENTS, MAX_GUI_IMAGE, MAX_GUIS, newGuiId, type 
 import { pickFiles } from "../files.ts";
 import { guiScale, renderGuiEl } from "../ui/guiOverlay.ts";
 import { ask, h, toast } from "../ui/dom.ts";
+import { createTreeEditor } from "./guiTreeEditor.ts";
 
 export interface GuiEditorOpts {
   /** lista GUI gry (zmieniana w miejscu) */
@@ -59,6 +60,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
   const elProps = h("div", { class: "ge-props" });
   const addBar = h("div", { class: "ge-addbar" });
 
+  const tree = createTreeEditor({ stage, addBar, props: elProps, changed });
   const close = () => {
     window.removeEventListener("keydown", onKey, true);
     ro.disconnect();
@@ -75,7 +77,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
       h("span", { class: "muted ge-tip" }, "Przeciągnij element, róg zmienia rozmiar. Skrypty: showGui, hideGui, setGuiText, onGuiClick."),
       h("button", { class: "btn primary", style: "margin-left:auto", onClick: close }, "Gotowe"),
     ),
-    h("div", { class: "ge-body" }, h("aside", { class: "ge-left" }, list, guiProps), h("div", { class: "ge-center" }, addBar, stageWrap), h("aside", { class: "ge-right" }, elProps)),
+    h("div", { class: "ge-body" }, h("aside", { class: "ge-left" }, list, tree.outline, guiProps), h("div", { class: "ge-center" }, addBar, stageWrap), h("aside", { class: "ge-right" }, elProps)),
   );
   document.body.append(root);
 
@@ -88,6 +90,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
     stage.style.width = w + "px";
     stage.style.height = (w * 9) / 16 + "px";
     stage.style.setProperty("--gs", guiScale(w, (w * 9) / 16) + "px");
+    if (gui?.tree) tree.fit();
   }
 
   // ---------- lista GUI ----------
@@ -137,6 +140,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
           opt(ic("play"), "Menu gry", "Tytuł i przycisk Graj - widoczne od startu", () => pick("menu", "Menu")),
           opt(ic("window"), "Okienko", "Tytuł, tekst i przycisk OK (pokazujesz skryptem)", () => pick("window", "Okienko")),
           opt(ic("star"), "Licznik w rogu", "Napis zmieniany skryptem (setGuiText)", () => pick("counter", "Licznik")),
+          opt(ic("window"), "Zaawansowane", "Drzewo elementów: skala i piksele, układy, rogi, obwódki, przewijanie", () => pick("advanced", "GUI")),
           opt(ic("rect"), "Puste", "Sam ułożysz elementy", () => pick("empty", "GUI")),
         ),
       ),
@@ -252,6 +256,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
   let drag: { el: GuiEl; mode: "move" | "size"; sx: number; sy: number; x: number; y: number; w: number; h: number; id: number } | null = null;
   const snap = (v: number) => Math.round(v * 2) / 2;
   function renderStage() {
+    if (gui?.tree) return;
     stage.replaceChildren();
     if (!gui) {
       stage.append(h("div", { class: "ge-empty" }, "Wybierz GUI z listy albo dodaj nowe"));
@@ -315,6 +320,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
 
   // ---------- cechy elementu ----------
   function renderProps() {
+    if (gui?.tree) return;
     if (!gui || !sel) {
       elProps.replaceChildren(h("div", { class: "prop-group" }, "Element"), h("p", { class: "panel-hint" }, "Kliknij element na podglądzie, żeby zmienić jego napis, kolory i działanie."));
       return;
@@ -467,6 +473,15 @@ export function openGuiEditor(o: GuiEditorOpts) {
   const onKey = (ev: KeyboardEvent) => {
     const t = ev.target as HTMLElement;
     if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || document.querySelector(".modal-bg")) return;
+    if (gui?.tree && tree.key(ev)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
+    if (ev.key === "Escape") {
+      ev.stopPropagation();
+      return close();
+    }
     if (!sel) return;
     if (ev.key === "Delete" || ev.key === "Backspace") {
       ev.preventDefault();
@@ -480,7 +495,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
       if (ev.key === "ArrowDown") sel.y += s;
       changed();
       renderStage();
-    } else if (ev.key === "Escape") close();
+    }
     ev.stopPropagation();
   };
   window.addEventListener("keydown", onKey, true);
@@ -488,6 +503,8 @@ export function openGuiEditor(o: GuiEditorOpts) {
   function renderAll() {
     renderList();
     renderGuiProps();
+    if (gui?.tree) return tree.show(gui);
+    tree.hide();
     renderAddBar();
     renderStage();
     renderProps();

@@ -207,8 +207,8 @@ export function createClothingRoom(r: ApexRenderer) {
 
   // ---------- odbicie w lustrze ----------
   // druga kamera po drugiej stronie szyby; jej obraz (odwrócony w poziomie) nakładamy na lustro
-  const reflection = canvas2d(256, 512, (c) => ((c.fillStyle = "#3b2f45"), c.fillRect(0, 0, 256, 512)));
-  let glass = r.makeTexture(reflection);
+  // odbicie zostaje na karcie: bez pobierania obrazu i bez tworzenia tekstury od nowa co chwilę
+  const glass = r.makeGrabTexture();
   let tick = 0;
 
   /** co klatkę przed `draw`: odświeża obraz w lustrze (co drugą klatkę); `drawOthers` rysuje postać */
@@ -227,14 +227,10 @@ export function createClothingRoom(r: ApexRenderer) {
       r.render(look);
       r.shadows = shadows;
       r.bloom = bloom;
-      const ctx = reflection.getContext("2d")!;
       const sw = Math.min(r.canvas.width, r.canvas.height / 2);
-      ctx.setTransform(-1, 0, 0, 1, 256, 0);
-      ctx.drawImage(r.canvas, (r.canvas.width - sw) / 2, 0, sw, r.canvas.height, 0, 0, 256, 512);
-      r.deleteTexture(glass);
-      glass = r.makeTexture(reflection);
+      r.grabCanvas(glass, Math.floor((r.canvas.width - sw) / 2), sw);
     }
-    r.drawDecal(glass, MIRROR_ROT, [MIRROR[0] + MIRROR_N[0] * 0.01, MIRROR[1], MIRROR[2] + MIRROR_N[2] * 0.01], 3, 6);
+    r.drawDecal(glass, MIRROR_ROT, [MIRROR[0] + MIRROR_N[0] * 0.01, MIRROR[1], MIRROR[2] + MIRROR_N[2] * 0.01], -3, -6);
   }
 
   return { draw: () => draw(), mirror };

@@ -45,6 +45,10 @@ export const LUA_HELP: [string, string][] = [
   ['setGuiText(player, "Licznik", "Napis", "⭐ 5")', "zmień napis w GUI (nil = wszystkim)"],
   ['isGuiOpen(player, "Menu")', "czy GUI jest otwarte u gracza"],
   ['onGuiClick(function(player, gui, button) ... end)', "gracz kliknął przycisk w GUI (nazwy z edytora GUI)"],
+  ['npcWalk("Zbir", x, y, z, 12)', "NPC idzie prosto do punktu; npcStep(\"Zbir\", x, z, 16, 0.25) = krok po ziemi, ze ścianami (do gonienia w every)"],
+  ["npcHealth(name) · damageNpc(name, ile, player)", "zdrowie NPC (Część: npcHp); onNpcHit(function(npc, player, hp) end), onNpcDied(function(npc, player) end)"],
+  ['onPartClick(function(player, name) end)', "gracz kliknął klocek (albo nacisnął E) - klocek z włączonym kliknięciem"],
+  ['StarterGui.Menu.Okno.Przycisk.Activated:Connect(function(player) end)', "zaawansowane GUI: elementy po nazwie (FindFirstChild, Visible, Text, Position = UDim2.new(...)); PlayerGui(player) zmienia tylko u jednego gracza"],
   ['teleportToPlace(player, "Arena")', "przenieś gracza do innego miejsca gry (Studio → Miejsca)"],
   ['openRooms(player, "Arena", 4)', "okno pokoi (multiplayer): lista, tworzenie i dołączanie; w pokoju gra się na tym poziomie / w tym miejscu"],
   ["getRoom()", "nazwa pokoju, w którym działa serwer (\"\" = zwykły serwer gry)"],
@@ -201,11 +205,11 @@ export const LUA_HELP_2D: [string, string][] = [
 
 /** Grupy funkcji (do pomocy w edytorze i do instrukcji asystenta AI): nazwa grupy -> wzorzec początku funkcji */
 const GROUPS: [string, RegExp][] = [
-  ["Zdarzenia", /^(onPlayer|onTouch|onChat|onRespawn|onDied|onToolUse|onAnswer|onSit|onUnsit|onPurchase|onGuiClick|onClientEvent|onBlock|onLevelEnter|-- skrypt GRACZA)/],
+  ["Zdarzenia", /^(onPlayer|onTouch|onChat|onRespawn|onDied|onToolUse|onAnswer|onSit|onUnsit|onPurchase|onGuiClick|onClientEvent|onNpc|onPartClick|onBlock|onLevelEnter|-- skrypt GRACZA)/],
   ["Czas i timery", /^(every|after|wait|time|local t = every|cooldown|formatTime)/],
   ["Gracze", /^(tryOn|takeOff|setAvatarColor|resetAvatar|kill|teleport|playerName|getPlayers|getPlayerPosition|getPlayerLook|addScore|setSpeed|setJump|setSpeed|giveTool|removeTool|hasTool|damage|heal|getHealth|setCharacter|playAnimation|stopAnimation|chooseCharacter|isOwner|getUserId|kick|setTeam|playerCount|playersNear|topPlayers|hidePlayer|getCoins|setPlayerAnimation|resetPlayerAnimations|autoWalk|setForce|jump|lockCamera|exitGame|setLevel|getLevel|getPlayersOnLevel)/],
-  ["Klocki i obiekty", /^(setColor|setPosition|move|setSize|setVisible|setTransparency|setCollide|getPosition|getSize|getColor|partExists|tweenPart|tweenMove|setPhysics|pushPart|setLabel|setRotation|npcAnimation|setAnimation|setText|hideObject|moveObject|flipObject|showFor|countObjects|createObject|deleteObject|setVisibleFor)/],
-  ["Okienka (GUI)", /^(showGui|setGuiText|isGuiOpen|prompt|speak)/],
+  ["Klocki i obiekty", /^(setColor|setPosition|move|setSize|setVisible|setTransparency|setCollide|getPosition|getSize|getColor|partExists|tweenPart|tweenMove|setPhysics|pushPart|setLabel|setRotation|npcAnimation|setAnimation|setText|hideObject|moveObject|flipObject|showFor|countObjects|createObject|deleteObject|setVisibleFor|npc|damageNpc)/],
+  ["Okienka (GUI)", /^(StarterGui|showGui|setGuiText|isGuiOpen|prompt|speak)/],
   ["Dźwięk, światło, niebo", /^(playSound|playSoundAt|setMusic|setSky|setSkybox|setLight|setHour|getHour|setDayCycle|setWeather|getWeather|setWind|flicker|effect|setBackground|setSkyFor)/],
   ["Zapis i sklep", /^(saveData|loadData|deleteData|saveGlobal|promptPurchase|onPurchase|ownsProduct|openShop|awardBadge)/],
   ["Świat z bloków", /^(getBlock|setBlock|blockAt|getSurface|giveItem|takeItem|spawnMob|explode|setTime)/],

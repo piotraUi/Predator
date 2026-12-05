@@ -37,6 +37,10 @@ export interface ScriptHost {
   playAnimation(player: string, animName: string): void;
   stopAnimation(player: string): void;
   npcAnimation(partName: string, animName: string): void;
+  npcWalk?(partName: string, x: number, y: number, z: number, speed: number): void;
+  npcHealth?(partName: string): number;
+  npcStep?(partName: string, x: number, z: number, speed: number, seconds: number): void;
+  damageNpc?(partName: string, amount: number, by: string): void;
   setSky(color: string): void;
 }
 
@@ -139,7 +143,7 @@ const HOOK_EVERY = 1000;
 const MAX_HOOKS = 300;
 
 const PRELUDE = `
-local handlers = { join = {}, leave = {}, chat = {}, touch = {}, respawn = {}, died = {}, tool = {}, level = {}, answer = {}, purchase = {}, sit = {}, unsit = {}, gui = {}, blockBreak = {}, blockPlace = {} }
+local handlers = { join = {}, leave = {}, chat = {}, touch = {}, respawn = {}, died = {}, tool = {}, level = {}, answer = {}, purchase = {}, sit = {}, unsit = {}, gui = {}, blockBreak = {}, blockPlace = {}, npcHit = {}, npcDied = {}, partClick = {} }
 local tasks = {}
 local now = 0
 
@@ -181,6 +185,11 @@ function onUnsit(fn) table.insert(handlers.unsit, fn) end
 function onPurchase(fn) table.insert(handlers.purchase, fn) end
 -- GUI: onGuiClick(function(player, guiName, buttonName) ... end) - gracz kliknął przycisk w GUI
 function onGuiClick(fn) table.insert(handlers.gui, fn) end
+-- NPC ze zdrowiem: onNpcHit(function(npcName, player, hp) ... end), onNpcDied(function(npcName, player) ... end)
+function onNpcHit(fn) table.insert(handlers.npcHit, fn) end
+function onNpcDied(fn) table.insert(handlers.npcDied, fn) end
+-- klocki do kliknięcia (pole click): onPartClick(function(player, partName) ... end)
+function onPartClick(fn) table.insert(handlers.partClick, fn) end
 -- świat z bloków: onBlockBreak(function(player, x, y, z, block) ... end), onBlockPlace tak samo
 function onBlockBreak(fn) table.insert(handlers.blockBreak, fn) end
 function onBlockPlace(fn) table.insert(handlers.blockPlace, fn) end
@@ -615,6 +624,22 @@ export class LuaEngine {
       h.npcAnimation(this.str(L, 1), lua.lua_isnoneornil(L, 2) ? "" : this.str(L, 2));
       return 0;
     });
+    def("npcWalk", (L) => {
+      h.npcWalk?.(this.str(L, 1), lauxlib.luaL_checknumber(L, 2), lauxlib.luaL_checknumber(L, 3), lauxlib.luaL_checknumber(L, 4), this.numOpt(L, 5, 16));
+      return 0;
+    });
+    def("npcStep", (L) => {
+      h.npcStep?.(this.str(L, 1), lauxlib.luaL_checknumber(L, 2), lauxlib.luaL_checknumber(L, 3), this.numOpt(L, 4, 16), this.numOpt(L, 5, 0.25));
+      return 0;
+    });
+    def("npcHealth", (L) => {
+      lua.lua_pushnumber(L, h.npcHealth?.(this.str(L, 1)) ?? 0);
+      return 1;
+    });
+    def("damageNpc", (L) => {
+      h.damageNpc?.(this.str(L, 1), lauxlib.luaL_checknumber(L, 2), lua.lua_isnoneornil(L, 3) ? "" : this.str(L, 3));
+      return 0;
+    });
     def("setSky", (L) => {
       h.setSky(this.str(L, 1));
       return 0;
@@ -683,8 +708,8 @@ export class LuaEngine {
   }
 
   /** kliknięcie przycisku z edytora GUI (Activated:Connect) */
-  editorClick(gui: string, el: string, player: string) {
-    this.call("__edEvent", gui, el, player);
+  editorClick(gui: string, el: string, player: string, text?: string) {
+    this.call("__edEvent", gui, el, player, text ?? null);
   }
 
   /** Wywołuje zdarzenie ze skryptów (np. "level" dla onLevelEnter) */

@@ -1,7 +1,10 @@
 // GUI gry na ekranie gracza (2D i 3D) - ta sama warstwa rysuje też podgląd w edytorze GUI w Studio.
 // Pozycje w procentach, a wielkość napisów rośnie razem z ekranem (wzorzec: 1280x720).
 import { applyGuiProps, type GuiDef, type GuiEl, type GuiProps } from "../../../shared/gui.ts";
-import type { UiNode } from "../../../shared/scripting/objects.ts";
+import type { GuiNode } from "../../../shared/guiTree.ts";
+import type { EditorGuiHost, UiNode } from "../../../shared/scripting/objects.ts";
+import { GuiRuntime } from "../../../shared/gui.ts";
+import { GuiTreeView } from "./guiTreeView.ts";
 import { h } from "./dom.ts";
 import { UiTreeView } from "./uiTree.ts";
 
@@ -91,11 +94,22 @@ export class GuiOverlay {
   /** GUI tworzone przez skrypty serwera (Instance.new) */
   private scriptUi: UiTreeView;
 
+  /** zaawansowane GUI: warstwa i widok każdego otwartego GUI */
+  private trees = new Map<string, { layer: HTMLElement; view: GuiTreeView }>();
+  /** zmiany zrobione lokalnie przez skrypty gracza (nie widzi ich serwer ani inni) */
+  private local: GuiRuntime;
+  private localOpen = new Map<string, boolean>();
+  private localProps: Record<string, GuiProps> = {};
+  private frame = 0;
+  /** skrypty gracza słuchają kliknięć w elementy GUI z edytora */
+  onLocalClick: ((gui: string, el: string, text?: string) => void) | null = null;
+
   constructor(
     parent: HTMLElement,
     private guis: GuiDef[],
-    private onClick: (gui: string, el: string) => void,
+    private onClick: (gui: string, el: string, text?: string) => void,
   ) {
+    this.local = new GuiRuntime(guis, () => {});
     parent.append(this.el);
     this.scriptUi = new UiTreeView(parent, (id, event, text) => this.onClick("@ui", JSON.stringify([id, event, text ?? ""])));
     this.ro = new ResizeObserver(() => this.resize());
@@ -106,6 +120,41 @@ export class GuiOverlay {
   private resize() {
     const r = this.el.getBoundingClientRect();
     this.el.style.setProperty("--gs", guiScale(r.width || innerWidth, r.height || innerHeight) + "px");
+    if (this.trees.size) this.schedule();
+  }
+
+  private schedule() {
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render();
+    });
+  }
+
+  /** dostęp skryptów gracza do GUI z edytora: zmiany widać tylko na tym urządzeniu */
+  localHost(): EditorGuiHost {
+    const base = this.local.editorHost();
+    return {
+      find: base.find,
+      children: base.children,
+      get: (gui, el, _player, prop) => {
+        if (el === null) return prop === "Enabled" ? this.isOpen(gui) : base.get(gui, el, null, prop);
+        return this.localProps[gui + "/" + el]?.[prop] ?? this.props[gui + "/" + el]?.[prop] ?? base.get(gui, el, null, prop);
+      },
+      set: (gui, el, _player, prop, value) => {
+        if (el === null) this.localOpen.set(gui, value === true);
+        else this.localProps[gui + "/" + el] = { ...this.localProps[gui + "/" + el], [prop]: value };
+        this.schedule();
+      },
+    };
+  }
+
+  private isOpen(id: string) {
+    return this.localOpen.get(id) ?? this.open.has(id);
+  }
+
+  private click(gui: string, el: string, text?: string) {
+    this.onLocalClick?.(gui, el, text);
+    this.onClick(gui, el, text);
   }
 
   /** poziom 2D / miejsce 3D, w którym jest gracz (GUI z "where" tylko tam) */
@@ -116,7 +165,13 @@ export class GuiOverlay {
   }
 
   setState(m: { open?: string[]; text?: Record<string, string>; ui?: UiNode[]; props?: Record<string, GuiProps> }) {
-    this.props = m.props ?? {};
+    // to, co serwer właśnie zmienił, wygrywa z lokalną zmianą
+    const next = m.props ?? {};
+    for (const [key, p] of Object.entries(next))
+      for (const [prop, value] of Object.entries(p))
+        if (JSON.stringify(this.props[key]?.[prop]) !== JSON.stringify(value)) delete this.localProps[key]?.[prop];
+    for (const g of this.guis) if (this.open.has(g.id) !== !!m.open?.includes(g.id)) this.localOpen.delete(g.id);
+    this.props = next;
     if (m.ui) this.scriptUi.update(m.ui);
     this.open = new Set(m.open ?? []);
     this.text = m.text ?? {};
@@ -149,13 +204,56 @@ export class GuiOverlay {
 
   private visible() {
     return this.guis
-      .filter((g) => this.open.has(g.id) && (!g.where || g.where === this.where))
+      .filter((g) => !g.tree && !g.world && this.isOpen(g.id) && (!g.where || g.where === this.where))
       .map((g) => ({ ...g, elements: g.elements.flatMap((e) => applyGuiProps(e, this.props[g.id + "/" + e.id]) ?? []) }));
+  }
+
+  /** otwarte zaawansowane GUI (ekranowe i w świecie) z nałożonymi zmianami skryptów */
+  openTrees(world: boolean): { gui: GuiDef; nodes: GuiNode[] }[] {
+    return this.guis
+      .filter((g) => g.tree && !!g.world === world && this.isOpen(g.id) && (!g.where || g.where === this.where))
+      .map((gui) => ({
+        gui,
+        nodes: gui.tree!.map((n) => {
+          const key = gui.id + "/" + n.id;
+          const a = this.props[key], b = this.localProps[key];
+          return a || b ? { ...n, props: { ...n.props, ...a, ...b } } : n;
+        }),
+      }));
+  }
+
+  treeEvents(gui: GuiDef) {
+    return {
+      click: (n: GuiNode) => this.click(gui.id, n.id),
+      focusLost: (n: GuiNode, text: string) => this.click(gui.id, n.id, text),
+    };
+  }
+
+  private renderTrees() {
+    const list = this.openTrees(false).sort((a, b) => (a.gui.order ?? 0) - (b.gui.order ?? 0));
+    const ids = new Set(list.map((t) => t.gui.id));
+    for (const [id, t] of this.trees)
+      if (!ids.has(id)) {
+        t.layer.remove();
+        this.trees.delete(id);
+      }
+    const r = this.el.getBoundingClientRect();
+    for (const { gui, nodes } of list) {
+      let t = this.trees.get(gui.id);
+      if (!t) {
+        const layer = h("div", { class: "gui-tree" });
+        this.trees.set(gui.id, (t = { layer, view: new GuiTreeView(layer, this.treeEvents(gui)) }));
+      }
+      this.el.append(t.layer);
+      t.layer.style.zIndex = String(Math.max(0, (gui.order ?? 0) + 1000));
+      t.view.render(nodes, r.width || innerWidth, r.height || innerHeight);
+    }
   }
 
   private render() {
     const list = this.visible();
-    this.el.replaceChildren(
+    for (const old of this.el.querySelectorAll(":scope > .gui-root")) old.remove();
+    this.el.append(
       ...list.map((g) => {
         const layer = h("div", { class: "gui-root" + (g.modal ? " gui-modal" : "") });
         for (const e of g.elements) {
@@ -163,7 +261,7 @@ export class GuiOverlay {
           if (e.type === "button")
             node.addEventListener("click", (ev) => {
               ev.stopPropagation();
-              this.onClick(g.id, e.id);
+              this.click(g.id, e.id);
             });
           layer.append(node);
         }
@@ -171,10 +269,12 @@ export class GuiOverlay {
       }),
     );
     this.el.classList.toggle("has-modal", list.some((g) => g.modal));
+    this.renderTrees();
   }
 
   dispose() {
     this.ro.disconnect();
+    cancelAnimationFrame(this.frame);
     this.scriptUi.dispose();
     this.el.remove();
   }

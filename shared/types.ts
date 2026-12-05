@@ -1,8 +1,10 @@
+import type { PartMesh } from "./meshes.ts";
 // Typy wspólne dla serwera i klienta.
 import type { World2D } from "./types2d.ts";
 import type { GuiDef } from "./gui.ts";
 
-export type PartShape = "box" | "sphere" | "cylinder" | "wedge";
+/** cornerwedge = klin narożny (szczyt w rogu +x +z), truss = kratownica, po której można się wspinać */
+export type PartShape = "box" | "sphere" | "cylinder" | "wedge" | "cornerwedge" | "truss";
 /** normal = zwykły klocek, spawn = miejsce pojawienia się, kill = zabija (lawa), bounce = trampolina,
  *  pickup = leży na nim narzędzie, które gracz podnosi dotykając, water = woda (można w niej pływać) */
 export type PartKind = "normal" | "spawn" | "kill" | "bounce" | "pickup" | "npc" | "water" | "seat";
@@ -50,6 +52,8 @@ export interface Part {
   id: string;
   name: string;
   shape: PartShape;
+  /** id siatki z WorldData.meshes - tylko wygląd, kolizje jak dla klocka */
+  mesh?: string;
   kind: PartKind;
   /** środek klocka */
   x: number; y: number; z: number;
@@ -94,6 +98,20 @@ export interface Part {
   dynamic?: boolean;
   /** sprężystość odbić (0 - 1) dla klocka z fizyką */
   bounce?: number;
+  /** klocek do kliknięcia (przycisk, drzwi): z bliska klikasz go albo wciskasz E; skrypt: onPartClick */
+  click?: { text: string; distance: number };
+  /** światło punktowe świecące ze środka klocka */
+  light?: PartLight;
+  /** kind = "npc": zdrowie - można go zranić bronią (brak = nietykalny) */
+  npcHp?: number;
+  /** po ilu sekundach pokonany NPC wraca na miejsce (0 = wcale) */
+  respawn?: number;
+}
+
+export interface PartLight {
+  color: string;
+  range: number;
+  brightness: number;
 }
 
 // ---------- Postacie ----------
@@ -204,6 +222,8 @@ export interface WorldScript {
 
 export interface WorldData {
   parts: Part[];
+  /** własne siatki klocków (Part.mesh), patrz shared/meshes.ts */
+  meshes?: Record<string, PartMesh>;
   scripts: WorldScript[];
   skyColor: string;
   /** gotowe niebo: "day", "night", "sunset"... (bez = zwykły kolor nieba) */

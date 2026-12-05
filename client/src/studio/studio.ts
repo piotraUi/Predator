@@ -81,7 +81,7 @@ const QUICK_COLORS = [
   "#2e7d32", "#29b6f6", "#1e88e5", "#3949ab", "#8e24aa", "#ff66cc", "#8d6e63", "#5d4037",
 ];
 
-const SHAPE_ICONS: Record<PartShape, IconName> = { box: "cube", sphere: "sphere", cylinder: "cylinder", wedge: "wedge" };
+const SHAPE_ICONS: Record<PartShape, IconName> = { box: "cube", sphere: "sphere", cylinder: "cylinder", wedge: "wedge", cornerwedge: "wedge", truss: "layers" };
 const KIND_LABELS: Record<PartKind, string> = {
   normal: "Zwykły",
   spawn: "Spawn (start)",
@@ -2282,7 +2282,7 @@ export function studioScreen(
           ),
         ),
         behaviorsBox(p, upd),
-        field("Kształt", select_(p.shape, [["box", "Klocek"], ["sphere", "Kula"], ["cylinder", "Walec"], ["wedge", "Klin"]], (v) => {
+        field("Kształt", select_(p.shape, [["box", "Klocek"], ["sphere", "Kula"], ["cylinder", "Walec"], ["wedge", "Klin"], ["cornerwedge", "Klin narożny"], ["truss", "Kratownica"]], (v) => {
           pushUndo();
           p.shape = v;
           view.add(p);

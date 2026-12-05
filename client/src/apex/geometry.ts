@@ -120,6 +120,46 @@ export function wedgeMesh(): Mesh {
   return b.done();
 }
 
+/** klin narożny: prostokątna podstawa i szczyt nad rogiem +x +z */
+export function cornerWedgeMesh(): Mesh {
+  const b = new Builder();
+  const A = [-0.5, -0.5, -0.5], B = [0.5, -0.5, -0.5], C = [-0.5, -0.5, 0.5], D = [0.5, -0.5, 0.5], T = [0.5, 0.5, 0.5];
+  const face = (pts: number[][], n: number[]) => {
+    const ids = pts.map((p, k) => b.vert(p, n, k === 0 || k === 3 ? 0 : 1, k < 2 ? 0 : 1));
+    if (ids.length === 4) b.quad(ids[0], ids[1], ids[2], ids[3]);
+    else b.tri(ids[0], ids[1], ids[2]);
+  };
+  const s = Math.SQRT1_2;
+  face([A, B, D, C], [0, -1, 0]);
+  face([B, D, T], [1, 0, 0]);
+  face([C, D, T], [0, 0, 1]);
+  face([A, B, T], [0, s, -s]);
+  face([A, C, T], [-s, s, 0]);
+  return b.done();
+}
+
+/** kratownica: cztery słupki i szczeble co ćwierć wysokości */
+export function trussMesh(): Mesh {
+  const verts: number[] = [];
+  const index: number[] = [];
+  const cube = boxMesh();
+  const add = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    const base = verts.length / 8;
+    const v = cube.verts;
+    for (let i = 0; i < v.length; i += 8) verts.push(v[i] * sx + x, v[i + 1] * sy + y, v[i + 2] * sz + z, v[i + 3], v[i + 4], v[i + 5], v[i + 6], v[i + 7]);
+    for (const k of cube.index) index.push(k + base);
+  };
+  const t = 0.14;
+  const e = 0.5 - t / 2;
+  for (const x of [-e, e]) for (const z of [-e, e]) add(x, 0, z, t, 1, t);
+  for (let i = 0; i <= 8; i++) {
+    const y = -0.5 + t / 8 + (i * (1 - t / 4)) / 8;
+    for (const z of [-e, e]) add(0, y, z, 1 - t * 2, t / 4, t);
+    for (const x of [-e, e]) add(x, y, 0, t, t / 4, 1 - t * 2);
+  }
+  return { verts: new Float32Array(verts), index: new Uint16Array(index) };
+}
+
 /** półkula (górna połowa kuli o średnicy 1, podstawa na y = 0) - czapki */
 export function hemiMesh(seg = 20): Mesh {
   const b = new Builder();

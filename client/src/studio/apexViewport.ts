@@ -1,6 +1,7 @@
 // Studio na silniku Apex: cały widoczny obraz (klocki, teren, niebo, światło, NPC, napisy, narzędzia do podniesienia,
 // siatka, ramki i obrys) rysuje Apex na płótnie pod spodem. Płótno Babylona nad nim jest przezroczyste i zostaje
 // tylko do klikania i gizm. Klocki w Babylonie piszą samą głębię - dalej da się je klikać.
+import { registerWorldMeshes } from "../apex/worldMeshes.ts";
 import { Color4, CreateScreenshotUsingRenderTargetAsync, StandardMaterial, type AbstractMesh, type ArcRotateCamera, type Engine, type Mesh, type Scene } from "@babylonjs/core";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { findSkybox } from "../../../shared/skybox.ts";
@@ -52,6 +53,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   canvas.style.background = "transparent";
   rend.setQuality(TIERS[detectTier(rend.gl).start], true);
   const fx = new Particles();
+  registerWorldMeshes(rend, o.data().meshes);
 
   // ---------- Babylon jako przezroczysta warstwa narzędzi ----------
   const ghost = new StandardMaterial("apex-ghost", scene);

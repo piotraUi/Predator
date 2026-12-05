@@ -109,6 +109,13 @@ function sdfLocal(b: Box, x: number, y: number, z: number): number {
       const slope = (y * hz - z * hy) / Math.hypot(hz, hy);
       return Math.max(box, slope);
     }
+    case "cornerwedge": {
+      // dwa skosy: wznosi się w stronę +z i +x, szczyt w rogu
+      const box = boxSdf(x, y, z, hx, hy, hz);
+      const toZ = (y * hz - z * hy) / Math.hypot(hz, hy);
+      const toX = (y * hx - x * hy) / Math.hypot(hx, hy);
+      return Math.max(box, toZ, toX);
+    }
     default:
       return boxSdf(x, y, z, hx, hy, hz);
   }
@@ -446,6 +453,17 @@ function swimPhysics(world: CollisionWorld, body: Body, dt: number, gravity: num
   return true;
 }
 
+export const CLIMB_SPEED = 14;
+
+/** czy tuż przed graczem (w kierunku dx, dz) jest kratownica */
+export function touchesTruss(boxes: Iterable<Box>, body: { x: number; y: number; z: number }, dx: number, dz: number) {
+  for (const b of boxes) {
+    if (b.part.shape !== "truss") continue;
+    for (const h of SPHERES) if (sdf(b, body.x + dx * 0.3, body.y + h, body.z + dz * 0.3) < PLAYER_RADIUS + 0.1) return true;
+  }
+  return false;
+}
+
 /** Przesuwa postać o jeden krok czasu z kolizjami. */
 /** swim = null: bez pływania (np. pojazdy) */
 export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity: number, swim?: SwimInput | null): StepResult {
@@ -472,6 +490,10 @@ export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity:
   for (const b of vox) near.add(b);
   const solids = [...near].filter((b) => b.part.collide);
   const terr = world.terrain;
+
+  // kratownica (truss): idąc na nią, wspinamy się
+  const moving = Math.hypot(body.vx, body.vz);
+  if (moving > 1 && !swim?.up && touchesTruss(solids, body, body.vx / moving, body.vz / moving)) body.vy = Math.max(body.vy, CLIMB_SPEED);
 
   const wasGrounded = body.onGround;
   body.onGround = false;

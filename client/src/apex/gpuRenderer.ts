@@ -7,7 +7,7 @@ import { TERRAIN_MATERIALS, type TerrainGrid } from "../../../shared/terrain.ts"
 import type { Part, WeatherId } from "../../../shared/types.ts";
 import { partTextureCanvas } from "../engine/partTextures.ts";
 import { OVERCAST, skyAt } from "./atmosphere.ts";
-import { boxMesh, cylinderMesh, frustumMesh, hemiMesh, sphereMesh, torusMesh, wedgeMesh, type Mesh } from "./geometry.ts";
+import { boxMesh, cylinderMesh, frustumMesh, hemiMesh, sphereMesh, torusMesh, wedgeMesh, cornerWedgeMesh, trussMesh, type Mesh } from "./geometry.ts";
 import { invert, lookAt, multiply, ortho, perspective, type Mat4, type V3 } from "./math.ts";
 import { TIERS, type QualityTier, type TierId } from "./quality.ts";
 import { GRASS_CHUNK } from "./nature.ts";
@@ -769,7 +769,7 @@ export class GpuRenderer {
     this.white = { tex: wt, view: wt.createView(), repeat: false, id: ++this.texCounter };
 
     this.makeShadow(this.shadowSize);
-    for (const [k, m] of [["box", boxMesh()], ["sphere", sphereMesh()], ["cylinder", cylinderMesh()], ["wedge", wedgeMesh()]] as const) this.meshes.set(k, this.makeMesh(m));
+    for (const [k, m] of [["box", boxMesh()], ["sphere", sphereMesh()], ["cylinder", cylinderMesh()], ["wedge", wedgeMesh()], ["cornerwedge", cornerWedgeMesh()], ["truss", trussMesh()]] as const) this.meshes.set(k, this.makeMesh(m));
     this.quad = this.makeMesh({
       verts: new Float32Array([-0.5, -0.5, 0, 0, 0, -1, 0, 0, 0.5, -0.5, 0, 0, 0, -1, 1, 0, 0.5, 0.5, 0, 0, 0, -1, 1, 1, -0.5, 0.5, 0, 0, 0, -1, 0, 1]),
       index: new Uint16Array([0, 1, 2, 0, 2, 3]),
@@ -1133,7 +1133,13 @@ export class GpuRenderer {
   private isTransparent(p: Part) {
     return p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
   }
-  addPart(p: Part, rot: number[]) {
+  /** klocek z własną siatką rysuje się nią zamiast swoim kształtem */
+  private shaped(p: Part): Part {
+    return p.mesh && this.meshes.has("mesh:" + p.mesh) ? { ...p, shape: ("mesh:" + p.mesh) as Part["shape"] } : p;
+  }
+
+  addPart(part: Part, rot: number[]) {
+    const p = this.shaped(part);
     this.removePart(p.id);
     if (p.transparency >= 0.999) return;
     const t = this.isTransparent(p);
@@ -1143,11 +1149,12 @@ export class GpuRenderer {
     this.writePart(batch.data, index * STRIDE, p, rot);
     this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") });
   }
-  updatePart(p: Part, rot: number[]) {
+  updatePart(part: Part, rot: number[]) {
+    const p = this.shaped(part);
     const s = this.statics.get(p.id);
     const t = this.isTransparent(p);
     const tex = p.texture ? (this.texFor(p.texture) as unknown as GTex | null) : null;
-    if (!s || s.key !== p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addPart(p, rot);
+    if (!s || s.key !== p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addPart(part, rot);
     this.writePart(s.batch.data, s.index * STRIDE, p, rot);
     s.batch.dirty = true;
   }

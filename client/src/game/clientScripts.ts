@@ -1,7 +1,7 @@
 // Skrypty gracza (Lua działające w przeglądarce): efekty, klawisze i rozmowa z serwerem przez zdarzenia.
 // Tylko kosmetyka i wejście gracza - świat zmienia wyłącznie serwer, a każde fireServer jest tam sprawdzane i ograniczane.
 import type { LuaValue, ScriptHost } from "../../../shared/scripting/lua.ts";
-import { installObjects, UiTree } from "../../../shared/scripting/objects.ts";
+import { installObjects, UiTree, type EditorGuiHost } from "../../../shared/scripting/objects.ts";
 import { h, toast } from "../ui/dom.ts";
 import { UiTreeView } from "../ui/uiTree.ts";
 import type { GameConnection } from "./connection.ts";
@@ -10,6 +10,8 @@ export interface ClientScriptCtx {
   conn: GameConnection;
   scripts: { name: string; source: string }[];
   container: HTMLElement;
+  /** GUI z edytora (skrypt gracza może je czytać i zmieniać u siebie) */
+  gui?: () => { localHost(): EditorGuiHost; onLocalClick: ((gui: string, el: string, text?: string) => void) | null };
   myName: string;
   myPos(): [number, number, number];
   say(text: string): void;
@@ -70,15 +72,33 @@ export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientSc
       bannerTimer = window.setTimeout(() => banner.classList.add("hidden"), Math.min(30, Math.max(0.5, typeof secs === "number" ? secs : 3)) * 1000);
     },
     myName: () => ctx.myName,
+    getFps: () => fps,
     myPos: () => ctx.myPos(),
     setLightLocal: (b, fog) => ctx.setLight(typeof b === "number" ? b : undefined, typeof fog === "number" ? fog : undefined),
     setSkyLocal: (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) && ctx.setSky(c),
     setSkyboxLocal: (id) => ctx.setSkybox(String(id ?? "")),
     playSoundLocal: (name) => ctx.playSound(String(name ?? "")),
   });
+  // klatki na sekundę (licznik FPS w GUI)
+  let fps = 0;
+  let frames = 0;
+  let since = performance.now();
+  let raf = 0;
+  const countFrame = (now: number) => {
+    frames++;
+    if (now - since >= 1000) {
+      fps = Math.round((frames * 1000) / (now - since));
+      frames = 0;
+      since = now;
+    }
+    raf = requestAnimationFrame(countFrame);
+  };
+  raf = requestAnimationFrame(countFrame);
   const ui = new UiTree();
   const view = new UiTreeView(ctx.container, (id, event, text) => engine.uiEvent(id, event, ctx.myName, text ?? ""));
-  installObjects(engine, { ui, moduleSource: (name) => ctx.scripts.find((s) => s.name === name)?.source });
+  const layer = ctx.gui?.();
+  if (layer) layer.onLocalClick = (g, e, text) => engine.editorClick(g, e, ctx.myName, text);
+  installObjects(engine, { ui, editor: layer?.localHost(), moduleSource: (name) => ctx.scripts.find((s) => s.name === name)?.source });
   const flushUi = () => {
     if (!ui.dirty) return;
     ui.dirty = false;
@@ -102,10 +122,12 @@ export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientSc
   return {
     dispose() {
       clearInterval(timer);
+      cancelAnimationFrame(raf);
       clearTimeout(bannerTimer);
       window.removeEventListener("keydown", onKey);
       banner.remove();
       view.dispose();
+      if (layer) layer.onLocalClick = null;
       engine.close();
     },
   };

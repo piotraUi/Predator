@@ -1,6 +1,8 @@
 // Rysowanie GUI tworzonego przez skrypty (Instance.new). Elementy zostają w DOM między
 // aktualizacjami, więc pole tekstowe nie traci kursora, a lista nie wraca na górę.
 import type { UiNode } from "../../../shared/scripting/objects.ts";
+import { MODIFIER_CLASSES, TREE_CLASSES, type GuiNode } from "../../../shared/guiTree.ts";
+import { GuiTreeView } from "./guiTreeView.ts";
 import { guiScale } from "./guiOverlay.ts";
 import { h } from "./dom.ts";
 
@@ -19,6 +21,9 @@ export class UiTreeView {
   private els = new Map<number, HTMLElement>();
   private seen = new Map<number, string>();
   private ro: ResizeObserver;
+  /** ScreenGui z nowymi klasami (UICorner, UIGridLayout...) rysuje silnik układu jak w Robloxie */
+  private rich = new Map<number, { layer: HTMLElement; view: GuiTreeView }>();
+  private last: UiNode[] = [];
 
   constructor(
     parent: HTMLElement,
@@ -29,11 +34,49 @@ export class UiTreeView {
     this.ro = new ResizeObserver(() => {
       const r = this.el.getBoundingClientRect();
       this.el.style.setProperty("--gs", guiScale(r.width || innerWidth, r.height || innerHeight) + "px");
+      if (this.rich.size) this.update(this.last);
     });
     this.ro.observe(this.el);
   }
 
-  update(nodes: UiNode[]) {
+  /** wydziela ScreenGui korzystające z układu zaawansowanego i rysuje je; zwraca resztę */
+  private updateRich(all: UiNode[]): UiNode[] {
+    this.last = all;
+    const byId = new Map(all.map((n) => [n.id, n]));
+    const rootOf = (n: UiNode) => {
+      let at = n;
+      for (let up = byId.get(at.parent); up; up = byId.get(at.parent)) at = up;
+      return at.id;
+    };
+    const simple = ["UIListLayout"];
+    const roots = new Set(all.filter((n) => !simple.includes(n.cls) && ((MODIFIER_CLASSES as readonly string[]).includes(n.cls) || n.cls === "CanvasGroup")).map(rootOf));
+    for (const [id, r] of this.rich)
+      if (!roots.has(id)) {
+        r.layer.remove();
+        this.rich.delete(id);
+      }
+    const rect = this.el.getBoundingClientRect();
+    const w = rect.width || innerWidth, ht = rect.height || innerHeight;
+    for (const id of roots) {
+      let r = this.rich.get(id);
+      if (!r) {
+        const layer = h("div", { class: "gui-tree" });
+        this.el.append(layer);
+        const event = (kind: "Activated" | "FocusLost") => (n: GuiNode, text?: string) => this.onEvent(Number(n.id), kind, text);
+        this.rich.set(id, (r = { layer, view: new GuiTreeView(layer, { click: event("Activated"), focusLost: event("FocusLost") }) }));
+      }
+      const root = byId.get(id)!;
+      const nodes = all
+        .filter((n) => rootOf(n) === id && TREE_CLASSES.includes(n.cls))
+        .map((n): GuiNode => ({ id: String(n.id), cls: n.cls, name: String(n.props.Name ?? n.cls), props: n.props, ...(n.parent > 0 && byId.get(n.parent)?.cls !== "ScreenGui" ? { parent: String(n.parent) } : {}) }));
+      r.layer.style.display = root.props.Enabled === false ? "none" : "";
+      r.view.render(nodes, w, ht, guiScale(w, ht));
+    }
+    return all.filter((n) => !roots.has(rootOf(n)));
+  }
+
+  update(all: UiNode[]) {
+    const nodes = this.updateRich(all);
     const ids = new Set(nodes.map((n) => n.id));
     for (const [id, el] of this.els)
       if (!ids.has(id)) {

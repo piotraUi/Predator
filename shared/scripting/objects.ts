@@ -2,7 +2,7 @@
 // Działa na serwerze (gry 3D i 2D) i w skryptach gracza (tylko GUI i require).
 import { cleanLuaValue, type LuaEngine, type LuaValue } from "./lua.ts";
 
-export const UI_CLASSES = ["ScreenGui", "Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "UIListLayout"] as const;
+export const UI_CLASSES = ["ScreenGui", "Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "UIListLayout", "UICorner", "UIStroke", "UIGradient", "UIPadding", "UIScale", "UIGridLayout", "UIPageLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "CanvasGroup", "ViewportFrame"] as const;
 export const MAX_UI_NODES = 400;
 
 export interface UiNode {
@@ -87,7 +87,8 @@ export interface PartHost {
 /** elementy GUI z edytora Studia (tylko serwer) */
 export interface EditorGuiHost {
   /** [id GUI, id elementu] po nazwie; gui = null szuka samego GUI */
-  find(gui: string | null, name: string): [string] | [string, string] | null;
+  find(gui: string | null, name: string, parent?: string | null): [string] | [string, string] | null;
+  children?(gui: string, parent: string | null): string[];
   get(gui: string, el: string | null, player: string | null, prop: string): LuaValue | undefined;
   set(gui: string, el: string | null, player: string | null, prop: string, value: LuaValue): void;
 }
@@ -165,16 +166,33 @@ end
 -- GUI z edytora Studia: StarterGui.Menu.Graj (wszyscy) albo player.PlayerGui.Menu.Graj (jeden gracz)
 local wrapEditor
 local editorMethods = {}
-function editorMethods.FindFirstChild(self, name)
-  if rawget(self, "__el") or not __edFind then return nil end
-  local gui, el = __edFind(rawget(self, "__gui"), name)
-  return gui and wrapEditor(gui, el, rawget(self, "__owner")) or nil
+function editorMethods.FindFirstChild(self, name, recursive)
+  if not __edFind then return nil end
+  local gui, el = __edFind(rawget(self, "__gui"), name, rawget(self, "__el"))
+  if gui then return wrapEditor(gui, el, rawget(self, "__owner")) end
+  if recursive then
+    for _, child in ipairs(editorMethods.GetChildren(self)) do
+      local found = editorMethods.FindFirstChild(child, name, true)
+      if found then return found end
+    end
+  end
+  return nil
+end
+editorMethods.WaitForChild = function(self, name) return editorMethods.FindFirstChild(self, name) end
+function editorMethods.GetChildren(self)
+  local out = {}
+  if not __edChildren then return out end
+  for _, id in ipairs(__edChildren(rawget(self, "__gui"), rawget(self, "__el")) or {}) do
+    out[#out + 1] = wrapEditor(rawget(self, "__gui"), id, rawget(self, "__owner"))
+  end
+  return out
 end
 local editorMeta = {
   __index = function(self, k)
     if editorMethods[k] then return editorMethods[k] end
     local gui, el, owner = rawget(self, "__gui"), rawget(self, "__el"), rawget(self, "__owner")
-    if k == "Activated" and el then return signal("ed" .. gui .. "/" .. el) end
+    if (k == "Activated" or k == "MouseButton1Click") and el then return signal("ed" .. gui .. "/" .. el) end
+    if k == "FocusLost" and el then return signal("fl" .. gui .. "/" .. el) end
     local v = __edGet(gui, el, owner, k)
     if v ~= nil then return v end
     return editorMethods.FindFirstChild(self, k)
@@ -184,8 +202,9 @@ local editorMeta = {
 wrapEditor = function(gui, el, owner)
   return setmetatable({ __gui = gui, __el = el, __owner = owner }, editorMeta)
 end
-function __edEvent(gui, el, player)
+function __edEvent(gui, el, player, text)
   for _, fn in ipairs(signals["ed" .. gui .. "/" .. el] or {}) do spawn(fn, player) end
+  if text ~= nil then for _, fn in ipairs(signals["fl" .. gui .. "/" .. el] or {}) do spawn(fn, player, text) end end
 end
 local function findInRoot(self, name)
   local made = uiMethods.FindFirstChild(self, name)
@@ -376,7 +395,8 @@ export function installObjects(engine: LuaEngine, o: ObjectOptions) {
       __edGet: (gui, el, player, prop) => editor.get(s(gui), opt(el), opt(player), s(prop)) ?? null,
       __edSet: (gui, el, player, prop, value) => editor.set(s(gui), opt(el), opt(player), s(prop), value),
     });
-    engine.defineMulti("__edFind", (gui, name) => editor.find(opt(gui), s(name)) ?? [null]);
+    engine.defineMulti("__edFind", (gui, name, parent) => editor.find(opt(gui), s(name), opt(parent)) ?? [null]);
+    engine.defineFunctions({ __edChildren: (gui, parent) => editor.children?.(s(gui), opt(parent)) ?? [] });
   }
   engine.defineModuleLoader(o.moduleSource);
   engine.runScript("obiekty", PRELUDE);

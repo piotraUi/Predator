@@ -1,6 +1,7 @@
 // Studio: podgląd Apexa w oknie edytora. Pokazuje świat tak, jak zobaczą go gracze (cienie, woda z odbiciem, trawa, drzewa, niebo,
 // pora dnia i pogoda), z obracaną kamerą, oraz edytory na żywo: niebo i światło, pora dnia i pogoda, przyroda i cząsteczki.
 // Zmiany trafiają od razu do danych gry (z cofaniem) i do podglądu.
+import { registerWorldMeshes } from "../apex/worldMeshes.ts";
 import { ic } from "./glyphs.ts";
 import { SKYBOXES, findSkybox } from "../../../shared/skybox.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
@@ -65,6 +66,7 @@ export function openApexPreview(host: PreviewHost): () => void {
   };
   const loadWorld = () => {
     rend.clearParts();
+    registerWorldMeshes(rend, data.meshes);
     terrain = TerrainGrid.decode(data.terrain);
     rend.setTerrain(terrain);
     rend.setGrass(terrain && data.nature?.grass !== false ? buildGrass(terrain, 120_000) : []);

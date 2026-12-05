@@ -4,6 +4,7 @@
 
 import { cleanLuaValue, type LuaValue } from "./scripting/lua.ts";
 import { UiTree, type UiNode } from "./scripting/objects.ts";
+import { cleanProp, isButton, sanitizeTree, type GuiNode } from "./guiTree.ts";
 
 export type GuiElType = "frame" | "text" | "button" | "image";
 /**
@@ -67,6 +68,29 @@ export interface GuiDef {
   /** przyciemnia grę pod spodem (np. menu, sklep) */
   modal?: boolean;
   elements: GuiEl[];
+  /** zaawansowane GUI: drzewo elementów jak w Robloxie (shared/guiTree.ts); wtedy elements jest puste */
+  tree?: GuiNode[];
+  /** kolejność warstw (większa = bliżej gracza) */
+  order?: number;
+  /** GUI w świecie zamiast na ekranie: tabliczka nad klockiem (billboard) albo na jego ścianie (surface) */
+  world?: GuiWorld;
+}
+
+export const GUI_FACES = ["Front", "Back", "Left", "Right", "Top", "Bottom"] as const;
+export interface GuiWorld {
+  type: "billboard" | "surface";
+  /** id klocka */
+  part: string;
+  /** surface: ściana klocka */
+  face?: (typeof GUI_FACES)[number];
+  /** billboard: rozmiar w studach i pikselach (jak UDim2) */
+  size?: { sw: number; ow: number; sh: number; oh: number };
+  /** surface: ile pikseli GUI na jednostkę świata */
+  ppu?: number;
+  /** przesunięcie w górę (billboard) */
+  up?: number;
+  alwaysOnTop?: boolean;
+  maxDistance?: number;
 }
 
 /** zmiany wyglądu elementu z edytora zrobione przez skrypt (nazwy jak w Robloxie) */
@@ -96,7 +120,8 @@ export function applyGuiProps(el: GuiEl, p: GuiProps | undefined): GuiEl | null 
   return out;
 }
 
-export const MAX_GUIS = 40;
+export const MAX_GUIS = 160;
+export const MAX_TOTAL_GUI_NODES = 6000;
 export const MAX_GUI_ELEMENTS = 60;
 export const MAX_GUI_IMAGE = 400_000;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -149,6 +174,7 @@ function sanitizeEl(raw: unknown): GuiEl {
 export function sanitizeGuis(raw: unknown): GuiDef[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   let images = 0;
+  let nodes = 0;
   const out = raw.slice(0, MAX_GUIS).map((r): GuiDef => {
     const g = obj(r);
     const elements = (Array.isArray(g.elements) ? g.elements.slice(0, MAX_GUI_ELEMENTS) : []).map(sanitizeEl);
@@ -161,15 +187,46 @@ export function sanitizeGuis(raw: unknown): GuiDef[] | undefined {
     const def: GuiDef = { id: str(g.id, 40) || newGuiId(), name: str(g.name, 40).trim() || "GUI", open: g.open === true, elements };
     if (typeof g.where === "string" && g.where) def.where = g.where.slice(0, 40);
     if (g.modal === true) def.modal = true;
+    const tree = sanitizeTree(g.tree);
+    if (tree) {
+      def.tree = tree.slice(0, Math.max(0, MAX_TOTAL_GUI_NODES - nodes));
+      nodes += def.tree.length;
+    }
+    if (typeof g.order === "number") def.order = Math.round(num(g.order, -1000, 1000, 0));
+    const w = obj(g.world);
+    if ((w.type === "billboard" || w.type === "surface") && typeof w.part === "string") {
+      const s = obj(w.size);
+      def.world = {
+        type: w.type,
+        part: w.part.slice(0, 40),
+        ...(GUI_FACES.includes(w.face as never) ? { face: w.face as GuiWorld["face"] } : {}),
+        ...(w.size ? { size: { sw: num(s.sw, 0, 500, 0), ow: num(s.ow, -2000, 2000, 0), sh: num(s.sh, 0, 500, 0), oh: num(s.oh, -2000, 2000, 0) } } : {}),
+        ...(w.ppu !== undefined ? { ppu: num(w.ppu, 1, 200, 50) } : {}),
+        ...(w.up !== undefined ? { up: num(w.up, -100, 100, 0) } : {}),
+        ...(w.alwaysOnTop === true ? { alwaysOnTop: true } : {}),
+        ...(w.maxDistance !== undefined ? { maxDistance: num(w.maxDistance, 0, 5000, 500) } : {}),
+      };
+    }
     return def;
   });
   return out.length ? out : undefined;
 }
 
 /** gotowe szablony w edytorze GUI */
-export function guiTemplate(kind: "empty" | "menu" | "window" | "counter", name: string): GuiDef {
+export function guiTemplate(kind: "empty" | "menu" | "window" | "counter" | "advanced", name: string): GuiDef {
   const el = (e: Partial<GuiEl> & Pick<GuiEl, "type" | "name">): GuiEl => ({ id: newGuiId(), x: 10, y: 10, w: 20, h: 10, ...e });
   const g: GuiDef = { id: newGuiId(), name, open: false, elements: [] };
+  if (kind === "advanced") {
+    const ud = (xs: number, xo: number, ys: number, yo: number) => ({ X: { Scale: xs, Offset: xo }, Y: { Scale: ys, Offset: yo } });
+    const win = newGuiId();
+    g.open = true;
+    g.tree = [
+      { id: win, cls: "Frame", name: "Okno", props: { AnchorPoint: { X: 0.5, Y: 0.5 }, Position: ud(0.5, 0, 0.5, 0), Size: ud(0.4, 0, 0.4, 0), BackgroundColor3: "#1f2127" } },
+      { id: newGuiId(), cls: "UICorner", name: "UICorner", parent: win, props: { CornerRadius: { Scale: 0, Offset: 16 } } },
+      { id: newGuiId(), cls: "TextButton", name: "Przycisk", parent: win, props: { AnchorPoint: { X: 0.5, Y: 1 }, Position: ud(0.5, 0, 1, -16), Size: ud(0.5, 0, 0, 48), Text: "OK", TextSize: 24, TextColor3: "#ffffff", BackgroundColor3: "#3a86ff" } },
+    ];
+    return g;
+  }
   if (kind === "menu") {
     g.open = true;
     g.modal = true;
@@ -233,17 +290,36 @@ export class GuiRuntime {
   editorHost() {
     const element = (gui: string, el: string | null) => this.guis.find((g) => g.id === gui)?.elements.find((e) => e.id === el);
     return {
-      find: (gui: string | null, name: string): [string] | [string, string] | null => {
+      find: (gui: string | null, name: string, parent: string | null = null): [string] | [string, string] | null => {
         if (gui === null) {
           const g = this.guis.find((x) => x.name === name);
           return g ? [g.id] : null;
         }
-        const e = this.guis.find((g) => g.id === gui)?.elements.find((x) => x.name === name);
+        const g = this.guis.find((x) => x.id === gui);
+        if (g?.tree) {
+          const n = g.tree.find((x) => x.name === name && (x.parent ?? null) === parent);
+          return n ? [gui, n.id] : null;
+        }
+        const e = parent ? undefined : g?.elements.find((x) => x.name === name);
         return e ? [gui, e.id] : null;
+      },
+      children: (gui: string, parent: string | null): string[] => {
+        const g = this.guis.find((x) => x.id === gui);
+        if (g?.tree) return g.tree.filter((x) => (x.parent ?? null) === parent).map((x) => x.id);
+        return parent ? [] : (g?.elements.map((e) => e.id) ?? []);
       },
       get: (gui: string, el: string | null, player: string | null, prop: string): LuaValue | undefined => {
         const g = this.guis.find((x) => x.id === gui);
         if (!g) return undefined;
+        const node = g.tree?.find((n) => n.id === el);
+        if (node) {
+          if (prop === "Name") return node.name;
+          if (prop === "ClassName") return node.cls;
+          const key = gui + "/" + node.id;
+          const set = (player ? this.ownProps.get(player)?.[key]?.[prop] : undefined) ?? this.allProps[key]?.[prop] ?? node.props[prop];
+          if (set !== undefined) return set;
+          return prop === "Visible" ? true : prop === "Text" ? "" : undefined;
+        }
         const e = element(gui, el);
         if (prop === "Name") return e ? e.name : g.name;
         if (!e) return prop === "Enabled" ? (player ? !!this.open.get(player)?.has(g.id) : g.open) : undefined;
@@ -268,17 +344,18 @@ export class GuiRuntime {
           for (const sid of targets) this.setOpen(sid, gui, value === true);
           return;
         }
-        const e = element(gui, el);
+        const node = this.guis.find((x) => x.id === gui)?.tree?.find((n) => n.id === el);
+        const e = node ?? element(gui, el);
         if (!e) return;
-        if (!EDITOR_PROPS.includes(prop)) throw new Error(`tej właściwości elementu z edytora nie można zmienić: ${prop} (można: ${EDITOR_PROPS.join(", ")})`);
+        if (!node && !EDITOR_PROPS.includes(prop)) throw new Error(`tej właściwości elementu z edytora nie można zmienić: ${prop} (można: ${EDITOR_PROPS.join(", ")})`);
         const key = gui + "/" + e.id;
-        if (prop === "Text") {
+        if (prop === "Text" && !node) {
           const text = String(value ?? "").slice(0, 300);
           if (!player) this.allText[key] = text;
           for (const sid of targets) this.setText(sid, gui, e.id, text);
           return;
         }
-        const clean = cleanLuaValue(value, prop === "Image" ? 400_000 : 100);
+        const clean = node ? cleanProp(prop, value) : cleanLuaValue(value, prop === "Image" ? 400_000 : 100);
         if (player) {
           let own = this.ownProps.get(player);
           if (!own) this.ownProps.set(player, (own = {}));
@@ -336,6 +413,12 @@ export class GuiRuntime {
 
   setText(sid: string, guiName: string, elName: string, text: string) {
     const g = this.find(guiName);
+    const node = g?.tree?.find((n) => n.name === elName && n.props.Text !== undefined) ?? g?.tree?.find((n) => n.id === elName);
+    if (g && node) {
+      if (!this.open.has(sid)) return false;
+      this.editorHost().set(g.id, node.id, sid, "Text", text.slice(0, 2000));
+      return true;
+    }
     const el = g?.elements.find((e) => e.name === elName) ?? g?.elements.find((e) => e.id === elName);
     if (!g || !el || !this.open.has(sid)) return false;
     let t = this.texts.get(sid);
@@ -346,10 +429,22 @@ export class GuiRuntime {
   }
 
   /** kliknięcie przycisku: tylko w otwartym GUI i tylko przycisk */
-  click(sid: string, msg: unknown): { gui: GuiDef; el: GuiEl } | null {
+  click(sid: string, msg: unknown): { gui: GuiDef; el: Pick<GuiEl, "id" | "name" | "action">; text?: string } | null {
     const m = obj(msg);
     const g = typeof m.g === "string" ? this.guis.find((x) => x.id === m.g) : undefined;
     if (!g || !this.open.get(sid)?.has(g.id)) return null;
+    const node = g.tree?.find((n) => n.id === m.e);
+    if (node) {
+      const text = typeof m.t === "string" && node.cls === "TextBox" ? m.t.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : undefined;
+      if (!isButton(node.cls) && text === undefined) return null;
+      // element (albo jego przodek) ukryty = nie dało się go kliknąć
+      const host = this.editorHost();
+      for (let n: GuiNode | undefined = node; n; n = g.tree!.find((x) => x.id === n!.parent))
+        if (host.get(g.id, n.id, sid, "Visible") === false) return null;
+      if (text !== undefined) host.set(g.id, node.id, sid, "Text", text);
+      const action = node.props.Action as unknown as GuiAction | undefined;
+      return { gui: g, el: { id: node.id, name: node.name, ...(action && ACTIONS.includes(action.type) ? { action } : {}) }, text };
+    }
     const el = typeof m.e === "string" ? g.elements.find((x) => x.id === m.e) : undefined;
     if (!el || el.type !== "button") return null;
     return { gui: g, el };

@@ -6,7 +6,7 @@ import { OVERCAST, skyAt } from "./atmosphere.ts";
 import { GRASS_CHUNK } from "./nature.ts";
 import { TERRAIN_MATERIALS, type TerrainGrid } from "../../../shared/terrain.ts";
 import type { Part, PartShape } from "../../../shared/types.ts";
-import { boxMesh, cylinderMesh, frustumMesh, hemiMesh, sphereMesh, torusMesh, wedgeMesh, type Mesh } from "./geometry.ts";
+import { boxMesh, cylinderMesh, frustumMesh, hemiMesh, sphereMesh, torusMesh, wedgeMesh, cornerWedgeMesh, trussMesh, type Mesh } from "./geometry.ts";
 import { partTextureCanvas } from "../engine/partTextures.ts";
 import type { VoxBucket, VoxGeo } from "../engine/voxelAtlas.ts";
 import { invert, lookAt, multiply, ortho, perspective, type Mat4, type V3 } from "./math.ts";
@@ -919,10 +919,10 @@ export class ApexRenderer {
   /** (re)tworzy bufory poświaty dla bieżącego rozmiaru; przy braku obsługi HDR wyłącza poświatę */
   private maxSamples: number | null = null;
   private ensurePost() {
-    if (!this.bloom || this.postFailed) {
-      if (this.post) this.freePost();
-      return;
-    }
+    // przy chwilowo wyłączonej poświacie (przebieg lustra) bufory zostają: ich ciągłe kasowanie
+    // i tworzenie od nowa zapychało kartę i obraz zwalniał z każdą chwilą
+    if (this.postFailed) return this.freePost();
+    if (!this.bloom) return;
     const gl = this.gl;
     // pytanie karty o limit zatrzymuje procesor do jej odpowiedzi - pytamy raz, nie co klatkę
     this.maxSamples ??= (gl.getParameter(gl.MAX_SAMPLES) as number) || 0;
@@ -1117,6 +1117,8 @@ export class ApexRenderer {
     this.meshes.set("sphere", new GpuMesh(gl, sphereMesh()));
     this.meshes.set("cylinder", new GpuMesh(gl, cylinderMesh()));
     this.meshes.set("wedge", new GpuMesh(gl, wedgeMesh()));
+    this.meshes.set("cornerwedge", new GpuMesh(gl, cornerWedgeMesh()));
+    this.meshes.set("truss", new GpuMesh(gl, trussMesh()));
     this.quad = this.meshes.get("box")!;
     this.meshes.set("sphere:low", (this.lowSphere = new GpuMesh(gl, sphereMesh(8))));
     this.meshes.set("cylinder:low", (this.lowCyl = new GpuMesh(gl, cylinderMesh(10))));
@@ -1171,6 +1173,7 @@ export class ApexRenderer {
     this.q = q;
     this.shadows = q.shadows;
     this.bloom = q.bloom && bloomUser;
+    if (!this.bloom) this.freePost();
     this.msaa = q.msaa;
     if (q.shadowSize !== this.shadowSize) this.makeShadow(q.shadowSize);
   }
@@ -1270,7 +1273,13 @@ export class ApexRenderer {
     return p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
   }
 
-  addPart(p: Part, rot: number[]) {
+  /** klocek z własną siatką rysuje się nią zamiast swoim kształtem */
+  private shaped(p: Part): Part {
+    return p.mesh && this.meshes.has("mesh:" + p.mesh) ? { ...p, shape: ("mesh:" + p.mesh) as Part["shape"] } : p;
+  }
+
+  addPart(part: Part, rot: number[]) {
+    const p = this.shaped(part);
     this.removePart(p.id);
     if (p.transparency >= 0.999) return;
     const t = this.isTransparent(p);
@@ -1281,11 +1290,12 @@ export class ApexRenderer {
     this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? this.texId(tex) : 0) + (t ? "|t" : "") });
   }
 
-  updatePart(p: Part, rot: number[]) {
+  updatePart(part: Part, rot: number[]) {
+    const p = this.shaped(part);
     const s = this.statics.get(p.id);
     const t = this.isTransparent(p);
     const tex = p.texture ? this.texFor(p.texture) : null;
-    if (!s || s.key !== p.shape + "|" + (tex ? this.texId(tex) : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addPart(p, rot);
+    if (!s || s.key !== p.shape + "|" + (tex ? this.texId(tex) : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addPart(part, rot);
     this.writePart(s.batch.data, s.index * STRIDE, p, rot);
     s.batch.dirty = true;
   }
@@ -1471,6 +1481,26 @@ export class ApexRenderer {
     if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     return t;
   }
+  /** pusta tekstura, do której `grabCanvas` kopiuje narysowany obraz (np. lustro) */
+  makeGrabTexture(): WebGLTexture {
+    const gl = this.gl;
+    const t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  /** kopiuje pionowy pas płótna do tekstury w całości na karcie (obraz jest w niej do góry nogami) */
+  grabCanvas(t: WebGLTexture, x: number, w: number) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, x, 0, w, this.canvas.height, 0);
+  }
+
   deleteTexture(t: WebGLTexture) {
     this.gl.deleteTexture(t);
   }

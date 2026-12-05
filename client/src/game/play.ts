@@ -657,6 +657,7 @@ export function playScreen(
       startClientScripts({
         conn: r,
         scripts: init.clientScripts ?? [],
+      gui: () => guiLayer,
         container: wrap,
         myName: me.username,
         myPos: () => [body.x, body.y, body.z],
@@ -897,7 +898,7 @@ export function playScreen(
       remotes.get(m.sid)?.model.playCustom(m.anim ? (animsById.get(m.anim) ?? null) : null);
     });
     // ---------- GUI gry i miejsca (places) ----------
-    const guiLayer = new GuiOverlay(wrap, init.world.guis ?? [], (g, e) => r.send("gui", { g, e }));
+    const guiLayer = new GuiOverlay(wrap, init.world.guis ?? [], (g, e, t) => r.send("gui", t === undefined ? { g, e } : { g, e, t }));
     guiLayer.setWhere(init.world.currentPlace?.id ?? MAIN_PLACE);
     cleanups.push(() => guiLayer.dispose());
     r.onMessage("gui", (m: { open: string[]; text: Record<string, string> }) => guiLayer.setState(m));

@@ -409,7 +409,7 @@ export class Sim2D {
       }
     }
     this.lua?.fire("gui", p.sid, c.gui.name, c.el.name);
-    this.lua?.editorClick(c.gui.id, c.el.id, p.sid);
+    this.lua?.editorClick(c.gui.id, c.el.id, p.sid, c.text);
   }
 
   private onMove(p: PlayerState, msg: unknown) {

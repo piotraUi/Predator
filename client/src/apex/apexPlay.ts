@@ -1,6 +1,7 @@
 // Apex (eksperymentalny): ekran gry 3D na własnym silniku WebGL2. Używa tej samej sieci, fizyki (CollisionWorld/stepBody),
 // czatu, GUI i sterowania co silnik Babylon - zmienia się tylko warstwa rysowania. Gry, których Apex jeszcze nie
 // umie (narzędzia, siedzenia, światy z blokami), uruchamiają się w Babylonie (patrz apexUnsupported).
+import { registerWorldMeshes } from "./worldMeshes.ts";
 import { toolHold } from "../game/toolHold.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Ride, type RideHost } from "../game/vehicles.ts";
@@ -24,6 +25,7 @@ import { detectTier, isMobile, QualityGovernor, TIERS } from "./quality.ts";
 import { safety } from "../safety.ts";
 import { session } from "../state.ts";
 import { GuiOverlay } from "../ui/guiOverlay.ts";
+import { WorldGuiLayer } from "../ui/worldGui.ts";
 import { h, toast } from "../ui/dom.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
@@ -127,6 +129,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   input.padDpadMoves = false;
 
   // ---------- świat ----------
+  registerWorldMeshes(rend, init.world.meshes);
   const parts = new Map<string, Part>(init.world.parts.map((p) => [p.id, p]));
   const rot = (p: Part) => rotationMatrix(p.rx ?? 0, p.ry, p.rz ?? 0);
   const spinning = new Map<string, number>();
@@ -135,12 +138,25 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const npcAnim = new Map<string, string>();
   const labels = new Map<string, HTMLElement>();
   const pickups = new Map<string, Part>();
+  const lamps = new Map<string, Part>();
+  const clickables = new Map<string, Part>();
+  const tweens = new Map<string, { fx: number; fy: number; fz: number; t0: number; dur: number }>();
+  const shownPos = (p: Part): [number, number, number] => {
+    const tw = tweens.get(p.id);
+    if (!tw) return [p.x, p.y, p.z];
+    const k = Math.min(1, (performance.now() - tw.t0) / 1000 / tw.dur);
+    return [tw.fx + (p.x - tw.fx) * k, tw.fy + (p.y - tw.fy) * k, tw.fz + (p.z - tw.fz) * k];
+  };
   const isNpc = (p: Part) => p.kind === "npc" && p.transparency < 0.999;
   const refreshPart = (p: Part) => {
     rend.updatePart(p, rot(p));
     fx.setEmitter(p.id, p.emitter ?? null, [p.x, p.y, p.z], [p.sx, p.sy, p.sz], p.emitterCfg);
     if (p.spin) spinning.set(p.id, p.ry);
     else spinning.delete(p.id);
+    if (p.click) clickables.set(p.id, p);
+    else clickables.delete(p.id);
+    if (p.light && p.light.brightness > 0) lamps.set(p.id, p);
+    else lamps.delete(p.id);
     if (isNpc(p)) {
       rend.removePart(p.id);
       let n = npcs.get(p.id);
@@ -153,11 +169,13 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
         npcAnim.set(p.id, p.animId ?? "");
         n.playCustom(p.animId ? (init.world.animations.find((a) => a.id === p.animId) ?? null) : null);
       }
-      n.x = p.x; n.y = p.y - p.sy / 2; n.z = p.z;
+      const at = shownPos(p);
+      n.x = at[0]; n.y = at[1] - p.sy / 2; n.z = at[2];
       n.ry = (p.ry * Math.PI) / 180;
     } else if (npcs.has(p.id)) {
       npcs.get(p.id)?.dispose();
       npcs.delete(p.id);
+      npcAnim.delete(p.id);
     }
     if (p.kind === "pickup" && p.toolId && p.transparency < 0.999) pickups.set(p.id, p);
     else pickups.delete(p.id);
@@ -595,8 +613,42 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     r.send("sit", nearSeat.id);
     sitPendingUntil = now + 1000;
   }
+  // klocki do kliknięcia: najbliższy ma przycisk "E", a każdy w zasięgu można kliknąć myszką / palcem
+  const clickBtn = h("button", { class: "btn primary click-prompt hidden", onClick: () => nearClick && r.send("click", nearClick.id) });
+  wrap.append(clickBtn);
+  let nearClick: Part | null = null;
+  const inReach = (p: Part) => Math.hypot(p.x - body.x, p.y - body.y - 3, p.z - body.z) <= p.click!.distance + Math.max(p.sx, p.sy, p.sz) / 2;
+  const scanClicks = () => {
+    let best: Part | null = null;
+    let bestD = Infinity;
+    if (!dead)
+      for (const p of clickables.values()) {
+        const d = Math.hypot(p.x - body.x, p.y - body.y - 3, p.z - body.z);
+        if (d < bestD && inReach(p)) (best = p), (bestD = d);
+      }
+    nearClick = best;
+    clickBtn.classList.toggle("hidden", !best);
+    if (best) clickBtn.textContent = (best.click!.text || "Użyj") + " (E)";
+  };
+  const clickTimer = window.setInterval(scanClicks, 200);
+  cleanups.push(() => (clearInterval(clickTimer), clickBtn.remove()));
+  let pressAt: [number, number] | null = null;
+  const onClickDown = (e: PointerEvent) => (pressAt = e.button === 0 ? [e.clientX, e.clientY] : null);
+  const onClickUp = (e: PointerEvent) => {
+    if (!pressAt || dead || !clickables.size || Math.hypot(e.clientX - pressAt[0], e.clientY - pressAt[1]) > 6) return;
+    const rect = canvas.getBoundingClientRect();
+    const locked = document.pointerLockElement === canvas;
+    const dir = rend.ray(locked ? 0.5 : (e.clientX - rect.left) / rect.width, locked ? 0.5 : (e.clientY - rect.top) / rect.height, eye);
+    const hit = raycastParts(collisions, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 200);
+    const part = hit && parts.get(hit.part.id);
+    if (part?.click && inReach(part)) r.send("click", part.id);
+  };
+  canvas.addEventListener("pointerdown", onClickDown);
+  canvas.addEventListener("pointerup", onClickUp);
   const onSeatKey = (e: KeyboardEvent) => {
-    if (e.code === "KeyE" && !(e.target instanceof HTMLInputElement) && !(e.target instanceof HTMLTextAreaElement)) trySit();
+    if (e.code !== "KeyE" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (nearSeat) trySit();
+    else if (nearClick && !e.repeat) r.send("click", nearClick.id);
   };
   window.addEventListener("keydown", onSeatKey);
   cleanups.push(() => window.removeEventListener("keydown", onSeatKey));
@@ -680,6 +732,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     startClientScripts({
       conn: r,
       scripts: init.clientScripts ?? [],
+      gui: () => guiLayer,
       container: wrap,
       myName: me.username,
       myPos: () => [body.x, body.y, body.z],
@@ -695,9 +748,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       keysEnabled: () => !chat.typing() && !guiLayer.modal,
     }).then((cs) => (cs ? (disposed ? cs.dispose() : cleanups.push(() => cs.dispose())) : null)),
   );
-  const guiLayer = new GuiOverlay(wrap, init.world.guis ?? [], (g, e) => r.send("gui", { g, e }));
+  const guiLayer = new GuiOverlay(wrap, init.world.guis ?? [], (g, e, t) => r.send("gui", t === undefined ? { g, e } : { g, e, t }));
   guiLayer.setWhere(init.world.currentPlace?.id ?? MAIN_PLACE);
   cleanups.push(() => guiLayer.dispose());
+  const worldGui = new WorldGuiLayer(wrap, { trees: () => guiLayer.openTrees(true), events: (g) => guiLayer.treeEvents(g), part: (id) => parts.get(id) });
+  cleanups.push(() => worldGui.dispose());
 
   function die(fromServer = false) {
     if (dead) return;
@@ -856,18 +911,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
   });
   /** płynne przesunięcia (tweenPart, fizyka brył): klient dochodzi do pozycji z serwera */
-  const tweens = new Map<string, { fx: number; fy: number; fz: number; t0: number; dur: number }>();
-  const shownPos = (p: Part): [number, number, number] => {
-    const tw = tweens.get(p.id);
-    if (!tw) return [p.x, p.y, p.z];
-    const k = Math.min(1, (performance.now() - tw.t0) / 1000 / tw.dur);
-    return [tw.fx + (p.x - tw.fx) * k, tw.fy + (p.y - tw.fy) * k, tw.fz + (p.z - tw.fz) * k];
-  };
   r.onMessage("part", (changes: (Partial<Part> & { id: string; tw?: number })[]) => {
     for (const { tw, ...c } of changes) {
       const p = parts.get(c.id);
       if (!p) continue;
-      const from = tw && !isNpc(p) ? shownPos(p) : null;
+      const from = tw ? shownPos(p) : null;
       if (c.id === groundPartId && body.onGround) {
         body.x += (c.x ?? p.x) - p.x;
         body.y += (c.y ?? p.y) - p.y + ((c.sy ?? p.sy) - p.sy) / 2;
@@ -877,7 +925,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (from && (c.x !== undefined || c.y !== undefined || c.z !== undefined)) tweens.set(p.id, { fx: from[0], fy: from[1], fz: from[2], t0: performance.now(), dur: Math.max(0.03, tw!) });
       else if (c.x !== undefined || c.y !== undefined || c.z !== undefined) tweens.delete(p.id);
       refreshPart(p);
-      if (tweens.has(p.id)) rend.updatePart({ ...p, x: from![0], y: from![1], z: from![2] }, rot(p));
+      if (tweens.has(p.id) && !npcs.has(p.id)) rend.updatePart({ ...p, x: from![0], y: from![1], z: from![2] }, rot(p));
       collisions.set(p);
     }
   });
@@ -1368,7 +1416,13 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (!p) { tweens.delete(id); continue; }
       const k = Math.min(1, (performance.now() - tw.t0) / 1000 / tw.dur);
       const [x, y, z] = shownPos(p);
-      rend.updatePart({ ...p, x, y, z }, rot(p));
+      const walker = npcs.get(id);
+      if (walker) {
+        walker.x = x;
+        walker.y = y - p.sy / 2;
+        walker.z = z;
+        walker.anim = k < 1 ? "walk" : "idle";
+      } else rend.updatePart({ ...p, x, y, z }, rot(p));
       if (k >= 1) tweens.delete(id);
     }
     // kręcące się klocki
@@ -1429,6 +1483,15 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (now > f.until) { flashes.splice(i, 1); continue; }
       rend.addLight({ pos: f.pos, color: f.color, intensity: 2.5, range: 22 });
     }
+    // światła klocków: najbliższe gracza (renderer przyjmuje najwyżej 8 świateł na klatkę)
+    if (lamps.size) {
+      const near = [...lamps.values()].map((p) => [p, (p.x - body.x) ** 2 + (p.y - body.y) ** 2 + (p.z - body.z) ** 2] as const);
+      near.sort((a, b) => a[1] - b[1]);
+      for (const [p] of near.slice(0, 8)) {
+        const c = parseInt(p.light!.color.slice(1), 16);
+        rend.addLight({ pos: [p.x, p.y, p.z], color: [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], intensity: p.light!.brightness, range: p.light!.range });
+      }
+    }
     fx.update(dt);
     fx.draw(rend);
     vox?.draw();
@@ -1446,6 +1509,17 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       toast("Zapisano zrzut ekranu", "good");
     }
     if (!vr) placeTags();
+    if (!vr)
+      worldGui.update({
+        eye,
+        project: (p) => rend.project(p, wrap.clientWidth, wrap.clientHeight),
+        blocked: (to, skip) => {
+          const dx = to[0] - eye[0], dy = to[1] - eye[1], dz = to[2] - eye[2];
+          const d = Math.hypot(dx, dy, dz) || 1;
+          const hit = raycastParts(collisions, eye[0], eye[1], eye[2], dx / d, dy / d, dz / d, d);
+          return !!hit && hit.part.id !== skip && hit.dist < d - 0.5;
+        },
+      });
   }
 
   let tagFrame = 0;

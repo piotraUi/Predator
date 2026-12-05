@@ -336,6 +336,8 @@ export class GameSim {
         return this.onChat(sid, msg);
       case "touch":
         return this.onTouch(sid, msg);
+      case "click":
+        return this.onPartClick(sid, msg);
       case "equip":
         return this.onEquip(sid, msg);
       case "use":
@@ -401,7 +403,7 @@ export class GameSim {
       if (a.type === "place" && a.target) this.teleportToPlace(sid, a.target);
     }
     this.lua?.fire("gui", sid, c.gui.name, c.el.name);
-    this.lua?.editorClick(c.gui.id, c.el.id, sid);
+    this.lua?.editorClick(c.gui.id, c.el.id, sid, c.text);
   }
 
   /** przejście gracza do innego miejsca gry - klient łączy się z serwerem tamtego miejsca */
@@ -468,6 +470,19 @@ export class GameSim {
     p.lastTouch.set(part.id, now);
     if (part.kind === "pickup" && part.toolId && part.transparency < 0.999) this.giveTool(p, part.toolId, true);
     this.lua?.touched(part.name, sid);
+  }
+
+  /** gracz kliknął klocek z polem click: musi być blisko */
+  private onPartClick(sid: string, partId: unknown) {
+    const p = this.players.get(sid);
+    const part = typeof partId === "string" ? this.partsById.get(partId) : undefined;
+    if (!p || !part?.click || p.dead) return;
+    const reach = part.click.distance + Math.max(part.sx, part.sy, part.sz) / 2 + 6;
+    if (Math.hypot(p.x - part.x, p.y + 3 - part.y, p.z - part.z) > reach) return;
+    const now = Date.now();
+    if (now - (p.lastTouch.get("click:" + part.id) ?? 0) < 200) return;
+    p.lastTouch.set("click:" + part.id, now);
+    this.lua?.fire("partClick", sid, part.name);
   }
 
   /** Gracz sam włącza animację oznaczoną jako emotka (albo null = stop) */
@@ -572,7 +587,8 @@ export class GameSim {
     // pod nogami: klocek / teren (albo woda, albo siedzenie)
     const ground = raycastParts(this.collisions, x, y + 0.6, z, 0, -1, 0, 4);
     const inWater = waterAt(this.collisions, x, y + 1.5, z) !== null;
-    const grounded = !!seat || inWater || !!ground;
+    const climbing = [...this.collisions.query(x - 3, x + 3, z - 3, z + 3)].some((b) => b.part.shape === "truss" && y + PLAYER_HEIGHT > b.minY - 2 && y < b.maxY + 3);
+    const grounded = !!seat || inWater || !!ground || climbing;
     // prędkość w poziomie
     const speed = seat?.vehicle ? 95 : Math.max(mv.walk, 16) * (now < mv.boostUntil ? mv.boostMult : 1);
     let allowH = (speed * 1.5 + 12) * dt + 6;
@@ -787,6 +803,100 @@ export class GameSim {
       if (dist > 2.5 && (dx * fx + dz * fz) / dist < 0.35) continue;
       this.damage(other, tool.damage, p);
     }
+    for (const npc of this.npcParts()) {
+      const dx = npc.x - p.x;
+      const dz = npc.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > tool.range + 1.5 || Math.abs(npc.y - npc.sy / 2 - p.y) > 5) continue;
+      if (dist > 2.5 && (dx * fx + dz * fz) / dist < 0.35) continue;
+      this.damageNpc(npc, tool.damage, p.sid);
+    }
+  }
+
+  // ---------- NPC ze zdrowiem ----------
+
+  private npcHealth = new Map<string, number>();
+  private npcDead = new Map<string, { at: number; back: Pick<Part, "x" | "y" | "z" | "ry" | "transparency" | "collide"> }>();
+  private npcHome = new Map<string, Pick<Part, "x" | "y" | "z" | "ry">>();
+  private npcList: Part[] | undefined;
+
+  /** żywe NPC, które mają zdrowie */
+  private npcParts() {
+    this.npcList ??= [...this.partsById.values()].filter((p) => p.kind === "npc" && p.npcHp);
+    return this.npcList.filter((p) => !this.npcDead.has(p.id));
+  }
+
+  private damageNpc(part: Part, amount: number, by: string) {
+    if (!part.npcHp || this.npcDead.has(part.id) || !(amount > 0)) return;
+    const hp = (this.npcHealth.get(part.id) ?? part.npcHp) - amount;
+    this.npcHealth.set(part.id, Math.max(0, hp));
+    this.lua?.fire("npcHit", part.name, by, Math.max(0, hp));
+    if (hp > 0) return;
+    const home = this.npcHome.get(part.id) ?? { x: part.x, y: part.y, z: part.z, ry: part.ry };
+    this.npcDead.set(part.id, {
+      at: part.respawn ? Date.now() + part.respawn * 1000 : Infinity,
+      back: { ...home, transparency: part.transparency, collide: part.collide },
+    });
+    this.updateParts([part], () => ({ transparency: 1, collide: false }));
+    this.lua?.fire("npcDied", part.name, by);
+  }
+
+  private stepNpcs() {
+    for (const [id, dead] of this.npcDead) {
+      if (Date.now() < dead.at) continue;
+      this.npcDead.delete(id);
+      this.npcHealth.delete(id);
+      const part = this.partsById.get(id);
+      if (part) this.updateParts([part], () => dead.back);
+    }
+  }
+
+  /** NPC idzie do punktu z podaną prędkością (twarzą w stronę ruchu); wołane co chwilę ze skryptu */
+  private npcWalk(name: string, x: number, y: number, z: number, speed: number) {
+    for (const part of this.partsById.values()) {
+      if (part.name !== name || part.kind !== "npc" || this.npcDead.has(part.id)) continue;
+      if (!this.npcHome.has(part.id)) this.npcHome.set(part.id, { x: part.x, y: part.y, z: part.z, ry: part.ry });
+      const dx = x - part.x, dy = y - part.y, dz = z - part.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 0.05) continue;
+      const seconds = dist / Math.max(0.1, speed);
+      // przód postaci to -z
+      const ry = (Math.atan2(-dx, -dz) * 180) / Math.PI;
+      this.updateParts([part], () => ({ x, y, z, ry, tw: seconds }));
+    }
+  }
+
+  /** krok NPC w stronę (x, z): po ziemi i schodkach, zatrzymuje się na ścianach; seconds = jak długo ma trwać */
+  private npcStep(name: string, x: number, z: number, speed: number, seconds: number) {
+    for (const part of this.partsById.values()) {
+      if (part.name !== name || part.kind !== "npc" || this.npcDead.has(part.id)) continue;
+      const dx = x - part.x, dz = z - part.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.5) continue;
+      const ux = dx / dist, uz = dz / dist;
+      const feet = part.y - part.sy / 2;
+      let step = Math.min(dist, Math.max(0, speed) * seconds);
+      const wall = raycastParts(this.collisions, part.x, feet + 2.4, part.z, ux, 0, uz, step + 1);
+      if (wall) step = Math.min(step, Math.max(0, wall.dist - 1));
+      const nx = part.x + ux * step, nz = part.z + uz * step;
+      // NPC nie wchodzą w siebie: stoimy, gdy krok zbliżyłby nas do innego, który już tam jest
+      const crowded = [...this.partsById.values()].some((q) => {
+        if (q === part || q.kind !== "npc" || this.npcDead.has(q.id) || Math.abs(q.y - part.y) > 4) return false;
+        const after = Math.hypot(q.x - nx, q.z - nz);
+        return after < 2.5 && after < Math.hypot(q.x - part.x, q.z - part.z);
+      });
+      if (crowded) continue;
+      const ground = raycastParts(this.collisions, nx, feet + 2.5, nz, 0, -1, 0, 40);
+      const ny = (ground ? feet + 2.5 - ground.dist : feet) + part.sy / 2;
+      if (!this.npcHome.has(part.id)) this.npcHome.set(part.id, { x: part.x, y: part.y, z: part.z, ry: part.ry });
+      this.updateParts([part], () => ({ x: nx, y: ny, z: nz, ry: (Math.atan2(-ux, -uz) * 180) / Math.PI, tw: seconds }));
+    }
+  }
+
+  npcHp(name: string) {
+    for (const part of this.partsById.values())
+      if (part.name === name && part.kind === "npc") return this.npcDead.has(part.id) ? 0 : (this.npcHealth.get(part.id) ?? part.npcHp ?? 0);
+    return 0;
   }
 
   private shoot(p: PlayerState, tool: ToolDef, v: Record<string, unknown>) {
@@ -819,7 +929,19 @@ export class GameSim {
         target = other;
       }
     }
+    // NPC ze zdrowiem też da się trafić
+    let npc: Part | null = null;
+    for (const part of this.npcParts()) {
+      const base = part.y - part.sy / 2;
+      const t = rayBox(ox, oy, oz, dx, dy, dz, part.x - 1.6, base, part.z - 1.6, part.x + 1.6, base + PLAYER_HEIGHT + 0.5, part.z + 1.6);
+      if (t !== null && t < maxDist) {
+        maxDist = t;
+        npc = part;
+        target = null;
+      }
+    }
     if (target) this.damage(target, tool.damage, p);
+    if (npc) this.damageNpc(npc, tool.damage, p.sid);
     const r = (n: number) => Math.round(n * 100) / 100;
     return { from: [r(ox), r(oy), r(oz)], to: [r(ox + dx * maxDist), r(oy + dy * maxDist), r(oz + dz * maxDist)] };
   }
@@ -832,6 +954,7 @@ export class GameSim {
     this.vox?.tick(0.05);
     this.stepRigid();
     this.stepChaos();
+    this.stepNpcs();
     if (this.players.size > 0) {
       const snap = [...this.players.values()].map((p) => [
         p.sid,
@@ -1095,6 +1218,12 @@ export class GameSim {
       stopAnimation: (sid) => {
         const p = player(sid);
         if (p) this.setAnimation(p, null);
+      },
+      npcWalk: (name, x, y, z, speed) => this.npcWalk(name, x, y, z, speed),
+      npcHealth: (name) => this.npcHp(name),
+      npcStep: (name, x, z, speed, seconds) => this.npcStep(name, x, z, speed, seconds),
+      damageNpc: (name, amount, by) => {
+        for (const part of this.npcParts()) if (part.name === name) this.damageNpc(part, amount, by);
       },
       npcAnimation: (partName, name) => {
         const a = name ? this.data.animations.find((x) => x.name === name) : undefined;

@@ -1,4 +1,5 @@
 // Szablony światów i walidacja danych świata.
+import { meshId, sanitizeMeshes } from "./meshes.ts";
 import { sanitizeGuis } from "./gui.ts";
 import { sanitizePlaces } from "./places.ts";
 import { sanitizeWorld2D } from "./world2d.ts";
@@ -209,7 +210,7 @@ end)
   return { parts, scripts, skyColor: "#ffb57a", skybox: "sunset", gravity: 196.2, tools: [sword, pistol, rifle, hammer, medkit, coffee], pvp: true, characters: [], animations: [] };
 }
 
-const SHAPES: PartShape[] = ["box", "sphere", "cylinder", "wedge"];
+const SHAPES: PartShape[] = ["box", "sphere", "cylinder", "wedge", "cornerwedge", "truss"];
 const KINDS: PartKind[] = ["normal", "spawn", "kill", "bounce", "pickup", "npc", "water", "seat"];
 const TOOL_TYPES: ToolType[] = ["melee", "ranged", "heal", "boost", "custom"];
 const MATERIALS = ["plastic", "neon", "glass", "metal"] as const;
@@ -242,6 +243,12 @@ function sanitizeHtmlWorld(w: Record<string, unknown>): WorldData {
     badges: [],
   };
 }
+
+const sanitizePartLight = (l: Record<string, unknown>) => ({
+  color: typeof l.color === "string" && COLOR_RE.test(l.color) ? l.color : "#ffffff",
+  range: num(l.range, 1, 120, 12),
+  brightness: num(l.brightness, 0, 10, 1),
+});
 
 export function sanitizeWorld(input: unknown): WorldData {
   const w = (input ?? {}) as Record<string, unknown>;
@@ -280,6 +287,12 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(typeof p.animId === "string" && p.animId ? { animId: p.animId.slice(0, 40) } : {}),
       ...(typeof p.group === "string" && p.group ? { group: p.group.slice(0, 40) } : {}),
       ...(p.spin === true ? { spin: true } : {}),
+      ...(meshId(p.mesh) ? { mesh: meshId(p.mesh) } : {}),
+      ...(p.click && typeof p.click === "object"
+        ? { click: { text: filterChat(str((p.click as Record<string, unknown>).text, 40, "")), distance: num((p.click as Record<string, unknown>).distance, 2, 64, 12) } }
+        : {}),
+      ...(p.light && typeof p.light === "object" ? { light: sanitizePartLight(p.light as Record<string, unknown>) } : {}),
+      ...(p.kind === "npc" && typeof p.npcHp === "number" && p.npcHp > 0 ? { npcHp: num(p.npcHp, 1, 100000, 100), respawn: num(p.respawn, 0, 600, 5) } : {}),
       ...(p.dynamic === true && p.kind !== "water" && p.kind !== "seat" ? { dynamic: true, bounce: num(p.bounce, 0, 1, 0.3) } : {}),
       ...(p.kind === "seat" && VEHICLE_TYPES.includes(p.vehicle as VehicleType) ? { vehicle: p.vehicle as VehicleType } : {}),
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
@@ -336,6 +349,7 @@ export function sanitizeWorld(input: unknown): WorldData {
     characters,
     animations,
     ...(playerCharacter ? { playerCharacter } : {}),
+    ...(sanitizeMeshes(w.meshes) ? { meshes: sanitizeMeshes(w.meshes) } : {}),
     pvp: w.pvp !== false,
     skyColor: typeof w.skyColor === "string" && COLOR_RE.test(w.skyColor) ? w.skyColor : "#8ec8ff",
     ...(typeof w.skybox === "string" && findSkybox(w.skybox) ? { skybox: findSkybox(w.skybox)!.id } : {}),
@@ -363,7 +377,10 @@ export function sanitizeWorld(input: unknown): WorldData {
       const guis = sanitizeGuis(w.guis);
       if (!guis) return {};
       // napisy w GUI przechodzą przez filtr przekleństw (jak napisy nad klockami)
-      for (const g of guis) for (const e of g.elements) if (e.text) e.text = filterChat(e.text) || "";
+      for (const g of guis) {
+        for (const e of g.elements) if (e.text) e.text = filterChat(e.text) || "";
+        for (const n of g.tree ?? []) for (const k of ["Text", "PlaceholderText"]) if (typeof n.props[k] === "string" && n.props[k]) n.props[k] = filterChat(n.props[k] as string) || "";
+      }
       // GUI przypisane do usuniętego poziomu / miejsca - widoczne wszędzie (inaczej nigdy by się nie pokazało)
       const wheres = new Set(w.mode === "2d" ? [] : ["main", ...placeIds]);
       if (w.mode === "2d") for (const l of (w.world2d as { levels?: { id?: unknown }[] } | undefined)?.levels ?? []) if (typeof l?.id === "string") wheres.add(l.id);
