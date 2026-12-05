@@ -78,15 +78,15 @@ export class VrController {
     const w = 440, h = 78, x1 = 50, x2 = 534;
     const rows = [92, 188, 284];
     m.buttons = [
-      { x: x1, y: rows[0], w, h, label: "▶ Wróć do gry", click: () => this.toggleMenu(false) },
-      { x: x2, y: rows[0], w, h, label: "🔄 Zresetuj postać", click: () => (this.host.reset(), this.toggleMenu(false)) },
+      { x: x1, y: rows[0], w, h, label: "Wróć do gry", click: () => this.toggleMenu(false) },
+      { x: x2, y: rows[0], w, h, label: "Zresetuj postać", click: () => (this.host.reset(), this.toggleMenu(false)) },
       { x: x1, y: rows[1], w, h, label: "Obrót: " + (this.turn === "snap" ? "skokowy" : "płynny"), click: () => (this.turn = this.turn === "snap" ? "smooth" : "snap", save(KEY_TURN, this.turn), this.layoutMenu()) },
       { x: x2, y: rows[1], w, h, label: "Chodzenie: " + (this.moveRel === "head" ? "za głową" : "za ręką"), click: () => (this.moveRel = this.moveRel === "head" ? "hand" : "head", save(KEY_MOVE, this.moveRel), this.layoutMenu()) },
-      { x: x1, y: rows[2], w, h, label: "🎯 Wyśrodkuj widok", click: () => this.recenter?.() },
-      { x: x2, y: rows[2], w, h, label: "🪑 Usiądź / wstań", click: () => (this.host.toggleSit(), this.toggleMenu(false)) },
-      { x: x1, y: 380, w, h, label: "🎨 Grafika: " + this.host.quality(), click: () => (this.host.cycleQuality(), this.layoutMenu()) },
-      { x: x2, y: 380, w, h, label: "🥽 Wyjdź z VR", click: () => this.host.exitVr() },
-      { x: x1, y: 476, w, h, label: "🚪 Wyjdź z gry", danger: true, click: () => this.host.leaveGame() },
+      { x: x1, y: rows[2], w, h, label: "Wyśrodkuj widok", click: () => this.recenter?.() },
+      { x: x2, y: rows[2], w, h, label: "Usiądź / wstań", click: () => (this.host.toggleSit(), this.toggleMenu(false)) },
+      { x: x1, y: 380, w, h, label: "Grafika: " + this.host.quality(), click: () => (this.host.cycleQuality(), this.layoutMenu()) },
+      { x: x2, y: 380, w, h, label: "Wyjdź z VR", click: () => this.host.exitVr() },
+      { x: x1, y: 476, w, h, label: "Wyjdź z gry", danger: true, click: () => this.host.leaveGame() },
     ];
     this.repaintMenu();
   }
@@ -246,11 +246,11 @@ export class VrController {
       g.font = "bold 34px system-ui, sans-serif";
       g.textBaseline = "middle";
       g.textAlign = "left";
-      g.fillText("❤ " + Math.round(st.hp), 16, 82);
-      g.fillText("🪙 " + st.coins, 16, 124);
+      g.fillText("HP " + Math.round(st.hp), 16, 82);
+      g.fillText("Monety " + st.coins, 16, 124);
       g.font = "24px system-ui, sans-serif";
       g.fillStyle = "#c8cbe0";
-      g.fillText(st.tool ? "🗡 " + st.tool : st.name, 16, 168, 288);
+      g.fillText(st.tool ? "Narzędzie: " + st.tool : st.name, 16, 168, 288);
       this.watch.invalidate();
     }
     if (this.menuOpen && now - this.lastMenu > 1000) {

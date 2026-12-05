@@ -1,6 +1,7 @@
 // Studio: podgląd Apexa w oknie edytora. Pokazuje świat tak, jak zobaczą go gracze (cienie, woda z odbiciem, trawa, drzewa, niebo,
 // pora dnia i pogoda), z obracaną kamerą, oraz edytory na żywo: niebo i światło, pora dnia i pogoda, przyroda i cząsteczki.
 // Zmiany trafiają od razu do danych gry (z cofaniem) i do podglądu.
+import { ic } from "./glyphs.ts";
 import { SKYBOXES, findSkybox } from "../../../shared/skybox.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
 import { rotationMatrix } from "../../../shared/physics.ts";
@@ -20,7 +21,7 @@ export interface PreviewHost {
   mutate(fn: () => void): void;
 }
 
-const WEATHER_NAMES: Record<WeatherId, string> = { clear: "☀️ Słońce", rain: "🌧️ Deszcz", snow: "❄️ Śnieg", storm: "⛈️ Burza" };
+const WEATHER_NAMES: Record<WeatherId, string> = { clear: "Słońce", rain: "Deszcz", snow: "Śnieg", storm: "Burza" };
 
 /** otwiera okno podglądu; zwraca funkcję zamykającą */
 export function openApexPreview(host: PreviewHost): () => void {
@@ -34,7 +35,7 @@ export function openApexPreview(host: PreviewHost): () => void {
     h(
       "div",
       { class: "ap-win" },
-      h("div", { class: "ap-head" }, h("b", null, "🎬 Podgląd Apex"), h("span", { class: "muted" }, "Przeciągnij = obrót · prawy/Shift = przesuń · kółko = zoom"), h("button", { class: "icon-btn", onClick: () => close() }, "✕")),
+      h("div", { class: "ap-head" }, h("b", null, ic("camera", 14), "Podgląd Apex"), h("span", { class: "muted" }, "Przeciągnij = obrót · prawy/Shift = przesuń · kółko = zoom"), h("button", { class: "icon-btn", onClick: () => close() }, ic("close"))),
       h("div", { class: "ap-body" }, h("div", { class: "ap-view" }, canvas, msg), side),
     ),
   );
@@ -125,7 +126,7 @@ export function openApexPreview(host: PreviewHost): () => void {
   const build = () => {
     side.replaceChildren();
     // niebo
-    const skySel = h("select", null, h("option", { value: "" }, "🎨 Zwykły kolor"), SKYBOXES.map((s) => h("option", { value: s.id, selected: data.skybox === s.id }, s.icon + " " + s.name)));
+    const skySel = h("select", null, h("option", { value: "" }, "Zwykły kolor"), SKYBOXES.map((s) => h("option", { value: s.id, selected: data.skybox === s.id }, s.name)));
     skySel.addEventListener("change", () =>
       host.mutate(() => {
         if (skySel.value) data.skybox = skySel.value;
@@ -146,7 +147,7 @@ export function openApexPreview(host: PreviewHost): () => void {
     const flash = h("input", { type: "checkbox", checked: light.flashlight });
     flash.addEventListener("change", () => setLight({ flashlight: flash.checked }));
     side.append(
-      section("🌤️ Niebo i światło", row("Niebo", skySel), row("Kolor", skyCol), row("Jasność", range(0.05, 1.5, 0.05, light.brightness, (v) => setLight({ brightness: v }))), row("Mgła (0 = brak)", range(0, 600, 10, light.fog, (v) => setLight({ fog: v }))), row("Latarka", flash)),
+      section("Niebo i światło", row("Niebo", skySel), row("Kolor", skyCol), row("Jasność", range(0.05, 1.5, 0.05, light.brightness, (v) => setLight({ brightness: v }))), row("Mgła (0 = brak)", range(0, 600, 10, light.fog, (v) => setLight({ fog: v }))), row("Latarka", flash)),
     );
     // pora dnia i pogoda
     const a = data.atmosphere;
@@ -160,7 +161,7 @@ export function openApexPreview(host: PreviewHost): () => void {
         build();
       }),
     );
-    side.append(section("🕐 Pora dnia i pogoda", row("Włączone", on)));
+    side.append(section("Pora dnia i pogoda", row("Włączone", on)));
     if (a) {
       const setA = (patch: Partial<NonNullable<WorldData["atmosphere"]>>) =>
         host.mutate(() => {
@@ -198,7 +199,7 @@ export function openApexPreview(host: PreviewHost): () => void {
     let treeTimer = 0;
     side.append(
       section(
-        "🌿 Przyroda",
+        "Przyroda",
         row("Trawa", grass),
         row(
           "Drzewa",
@@ -227,7 +228,7 @@ export function openApexPreview(host: PreviewHost): () => void {
   /** edytor cząsteczek: zaznaczony klocek dostaje emiter z własnymi kolorami i mnożnikami, a podgląd pokazuje go na żywo */
   const particleSection = () => {
     const sel = host.selected();
-    const sec = section("✨ Cząsteczki");
+    const sec = section("Cząsteczki");
     if (!sel) {
       sec.append(h("p", { class: "muted", style: "margin:0;font-size:12px" }, "Zaznacz klocek w Studiu (kliknij go na planszy), żeby nadać mu ogień, dym, iskry i inne efekty."));
       return sec;
@@ -269,7 +270,7 @@ export function openApexPreview(host: PreviewHost): () => void {
         row("Gęstość", range(0.1, 4, 0.1, cfg.rate ?? 1, (v) => set({ rate: v }))),
         row("Grawitacja", range(-2, 3, 0.1, cfg.gravity ?? 1, (v) => set({ gravity: v }))),
         row("Rozrzut", range(0, 2, 0.1, cfg.spread ?? 1, (v) => set({ spread: v }))),
-        h("button", { class: "btn", style: "margin-top:6px", onClick: () => host.mutate(() => (delete sel.emitterCfg, syncEmitters(), build())) }, "↺ Domyślne ustawienia"),
+        h("button", { class: "btn", style: "margin-top:6px", onClick: () => host.mutate(() => (delete sel.emitterCfg, syncEmitters(), build())) }, "Domyślne ustawienia"),
       );
     }
     return sec;

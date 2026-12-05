@@ -36,7 +36,7 @@ const copy = async (text: string) => {
     toast("Nie udało się skopiować - zaznacz tekst ręcznie", "error");
   }
 };
-const codeBox = (text: string) => h("div", { class: "ai-code" }, h("pre", null, text), h("button", { class: "btn tiny", onClick: () => void copy(text) }, "📋 Kopiuj"));
+const codeBox = (text: string) => h("div", { class: "ai-code" }, h("pre", null, text), h("button", { class: "btn tiny", onClick: () => void copy(text) }, "Kopiuj"));
 const toggle = (on: boolean, onChange: (v: boolean) => void | Promise<void>, label: string, hint?: string) => {
   const box = h("input", { type: "checkbox" }) as HTMLInputElement;
   box.checked = on;
@@ -121,7 +121,7 @@ function modelTab(onChange: () => void): HTMLElement {
           h("div", { class: "row" }, fetchBtn),
         );
       }),
-      h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Generowanie obrazków i filmów (🖼 🎬) nadal idzie przez serwer Predatora i monety. Mocniejszy model = lepsze mapy i skrypty, ale płacisz u dostawcy za zużyte tokeny."),
+      h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Generowanie obrazków i filmów nadal idzie przez serwer Predatora i monety. Mocniejszy model = lepsze mapy i skrypty, ale płacisz u dostawcy za zużyte tokeny."),
     );
   };
   render();
@@ -219,9 +219,9 @@ function skillsTab(api: DesktopMcpApi): HTMLElement {
 export function openAiSettings(onChange: () => void, tab: "model" | "mcp" | "skills" = "model") {
   const desktop = desktopMcp();
   const body = h("div", { class: "ai-settings" });
-  const tabs: { id: typeof tab; label: string; make: () => HTMLElement }[] = [{ id: "model", label: "🧠 Model AI", make: () => modelTab(onChange) }];
+  const tabs: { id: typeof tab; label: string; make: () => HTMLElement }[] = [{ id: "model", label: "Model AI", make: () => modelTab(onChange) }];
   if (desktop) {
-    tabs.push({ id: "mcp", label: "🔌 MCP", make: () => mcpTab(desktop) }, { id: "skills", label: "🧰 Skille dla AI", make: () => skillsTab(desktop) });
+    tabs.push({ id: "mcp", label: "MCP", make: () => mcpTab(desktop) }, { id: "skills", label: "Skille dla AI", make: () => skillsTab(desktop) });
   }
   const bar = h("div", { class: "ai-tabs" });
   const show = (id: typeof tab) => {
@@ -230,7 +230,7 @@ export function openAiSettings(onChange: () => void, tab: "model" | "mcp" | "ski
     body.replaceChildren(t.make());
   };
   show(tab);
-  modal("⚙ Ustawienia asystenta AI", h("div", null, bar, body), [{ label: "Gotowe", kind: "primary", onClick: () => document.querySelector<HTMLElement>(".modal-bg .modal-head .icon-btn")?.click() }]);
+  modal("Ustawienia asystenta AI", h("div", null, bar, body), [{ label: "Gotowe", kind: "primary", onClick: () => document.querySelector<HTMLElement>(".modal-bg .modal-head .icon-btn")?.click() }]);
 }
 
 /** krótki opis aktywnego modelu do nagłówka okna asystenta */

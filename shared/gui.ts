@@ -2,6 +2,9 @@
 // Twórca układa je w Studio (edytor GUI), a skrypty Lua / bloczki je pokazują, chowają i zmieniają napisy.
 // Pozycje są w procentach ekranu, więc GUI wygląda tak samo na telefonie i na komputerze.
 
+import { cleanLuaValue, type LuaValue } from "./scripting/lua.ts";
+import { UiTree, type UiNode } from "./scripting/objects.ts";
+
 export type GuiElType = "frame" | "text" | "button" | "image";
 /**
  * Co robi przycisk (bez pisania skryptu):
@@ -64,6 +67,33 @@ export interface GuiDef {
   /** przyciemnia grę pod spodem (np. menu, sklep) */
   modal?: boolean;
   elements: GuiEl[];
+}
+
+/** zmiany wyglądu elementu z edytora zrobione przez skrypt (nazwy jak w Robloxie) */
+export type GuiProps = Record<string, LuaValue>;
+
+const COLOR_PROPS = ["TextColor3", "BackgroundColor3"];
+export const EDITOR_PROPS = ["Text", "Visible", "Position", "Size", "BackgroundTransparency", "Image", ...COLOR_PROPS];
+
+/** element z nałożonymi zmianami skryptu (null = ukryty); UDim2: offset to piksele ekranu 1280x720 */
+export function applyGuiProps(el: GuiEl, p: GuiProps | undefined): GuiEl | null {
+  if (!p) return el;
+  if (p.Visible === false) return null;
+  const out = { ...el };
+  type D = { Scale?: number; Offset?: number };
+  const pct = (d: unknown, base: number) => {
+    const v = (d ?? {}) as D;
+    return num(num(v.Scale, -10, 10, 0) * 100 + num(v.Offset, -20000, 20000, 0) / base, -200, 300, 0);
+  };
+  const pos = p.Position as { X?: D; Y?: D } | undefined;
+  if (pos) [out.x, out.y] = [pct(pos.X, 12.8), pct(pos.Y, 7.2)];
+  const size = p.Size as { X?: D; Y?: D } | undefined;
+  if (size) [out.w, out.h] = [pct(size.X, 12.8), pct(size.Y, 7.2)];
+  if (color(p.TextColor3)) out.color = color(p.TextColor3);
+  if (color(p.BackgroundColor3)) out.bg = color(p.BackgroundColor3);
+  if (typeof p.BackgroundTransparency === "number") out.bgOpacity = 1 - num(p.BackgroundTransparency, 0, 1, 0);
+  if (typeof p.Image === "string" && IMAGE_RE.test(p.Image)) out.image = p.Image;
+  return out;
 }
 
 export const MAX_GUIS = 40;
@@ -170,11 +200,103 @@ export function guiTemplate(kind: "empty" | "menu" | "window" | "counter", name:
 export class GuiRuntime {
   private open = new Map<string, Set<string>>();
   private texts = new Map<string, Record<string, string>>();
+  private everUi = false;
+
+  /** GUI tworzone przez skrypty (Instance.new) */
+  readonly ui = new UiTree();
 
   constructor(
     readonly guis: GuiDef[],
-    private send: (sid: string, msg: { open: string[]; text: Record<string, string> }) => void,
+    private send: (sid: string, msg: { open: string[]; text: Record<string, string>; ui?: UiNode[]; props?: Record<string, GuiProps> }) => void,
   ) {}
+
+  /** wysyła graczom zmiany w GUI ze skryptów (raz na klatkę serwera) */
+  flush() {
+    if (!this.ui.dirty) return;
+    this.ui.dirty = false;
+    for (const sid of this.open.keys()) this.push(sid);
+  }
+
+  /** kliknięcie / wpisany tekst w GUI ze skryptów: msg = { g: "@ui", e: [id, zdarzenie, tekst] } po JSON */
+  uiEvent(sid: string, msg: unknown): { id: number; event: string; text: string } | null {
+    const m = obj(msg);
+    if (!this.open.has(sid) || typeof m.e !== "string") return null;
+    return parseUiEvent(this.ui.visibleFor(sid), m.e);
+  }
+
+  /** zmiany dla wszystkich i dla pojedynczych graczy: klucz "idGui/idElementu" */
+  private allProps: Record<string, GuiProps> = {};
+  private allText: Record<string, string> = {};
+  private ownProps = new Map<string, Record<string, GuiProps>>();
+
+  /** dostęp skryptów (obiektów) do GUI z edytora; player = null znaczy "wszyscy" */
+  editorHost() {
+    const element = (gui: string, el: string | null) => this.guis.find((g) => g.id === gui)?.elements.find((e) => e.id === el);
+    return {
+      find: (gui: string | null, name: string): [string] | [string, string] | null => {
+        if (gui === null) {
+          const g = this.guis.find((x) => x.name === name);
+          return g ? [g.id] : null;
+        }
+        const e = this.guis.find((g) => g.id === gui)?.elements.find((x) => x.name === name);
+        return e ? [gui, e.id] : null;
+      },
+      get: (gui: string, el: string | null, player: string | null, prop: string): LuaValue | undefined => {
+        const g = this.guis.find((x) => x.id === gui);
+        if (!g) return undefined;
+        const e = element(gui, el);
+        if (prop === "Name") return e ? e.name : g.name;
+        if (!e) return prop === "Enabled" ? (player ? !!this.open.get(player)?.has(g.id) : g.open) : undefined;
+        const key = gui + "/" + e.id;
+        const own = player ? this.ownProps.get(player)?.[key] : undefined;
+        if (prop === "Text") return (player ? this.texts.get(player)?.[key] : undefined) ?? this.allText[key] ?? e.text ?? "";
+        if (!EDITOR_PROPS.includes(prop)) return undefined;
+        const set = own?.[prop] ?? this.allProps[key]?.[prop];
+        if (set !== undefined) return set;
+        if (prop === "Visible") return true;
+        if (prop === "TextColor3") return e.color ?? "#ffffff";
+        if (prop === "BackgroundColor3") return e.bg;
+        return undefined;
+      },
+      set: (gui: string, el: string | null, player: string | null, prop: string, value: LuaValue) => {
+        const targets = player ? [player] : [...this.open.keys()];
+        if (el === null) {
+          if (prop !== "Enabled") throw new Error(`GUI nie ma właściwości „${prop}”`);
+          const g = this.guis.find((x) => x.id === gui);
+          // dla wszystkich: także dla tych, którzy dopiero wejdą
+          if (g && !player) g.open = value === true;
+          for (const sid of targets) this.setOpen(sid, gui, value === true);
+          return;
+        }
+        const e = element(gui, el);
+        if (!e) return;
+        if (!EDITOR_PROPS.includes(prop)) throw new Error(`tej właściwości elementu z edytora nie można zmienić: ${prop} (można: ${EDITOR_PROPS.join(", ")})`);
+        const key = gui + "/" + e.id;
+        if (prop === "Text") {
+          const text = String(value ?? "").slice(0, 300);
+          if (!player) this.allText[key] = text;
+          for (const sid of targets) this.setText(sid, gui, e.id, text);
+          return;
+        }
+        const clean = cleanLuaValue(value, prop === "Image" ? 400_000 : 100);
+        if (player) {
+          let own = this.ownProps.get(player);
+          if (!own) this.ownProps.set(player, (own = {}));
+          own[key] = { ...own[key], [prop]: clean };
+        } else {
+          this.allProps[key] = { ...this.allProps[key], [prop]: clean };
+          for (const own of this.ownProps.values()) delete own[key]?.[prop];
+        }
+        for (const sid of targets) if (this.open.has(sid)) this.push(sid);
+      },
+    };
+  }
+
+  private propsFor(sid: string) {
+    const out: Record<string, GuiProps> = { ...this.allProps };
+    for (const [key, p] of Object.entries(this.ownProps.get(sid) ?? {})) out[key] = { ...out[key], ...p };
+    return out;
+  }
 
   /** GUI po nazwie albo id */
   find(name: string) {
@@ -186,12 +308,14 @@ export class GuiRuntime {
     let set = this.open.get(sid);
     if (!set) this.open.set(sid, (set = new Set()));
     for (const g of this.guis) if (g.open && (!g.where || g.where === where)) set.add(g.id);
+    this.texts.set(sid, { ...this.allText, ...this.texts.get(sid) });
     this.push(sid);
   }
 
   leave(sid: string) {
     this.open.delete(sid);
     this.texts.delete(sid);
+    this.ownProps.delete(sid);
   }
 
   isOpen(sid: string, name: string) {
@@ -232,11 +356,36 @@ export class GuiRuntime {
   }
 
   private push(sid: string) {
-    this.send(sid, { open: [...(this.open.get(sid) ?? [])], text: { ...(this.texts.get(sid) ?? {}) } });
+    const ui = this.ui.visibleFor(sid);
+    const props = this.propsFor(sid);
+    this.send(sid, {
+      open: [...(this.open.get(sid) ?? [])],
+      text: { ...(this.texts.get(sid) ?? {}) },
+      ...(this.everUi || ui.length ? { ui } : {}),
+      ...(Object.keys(props).length ? { props } : {}),
+    });
+    if (ui.length) this.everUi = true;
   }
 }
 
-type LuaArg = string | number | boolean | null | undefined | LuaArg[];
+type LuaArg = LuaValue;
+
+/** zdarzenie od gracza przyjmujemy tylko dla elementu, który naprawdę widzi */
+export function parseUiEvent(visible: UiNode[], raw: string) {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw.slice(0, 2000));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(data)) return null;
+  const [id, event, text] = data;
+  const node = visible.find((n) => n.id === id);
+  if (!node || node.props.Visible === false) return null;
+  const ok = event === "Activated" ? node.cls === "TextButton" || node.cls === "ImageButton" : event === "FocusLost" && node.cls === "TextBox";
+  if (!ok) return null;
+  return { id: node.id, event: event as string, text: typeof text === "string" ? text.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : "" };
+}
 
 /**
  * Funkcje Lua dla GUI (te same w grach 2D i 3D). player = nil / "" - wszyscy gracze.

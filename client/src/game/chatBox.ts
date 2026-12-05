@@ -3,6 +3,7 @@
 // wiadomości pokazują licznik na przycisku.
 import type { ChatMsg } from "../../../shared/types.ts";
 import { h } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
 
 const isPhone = () => matchMedia("(pointer: coarse)").matches || innerWidth < 760;
 
@@ -17,7 +18,7 @@ export function chatBox(opts: {
   const input = h("input", { class: "chat-input", placeholder: opts.placeholder, maxLength: 200, enterKeyHint: "send" }) as HTMLInputElement;
   const box = h("div", { class: "chat" }, log, input);
   const badge = h("span", { class: "chat-badge hidden" });
-  const button = h("button", { class: "hud-btn chat-btn", title: "Czat (Enter)", onClick: () => toggle() }, "💬", badge);
+  const button = h("button", { class: "hud-btn chat-btn", title: "Czat (Enter)", onClick: () => toggle() }, icon("chat", 20), badge);
   let unread = 0;
 
   const setOpen = (open: boolean) => {

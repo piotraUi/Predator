@@ -1,4 +1,6 @@
 // Studio - edytor świata: stawianie, przesuwanie i skalowanie klocków, skrypty i ustawienia gry.
+import type { IconName } from "../ui/icons.ts";
+import { ic, modelThumb } from "./glyphs.ts";
 import {
   ArcRotateCamera,
   Color3,
@@ -78,7 +80,7 @@ const QUICK_COLORS = [
   "#2e7d32", "#29b6f6", "#1e88e5", "#3949ab", "#8e24aa", "#ff66cc", "#8d6e63", "#5d4037",
 ];
 
-const SHAPE_ICONS: Record<PartShape, string> = { box: "⬛", sphere: "⚪", cylinder: "🛢", wedge: "📐" };
+const SHAPE_ICONS: Record<PartShape, IconName> = { box: "cube", sphere: "sphere", cylinder: "cylinder", wedge: "wedge" };
 const KIND_LABELS: Record<PartKind, string> = {
   normal: "Zwykły",
   spawn: "Spawn (start)",
@@ -270,7 +272,7 @@ export function studioScreen(
       e.preventDefault();
       e.stopImmediatePropagation();
       flySpeed = Math.min(800, Math.max(5, flySpeed * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
-      speedTip.textContent = `🏃 Prędkość kamery: ${Math.round(flySpeed)}`;
+      speedTip.textContent = `Prędkość kamery: ${Math.round(flySpeed)}`;
       speedTip.classList.remove("hidden");
       clearTimeout(speedTipTimer);
       speedTipTimer = window.setTimeout(() => speedTip.classList.add("hidden"), 1200);
@@ -642,15 +644,15 @@ export function studioScreen(
       const touch = isTouch();
       const parts: (string | Node)[][] = touch
         ? !selected
-          ? [["👆 Stuknij klocek albo ", h("b", null, "＋"), " dodaj model"], ["☝ 1 palec: obrót"], ["✌ 2 palce: przesuń i zoom"]]
+          ? [["Stuknij klocek albo ", h("b", null, ic("plus")), " dodaj model"], ["1 palec: obrót"], ["2 palce: przesuń i zoom"]]
           : tool === "scale"
-            ? [["⤡ Ciągnij kwadraciki, żeby zmienić rozmiar"]]
+            ? [["Ciągnij kwadraciki, żeby zmienić rozmiar"]]
             : tool === "move"
-              ? [["✥ Ciągnij kolorowe strzałki"]]
-              : [["👆 Wybrano: ", h("b", null, selected.name)]]
+              ? [["Ciągnij kolorowe strzałki"]]
+              : [["Wybrano: ", h("b", null, selected.name)]]
         : !selected
         ? [
-            ["👆 Kliknij klocek, żeby go wybrać, albo ", h("b", null, "＋ Dodaj"), " gotowy model"],
+            ["Kliknij klocek, żeby go wybrać, albo ", h("b", null, "Dodaj"), " gotowy model"],
             k("Przeciągnij", "ramka"),
             k("Prawy przycisk", "rozglądanie"),
             k("WASD", "lot"),
@@ -658,10 +660,10 @@ export function studioScreen(
             k("Prawy + kółko", "prędkość"),
           ]
         : tool === "move"
-          ? [[multi.length > 1 ? `✥ Zaznaczono ${multi.length} - ciągnij strzałki, przesuwają się wszystkie` : selected.group ? "📦 Model - ciągnij strzałki, przesuwa się cały" : "✥ Ciągnij kolorowe strzałki, żeby przesunąć"], k("R", "obróć"), k("Ctrl+D", "kopia"), k("Shift+klik", "więcej"), k("?", "skróty")]
+          ? [[multi.length > 1 ? `Zaznaczono ${multi.length} - ciągnij strzałki, przesuwają się wszystkie` : selected.group ? "Model - ciągnij strzałki, przesuwa się cały" : "Ciągnij kolorowe strzałki, żeby przesunąć"], k("R", "obróć"), k("Ctrl+D", "kopia"), k("Shift+klik", "więcej"), k("?", "skróty")]
           : tool === "scale"
-            ? [["⤡ Ciągnij kwadraciki, żeby zmienić rozmiar"], k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
-            : [["👆 Wybrano: ", h("b", null, selected.name)], k("2", "przesuń"), k("3", "skaluj"), k("R", "obróć")];
+            ? [["Ciągnij kwadraciki, żeby zmienić rozmiar"], k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
+            : [["Wybrano: ", h("b", null, selected.name)], k("2", "przesuń"), k("3", "skaluj"), k("R", "obróć")];
       hintBar.replaceChildren(...parts.map((x) => h("span", null, ...x)));
       updateFab();
     }
@@ -818,18 +820,18 @@ export function studioScreen(
       const behaviorId = MODEL_BEHAVIOR[m.id];
       const b = behaviorId ? BEHAVIORS.find((x) => x.id === behaviorId) : undefined;
       if (b) applyBehavior(b, made[0], false);
-      toast(`Wstawiono: ${m.icon} ${name}` + (b ? ` (${b.icon} ${b.label})` : ""), "good");
+      toast(`Wstawiono: ${name}` + (b ? ` (${b.label})` : ""), "good");
     }
 
     function renderToolbox() {
       const clip = readClip();
       toolboxBody.replaceChildren(
-        h("button", { class: "btn small lib-open", onClick: () => openLibrary() }, "📚 Biblioteka modeli"),
+        h("button", { class: "btn small lib-open", onClick: () => openLibrary() }, ic("book", 14), "Biblioteka modeli"),
         clip
           ? h(
               "button",
               { class: "btn small clip-paste", title: "Ctrl+V", onClick: () => (paste(), isCompact() && closePanels()) },
-              `📥 Wklej: ${clip.name}`,
+              `Wklej: ${clip.name}`,
               clip.from && clip.from !== meta.name ? h("span", { class: "muted" }, ` (z „${clip.from}”)`) : "",
             )
           : "",
@@ -839,10 +841,10 @@ export function studioScreen(
             "div",
             { class: "tbx-grid" },
             TOOLBOX.filter((m) => m.cat === cat).map((m) =>
-              h("button", { class: "tbx-item", title: m.name, onClick: () => (addModel(m), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, m.icon), h("span", { class: "tbx-name" }, m.name)),
+              h("button", { class: "tbx-item", title: m.name, onClick: () => (addModel(m), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, modelThumb(m.parts())), h("span", { class: "tbx-name" }, m.name)),
             ),
             cat === "Podstawowe"
-              ? h("button", { class: "tbx-item", title: "Złote pole z bronią albo narzędziem", onClick: () => (addPickup(), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, "🗡️"), h("span", { class: "tbx-name" }, "Broń do podniesienia"))
+              ? h("button", { class: "tbx-item", title: "Złote pole z bronią albo narzędziem", onClick: () => (addPickup(), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, ic("sword", 28)), h("span", { class: "tbx-name" }, "Broń do podniesienia"))
               : "",
           ),
         ]),
@@ -859,7 +861,7 @@ export function studioScreen(
         changed();
         renderProps();
         renderExplorer();
-        if (announce) toast(`${b.icon} ${p.name}: ${b.label}`, "good");
+        if (announce) toast(`${p.name}: ${b.label}`, "good");
         return;
       }
       if (behaviorsOf(data.scripts, p.name).some((s) => behaviorIdOf(s) === b.id)) return toast("Ten klocek już to ma", "info");
@@ -878,7 +880,7 @@ export function studioScreen(
       renderScripts();
       renderProps();
       renderExplorer();
-      if (announce) toast(`${b.icon} ${b.label} - gotowe! Sprawdź przyciskiem Testuj`, "good");
+      if (announce) toast(`${b.label} - gotowe! Sprawdź przyciskiem Testuj`, "good");
     }
 
     /**
@@ -1007,7 +1009,7 @@ export function studioScreen(
         return toast("Za duży model, żeby go skopiować", "error");
       }
       renderToolbox();
-      toast(`📋 Skopiowano: ${clip.name}${members.length > 1 ? ` (${members.length} klocków)` : ""}. Wklej w dowolnej grze: Ctrl+V`, "good");
+      toast(`Skopiowano: ${clip.name}${members.length > 1 ? ` (${members.length} klocków)` : ""}. Wklej w dowolnej grze: Ctrl+V`, "good");
     }
     /** wkleja ze schowka przed kamerą (także model skopiowany w innej grze albo z Biblioteki) */
     function paste(fromLibrary?: Clip) {
@@ -1062,7 +1064,7 @@ export function studioScreen(
       changed();
       if (clip.names) selectMany(made);
       else select(made[0]);
-      toast(`📥 Wklejono: ${clip.names ? clip.name : name}${clip.from && clip.from !== meta.name ? ` (z gry „${clip.from}”)` : ""}`, "good");
+      toast(`Wklejono: ${clip.names ? clip.name : name}${clip.from && clip.from !== meta.name ? ` (z gry „${clip.from}”)` : ""}`, "good");
     }
 
     // ---------- biblioteka modeli (wspólna dla wszystkich twórców) ----------
@@ -1078,7 +1080,7 @@ export function studioScreen(
         icons.replaceChildren(...LIB_ICONS.map((e) => h("button", { class: "lib-icon" + (e === icon ? " active" : ""), onClick: () => ((icon = e), drawIcons()) }, e)));
       drawIcons();
       const close = modal(
-        "📤 Udostępnij w Bibliotece",
+        "Udostępnij w Bibliotece",
         h(
           "div",
           { class: "form" },
@@ -1104,7 +1106,7 @@ export function studioScreen(
                   behaviors: behaviorsOf(data.scripts, selected!.name).map((sc) => behaviorIdOf(sc)).filter(Boolean),
                 });
                 close();
-                toast("📚 Model jest w Bibliotece - inni twórcy mogą go wstawić", "good");
+                toast("Model jest w Bibliotece - inni twórcy mogą go wstawić", "good");
               } catch (e) {
                 toast((e as Error).message, "error");
               }
@@ -1115,7 +1117,7 @@ export function studioScreen(
     }
     function openLibrary() {
       if (!session.user) return toast("Biblioteka działa po zalogowaniu na serwerze", "error");
-      const search = h("input", { type: "search", placeholder: "🔍 Szukaj modeli (dom, drzewo, auto…)" });
+      const search = h("input", { type: "search", placeholder: "Szukaj modeli (dom, drzewo, auto…)" });
       let mine = false;
       const tabs = h("div", { class: "pv-chips" });
       const list = h("div", { class: "lib-grid" }, h("div", { class: "muted" }, "Ładowanie…"));
@@ -1169,13 +1171,13 @@ export function studioScreen(
                                 load();
                               },
                             },
-                            "🗑",
+                            ic("trash"),
                           )
                         : "",
                     ),
                   ),
                 )
-              : [h("div", { class: "muted" }, mine ? "Nie udostępniłeś jeszcze żadnego modelu. Zaznacz model i kliknij „📤 Udostępnij”." : "Nic nie znaleziono.")]),
+              : [h("div", { class: "muted" }, mine ? "Nie udostępniłeś jeszcze żadnego modelu. Zaznacz model i kliknij „Udostępnij”." : "Nic nie znaleziono.")]),
           );
         } catch (e) {
           if (my === seq) list.replaceChildren(h("div", { class: "form-error" }, (e as Error).message));
@@ -1183,7 +1185,7 @@ export function studioScreen(
       };
       let t = 0;
       search.addEventListener("input", () => (clearTimeout(t), (t = window.setTimeout(load, 300))));
-      const close = modal("📚 Biblioteka modeli", h("div", { class: "lib" }, search, tabs, list));
+      const close = modal("Biblioteka modeli", h("div", { class: "lib" }, search, tabs, list));
       load();
     }
 
@@ -1308,9 +1310,9 @@ export function studioScreen(
     function renderPlaces() {
       placeSel.replaceChildren(
         ...allPlaces(data).map((pl) =>
-          h("option", { value: pl.id, selected: pl.id === curPlace }, (pl.gui ? "🪟 " : "🗺 ") + pl.name + ((data.startPlace ?? MAIN_PLACE) === pl.id ? " ⭐" : "")),
+          h("option", { value: pl.id, selected: pl.id === curPlace }, (pl.gui ? "" : "") + pl.name + ((data.startPlace ?? MAIN_PLACE) === pl.id ? "" : "")),
         ),
-        h("option", { value: "+" }, "➕ Nowe miejsce…"),
+        h("option", { value: "+" }, "Nowe miejsce…"),
       );
     }
     /** okno "Miejsca": dodawanie, nazwy, niebo, miejsce startowe, miejsce tylko na GUI */
@@ -1339,15 +1341,15 @@ export function studioScreen(
               h(
                 "div",
                 { class: "row wrap" },
-                h("button", { class: "btn small", onClick: () => (close(), switchPlace(pl.id)) }, "✎ Edytuj"),
-                h("button", { class: "btn small" + (isStart ? " primary" : ""), title: "Tu zaczynają nowi gracze", onClick: () => ((main ? delete data.startPlace : (data.startPlace = pl.id)), changed(), renderPlaces(), render()) }, isStart ? "⭐ Startowe" : "Ustaw jako startowe"),
+                h("button", { class: "btn small", onClick: () => (close(), switchPlace(pl.id)) }, ic("edit", 14), "Edytuj"),
+                h("button", { class: "btn small" + (isStart ? " primary" : ""), title: "Tu zaczynają nowi gracze", onClick: () => ((main ? delete data.startPlace : (data.startPlace = pl.id)), changed(), renderPlaces(), render()) }, isStart ? "Startowe" : "Ustaw jako startowe"),
                 main
                   ? h("span", { class: "muted" }, "teren i niebo z ustawień gry")
                   : h(
                       "label",
                       { class: "prop check" },
                       h("input", { type: "checkbox", checked: !!pl.gui, onChange: (e: Event) => (((e.target as HTMLInputElement).checked ? (pl.gui = true) : delete pl.gui), changed(), renderPlaces()) }),
-                      "🪟 Tylko GUI (menu: bez postaci gracza)",
+                      ic("window", 14), "Tylko GUI (menu: bez postaci gracza)",
                     ),
                 main ? "" : h("input", { type: "color", title: "Kolor nieba", value: pl.skyColor ?? data.skyColor, onChange: (e: Event) => ((pl.skyColor = (e.target as HTMLInputElement).value), changed(), pl.id === curPlace && applyPlaceSky()) }),
                 main
@@ -1371,12 +1373,12 @@ export function studioScreen(
                           render();
                         },
                       },
-                      "🗑",
+                      ic("trash"),
                     ),
               ),
             );
           }),
-          h("button", { class: "btn primary", onClick: () => addPlace() }, "➕ Nowe miejsce"),
+          h("button", { class: "btn primary", onClick: () => addPlace() }, ic("plus", 14), "Nowe miejsce"),
         );
       };
       const addPlace = () => {
@@ -1391,9 +1393,9 @@ export function studioScreen(
         changed();
         renderPlaces();
         render();
-        toast(`Dodano: ${name}. Kliknij „✎ Edytuj”, żeby je budować.`, "good");
+        toast(`Dodano: ${name}. Kliknij „Edytuj”, żeby je budować.`, "good");
       };
-      const close = modal("🗺 Miejsca gry", body);
+      const close = modal("Miejsca gry", body);
       render();
       if (addNew) addPlace();
     }
@@ -1405,7 +1407,7 @@ export function studioScreen(
       const g = newId();
       editMany(() => parts.forEach((p) => (p.group = g)));
       select(selected);
-      toast(`📦 Połączono w model: ${parts.length} klocków. Rozdzielisz we właściwościach.`, "good");
+      toast(`Połączono w model: ${parts.length} klocków. Rozdzielisz we właściwościach.`, "good");
     }
 
     function lockSel() {
@@ -1413,7 +1415,7 @@ export function studioScreen(
       if (!parts.length) return;
       editMany(() => parts.forEach((p) => (p.locked = true)));
       select(null);
-      toast(`🔒 Zablokowano: ${parts.length}. Nie da się ich kliknąć na planszy - odblokujesz w Eksploratorze.`, "good");
+      toast(`Zablokowano: ${parts.length}. Nie da się ich kliknąć na planszy - odblokujesz w Eksploratorze.`, "good");
     }
 
     /** chowa / pokazuje klocek tylko w Studio (np. dach, żeby budować w środku) */
@@ -1464,7 +1466,7 @@ export function studioScreen(
       const oy = h("input", { type: "number", step: "0.5", value: "0" });
       const oz = h("input", { type: "number", step: "0.5", value: "0" });
       const close = modal(
-        "🔁 Powiel w rzędzie",
+        "Powiel w rzędzie",
         h(
           "div",
           { class: "array-dlg" },
@@ -1489,7 +1491,7 @@ export function studioScreen(
               renderScripts();
               changed();
               selectMany(made);
-              toast(`🔁 Gotowe: ${n} × ${roots.length > 1 ? "zaznaczone" : roots[0].name}`, "good");
+              toast(`Gotowe: ${n} × ${roots.length > 1 ? "zaznaczone" : roots[0].name}`, "good");
             },
           },
         ],
@@ -1570,7 +1572,7 @@ export function studioScreen(
         desktop?.setDirty(false);
         saveBtn.classList.remove("unsaved");
         doc?.update();
-        if (!quiet) toast(src.online ? "Zapisano na serwerze ✔" : "Zapisano plik ✔", "good");
+        if (!quiet) toast(src.online ? "Zapisano na serwerze" : "Zapisano plik", "good");
         return true;
       } catch (e) {
         if (!(e instanceof SaveCancelled)) toast((e as Error).message, "error");
@@ -1609,13 +1611,13 @@ export function studioScreen(
     const fileMenu = h(
       "div",
       { class: "dropdown hidden" },
-      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), exportFile()) }, "💾 Zapisz jako plik .pgame"),
-      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), openFile()) }, "📂 Otwórz plik .pgame"),
-      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), testOffline()) }, "🎮 Testuj bez serwera"),
-      src.online ? h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), void testOnline()) }, "🌐 Zapisz i zagraj na serwerze") : "",
-      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), openSettings()) }, "🎚 Ustawienia (kamera, czułość)"),
+      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), exportFile()) }, ic("save", 14), "Zapisz jako plik .pgame"),
+      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), openFile()) }, ic("folder", 14), "Otwórz plik .pgame"),
+      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), testOffline()) }, ic("play", 14), "Testuj bez serwera"),
+      src.online ? h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), void testOnline()) }, ic("globe", 14), "Zapisz i zagraj na serwerze") : "",
+      h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), openSettings()) }, ic("sliders", 14), "Ustawienia (kamera, czułość)"),
       !src.online
-        ? h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), upload()) }, "☁ Wyślij na serwer")
+        ? h("button", { class: "dd-item", onClick: () => (fileMenu.classList.add("hidden"), upload()) }, ic("cloud", 14), "Wyślij na serwer")
         : null,
     );
 
@@ -1643,7 +1645,7 @@ export function studioScreen(
       try {
         const w = await api.createWorld(meta.name);
         await api.saveWorld(w.id, { ...meta, data });
-        toast("Gra wysłana na serwer ✔", "good");
+        toast("Gra wysłana na serwer", "good");
         dirty = false;
         desktop?.setDirty(false);
         go("studio", { worldId: w.id });
@@ -1662,7 +1664,7 @@ export function studioScreen(
       menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px";
       menu.style.top = r.bottom + 4 + "px";
     }
-    const saveBtn = h("button", { class: "tb-btn", onClick: () => save(), title: "Zapisz (Ctrl+S)" }, "💾", h("span", null, "Zapisz"));
+    const saveBtn = h("button", { class: "tb-btn", onClick: () => save(), title: "Zapisz (Ctrl+S)" }, ic("save"), h("span", null, "Zapisz"));
     const gridSel = h(
       "select",
       { class: "tb-select", title: "Krok siatki", onChange: (e: Event) => ((gridStep = Number((e.target as HTMLSelectElement).value)), applySnap()) },
@@ -1679,7 +1681,7 @@ export function studioScreen(
         [90, "Obrót 90°"],
       ].map(([v, l]) => h("option", { value: String(v), selected: v === 15 }, String(l))),
     );
-    const aiBtn = h("button", { class: "tb-btn ai", onClick: () => openAi(), title: "Asystent AI - napisz, co zrobić, a zbuduje to sam" }, "🤖", h("span", null, "AI"));
+    const aiBtn = h("button", { class: "tb-btn ai", onClick: () => openAi(), title: "Asystent AI - napisz, co zrobić, a zbuduje to sam" }, ic("ai"), h("span", null, "AI"));
     /** kto jeszcze edytuje + zarządzanie współtwórcami */
     const editorsBtn = h("button", { class: "tb-btn editors-btn", title: "Współpraca - kto edytuje i kto może edytować", onClick: () => openEditors() });
     const openEditors = () => src.worldId && openEditorsDialog(src.worldId, !!src.owner, exitScreen, "kolorowe kulki");
@@ -1698,7 +1700,7 @@ export function studioScreen(
             }
           },
         },
-        "←",
+        ic("back"),
         h("span", null, "Wyjdź"),
       ),
       saveBtn,
@@ -1706,22 +1708,22 @@ export function studioScreen(
       h(
         "button",
         { class: "tb-btn play", onClick: () => test(), title: "Zagraj w swoją grę w osobnym teście (bez serwera, tylko Ty)" },
-        "▶",
+        ic("play"),
         h("span", null, "Testuj"),
       ),
       aiBtn,
       h(
         "div",
         { class: "dd-wrap" },
-        h("button", { class: "tb-btn", onClick: (e: Event) => toggleMenu(fileMenu, e) }, "📁", h("span", null, "Plik")),
+        h("button", { class: "tb-btn", onClick: (e: Event) => toggleMenu(fileMenu, e) }, ic("folder"), h("span", null, "Plik")),
         fileMenu,
       ),
-      h("span", { class: "tb-mode " + (src.online ? "on" : "") , title: src.online ? "Gra na serwerze" : "Gra z pliku - bez serwera" }, src.online ? "☁ serwer" : "📄 plik"),
+      h("span", { class: "tb-mode " + (src.online ? "on" : "") , title: src.online ? "Gra na serwerze" : "Gra z pliku - bez serwera" }, src.online ? "serwer" : "plik"),
       placeSel,
       h("div", { class: "tb-sep" }),
-      h("button", { class: "tb-btn", "data-tool": "select", onClick: () => setTool("select"), title: "Wybierz (1)" }, "👆", h("span", null, "Wybierz")),
-      h("button", { class: "tb-btn", "data-tool": "move", onClick: () => setTool("move"), title: "Przesuń (2)" }, "✥", h("span", null, "Przesuń")),
-      h("button", { class: "tb-btn", "data-tool": "scale", onClick: () => setTool("scale"), title: "Skaluj (3)" }, "⤡", h("span", null, "Skaluj")),
+      h("button", { class: "tb-btn", "data-tool": "select", onClick: () => setTool("select"), title: "Wybierz (1)" }, ic("cursor"), h("span", null, "Wybierz")),
+      h("button", { class: "tb-btn", "data-tool": "move", onClick: () => setTool("move"), title: "Przesuń (2)" }, ic("move"), h("span", null, "Przesuń")),
+      h("button", { class: "tb-btn", "data-tool": "scale", onClick: () => setTool("scale"), title: "Skaluj (3)" }, ic("scale"), h("span", null, "Skaluj")),
       h("button", { class: "tb-btn", "data-tool": "rotate", onClick: () => setTool("rotate"), title: "Obracaj o dowolny kąt (4) · R = szybki obrót o 90°" }, "⟳", h("span", null, "Obróć")),
       rotSel,
       gridSel,
@@ -1736,27 +1738,27 @@ export function studioScreen(
             title: "Gotowe modele i klocki",
             onClick: () => showLeftTab("toolbox"),
           },
-          "＋",
+          ic("plus"),
           h("span", null, "Dodaj"),
         ),
       ),
-      h("button", { class: "tb-btn", onClick: duplicate, title: "Duplikuj (Ctrl+D)" }, "⧉", h("span", null, "Duplikuj")),
-      h("button", { class: "tb-btn", onClick: remove, title: "Usuń (Delete)" }, "🗑", h("span", null, "Usuń")),
-      h("button", { class: "tb-btn", onClick: doUndo, title: "Cofnij (Ctrl+Z)" }, "↶"),
-      h("button", { class: "tb-btn", onClick: doRedo, title: "Ponów (Ctrl+Y)" }, "↷"),
+      h("button", { class: "tb-btn", onClick: duplicate, title: "Duplikuj (Ctrl+D)" }, ic("copy"), h("span", null, "Duplikuj")),
+      h("button", { class: "tb-btn", onClick: remove, title: "Usuń (Delete)" }, ic("trash"), h("span", null, "Usuń")),
+      h("button", { class: "tb-btn", onClick: doUndo, title: "Cofnij (Ctrl+Z)" }, ic("undo")),
+      h("button", { class: "tb-btn", onClick: doRedo, title: "Ponów (Ctrl+Y)" }, ic("redo")),
       h("div", { class: "tb-sep" }),
-      h("button", { class: "tb-btn", onClick: () => openPlaces(), title: "Miejsca gry: osobne mapy (menu, lobby, arena...)" }, "🗺", h("span", null, "Miejsca")),
-      h("button", { class: "tb-btn", onClick: () => openGuis(), title: "GUI: menu, okienka, przyciski i napisy na ekranie gracza" }, "🪟", h("span", null, "GUI")),
-      h("button", { class: "tb-btn", onClick: () => openGameSettings(), title: "Nazwa, opis, niebo, odznaki, publikacja" }, "⚙", h("span", null, "Gra")),
-      h("button", { class: "tb-btn", onClick: () => openApexView(), title: "Podgląd w silniku Apex: niebo, światło, pora dnia, pogoda, trawa, drzewa i cząsteczki na żywo" }, "🎬", h("span", null, "Apex")),
-      h("button", { class: "tb-btn", onClick: () => openGuide("3d"), title: "Jak zrobić grę - przewodnik i skróty" }, "❓", h("span", null, "Pomoc")),
+      h("button", { class: "tb-btn", onClick: () => openPlaces(), title: "Miejsca gry: osobne mapy (menu, lobby, arena...)" }, ic("map"), h("span", null, "Miejsca")),
+      h("button", { class: "tb-btn", onClick: () => openGuis(), title: "GUI: menu, okienka, przyciski i napisy na ekranie gracza" }, ic("window"), h("span", null, "GUI")),
+      h("button", { class: "tb-btn", onClick: () => openGameSettings(), title: "Nazwa, opis, niebo, odznaki, publikacja" }, ic("settings"), h("span", null, "Gra")),
+      h("button", { class: "tb-btn", onClick: () => openApexView(), title: "Podgląd w silniku Apex: niebo, światło, pora dnia, pogoda, trawa, drzewa i cząsteczki na żywo" }, ic("camera"), h("span", null, "Apex")),
+      h("button", { class: "tb-btn", onClick: () => openGuide("3d"), title: "Jak zrobić grę - przewodnik i skróty" }, ic("help"), h("span", null, "Pomoc")),
       themeButton(),
       // przyciski widoku (tylko w wyglądzie Roblox: panele jak w Roblox Studio)
-      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("toolbox"), title: "Zestaw gotowych klocków" }, "🧱", h("span", null, "Zestaw")),
-      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("terrain"), title: "Edytor terenu" }, "🏔", h("span", null, "Teren")),
-      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("scripts"), title: "Skrypty gry" }, "📜", h("span", null, "Skrypty")),
-      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("tools"), title: "Bronie i narzędzia" }, "🗡️", h("span", null, "Bronie")),
-      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("chars"), title: "Postacie i animacje" }, "🧍", h("span", null, "Postacie")),
+      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("toolbox"), title: "Zestaw gotowych klocków" }, ic("cube"), h("span", null, "Zestaw")),
+      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("terrain"), title: "Edytor terenu" }, ic("terrain"), h("span", null, "Teren")),
+      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("scripts"), title: "Skrypty gry" }, ic("script"), h("span", null, "Skrypty")),
+      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("tools"), title: "Bronie i narzędzia" }, ic("sword"), h("span", null, "Bronie")),
+      h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("chars"), title: "Postacie i animacje" }, ic("person"), h("span", null, "Postacie")),
     );
     // wygląd jak Roblox Studio: przyciski pogrupowane w karty wstążki (HOME / GRA / WIDOK)
     const RB_ALL = new Set(["Wyjdź", "Zapisz", "Plik", "Testuj"]);
@@ -1781,20 +1783,20 @@ export function studioScreen(
     const charsList = h("div", { class: "panel-body" });
     const animsList = h("div", { class: "panel-body" });
     const toolboxBody = h("div", { class: "panel-body toolbox" });
-    const explorerSearch = h("input", { type: "search", class: "explorer-search", placeholder: "🔍 Szukaj obiektu…" });
+    const explorerSearch = h("input", { type: "search", class: "explorer-search", placeholder: "Szukaj obiektu…" });
     explorerSearch.addEventListener("input", () => renderExplorer());
     const panelSection = (title: string, actions: Node | null, body: HTMLElement, hint?: string) =>
       h("div", { class: "ltab-page" }, h("div", { class: "panel-title" }, title, actions ?? ""), hint ? h("p", { class: "panel-hint" }, hint) : "", body);
     // teren malowany pędzlem
     const terrainPanel = terrainTool({ scene, canvas, camera, view, data, pushUndo, changed });
     cleanups.push(() => terrainPanel.dispose());
-    const LEFT_TABS: { id: string; icon: string; label: string; page: HTMLElement }[] = [
-      { id: "toolbox", icon: "🧱", label: "Zestaw", page: panelSection("Zestaw - kliknij, żeby wstawić", null, toolboxBody) },
-      { id: "objects", icon: "📋", label: "Obiekty", page: h("div", { class: "ltab-page" }, h("div", { class: "panel-title" }, "Obiekty w grze"), explorerSearch, explorer) },
-      { id: "terrain", icon: "🏔", label: "Teren", page: terrainPanel.page },
+    const LEFT_TABS: { id: string; icon: IconName; label: string; page: HTMLElement }[] = [
+      { id: "toolbox", icon: "cube", label: "Zestaw", page: panelSection("Zestaw - kliknij, żeby wstawić", null, toolboxBody) },
+      { id: "objects", icon: "list", label: "Obiekty", page: h("div", { class: "ltab-page" }, h("div", { class: "panel-title" }, "Obiekty w grze"), explorerSearch, explorer) },
+      { id: "terrain", icon: "terrain", label: "Teren", page: terrainPanel.page },
       {
         id: "scripts",
-        icon: "📜",
+        icon: "script",
         label: "Skrypty",
         page: panelSection(
           "Skrypty",
@@ -1810,13 +1812,13 @@ export function studioScreen(
       },
       {
         id: "tools",
-        icon: "🗡️",
+        icon: "sword",
         label: "Bronie",
         page: panelSection("Narzędzia i bronie", h("span", { class: "panel-actions" }, h("button", { class: "btn small", onClick: () => editTool(null) }, "+ Nowe")), toolsList),
       },
       {
         id: "chars",
-        icon: "🧍",
+        icon: "person",
         label: "Postacie",
         page: h(
           "div",
@@ -1828,7 +1830,7 @@ export function studioScreen(
             h(
               "span",
               { class: "panel-actions" },
-              h("button", { class: "btn small", onClick: () => importCharacter(), title: "Plik .pchar albo model .glb" }, "📥"),
+              h("button", { class: "btn small", onClick: () => importCharacter(), title: "Plik .pchar albo model .glb" }, ic("download")),
               h("button", { class: "btn small", onClick: () => newCharacter() }, "+ Nowa"),
             ),
           ),
@@ -1841,7 +1843,7 @@ export function studioScreen(
     const leftTabs = h(
       "div",
       { class: "ltabs" },
-      LEFT_TABS.map((t) => h("button", { class: "ltab", "data-ltab": t.id, title: t.label, onClick: () => showLeftTab(t.id) }, h("span", { class: "ltab-ic" }, t.icon), h("span", null, t.label))),
+      LEFT_TABS.map((t) => h("button", { class: "ltab", "data-ltab": t.id, title: t.label, onClick: () => showLeftTab(t.id) }, h("span", { class: "ltab-ic" }, ic(t.icon, 18)), h("span", null, t.label))),
     );
     const leftPages = h("div", { class: "ltab-pages" });
     const leftPanel = h("aside", { class: "studio-panel left" }, leftTabs, leftPages);
@@ -1868,7 +1870,7 @@ export function studioScreen(
         syncMobileTabs();
       }
     }
-    const closeBtn = () => h("button", { class: "panel-close", title: "Zamknij", onClick: () => closePanels() }, "✕");
+    const closeBtn = () => h("button", { class: "panel-close", title: "Zamknij", onClick: () => closePanels() }, ic("close"));
     leftTabs.append(closeBtn());
     const rightPanel = h("aside", { class: "studio-panel right" }, h("div", { class: "panel-title" }, "Właściwości", closeBtn()), props);
 
@@ -1876,8 +1878,8 @@ export function studioScreen(
     const mobileTabs = h(
       "div",
       { class: "studio-mtabs" },
-      h("button", { onClick: () => togglePanel(leftPanel) }, "🧱 Zestaw i obiekty"),
-      h("button", { onClick: () => togglePanel(rightPanel) }, "🔧 Właściwości"),
+      h("button", { onClick: () => togglePanel(leftPanel) }, ic("cube", 14), "Zestaw i obiekty"),
+      h("button", { onClick: () => togglePanel(rightPanel) }, ic("sliders", 14), "Właściwości"),
     );
     function togglePanel(p: HTMLElement) {
       const open = !p.classList.contains("open");
@@ -1900,23 +1902,23 @@ export function studioScreen(
     canvas.addEventListener("pointerdown", () => isCompact() && closePanels());
 
     // pływający pasek pod palec (telefon): najważniejsze akcje zawsze pod ręką
-    const fabBtn = (icon: string, label: string, onClick: () => void, cls = "") =>
+    const fabBtn = (icon: Node, label: string, onClick: () => void, cls = "") =>
       h("button", { class: cls, title: label, onClick: (e: Event) => (e.stopPropagation(), onClick()) }, icon, h("small", null, label));
     const fab = {
-      add: fabBtn("＋", "Dodaj", () => showLeftTab("toolbox"), "accent"),
-      move: fabBtn("✥", "Przesuń", () => setTool("move")),
-      scale: fabBtn("⤡", "Rozmiar", () => setTool("scale")),
-      rotate: fabBtn("⟳", "Obróć", () => rotate()),
-      dup: fabBtn("⧉", "Kopia", () => duplicate()),
-      del: fabBtn("🗑", "Usuń", () => remove()),
-      props: fabBtn("🔧", "Cechy", () => togglePanel(rightPanel)),
-      focus: fabBtn("🎯", "Pokaż", () => focus()),
-      many: fabBtn("➕", "Wiele", () => {
+      add: fabBtn(ic("plus"), "Dodaj", () => showLeftTab("toolbox"), "accent"),
+      move: fabBtn(ic("move"), "Przesuń", () => setTool("move")),
+      scale: fabBtn(ic("scale"), "Rozmiar", () => setTool("scale")),
+      rotate: fabBtn(ic("rotate"), "Obróć", () => rotate()),
+      dup: fabBtn(ic("copy"), "Kopia", () => duplicate()),
+      del: fabBtn(ic("trash"), "Usuń", () => remove()),
+      props: fabBtn(ic("sliders"), "Cechy", () => togglePanel(rightPanel)),
+      focus: fabBtn(ic("target"), "Pokaż", () => focus()),
+      many: fabBtn(ic("multi", 20), "Wiele", () => {
         addMode = !addMode;
         updateFab();
         if (addMode) toast("Stukaj klocki, żeby zaznaczyć kilka naraz. Jeszcze raz „Wiele” = koniec", "info");
       }),
-      undo: fabBtn("↶", "Cofnij", () => doUndo()),
+      undo: fabBtn(ic("undo"), "Cofnij", () => doUndo()),
     };
     const fabBar = h(
       "div",
@@ -1944,19 +1946,19 @@ export function studioScreen(
     const hintBar = h("div", { class: "studio-hint" });
     // pasek stanu: liczba klocków, zaznaczenie i szybkie przyciski widoku
     const stInfo = h("span", { class: "st-info" });
-    const stBtn = (label: string, title: string, fn: () => void) => h("button", { class: "st-btn", title, onClick: (e: Event) => (e.stopPropagation(), fn()) }, label);
-    const gridFloorBtn = stBtn("▦", "Siatka na ziemi (G)", () => ((showGridFloor = !showGridFloor), updateStatus()));
-    const unhideBtn = stBtn("👁", "Pokaż schowane klocki", () => showAllHidden());
+    const stBtn = (label: Node | string, title: string, fn: () => void) => h("button", { class: "st-btn", title, onClick: (e: Event) => (e.stopPropagation(), fn()) }, label);
+    const gridFloorBtn = stBtn(ic("grid"), "Siatka na ziemi (G)", () => ((showGridFloor = !showGridFloor), updateStatus()));
+    const unhideBtn = stBtn(ic("eye"), "Pokaż schowane klocki", () => showAllHidden());
     const statusBar = h(
       "div",
       { class: "studio-status s3d" },
       stInfo,
       h("span", { class: "st-sep" }),
-      stBtn("⛶", "Pokaż całą mapę (Home)", () => frameParts(placeParts())),
-      stBtn("⬇", "Widok z góry (T)", () => topView()),
+      stBtn(ic("frame"), "Pokaż całą mapę (Home)", () => frameParts(placeParts())),
+      stBtn(ic("topView"), "Widok z góry (T)", () => topView()),
       gridFloorBtn,
       unhideBtn,
-      stBtn("⌨", "Skróty klawiszowe (?)", () => openShortcuts()),
+      stBtn(ic("keyboard"), "Skróty klawiszowe (?)", () => openShortcuts()),
     );
     function updateStatus() {
       const n = selRoots().length;
@@ -2055,7 +2057,7 @@ export function studioScreen(
                   focus();
                 },
               },
-              h("span", { class: "tree-icon", style: `color:${p.color}` }, p.group ? "📦" : SHAPE_ICONS[p.shape]),
+              h("span", { class: "tree-icon", style: `color:${p.color}` }, ic(p.group ? "blocks" : SHAPE_ICONS[p.shape], 14)),
               p.name,
               p.group ? h("span", { class: "tree-count" }, `(${members.length})`) : "",
               p.kind !== "normal" ? h("span", { class: "tree-kind" }, KIND_LABELS[p.kind]) : null,
@@ -2063,9 +2065,9 @@ export function studioScreen(
             h(
               "button",
               { class: "exp-ic" + (locked ? " on" : ""), title: locked ? "Odblokuj" : "Zablokuj (nie da się kliknąć na planszy)", onClick: () => editManyParts(members, () => members.forEach((m) => (locked ? delete m.locked : (m.locked = true)))) },
-              locked ? "🔒" : "🔓",
+              locked ? ic("lock") : ic("unlock"),
             ),
-            h("button", { class: "exp-ic" + (hidden ? " on" : ""), title: hidden ? "Pokaż w Studio" : "Schowaj w Studio (w grze dalej widać)", onClick: () => setHidden(members, !hidden) }, hidden ? "🙈" : "👁"),
+            h("button", { class: "exp-ic" + (hidden ? " on" : ""), title: hidden ? "Pokaż w Studio" : "Schowaj w Studio (w grze dalej widać)", onClick: () => setHidden(members, !hidden) }, hidden ? ic("eyeOff") : ic("eye")),
           );
         }),
       );
@@ -2086,23 +2088,23 @@ export function studioScreen(
           "div",
           { class: "align-row" },
           h("span", { class: "align-ax" }, axis.toUpperCase()),
-          h("button", { class: "btn small", title: `Do najmniejszego ${axis.toUpperCase()}`, onClick: () => alignSel(axis, "min") }, "⇤ min"),
-          h("button", { class: "btn small", title: "Środki w jednej linii", onClick: () => alignSel(axis, "mid") }, "↔ środek"),
-          h("button", { class: "btn small", title: `Do największego ${axis.toUpperCase()}`, onClick: () => alignSel(axis, "max") }, "max ⇥"),
+          h("button", { class: "btn small", title: `Do najmniejszego ${axis.toUpperCase()}`, onClick: () => alignSel(axis, "min") }, "min"),
+          h("button", { class: "btn small", title: "Środki w jednej linii", onClick: () => alignSel(axis, "mid") }, "środek"),
+          h("button", { class: "btn small", title: `Do największego ${axis.toUpperCase()}`, onClick: () => alignSel(axis, "max") }, "max"),
         );
       props.replaceChildren(
         h("div", { class: "model-banner" }, h("b", null, `Zaznaczono ${roots.length} obiektów`), h("span", null, `${parts.length} klocków - przesuwasz gizmem wszystkie naraz, R obraca całość`)),
         h(
           "div",
           { class: "prop-actions" },
-          h("button", { class: "btn small primary", title: "Ctrl+G", onClick: () => groupSel() }, "📦 Połącz w model"),
-          h("button", { class: "btn small", title: "Ctrl+D", onClick: () => duplicate() }, "⧉ Duplikuj"),
-          h("button", { class: "btn small", onClick: () => arrayDialog() }, "🔁 Powiel"),
-          h("button", { class: "btn small", title: "Ctrl+C", onClick: () => copySelection() }, "📋 Kopiuj"),
-          h("button", { class: "btn small", title: "End", onClick: () => dropSel() }, "⬇ Na ziemię"),
-          h("button", { class: "btn small", title: "L", onClick: () => lockSel() }, "🔒 Zablokuj"),
-          h("button", { class: "btn small", title: "H", onClick: () => setHidden(parts, true) }, "🙈 Schowaj"),
-          h("button", { class: "btn small danger", title: "Delete", onClick: () => remove() }, "🗑 Usuń"),
+          h("button", { class: "btn small primary", title: "Ctrl+G", onClick: () => groupSel() }, "Połącz w model"),
+          h("button", { class: "btn small", title: "Ctrl+D", onClick: () => duplicate() }, "Duplikuj"),
+          h("button", { class: "btn small", onClick: () => arrayDialog() }, ic("repeat", 14), "Powiel"),
+          h("button", { class: "btn small", title: "Ctrl+C", onClick: () => copySelection() }, "Kopiuj"),
+          h("button", { class: "btn small", title: "End", onClick: () => dropSel() }, "Na ziemię"),
+          h("button", { class: "btn small", title: "L", onClick: () => lockSel() }, "Zablokuj"),
+          h("button", { class: "btn small", title: "H", onClick: () => setHidden(parts, true) }, "Schowaj"),
+          h("button", { class: "btn small danger", title: "Delete", onClick: () => remove() }, "Usuń"),
         ),
         h("div", { class: "prop-group" }, "Wyrównaj"),
         al("x"),
@@ -2112,8 +2114,8 @@ export function studioScreen(
         h(
           "div",
           { class: "prop-actions" },
-          h("button", { class: "btn small", onClick: () => distributeSel("x") }, "↔ w osi X"),
-          h("button", { class: "btn small", onClick: () => distributeSel("z") }, "↕ w osi Z"),
+          h("button", { class: "btn small", onClick: () => distributeSel("x") }, ic("alignCenterX", 14), "w osi X"),
+          h("button", { class: "btn small", onClick: () => distributeSel("z") }, ic("alignCenterY", 14), "w osi Z"),
         ),
         h("div", { class: "prop-group" }, "Wszystkim zaznaczonym"),
         field("Kolor", h("input", { type: "color", value: parts[0].color, onChange: (e: Event) => editMany(() => parts.forEach((x) => (x.color = (e.target as HTMLInputElement).value))) })),
@@ -2219,7 +2221,7 @@ export function studioScreen(
           ? h(
               "div",
               { class: "model-banner" },
-              h("b", null, `📦 Model: ${p.name}`),
+              h("b", null, `Model: ${p.name}`),
               h("span", null, `${members.length} części - przesuwają się, obracają i kopiują razem`),
               h("button", { class: "btn small", onClick: () => ungroup(p) }, "Rozdziel na klocki"),
             )
@@ -2227,11 +2229,11 @@ export function studioScreen(
         h(
           "div",
           { class: "prop-actions" },
-          h("button", { class: "btn small", title: "Ctrl+C - potem wklej w tej albo innej grze (Ctrl+V)", onClick: () => copySelection() }, "📋 Kopiuj"),
-          readClip() ? h("button", { class: "btn small", title: "Ctrl+V", onClick: () => paste() }, "📥 Wklej") : "",
-          h("button", { class: "btn small", title: "Inni twórcy będą mogli wstawić ten model", onClick: () => shareModel() }, "📤 Udostępnij"),
-          h("button", { class: "btn small", title: "Kilka kopii w rzędzie (płot, schody...)", onClick: () => arrayDialog() }, "🔁 Powiel"),
-          h("button", { class: "btn small", title: "Postaw na tym, co jest pod spodem (End)", onClick: () => dropSel() }, "⬇ Na ziemię"),
+          h("button", { class: "btn small", title: "Ctrl+C - potem wklej w tej albo innej grze (Ctrl+V)", onClick: () => copySelection() }, "Kopiuj"),
+          readClip() ? h("button", { class: "btn small", title: "Ctrl+V", onClick: () => paste() }, "Wklej") : "",
+          h("button", { class: "btn small", title: "Inni twórcy będą mogli wstawić ten model", onClick: () => shareModel() }, "Udostępnij"),
+          h("button", { class: "btn small", title: "Kilka kopii w rzędzie (płot, schody...)", onClick: () => arrayDialog() }, "Powiel"),
+          h("button", { class: "btn small", title: "Postaw na tym, co jest pod spodem (End)", onClick: () => dropSel() }, "Na ziemię"),
         ),
         field(
           members.length > 1 ? "Nazwa modelu" : "Nazwa",
@@ -2304,7 +2306,7 @@ export function studioScreen(
         p.kind === "seat"
           ? field(
               "Pojazd (cały model jedzie z graczem)",
-              select_(p.vehicle ?? "", [["", "— zwykłe siedzenie —"], ["car", "🚗 Samochód"], ["boat", "🚤 Łódka (tylko po wodzie)"], ["skate", "🛹 Deskorolka"]] as [string, string][], (v) =>
+              select_(p.vehicle ?? "", [["", "— zwykłe siedzenie —"], ["car", "Samochód"], ["boat", "Łódka (tylko po wodzie)"], ["skate", "Deskorolka"]] as [string, string][], (v) =>
                 upd(() => (p.vehicle = (v || undefined) as Part["vehicle"])),
               ),
             )
@@ -2315,13 +2317,13 @@ export function studioScreen(
               null,
               field(
                 "Postać",
-                select_(p.characterId ?? "", [["", "Domyślna (żółta)"], ...data.characters.map((c) => [c.id, "🧍 " + c.name] as [string, string])], (v) =>
+                select_(p.characterId ?? "", [["", "Domyślna (żółta)"], ...data.characters.map((c) => [c.id, c.name] as [string, string])], (v) =>
                   upd(() => (p.characterId = v || undefined)),
                 ),
               ),
               field(
                 "Animacja (w pętli)",
-                select_(p.animId ?? "", [["", "— stoi —"], ...data.animations.map((a) => [a.id, "🎞 " + a.name] as [string, string])], (v) =>
+                select_(p.animId ?? "", [["", "— stoi —"], ...data.animations.map((a) => [a.id, a.name] as [string, string])], (v) =>
                   upd(() => (p.animId = v || undefined)),
                 ),
               ),
@@ -2373,13 +2375,13 @@ export function studioScreen(
           "label",
           { class: "prop check" },
           h("input", { type: "checkbox", checked: !!p.spin, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.spin = true) : delete p.spin)) }),
-          h("span", null, "🔄 Kręci się (np. moneta)"),
+          h("span", null, "Kręci się (np. moneta)"),
         ),
         h(
           "label",
           { class: "prop check", title: "Klocek spada, toczy się (kula) albo ślizga (pudło) i da się go popychać. Maks. 100 takich klocków." },
           h("input", { type: "checkbox", checked: !!p.dynamic, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? ((p.dynamic = true), (p.bounce ??= 0.3)) : (delete p.dynamic, delete p.bounce))) }),
-          h("span", null, "⚽ Fizyka (spada, toczy się, da się popychać)"),
+          h("span", null, "Fizyka (spada, toczy się, da się popychać)"),
         ),
         ...(p.dynamic
           ? [h(
@@ -2400,7 +2402,7 @@ export function studioScreen(
               editManyParts(members, () => members.forEach((m) => (on ? (m.locked = true) : delete m.locked)));
             },
           }),
-          h("span", null, "🔒 Zablokowany w Studio (nie da się kliknąć na planszy)"),
+          h("span", null, ic("lock", 14), "Zablokowany w Studio (nie da się kliknąć na planszy)"),
         ),
         field(
           "Napis nad klockiem",
@@ -2422,18 +2424,18 @@ export function studioScreen(
       return h(
         "div",
         { class: "behaviors" },
-        h("div", { class: "prop-group" }, "⚡ Zachowania"),
+        h("div", { class: "prop-group" }, "Zachowania"),
         active.length || kindB
           ? h(
               "div",
               { class: "beh-active" },
-              kindB ? h("span", { class: "beh-chip" }, kindB.icon + " " + kindB.label, h("button", { title: "Zwykły klocek", onClick: () => (upd(() => (p.kind = "normal")), renderProps(), renderExplorer()) }, "✕")) : "",
+              kindB ? h("span", { class: "beh-chip" }, kindB.label, h("button", { title: "Zwykły klocek", onClick: () => (upd(() => (p.kind = "normal")), renderProps(), renderExplorer()) }, ic("close"))) : "",
               active.map((sc) => {
                 const b = BEHAVIORS.find((x) => x.id === behaviorIdOf(sc));
                 return h(
                   "span",
                   { class: "beh-chip" },
-                  h("button", { class: "beh-open", title: "Zobacz / zmień kod", onClick: () => editScript(sc) }, (b?.icon ?? "📜") + " " + (b?.label ?? sc.name)),
+                  h("button", { class: "beh-open", title: "Zobacz / zmień kod", onClick: () => editScript(sc) }, ic("script", 13), b?.label ?? sc.name),
                   h(
                     "button",
                     {
@@ -2445,7 +2447,7 @@ export function studioScreen(
                         renderProps();
                       },
                     },
-                    "✕",
+                    ic("close"),
                   ),
                 );
               }),
@@ -2455,7 +2457,7 @@ export function studioScreen(
           "div",
           { class: "beh-grid" },
           BEHAVIORS.filter((b) => !activeIds.has(b.id) && b.kind !== p.kind).map((b) =>
-            h("button", { class: "beh-btn", title: b.desc, onClick: () => applyBehavior(b, p) }, h("span", null, b.icon), b.label),
+            h("button", { class: "beh-btn", title: b.desc, onClick: () => applyBehavior(b, p) }, b.label),
           ),
         ),
       );
@@ -2469,7 +2471,7 @@ export function studioScreen(
               h(
                 "div",
                 { class: "script-item" },
-                h("button", { class: "script-open", onClick: () => editScript(s) }, s.type === "lua" ? "📜 " : "🧩 ", s.name),
+                h("button", { class: "script-open", onClick: () => editScript(s) }, s.type === "lua" ? "" : "", s.name),
                 // serwer (zasady gry) albo gracz (efekty, klawisze, zdarzenia onServerEvent / fireServer)
                 h(
                   "select",
@@ -2482,8 +2484,8 @@ export function studioScreen(
                       changed();
                     },
                   },
-                  h("option", { value: "server", selected: s.side !== "client" }, "🖥 Serwer"),
-                  h("option", { value: "client", selected: s.side === "client" }, "🎮 Gracz"),
+                  h("option", { value: "server", selected: s.side !== "client" }, "Serwer"),
+                  h("option", { value: "client", selected: s.side === "client" }, "Gracz"),
                 ),
                 // gra z kilkoma miejscami: gdzie działa skrypt
                 data.places?.length
@@ -2499,7 +2501,7 @@ export function studioScreen(
                           changed();
                         },
                       },
-                      [["*", "🌍 Wszędzie"], ...allPlaces(data).map((pl): [string, string] => [pl.id, pl.name])].map(([v, l]) =>
+                      [["*", "Wszędzie"], ...allPlaces(data).map((pl): [string, string] => [pl.id, pl.name])].map(([v, l]) =>
                         h("option", { value: v, selected: (s.place ?? MAIN_PLACE) === v }, l),
                       ),
                     )
@@ -2522,7 +2524,7 @@ export function studioScreen(
                       renderScripts();
                     },
                   },
-                  "🗑",
+                  ic("trash"),
                 ),
               ),
             )
@@ -2581,7 +2583,7 @@ export function studioScreen(
                       renderProps();
                     },
                   },
-                  "🗑",
+                  ic("trash"),
                 ),
               ),
             )
@@ -2610,18 +2612,18 @@ export function studioScreen(
     }
 
     // ---------- postacie ----------
-    const itemRow = (icon: string, label: string, extra: string, onOpen: () => void, onDelete: () => void) =>
+    const itemRow = (icon: Node, label: string, extra: string, onOpen: () => void, onDelete: () => void) =>
       h(
         "div",
         { class: "script-item" },
-        h("button", { class: "script-open", onClick: onOpen }, icon + " ", label, extra ? h("span", { class: "tree-kind" }, " " + extra) : null),
-        h("button", { class: "icon-btn", title: "Usuń", onClick: onDelete }, "🗑"),
+        h("button", { class: "script-open", onClick: onOpen }, icon, label, extra ? h("span", { class: "tree-kind" }, " " + extra) : null),
+        h("button", { class: "icon-btn", title: "Usuń", onClick: onDelete }, ic("trash")),
       );
     function renderCharacters() {
       charsList.replaceChildren(
         ...(data.characters.length
           ? data.characters.map((c) =>
-              itemRow("🧍", c.name, data.playerCharacter === c.id ? "gracze" : c.model ? "model 3D" : "", () => editCharacter(c), async () => {
+              itemRow(ic("person"), c.name, data.playerCharacter === c.id ? "gracze" : c.model ? "model 3D" : "", () => editCharacter(c), async () => {
                 if (!(await ask(`Usunąć postać „${c.name}”?`, "Usuń", "Anuluj", true))) return;
                 data.characters = data.characters.filter((x) => x !== c);
                 if (data.playerCharacter === c.id) data.playerCharacter = undefined;
@@ -2688,7 +2690,7 @@ export function studioScreen(
       animsList.replaceChildren(
         ...(data.animations.length
           ? data.animations.map((a) =>
-              itemRow("🎞", a.name, a.emote ? "emotka" : a.loop ? "pętla" : "", () => openAnimEditor(a, data.characters, saveAnimation), async () => {
+              itemRow(ic("play", 14), a.name, a.emote ? "emotka" : a.loop ? "pętla" : "", () => openAnimEditor(a, data.characters, saveAnimation), async () => {
                 if (!(await ask(`Usunąć animację „${a.name}”?`, "Usuń", "Anuluj", true))) return;
                 data.animations = data.animations.filter((x) => x !== a);
                 afterCharsChanged();
@@ -2803,7 +2805,7 @@ export function studioScreen(
     // ---------- GUI ----------
     function openGuis() {
       data.guis ??= [];
-      const places = allPlaces(data).map((pl): [string, string] => [pl.id, (pl.gui ? "🪟 " : "🗺 ") + pl.name]);
+      const places = allPlaces(data).map((pl): [string, string] => [pl.id, (pl.gui ? "" : "") + pl.name]);
       openGuiEditor({ guis: data.guis, mode: "3d", wheres: places, places, onChange: () => changed() });
     }
 
@@ -2837,14 +2839,14 @@ export function studioScreen(
             "button",
             { type: "button", class: "sky-tile" + (!skybox ? " on" : ""), onClick: () => ((skybox = ""), renderSkyGrid(), view.setSky(sky.value)) },
             h("span", { class: "sky-plain", style: `background:${sky.value}` }),
-            h("span", null, "🎨 Kolor"),
+            h("span", null, ic("palette", 14), "Kolor"),
           ),
           ...SKYBOXES.map((s) =>
             h(
               "button",
               { type: "button", class: "sky-tile" + (skybox === s.id ? " on" : ""), title: s.name, onClick: () => ((skybox = s.id), renderSkyGrid(), view.setSkybox(s.id)) },
               skyPreview(s, 120, 60),
-              h("span", null, s.icon + " " + s.name),
+              h("span", null, s.name),
             ),
           ),
         );
@@ -2860,7 +2862,7 @@ export function studioScreen(
       const atHourLbl = h("span", null, "");
       const fmtHour = () => ((Number(atHour.value) % 24).toFixed(2).replace(/\.00$/, ":00").replace(/\.25$/, ":15").replace(/\.5$/, ":30").replace(/\.75$/, ":45").replace(/^(\d):/, "0$1:"));
       const atCycle = h("input", { type: "number", min: "0", max: "7200", step: "10", value: String(at?.cycle ?? 0) });
-      const atWeather = h("select", null, WEATHERS.map((w) => h("option", { value: w, selected: (at?.weather ?? "clear") === w }, { clear: "☀️ Słońce", rain: "🌧️ Deszcz", snow: "❄️ Śnieg", storm: "⛈️ Burza" }[w])));
+      const atWeather = h("select", null, WEATHERS.map((w) => h("option", { value: w, selected: (at?.weather ?? "clear") === w }, { clear: "Słońce", rain: "Deszcz", snow: "Śnieg", storm: "Burza" }[w])));
       const atWind = h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(at?.wind ?? 0.15) });
       const atBox = h("div", { class: "form" });
       const syncAt = () => {
@@ -2877,18 +2879,18 @@ export function studioScreen(
         h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Skrypty mogą to zmieniać: setHour, setDayCycle, setWeather, setWind. Działa w silniku Apex (domyślnym)."),
       );
       syncAt();
-      const atEl = h("div", { class: "prop" }, h("label", { class: "check" }, atOn, h("span", null, "🌤️ Pora dnia i pogoda (Apex)")), atBox);
+      const atEl = h("div", { class: "prop" }, h("label", { class: "check" }, atOn, h("span", null, "Pora dnia i pogoda (Apex)")), atBox);
       // przyroda (Apex): trawa na terenie i drzewa rozsiane masowo
       const natGrass = h("input", { type: "checkbox", checked: data.nature?.grass !== false });
       const natTrees = h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(data.nature?.trees ?? 0) });
       const natEl = h(
         "div",
         { class: "prop" },
-        h("label", { class: "check" }, natGrass, h("span", null, "🌿 Trawa na trawiastym terenie (Apex)")),
-        h("label", null, "🌳 Drzewa rozsiane po terenie (0 = brak, 1 = las)", natTrees),
+        h("label", { class: "check" }, natGrass, h("span", null, "Trawa na trawiastym terenie (Apex)")),
+        h("label", null, "Drzewa rozsiane po terenie (0 = brak, 1 = las)", natTrees),
       );
       const goreBox = h("input", { type: "checkbox", checked: !!data.gore });
-      const goreEl = h("label", { class: "check" }, goreBox, h("span", null, "🩸 Krew (gore): plamy, kałuże i krwawe cząsteczki po trafieniu i śmierci (Apex)"));
+      const goreEl = h("label", { class: "check" }, goreBox, h("span", null, "Krew (gore): plamy, kałuże i krwawe cząsteczki po trafieniu i śmierci (Apex)"));
       const grav = h("input", { type: "number", min: "10", max: "500", step: "1", value: String(data.gravity) });
       const pub = h("input", { type: "checkbox", checked: src.published });
       const pvp = h("input", { type: "checkbox", checked: data.pvp });
@@ -2896,7 +2898,7 @@ export function studioScreen(
         "select",
         null,
         h("option", { value: "" }, "Własny awatar gracza"),
-        data.characters.map((c) => h("option", { value: c.id, selected: data.playerCharacter === c.id }, "🧍 " + c.name)),
+        data.characters.map((c) => h("option", { value: c.id, selected: data.playerCharacter === c.id }, c.name)),
       );
       const badges = badgeEditor(data.badges);
       const products = productEditor(data.products);

@@ -1,6 +1,8 @@
 // Predator Studio 2D: poziomy, obiekty (obrazki, animacje, kafelki, napisy, światła, strefy),
 // stawianie i przesuwanie na planszy, zachowania bez kodu, postacie, dźwięki, skrypty Lua,
 // test bez serwera i zapis na serwer albo do pliku .pgame. Działa też na telefonie.
+import type { IconName } from "../ui/icons.ts";
+import { ic } from "../studio/glyphs.ts";
 import { fileNameFor, GAME_EXT, makeGameFile, parseGameFile, type GameMeta } from "../../../shared/gamefile.ts";
 import { importGDevelop } from "../../../shared/import/gdevelop.ts";
 import type { WorldData, WorldInfo, WorldScript } from "../../../shared/types.ts";
@@ -62,7 +64,7 @@ const SOLID_LABELS: Record<Solid2D, string> = {
   jumpthru: "Platforma od dołu przenikalna",
   ladder: "Drabina",
 };
-const KIND_ICONS: Record<Obj2D["kind"], string> = { sprite: "🖼", tiled: "▦", text: "🔤", light: "💡" };
+const KIND_ICONS: Record<Obj2D["kind"], IconName> = { sprite: "image", tiled: "grid", text: "text", light: "bulb" };
 const LAYER_LABELS: Record<Inst2D["layer"], string> = { bg: "Tło", main: "Świat", hud: "Ekran (napisy)" };
 
 const readDataUrl = (f: File) =>
@@ -237,7 +239,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         dirty = false;
         desktop?.setDirty(false);
         saveBtn.classList.remove("unsaved");
-        if (!quiet) toast(src.online ? "Zapisano na serwerze ✔" : "Zapisano plik ✔", "good");
+        if (!quiet) toast(src.online ? "Zapisano na serwerze" : "Zapisano plik", "good");
         return true;
       } catch (e) {
         if (!(e instanceof SaveCancelled)) toast((e as Error).message, "error");
@@ -281,7 +283,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
       try {
         const created = await api.createWorld(meta.name, "2d");
         await api.saveWorld(created.id, { ...meta, data, thumbnail: captureThumbnail() });
-        toast("Gra wysłana na serwer ✔", "good");
+        toast("Gra wysłana na serwer", "good");
         dirty = false;
         desktop?.setDirty(false);
         go("studio", { worldId: created.id });
@@ -338,14 +340,14 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     const fileMenu = h(
       "div",
       { class: "dropdown hidden" },
-      item("💾 Zapisz jako plik .pgame", exportFile),
-      item("📂 Otwórz plik .pgame", openFile),
-      item("📦 Importuj grę z GDevelopa (.zip)", importGD),
-      item("🎮 Testuj bez serwera", testOffline),
-      ...(src.online ? [item("🌐 Zapisz i zagraj na serwerze", () => void testOnline())] : []),
-      !src.online ? item("☁ Wyślij na serwer", upload) : null,
+      item("Zapisz jako plik .pgame", exportFile),
+      item("Otwórz plik .pgame", openFile),
+      item("Importuj grę z GDevelopa (.zip)", importGD),
+      item("Testuj bez serwera", testOffline),
+      ...(src.online ? [item("Zapisz i zagraj na serwerze", () => void testOnline())] : []),
+      !src.online ? item("Wyślij na serwer", upload) : null,
     );
-    const saveBtn = h("button", { class: "tb-btn", onClick: () => save(), title: "Zapisz (Ctrl+S)" }, "💾", h("span", null, "Zapisz"));
+    const saveBtn = h("button", { class: "tb-btn", onClick: () => save(), title: "Zapisz (Ctrl+S)" }, ic("save"), h("span", null, "Zapisz"));
     const gridSel = h(
       "select",
       { class: "tb-select", title: "Siatka", onChange: (e: Event) => (grid = Number((e.target as HTMLSelectElement).value)) },
@@ -353,7 +355,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     );
     const brushInfo = h("span", { class: "tb-mode hidden" });
     /** kto jeszcze edytuje + zarządzanie współtwórcami */
-    const aiBtn = h("button", { class: "tb-btn ai", onClick: () => openAi(), title: "Asystent AI - napisz, co zrobić, a zbuduje to sam" }, "🤖", h("span", null, "AI"));
+    const aiBtn = h("button", { class: "tb-btn ai", onClick: () => openAi(), title: "Asystent AI - napisz, co zrobić, a zbuduje to sam" }, ic("ai"), h("span", null, "AI"));
     const editorsBtn = h("button", {
       class: "tb-btn editors-btn",
       title: "Współpraca - kto edytuje i kto może edytować",
@@ -374,30 +376,30 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
             }
           },
         },
-        "←",
+        ic("back"),
         h("span", null, "Wyjdź"),
       ),
       saveBtn,
       src.online ? editorsBtn : "",
-      h("button", { class: "tb-btn play", onClick: () => test(), title: "Zagraj w swoją grę w osobnym teście (bez serwera, tylko Ty)" }, "▶", h("span", null, "Testuj")),
+      h("button", { class: "tb-btn play", onClick: () => test(), title: "Zagraj w swoją grę w osobnym teście (bez serwera, tylko Ty)" }, ic("play"), h("span", null, "Testuj")),
       aiBtn,
-      h("div", { class: "dd-wrap" }, h("button", { class: "tb-btn", onClick: (e: Event) => toggleMenu(fileMenu, e) }, "📁", h("span", null, "Plik")), fileMenu),
-      h("span", { class: "tb-mode " + (src.online ? "on" : ""), title: src.online ? "Gra na serwerze" : "Gra z pliku - bez serwera" }, src.online ? "☁ serwer · 2D" : "📄 plik · 2D"),
+      h("div", { class: "dd-wrap" }, h("button", { class: "tb-btn", onClick: (e: Event) => toggleMenu(fileMenu, e) }, ic("folder"), h("span", null, "Plik")), fileMenu),
+      h("span", { class: "tb-mode " + (src.online ? "on" : ""), title: src.online ? "Gra na serwerze" : "Gra z pliku - bez serwera" }, src.online ? "serwer · 2D" : "plik · 2D"),
       h("div", { class: "tb-sep" }),
       gridSel,
-      h("button", { class: "tb-btn accent", onClick: () => newObject(), title: "Nowy obiekt (obrazek, kafelki, napis...)" }, "＋", h("span", null, "Obiekt")),
+      h("button", { class: "tb-btn accent", onClick: () => newObject(), title: "Nowy obiekt (obrazek, kafelki, napis...)" }, ic("plus"), h("span", null, "Obiekt")),
       brushInfo,
-      h("button", { class: "tb-btn", onClick: duplicate, title: "Duplikuj (Ctrl+D)" }, "⧉", h("span", null, "Duplikuj")),
-      h("button", { class: "tb-btn", onClick: removeSelected, title: "Usuń (Delete)" }, "🗑", h("span", null, "Usuń")),
-      h("button", { class: "tb-btn", onClick: () => zOrder(1), title: "Na wierzch" }, "⬆", h("span", null, "Wyżej")),
-      h("button", { class: "tb-btn", onClick: () => zOrder(-1), title: "Pod spód" }, "⬇", h("span", null, "Niżej")),
-      h("button", { class: "tb-btn", onClick: doUndo, title: "Cofnij (Ctrl+Z)" }, "↶"),
-      h("button", { class: "tb-btn", onClick: doRedo, title: "Ponów (Ctrl+Y)" }, "↷"),
+      h("button", { class: "tb-btn", onClick: duplicate, title: "Duplikuj (Ctrl+D)" }, ic("copy"), h("span", null, "Duplikuj")),
+      h("button", { class: "tb-btn", onClick: removeSelected, title: "Usuń (Delete)" }, ic("trash"), h("span", null, "Usuń")),
+      h("button", { class: "tb-btn", onClick: () => zOrder(1), title: "Na wierzch" }, ic("arrowUp", 18), h("span", null, "Wyżej")),
+      h("button", { class: "tb-btn", onClick: () => zOrder(-1), title: "Pod spód" }, ic("arrowDown"), h("span", null, "Niżej")),
+      h("button", { class: "tb-btn", onClick: doUndo, title: "Cofnij (Ctrl+Z)" }, ic("undo")),
+      h("button", { class: "tb-btn", onClick: doRedo, title: "Ponów (Ctrl+Y)" }, ic("redo")),
       h("div", { class: "tb-sep" }),
-      h("button", { class: "tb-btn", onClick: () => openGuis(), title: "GUI: menu, okienka, przyciski i napisy na ekranie gracza" }, "🪟", h("span", null, "GUI")),
-      h("button", { class: "tb-btn", onClick: () => openGameSettings(), title: "Nazwa, fizyka, dźwięki, odznaki, publikacja" }, "⚙", h("span", null, "Gra")),
-      h("button", { class: "tb-btn", onClick: () => openSettings() }, "🎚", h("span", null, "Ustawienia")),
-      h("button", { class: "tb-btn", onClick: () => openGuide("2d"), title: "Jak zrobić grę - przewodnik" }, "❓", h("span", null, "Pomoc")),
+      h("button", { class: "tb-btn", onClick: () => openGuis(), title: "GUI: menu, okienka, przyciski i napisy na ekranie gracza" }, ic("window"), h("span", null, "GUI")),
+      h("button", { class: "tb-btn", onClick: () => openGameSettings(), title: "Nazwa, fizyka, dźwięki, odznaki, publikacja" }, ic("settings"), h("span", null, "Gra")),
+      h("button", { class: "tb-btn", onClick: () => openSettings() }, ic("sliders"), h("span", null, "Ustawienia")),
+      h("button", { class: "tb-btn", onClick: () => openGuide("2d"), title: "Jak zrobić grę - przewodnik" }, ic("help"), h("span", null, "Pomoc")),
       themeButton(),
     );
 
@@ -412,31 +414,31 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     const small = (label: string, fn: () => void, t?: string) => h("button", { class: "btn small", onClick: fn, title: t }, label);
     // lewy panel w zakładkach - jak w Studio 3D
     const kitBody = h("div", { class: "panel-body toolbox" });
-    const objSearch = h("input", { class: "obj-search", type: "search", placeholder: "🔍 Szukaj obiektu…" });
+    const objSearch = h("input", { class: "obj-search", type: "search", placeholder: "Szukaj obiektu…" });
     objSearch.addEventListener("input", () => {
       objFilter = objSearch.value;
       renderObjects();
     });
     const page = (...kids: (Node | string)[]) => h("div", { class: "ltab-page" }, ...kids);
-    const LEFT_TABS: { id: string; icon: string; label: string; page: HTMLElement }[] = [
-      { id: "kit", icon: "🧱", label: "Zestaw", page: page(title("Zestaw - kliknij i postaw"), h("p", { class: "panel-hint" }, "Gotowe rzeczy z zachowaniem. Kliknij, a potem planszę."), kitBody) },
+    const LEFT_TABS: { id: string; icon: IconName; label: string; page: HTMLElement }[] = [
+      { id: "kit", icon: "cube", label: "Zestaw", page: page(title("Zestaw - kliknij i postaw"), h("p", { class: "panel-hint" }, "Gotowe rzeczy z zachowaniem. Kliknij, a potem planszę."), kitBody) },
       {
         id: "objects",
-        icon: "🖼️",
+        icon: "image",
         label: "Obiekty",
         page: page(
           title("Obiekty w grze", small("+ Nowy", () => newObject())),
-          h("p", { class: "panel-hint" }, "Kliknij obiekt, a potem planszę (przeciągnij, żeby malować). ✎ = obrazki, rysowanie i zachowanie."),
+          h("p", { class: "panel-hint" }, "Kliknij obiekt, a potem planszę (przeciągnij, żeby malować). Ołówek przy obiekcie = obrazki, rysowanie i zachowanie."),
           objSearch,
           objectsList,
         ),
       },
-      { id: "levels", icon: "🗺️", label: "Poziomy", page: page(title("Poziomy", small("+ Nowy", () => addLevel())), levelsList) },
-      { id: "chars", icon: "🧍", label: "Postacie", page: page(title("Postacie", small("+ Nowa", () => editCharacter(null))), h("p", { class: "panel-hint" }, "Postać gracza: obrazki z obiektu i nazwy animacji (chodzenie, skok...)."), charsList) },
-      { id: "sounds", icon: "🔊", label: "Dźwięki", page: page(title("Dźwięki", small("+ Dodaj", () => addSounds())), soundsList) },
+      { id: "levels", icon: "map", label: "Poziomy", page: page(title("Poziomy", small("+ Nowy", () => addLevel())), levelsList) },
+      { id: "chars", icon: "person", label: "Postacie", page: page(title("Postacie", small("+ Nowa", () => editCharacter(null))), h("p", { class: "panel-hint" }, "Postać gracza: obrazki z obiektu i nazwy animacji (chodzenie, skok...)."), charsList) },
+      { id: "sounds", icon: "sound", label: "Dźwięki", page: page(title("Dźwięki", small("+ Dodaj", () => addSounds())), soundsList) },
       {
         id: "scripts",
-        icon: "📜",
+        icon: "script",
         label: "Skrypty",
         page: page(
           title("Skrypty", small("+ Bloczki", () => addScript("blocks"), "Programowanie bloczkami jak w Scratchu"), small("+ Lua", () => addScript("lua"))),
@@ -448,7 +450,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     const leftTabs = h(
       "div",
       { class: "ltabs" },
-      LEFT_TABS.map((t) => h("button", { class: "ltab", "data-ltab": t.id, title: t.label, onClick: () => showLeftTab(t.id) }, h("span", { class: "ltab-ic" }, t.icon), h("span", null, t.label))),
+      LEFT_TABS.map((t) => h("button", { class: "ltab", "data-ltab": t.id, title: t.label, onClick: () => showLeftTab(t.id) }, h("span", { class: "ltab-ic" }, ic(t.icon, 18)), h("span", null, t.label))),
     );
     const leftPages = h("div", { class: "ltab-pages" });
     const leftPanel = h("aside", { class: "studio-panel left" }, leftTabs, leftPages);
@@ -462,14 +464,14 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         syncMobileTabs();
       }
     }
-    const closeBtn = () => h("button", { class: "panel-close", title: "Zamknij", onClick: () => closePanels() }, "✕");
+    const closeBtn = () => h("button", { class: "panel-close", title: "Zamknij", onClick: () => closePanels() }, ic("close"));
     leftTabs.append(closeBtn());
     const rightPanel = h("aside", { class: "studio-panel right" }, h("div", { class: "panel-title" }, "Właściwości", closeBtn()), props);
     const mobileTabs = h(
       "div",
       { class: "studio-mtabs" },
-      h("button", { onClick: () => togglePanel(leftPanel) }, "🧱 Zestaw i obiekty"),
-      h("button", { onClick: () => togglePanel(rightPanel) }, "🔧 Właściwości"),
+      h("button", { onClick: () => togglePanel(leftPanel) }, ic("cube", 14), "Zestaw i obiekty"),
+      h("button", { onClick: () => togglePanel(rightPanel) }, ic("sliders", 14), "Właściwości"),
     );
     function togglePanel(p: HTMLElement) {
       const open = !p.classList.contains("open");
@@ -492,22 +494,22 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     canvas.addEventListener("pointerdown", () => isCompact() && closePanels(), true);
 
     // pływający pasek pod palec (telefon)
-    const fabBtn = (icon: string, label: string, onClick: () => void, cls = "") =>
+    const fabBtn = (icon: Node, label: string, onClick: () => void, cls = "") =>
       h("button", { class: cls, title: label, onClick: (e: Event) => (e.stopPropagation(), onClick()) }, icon, h("small", null, label));
     const fab = {
-      add: fabBtn("＋", "Dodaj", () => showLeftTab("kit"), "accent"),
-      stop: fabBtn("✋", "Koniec", () => setBrush(null)),
-      box: fabBtn("▢", "Ramka", () => {
+      add: fabBtn(ic("plus"), "Dodaj", () => showLeftTab("kit"), "accent"),
+      stop: fabBtn(ic("hand"), "Koniec", () => setBrush(null)),
+      box: fabBtn(ic("marquee"), "Ramka", () => {
         boxMode = !boxMode;
         updateFab();
         if (boxMode) toast("Przeciągnij palcem po planszy, żeby zaznaczyć kilka obiektów");
       }),
-      dup: fabBtn("⧉", "Kopia", () => duplicate()),
-      del: fabBtn("🗑", "Usuń", () => removeSelected()),
-      up: fabBtn("⬆", "Wyżej", () => zOrder(1)),
-      down: fabBtn("⬇", "Niżej", () => zOrder(-1)),
-      props: fabBtn("🔧", "Cechy", () => togglePanel(rightPanel)),
-      undo: fabBtn("↶", "Cofnij", () => doUndo()),
+      dup: fabBtn(ic("copy"), "Kopia", () => duplicate()),
+      del: fabBtn(ic("trash"), "Usuń", () => removeSelected()),
+      up: fabBtn(ic("arrowUp"), "Wyżej", () => zOrder(1)),
+      down: fabBtn(ic("arrowDown"), "Niżej", () => zOrder(-1)),
+      props: fabBtn(ic("sliders"), "Cechy", () => togglePanel(rightPanel)),
+      undo: fabBtn(ic("undo"), "Cofnij", () => doUndo()),
     };
     const fabBar = h("div", { class: "studio-fab" }, fab.add, fab.stop, fab.box, h("div", { class: "fab-sep" }), fab.dup, fab.del, fab.up, fab.down, fab.props, h("div", { class: "fab-sep" }), fab.undo);
     function updateFab() {
@@ -522,21 +524,21 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     const stPos = h("span", { class: "st-pos" });
     const stInfo = h("span", { class: "st-info" });
     const stZoom = h("span", { class: "st-zoom" });
-    const stBtn = (label: string, title: string, fn: () => void) => h("button", { class: "st-btn", title, onClick: (e: Event) => (e.stopPropagation(), fn()) }, label);
-    const gridBtn = stBtn("▦", "Pokaż / ukryj siatkę (G)", () => ((showGrid = !showGrid), updateStatus()));
+    const stBtn = (label: Node | string, title: string, fn: () => void) => h("button", { class: "st-btn", title, onClick: (e: Event) => (e.stopPropagation(), fn()) }, label);
+    const gridBtn = stBtn(ic("grid"), "Pokaż / ukryj siatkę (G)", () => ((showGrid = !showGrid), updateStatus()));
     const statusBar = h(
       "div",
       { class: "studio-status" },
       stPos,
       stInfo,
       h("span", { class: "st-sep" }),
-      stBtn("−", "Oddal (-)", () => zoomBy(0.8)),
+      stBtn(ic("minus"), "Oddal (-)", () => zoomBy(0.8)),
       stZoom,
       stBtn("+", "Przybliż (+)", () => zoomBy(1.25)),
-      stBtn("⛶", "Cały poziom (0)", () => fitLevel()),
-      stBtn("⌂", "Do startu (Home)", () => centerOnLevel()),
+      stBtn(ic("frame"), "Cały poziom (0)", () => fitLevel()),
+      stBtn(ic("home2"), "Do startu (Home)", () => centerOnLevel()),
       gridBtn,
-      stBtn("⌨", "Skróty klawiszowe (?)", () => openShortcuts()),
+      stBtn(ic("keyboard"), "Skróty klawiszowe (?)", () => openShortcuts()),
     );
     viewport.append(statusBar);
     function updateStatus() {
@@ -580,7 +582,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
       const id = o.anims[0]?.frames[0];
       const a = id ? w.assets.find((x) => x.id === id) : undefined;
       if (a) return h("img", { class: "obj-thumb", src: a.data, alt: "" });
-      return h("span", { class: "obj-thumb icon" }, o.kind === "sprite" && !o.anims.some((x) => x.frames.length) ? "▢" : KIND_ICONS[o.kind]);
+      return h("span", { class: "obj-thumb icon" }, ic(o.kind === "sprite" && !o.anims.some((x) => x.frames.length) ? "zone" : KIND_ICONS[o.kind], 14));
     }
     function renderLevels() {
       levelsList.replaceChildren(
@@ -588,7 +590,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
           h(
             "button",
             { class: "tree-item " + (l.id === level.id ? "active" : ""), onClick: () => switchLevel(l) },
-            h("span", { class: "tree-icon" }, l.id === w.startLevel ? "⭐" : l.menu ? "🪟" : "🗺"),
+            h("span", { class: "tree-icon" }, ic(l.id === w.startLevel ? "star" : l.menu ? "window" : "map", 14)),
             l.name,
             h("span", { class: "tree-kind" }, String(l.instances.length)),
           ),
@@ -620,7 +622,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
               h("span", { class: "obj-name" }, o.name),
               o.role !== "none" ? h("span", { class: "tree-kind" }, ROLE_LABELS[o.role].split(" ")[0]) : null,
             ),
-            h("button", { class: "icon-btn", title: "Edytuj obiekt", onClick: () => ((editObj = o), selectOnly(null), setBrush(null), renderAll()) }, "✎"),
+            h("button", { class: "icon-btn", title: "Edytuj obiekt", onClick: () => ((editObj = o), selectOnly(null), setBrush(null), renderAll()) }, ic("edit")),
           ),
         ),
       );
@@ -631,7 +633,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
           h(
             "button",
             { class: "tree-item", onClick: () => editCharacter(c) },
-            h("span", { class: "tree-icon" }, c.npc ? "🐾" : "🧍"),
+            h("span", { class: "tree-icon" }, c.npc ? ic("person") : ic("person")),
             c.name,
             c.companion ? h("span", { class: "tree-kind" }, "+ towarzysz") : null,
           ),
@@ -647,7 +649,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
             h(
               "div",
               { class: "script-item" },
-              h("button", { class: "icon-btn", title: "Posłuchaj", onClick: () => (unlockAudio(), assets.play(a.id)) }, "▶"),
+              h("button", { class: "icon-btn", title: "Posłuchaj", onClick: () => (unlockAudio(), assets.play(a.id)) }, ic("play")),
               h("span", { class: "script-open" }, a.name),
               h(
                 "button",
@@ -662,7 +664,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
                     renderSounds();
                   },
                 },
-                "🗑",
+                ic("trash"),
               ),
             ),
           ),
@@ -683,7 +685,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
                 s.enabled = (e.target as HTMLInputElement).checked;
               },
             }),
-            h("button", { class: "script-open", onClick: () => editScript(s) }, (s.type === "blocks" ? "🧩 " : "📜 ") + s.name),
+            h("button", { class: "script-open", onClick: () => editScript(s) }, (s.type === "blocks" ? "" : "") + s.name),
             h(
               "button",
               {
@@ -695,11 +697,18 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
                   renderScripts();
                 },
               },
-              "🗑",
+              ic("trash"),
             ),
           ),
         ),
       );
+    }
+    /** miniaturka z obrazka, który kafelek naprawdę wstawi; bez obrazka - ikona rodzaju */
+    function kitThumb(k: (typeof KIT_2D)[number]): Node {
+      const made = k.make();
+      const a = made.assets[0];
+      if (a) return h("img", { class: "tbx-sprite", src: a.data, alt: "" });
+      return ic(made.obj.kind === "sprite" ? "zone" : KIND_ICONS[made.obj.kind], 24);
     }
     /** Zestaw: kafelki z gotowymi obiektami */
     function renderKit() {
@@ -710,7 +719,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
             "div",
             { class: "tbx-grid" },
             KIT_2D.filter((k) => k.cat === cat).map((k) =>
-              h("button", { class: "tbx-item", title: k.name, onClick: () => addKit(k) }, h("span", { class: "tbx-ic" }, k.icon), h("span", { class: "tbx-name" }, k.name)),
+              h("button", { class: "tbx-item", title: k.name, onClick: () => addKit(k) }, h("span", { class: "tbx-ic" }, kitThumb(k)), h("span", { class: "tbx-name" }, k.name)),
             ),
           ),
         ]),
@@ -755,7 +764,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
       // na telefonie od razu pokazujemy planszę, żeby stuknięciem stawiać obiekt
       if (o && isCompact()) {
         closePanels();
-        toast("Stuknij planszę, żeby postawić: " + o.name + ". ✋ = koniec");
+        toast("Stuknij planszę, żeby postawić: " + o.name + ". „Koniec” = przerwij");
       }
     }
 
@@ -845,7 +854,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
     function levelTabs() {
       const tab = (id: typeof levelTab, label: string) =>
         h("button", { class: "ptab " + (levelTab === id ? "active" : ""), onClick: () => ((levelTab = id), renderProps()) }, label);
-      return h("div", { class: "ptabs" }, tab("general", "⚙ Poziom"), tab("bg", "🖼 Tło"));
+      return h("div", { class: "ptabs" }, tab("general", "Poziom"), tab("bg", "Tło"));
     }
 
     /** zakładka "Tło": kolor i obrazek tła poziomu (bez stawiania obiektu na planszy) */
@@ -887,7 +896,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
           h(
             "div",
             { class: "bg-buttons" },
-            h("button", { class: "btn small primary", onClick: upload }, cur ? "Zmień obrazek" : "📁 Wgraj / 🎨 narysuj"),
+            h("button", { class: "btn small primary", onClick: upload }, cur ? "Zmień obrazek" : "Wgraj albo narysuj"),
             cur ? h("button", { class: "btn small", onClick: () => (remember(), delete l.bg, renderProps()) }, "Usuń obrazek") : null,
           ),
         ),
@@ -937,7 +946,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         field("Przybliżenie widoku", numIn(l.zoom, (v) => (l.zoom = Math.min(10, Math.max(0.2, v))), 0.1), "2 = piksele 2x większe (jak w GDevelop: zoom kamery)"),
         field("Śmierć poniżej Y", h("div", { class: "xy" }, numIn(l.killY ?? 0, (v) => (l.killY = v)), h("button", { class: "btn small", onClick: () => (remember(), (l.killY = null), renderProps()) }, "brak")), l.killY === null ? "Brak - spadanie nie zabija" : "Czerwona linia na planszy"),
         field("Kamera nie niżej niż Y", h("div", { class: "xy" }, numIn(l.cameraBottom ?? 0, (v) => (l.cameraBottom = v)), h("button", { class: "btn small", onClick: () => (remember(), (l.cameraBottom = null), renderProps()) }, "brak")), l.cameraBottom === null ? "Brak ograniczenia" : "Niebieska linia na planszy"),
-        checkIn("🪟 Poziom menu / GUI (bez postaci i sterowania - np. menu główne)", !!l.menu, (v) => (l.menu = v || undefined)),
+        checkIn("Poziom menu / GUI (bez postaci i sterowania - np. menu główne)", !!l.menu, (v) => (l.menu = v || undefined)),
         field(
           "Kamera stoi w X / Y",
           h(
@@ -945,12 +954,12 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
             { class: "xy" },
             numIn(l.cameraX ?? 0, (v) => (l.cameraX = v)),
             numIn(l.cameraY ?? 0, (v) => (l.cameraY = v)),
-            h("button", { class: "btn small", title: "Ustaw na środek widoku", onClick: () => (remember(), (l.cameraX = Math.round(cam.x)), (l.cameraY = Math.round(cam.y)), renderProps()) }, "📍 tu"),
+            h("button", { class: "btn small", title: "Ustaw na środek widoku", onClick: () => (remember(), (l.cameraX = Math.round(cam.x)), (l.cameraY = Math.round(cam.y)), renderProps()) }, "tu"),
             h("button", { class: "btn small", onClick: () => (remember(), delete l.cameraX, delete l.cameraY, renderProps()) }, "brak"),
           ),
           l.cameraX === undefined && l.cameraY === undefined ? "Brak - kamera idzie za graczem" : "Kamera nie rusza się (np. menu, arena)",
         ),
-        l.menu ? h("p", { class: "hint" }, "Gracz nie ma tu postaci, kamera stoi (na starcie albo w „kamera X / Y”). Dodaj GUI (🪟 GUI na pasku) z przyciskiem „Idź na poziom”.") : "",
+        l.menu ? h("p", { class: "hint" }, "Gracz nie ma tu postaci, kamera stoi (na starcie albo w „kamera X / Y”). Dodaj GUI (przycisk GUI na pasku) z przyciskiem „Idź na poziom”.") : "",
         checkIn("Noc / ciemność (światła rozjaśniają)", !!l.ambient, (v) => (l.ambient = v ? "#606080" : undefined)),
         l.ambient ? field("Kolor ciemności", colorIn(l.ambient, (v) => (l.ambient = v))) : "",
         checkIn("Śmierć bez checkpointu = poziom od nowa", !!l.restartOnDeath, (v) => (l.restartOnDeath = v || undefined)),
@@ -992,7 +1001,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
           "Usuń poziom",
         ),
         locked
-          ? h("button", { class: "btn small", onClick: () => (remember(), l.instances.forEach((i) => delete i.locked), renderProps()) }, `🔓 Odblokuj wszystkie (${locked})`)
+          ? h("button", { class: "btn small", onClick: () => (remember(), l.instances.forEach((i) => delete i.locked), renderProps()) }, `Odblokuj wszystkie (${locked})`)
           : "",
         h("p", { class: "hint" }, "Przesuwanie widoku: prawy / środkowy przycisk myszy albo przeciągnij puste miejsce. Kółko = przybliżenie. Shift + przeciągnij = zaznacz ramką. ⌨ na dole planszy = wszystkie skróty. Na telefonie dwa palce."),
       );
@@ -1012,7 +1021,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         i.layer === "bg" ? field("Przesuwanie tła (0 = stoi, 1 = jak świat)", numIn(i.parallax ?? 0, (v) => (i.parallax = Math.min(1, Math.max(0, v))), 0.1)) : "",
         field("Nieprzezroczystość (0 - 1)", numIn(i.opacity ?? 1, (v) => (i.opacity = v >= 1 ? undefined : Math.max(0, v)), 0.1)),
         checkIn("Odbity w poziomie", !!i.flip, (v) => (i.flip = v || undefined)),
-        checkIn("🔒 Zablokowany (nie da się kliknąć na planszy)", !!i.locked, (v) => {
+        checkIn("Zablokowany (nie da się kliknąć na planszy)", !!i.locked, (v) => {
           i.locked = v || undefined;
           if (v) selectOnly(null);
         }),
@@ -1021,7 +1030,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         h(
           "div",
           { class: "row" },
-          h("button", { class: "btn small", onClick: () => ((editObj = o), selectOnly(null), renderAll()) }, "✎ Edytuj obiekt"),
+          h("button", { class: "btn small", onClick: () => ((editObj = o), selectOnly(null), renderAll()) }, ic("edit", 14), "Edytuj obiekt"),
           h("button", { class: "btn small", onClick: () => resetSize(i, o) }, "Rozmiar obrazka"),
         ),
       );
@@ -1039,7 +1048,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         view.invalidate();
         renderProps();
       };
-      const align = (label: string, title: string, fn: (i: Inst2D) => void) => h("button", { class: "btn small", title, onClick: act(() => list.forEach(fn)) }, label);
+      const align = (label: Node, title: string, fn: (i: Inst2D) => void) => h("button", { class: "btn small", title, onClick: act(() => list.forEach(fn)) }, label);
       const distribute = (axis: "x" | "y") =>
         act(() => {
           const sorted = [...list].sort((a, b) => a[axis] - b[axis]);
@@ -1061,31 +1070,31 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         h(
           "div",
           { class: "row wrap" },
-          align("⇤", "Do lewej", (i) => (i.x = L)),
-          align("↔", "Środki w poziomie", (i) => (i.x = Math.round((L + R) / 2 - i.w / 2))),
-          align("⇥", "Do prawej", (i) => (i.x = R - i.w)),
-          align("⤒", "Do góry", (i) => (i.y = T)),
-          align("↕", "Środki w pionie", (i) => (i.y = Math.round((T + B) / 2 - i.h / 2))),
-          align("⤓", "Do dołu", (i) => (i.y = B - i.h)),
+          align(ic("alignLeft"), "Do lewej", (i) => (i.x = L)),
+          align(ic("alignCenterX"), "Środki w poziomie", (i) => (i.x = Math.round((L + R) / 2 - i.w / 2))),
+          align(ic("alignRight"), "Do prawej", (i) => (i.x = R - i.w)),
+          align(ic("alignTop"), "Do góry", (i) => (i.y = T)),
+          align(ic("alignCenterY"), "Środki w pionie", (i) => (i.y = Math.round((T + B) / 2 - i.h / 2))),
+          align(ic("alignBottom"), "Do dołu", (i) => (i.y = B - i.h)),
         ),
         h("span", { class: "prop-label" }, "Równe odstępy"),
         h(
           "div",
           { class: "row" },
-          h("button", { class: "btn small", onClick: distribute("x"), disabled: list.length < 3 }, "↔ w poziomie"),
-          h("button", { class: "btn small", onClick: distribute("y"), disabled: list.length < 3 }, "↕ w pionie"),
+          h("button", { class: "btn small", onClick: distribute("x"), disabled: list.length < 3 }, ic("alignCenterX", 14), "w poziomie"),
+          h("button", { class: "btn small", onClick: distribute("y"), disabled: list.length < 3 }, ic("alignCenterY", 14), "w pionie"),
         ),
         field("Warstwa", selectIn([...(same("layer") ? [] : [["", "(różne)"] as [string, string]]), ...(Object.entries(LAYER_LABELS) as [string, string][])], same("layer") ? list[0].layer : "", (v) => v && list.forEach((i) => (i.layer = v as Inst2D["layer"])))),
         field("Nieprzezroczystość (0 - 1)", numIn(same("opacity") ? (list[0].opacity ?? 1) : 1, (v) => list.forEach((i) => (i.opacity = v >= 1 ? undefined : Math.max(0, v))), 0.1)),
         h(
           "div",
           { class: "row wrap" },
-          h("button", { class: "btn small", onClick: act(() => list.forEach((i) => (i.flip = !i.flip || undefined))) }, "↔ Odbij"),
+          h("button", { class: "btn small", onClick: act(() => list.forEach((i) => (i.flip = !i.flip || undefined))) }, ic("flipH", 14), "Odbij"),
           h("button", { class: "btn small", onClick: act(() => list.forEach((i) => (i.angle = (((i.angle ?? 0) + 90) % 360) || undefined))) }, "⟳ Obróć 90°"),
-          h("button", { class: "btn small", onClick: () => duplicate() }, "⧉ Duplikuj"),
-          h("button", { class: "btn small", onClick: () => copySel() }, "📋 Kopiuj"),
-          h("button", { class: "btn small", onClick: act(() => (list.forEach((i) => (i.locked = true)), selectOnly(null))) }, "🔒 Zablokuj"),
-          h("button", { class: "btn small danger", onClick: () => removeSelected() }, "🗑 Usuń"),
+          h("button", { class: "btn small", onClick: () => duplicate() }, ic("copy", 14), "Duplikuj"),
+          h("button", { class: "btn small", onClick: () => copySel() }, ic("copy", 14), "Kopiuj"),
+          h("button", { class: "btn small", onClick: act(() => (list.forEach((i) => (i.locked = true)), selectOnly(null))) }, ic("lock", 14), "Zablokuj"),
+          h("button", { class: "btn small danger", onClick: () => removeSelected() }, ic("trash", 14), "Usuń"),
         ),
       );
     }
@@ -1287,7 +1296,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
             );
           }),
           h("button", { class: "frame add", title: o.kind === "tiled" ? "Nowy obrazek: narysuj albo wybierz plik" : "Dodaj klatki: narysuj albo wybierz pliki", onClick: () => addFrames(a) }, "+"),
-          h("button", { class: "frame add frame-draw", title: "Narysuj nową klatkę (na bazie ostatniej)", onClick: () => drawFrame(o, a) }, "🎨"),
+          h("button", { class: "frame add frame-draw", title: "Narysuj nową klatkę (na bazie ostatniej)", onClick: () => drawFrame(o, a) }, ic("palette")),
         );
         box.append(
           h(
@@ -1310,7 +1319,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
                         renderProps();
                       },
                     },
-                    "🗑",
+                    ic("trash"),
                   ),
                 )
               : "",
@@ -1371,18 +1380,18 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         renderAll();
         toast("Kliknij na planszy, żeby postawić " + o.name);
       };
-      const opt = (icon: string, label: string, desc: string, kind: Parameters<typeof make>[0]) =>
+      const opt = (icon: Node, label: string, desc: string, kind: Parameters<typeof make>[0]) =>
         h("button", { class: "template", onClick: () => make(kind) }, h("span", { class: "template-icon" }, icon), h("b", null, label), h("span", { class: "muted" }, desc));
       const close = modal(
         "Nowy obiekt",
         h(
           "div",
           { class: "templates-grid" },
-          opt("🖼", "Obrazek / animacja", "Postać, moneta, potwór... Wybierz jeden albo kilka obrazków (klatki)", "sprite"),
-          opt("▦", "Kafelki", "Powtarzany obrazek: ziemia, ściana, drabina, tło", "tiled"),
-          opt("🔤", "Napis", "Tekst na planszy albo w rogu ekranu (licznik monet, czas)", "text"),
-          opt("💡", "Światło", "Rozjaśnia ciemność na poziomach nocnych", "light"),
-          opt("▢", "Strefa", "Niewidzialny obszar - do skryptów (onTouch), startu graczy", "zone"),
+          opt(ic("image"), "Obrazek / animacja", "Postać, moneta, potwór... Wybierz jeden albo kilka obrazków (klatki)", "sprite"),
+          opt(ic("grid"), "Kafelki", "Powtarzany obrazek: ziemia, ściana, drabina, tło", "tiled"),
+          opt(ic("text"), "Napis", "Tekst na planszy albo w rogu ekranu (licznik monet, czas)", "text"),
+          opt(ic("bulb"), "Światło", "Rozjaśnia ciemność na poziomach nocnych", "light"),
+          opt(ic("marquee"), "Strefa", "Niewidzialny obszar - do skryptów (onTouch), startu graczy", "zone"),
         ),
       );
     }
@@ -1603,7 +1612,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
       openGuiEditor({
         guis: data.guis,
         mode: "2d",
-        wheres: w.levels.map((l): [string, string] => [l.id, (l.menu ? "🪟 " : "🗺 ") + l.name]),
+        wheres: w.levels.map((l): [string, string] => [l.id, (l.menu ? "" : "") + l.name]),
         levels: w.levels.map((l) => l.name),
         onChange: () => changed(),
       });
@@ -1654,7 +1663,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
           h("label", null, "Opis", desc),
           h("label", null, "Kategoria (gracze znajdą grę w Hitach i wyszukiwarce)", genreSel),
           h("label", null, `Maks. graczy na serwer (1–${MAX_PLAYERS_LIMIT})`, maxP),
-          h("label", { class: "check" }, ownMenu, h("span", null, "Własne menu gry (GUI): w menu ☰ Predatora nie ma wyboru postaci i poziomów")),
+          h("label", { class: "check" }, ownMenu, h("span", null, "Własne menu gry (GUI): w menu Predatora nie ma wyboru postaci i poziomów")),
           h("div", { class: "prop-group" }, "Fizyka postaci (piksele na sekundę)"),
           h("div", { class: "grid2" }, physIn.map((p) => p.el)),
           h("div", { class: "prop-group" }, "Dźwięki"),

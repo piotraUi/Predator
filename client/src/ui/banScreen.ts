@@ -1,6 +1,7 @@
 // Ekran zbanowania: powód, podpis moderatora i czas trwania bana.
 import { setToken, type BanInfo } from "../api.ts";
 import { h } from "./dom.ts";
+import { icon } from "./icons.ts";
 
 function left(ms: number) {
   const m = Math.ceil(ms / 60000);
@@ -18,7 +19,7 @@ export function showBanScreen(b: BanInfo) {
     h(
       "div",
       { class: "ban-card" },
-      h("div", { class: "ban-icon" }, "⛔"),
+      h("div", { class: "ban-icon" }, icon("ban", 36)),
       h("h1", null, "Twoje konto zostało zablokowane"),
       h("div", { class: "ban-row" }, h("span", null, "Powód"), h("b", null, b.reason || "Naruszenie regulaminu")),
       h("div", { class: "ban-row" }, h("span", null, "Czas"), h("b", null, forever ? "Na zawsze" : `${left(b.until - Date.now())} (do ${new Date(b.until).toLocaleString("pl-PL")})`)),

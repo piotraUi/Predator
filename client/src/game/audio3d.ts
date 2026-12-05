@@ -2,8 +2,10 @@
 import type { WorldSound } from "../../../shared/types.ts";
 import { getServerUrl } from "../api.ts";
 
-/** pliki z serwera (/game-assets/...) - w aplikacji .exe / APK strona nie jest na serwerze */
+/** pliki z serwera (/game-assets/...) - w aplikacji .exe / APK strona nie jest na serwerze;
+ *  wbudowana muzyka (/music/...) jest w paczce klienta, więc gra też bez serwera */
 export function assetUrl(url: string) {
+  if (url.startsWith("/music/")) return import.meta.env.BASE_URL + url.slice(1);
   if (!url.startsWith("/game-assets/")) return url;
   const base = getServerUrl();
   return base ? base.replace(/\/$/, "") + url : url;

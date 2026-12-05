@@ -1,6 +1,8 @@
 // Edytor rysowania obrazków do gier 2D: pixel art albo zwykłe rysowanie.
 // Ołówek, pędzel, gumka, wiadro, pipeta, linia, prostokąt, koło, przesuwanie, lustro, cofanie,
 // zdjęcie jako podkład. Wynik: obrazek PNG (data URL).
+import type { IconName } from "../ui/icons.ts";
+import { ic } from "../studio/glyphs.ts";
 import { pickFiles } from "../files.ts";
 import { h, modal, toast } from "../ui/dom.ts";
 
@@ -14,15 +16,15 @@ export interface PaintResult {
 type Tool = "pencil" | "brush" | "eraser" | "fill" | "picker" | "line" | "rect" | "ellipse" | "move";
 
 const TOOLS: { id: Tool; icon: string; name: string; key: string; pixel?: boolean; normal?: boolean }[] = [
-  { id: "pencil", icon: "✏️", name: "Ołówek", key: "B" },
-  { id: "brush", icon: "🖌️", name: "Pędzel (miękki)", key: "P", normal: true },
-  { id: "eraser", icon: "🧽", name: "Gumka", key: "E" },
-  { id: "fill", icon: "🪣", name: "Wiadro - wypełnij kolorem", key: "G" },
-  { id: "picker", icon: "💧", name: "Pipeta - weź kolor z obrazka", key: "I" },
-  { id: "line", icon: "📏", name: "Linia", key: "L" },
-  { id: "rect", icon: "⬛", name: "Prostokąt", key: "R" },
-  { id: "ellipse", icon: "⚪", name: "Koło / elipsa", key: "O" },
-  { id: "move", icon: "✥", name: "Przesuń cały rysunek", key: "M" },
+  { id: "pencil", icon: "pencil", name: "Ołówek", key: "B" },
+  { id: "brush", icon: "brush", name: "Pędzel (miękki)", key: "P", normal: true },
+  { id: "eraser", icon: "eraser", name: "Gumka", key: "E" },
+  { id: "fill", icon: "bucket", name: "Wiadro - wypełnij kolorem", key: "G" },
+  { id: "picker", icon: "dropper", name: "Pipeta - weź kolor z obrazka", key: "I" },
+  { id: "line", icon: "line", name: "Linia", key: "L" },
+  { id: "rect", icon: "rect", name: "Prostokąt", key: "R" },
+  { id: "ellipse", icon: "ellipse", name: "Koło / elipsa", key: "O" },
+  { id: "move", icon: "move", name: "Przesuń cały rysunek", key: "M" },
 ];
 
 /** paleta: kolory jak w małych konsolach do pixel artu + kilka dodatkowych */
@@ -54,7 +56,7 @@ export function chooseImageSource(title: string, multiple: boolean): Promise<{ d
       close();
       resolve(await paintEditor({ title, pixel, w: size, h: size }).then((r) => (r ? { drawn: r } : null)));
     };
-    const opt = (icon: string, label: string, desc: string, fn: () => void) =>
+    const opt = (icon: Node, label: string, desc: string, fn: () => void) =>
       h("button", { class: "template", onClick: fn }, h("span", { class: "template-icon" }, icon), h("b", null, label), h("span", { class: "muted" }, desc));
     const sizeBtns = (pixel: boolean, sizes: number[]) =>
       h("div", { class: "paint-sizes" }, sizes.map((s) => h("button", { class: "btn small", onClick: () => draw(pixel, s) }, `${s}×${s}`)));
@@ -63,12 +65,12 @@ export function chooseImageSource(title: string, multiple: boolean): Promise<{ d
       h(
         "div",
         { class: "paint-choose" },
-        h("div", { class: "paint-choice" }, opt("🟩", "Narysuj pixel art", "Kwadratowe piksele - jak w starych grach. Wybierz rozmiar:", () => draw(true, 32)), sizeBtns(true, [16, 24, 32, 48, 64])),
-        h("div", { class: "paint-choice" }, opt("🖌️", "Narysuj zwykły obrazek", "Gładkie linie, pędzel, przezroczystość. Wybierz rozmiar:", () => draw(false, 256)), sizeBtns(false, [128, 256, 512])),
+        h("div", { class: "paint-choice" }, opt(ic("grid", 28), "Narysuj pixel art", "Kwadratowe piksele - jak w starych grach. Wybierz rozmiar:", () => draw(true, 32)), sizeBtns(true, [16, 24, 32, 48, 64])),
+        h("div", { class: "paint-choice" }, opt(ic("brush"), "Narysuj zwykły obrazek", "Gładkie linie, pędzel, przezroczystość. Wybierz rozmiar:", () => draw(false, 256)), sizeBtns(false, [128, 256, 512])),
         h(
           "div",
           { class: "paint-choice" },
-          opt("🖼️", multiple ? "Wybierz obrazki z pliku" : "Wybierz obrazek z pliku", multiple ? "PNG, JPG, GIF... Kilka plików = klatki animacji" : "PNG, JPG, GIF, zdjęcie z telefonu", async () => {
+          opt(ic("image"), multiple ? "Wybierz obrazki z pliku" : "Wybierz obrazek z pliku", multiple ? "PNG, JPG, GIF... Kilka plików = klatki animacji" : "PNG, JPG, GIF, zdjęcie z telefonu", async () => {
             const files = await pickFiles(["image/png", "image/jpeg", "image/gif", "image/webp"], multiple);
             finish(files.length ? { files } : null);
           }),
@@ -425,7 +427,7 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       "div",
       { class: "paint-tools" },
       TOOLS.filter((t) => !(pixel && t.normal)).map((t) =>
-        h("button", { class: "paint-tool", "data-tool": t.id, title: `${t.name} (${t.key})`, onClick: () => setTool(t.id) }, t.icon),
+        h("button", { class: "paint-tool", "data-tool": t.id, title: `${t.name} (${t.key})`, onClick: () => setTool(t.id) }, ic(t.icon as IconName, 18)),
       ),
     );
     const colorIn = h("input", { type: "color", value: color, class: "paint-color", onInput: (e: Event) => setColor((e.target as HTMLInputElement).value) }) as HTMLInputElement;
@@ -455,7 +457,7 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
     );
 
     const sizeLabel = h("span", { class: "muted small" });
-    const toggleBtn = (icon: string, title: string, get: () => boolean, set: (v: boolean) => void) => {
+    const toggleBtn = (icon: Node, title: string, get: () => boolean, set: (v: boolean) => void) => {
       const b = h("button", { class: "tb-btn" + (get() ? " active" : ""), title, onClick: () => (set(!get()), b.classList.toggle("active", get()), render()) }, icon);
       return b;
     };
@@ -550,19 +552,19 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       h("b", { class: "paint-title" }, (opts.title ?? "Rysowanie") + (pixel ? " · pixel art" : "")),
       sizeLabel,
       h("span", { class: "spacer" }),
-      h("button", { class: "tb-btn", title: "Cofnij (Ctrl+Z)", onClick: doUndo }, "↶"),
-      h("button", { class: "tb-btn", title: "Ponów (Ctrl+Y)", onClick: doRedo }, "↷"),
-      h("button", { class: "tb-btn", title: "Pomniejsz", onClick: () => setZoom(-1) }, "➖"),
-      h("button", { class: "tb-btn", title: "Powiększ", onClick: () => setZoom(1) }, "➕"),
-      pixel ? toggleBtn("▦", "Siatka pikseli", () => grid, (v) => (grid = v)) : "",
-      toggleBtn("🪞", "Lustro - rysuje też po drugiej stronie (symetria)", () => mirror, (v) => (mirror = v)),
-      h("button", { class: "tb-btn", title: "Odbij w poziomie", onClick: () => flip(true) }, "⇆"),
-      h("button", { class: "tb-btn", title: "Odbij w pionie", onClick: () => flip(false) }, "⇅"),
-      h("button", { class: "tb-btn", title: "Wstaw zdjęcie / obrazek jako podkład", onClick: importPhoto }, "📷"),
-      h("button", { class: "tb-btn", title: "Rozmiar płótna", onClick: resize }, "📐"),
-      h("button", { class: "tb-btn", title: "Wyczyść wszystko", onClick: clearAll }, "🗑"),
+      h("button", { class: "tb-btn", title: "Cofnij (Ctrl+Z)", onClick: doUndo }, ic("undo")),
+      h("button", { class: "tb-btn", title: "Ponów (Ctrl+Y)", onClick: doRedo }, ic("redo")),
+      h("button", { class: "tb-btn", title: "Pomniejsz", onClick: () => setZoom(-1) }, ic("minus")),
+      h("button", { class: "tb-btn", title: "Powiększ", onClick: () => setZoom(1) }, ic("plus")),
+      pixel ? toggleBtn(ic("grid"), "Siatka pikseli", () => grid, (v) => (grid = v)) : "",
+      toggleBtn(ic("mirror"), "Lustro - rysuje też po drugiej stronie (symetria)", () => mirror, (v) => (mirror = v)),
+      h("button", { class: "tb-btn", title: "Odbij w poziomie", onClick: () => flip(true) }, ic("flipH")),
+      h("button", { class: "tb-btn", title: "Odbij w pionie", onClick: () => flip(false) }, ic("flipV")),
+      h("button", { class: "tb-btn", title: "Wstaw zdjęcie / obrazek jako podkład", onClick: importPhoto }, ic("image")),
+      h("button", { class: "tb-btn", title: "Rozmiar płótna", onClick: resize }, ic("resize")),
+      h("button", { class: "tb-btn", title: "Wyczyść wszystko", onClick: clearAll }, ic("trash")),
       h("button", { class: "btn", onClick: () => finish(false) }, "Anuluj"),
-      h("button", { class: "btn primary", onClick: () => finish(true) }, "✓ Gotowe"),
+      h("button", { class: "btn primary", onClick: () => finish(true) }, ic("check", 14), "Gotowe"),
     );
     const overlay = h("div", { class: "paint" }, top, h("div", { class: "paint-body" }, toolsBox, stage, side));
     document.body.append(overlay);

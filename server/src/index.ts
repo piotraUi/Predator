@@ -1,3 +1,4 @@
+import { settings } from "./settings.ts";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Server } from "colyseus";
 import compression from "compression";
@@ -49,7 +50,11 @@ app.use("/api", social);
 app.get("/health", (_req, res) => res.json({ ok: true, name: "Predator" }));
 // wersja gry na serwerze - aplikacje porównują ją ze swoją
 const SERVER_HASH = sourceHash(config.root);
-app.get("/api/version", (_req, res) => res.json({ name: "Predator", hash: SERVER_HASH }));
+app.get("/api/version", (_req, res) => {
+  // przerwa techniczna włączona w panelu admina (null = brak)
+  const message = settings.get("maintenance");
+  res.json({ name: "Predator", hash: SERVER_HASH, ...(message === undefined ? {} : { maintenance: { message } }) });
+});
 // nowa wersja gry dla aplikacji (exe / APK) - pobierana automatycznie
 app.use("/app-update", cors(), appUpdateRouter(SERVER_HASH));
 // muzyka i dźwięki przykładowych gier (za duże, żeby trzymać je w danych gry)

@@ -3,6 +3,7 @@
 // Ruch własnej postaci liczy gracz u siebie (płynność), serwer sprawdza, czego dotknął.
 import { filterChat } from "../chatFilter.ts";
 import { newBody, NO_INPUT, pointInSolid, SolidWorld, stepBody, stepTopDown, type Body2D, type Solid } from "../physics2d.ts";
+import { installObjects } from "../scripting/objects.ts";
 import { LuaEngine, type LuaValue, type ScriptHost } from "../scripting/lua.ts";
 import type { ChatMsg, WorldData } from "../types.ts";
 import type { Character2D, Enemy2D, Inst2D, InstState2D, Level2D, NetPlayer2D, Obj2D, World2D } from "../types2d.ts";
@@ -388,6 +389,11 @@ export class Sim2D {
 
   /** przycisk w GUI: wbudowana akcja (zamknij, otwórz inne, idź na poziom), potem onGuiClick w skryptach */
   private onGui(p: PlayerState, msg: unknown) {
+    if ((msg as { g?: unknown } | null)?.g === "@ui") {
+      const ev = this.gui.uiEvent(p.sid, msg);
+      if (ev) this.lua?.uiEvent(ev.id, ev.event, p.sid, ev.text);
+      return;
+    }
     const c = this.gui.click(p.sid, msg);
     if (!c) return;
     const a = c.el.action;
@@ -403,6 +409,7 @@ export class Sim2D {
       }
     }
     this.lua?.fire("gui", p.sid, c.gui.name, c.el.name);
+    this.lua?.editorClick(c.gui.id, c.el.id, p.sid);
   }
 
   private onMove(p: PlayerState, msg: unknown) {
@@ -739,6 +746,7 @@ export class Sim2D {
       }
     }
     this.lua?.tick();
+    this.gui.flush();
     if (this.scoresDirty) {
       this.scoresDirty = false;
       const list = [...this.players.values()].map((p) => ({ name: p.username, score: p.score }));
@@ -873,6 +881,7 @@ export class Sim2D {
       return;
     }
     this.dataStore.register(this.lua);
+    installObjects(this.lua, { ui: this.gui.ui, editor: this.gui.editorHost(), moduleSource: (name) => scripts.find((s) => s.name === name)?.source });
     this.shop.register(this.lua);
     const S = (v: LuaValue) => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
     const N = (v: LuaValue, def = 0) => (typeof v === "number" && Number.isFinite(v) ? v : def);

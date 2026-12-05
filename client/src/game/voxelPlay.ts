@@ -13,6 +13,7 @@ import { Sfx } from "./voxelSfx.ts";
 import { createVoxelUi } from "./voxelUi.ts";
 import { h, isTouch, modal, toast } from "../ui/dom.ts";
 import type { WorldView } from "../engine/world.ts";
+import { icon } from "../ui/icons.ts";
 
 const REACH = 5;
 
@@ -87,8 +88,8 @@ export function setupVoxels(cfg: BlockWorldDef, ctx: VoxelCtx) {
   // ---------- przyciski na telefon ----------
   let touchMine = false;
   if (isTouch()) {
-    const mineBtn = h("div", { class: "vox-btn vox-mine" }, "⛏");
-    const placeBtn = h("div", { class: "vox-btn vox-place" }, "🧱");
+    const mineBtn = h("div", { class: "vox-btn vox-mine" }, icon("pickaxe", 28));
+    const placeBtn = h("div", { class: "vox-btn vox-place" }, icon("cube", 28));
     mineBtn.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -108,7 +109,7 @@ export function setupVoxels(cfg: BlockWorldDef, ctx: VoxelCtx) {
       ev.stopPropagation();
       use();
     });
-    const viewBtn = h("div", { class: "vox-btn vox-view", onClick: () => ctx.toggleView() }, "👁");
+    const viewBtn = h("div", { class: "vox-btn vox-view", onClick: () => ctx.toggleView() }, icon("eye", 22));
     wrap.append(mineBtn, placeBtn, viewBtn);
   }
 

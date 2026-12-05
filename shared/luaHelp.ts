@@ -1,6 +1,16 @@
 // Lista funkcji Lua dla twórców (pomoc w edytorze skryptów i wiedza asystenta AI).
 
 export const LUA_HELP: [string, string][] = [
+  ['StarterGui.Menu.Graj.Text = "Start"', "GUI z edytora jako obiekty: StarterGui = wszyscy, player.PlayerGui = jeden gracz; Text, Visible, Position, Size, kolory, Image, Activated:Connect, a na całym GUI Enabled"],
+  ['player.WalkSpeed = 30  player:Kick("powód")', "gracz jak obiekt: Name, UserId, Health, Score, WalkSpeed, JumpPower, Position, Team, PlayerGui; Kill, TakeDamage, Heal, GiveTool, RemoveTool, Tell"],
+  ["Players.PlayerAdded:Connect(function(player) end)", "także Players.PlayerRemoving, Players:GetPlayers(), a w skrypcie gracza Players.LocalPlayer"],
+  ['local g = Instance.new("ScreenGui", StarterGui)', "GUI ze skryptu: StarterGui = wszyscy, PlayerGui(player) = jeden gracz; klasy: Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame, UIListLayout"],
+  ['local b = Instance.new("TextButton", g) b.Text = "Kup" b.Position = UDim2.new(0.4, 0, 0.5, 0)', "właściwości: Text, Size, Position, AnchorPoint, BackgroundColor3, BackgroundTransparency, TextColor3, TextSize, CornerRadius, Visible, Image; usuwanie :Destroy()"],
+  ["b.Activated:Connect(function(player) ... end)", "kliknięcie przycisku; pole TextBox: FocusLost:Connect(function(player, text) end)"],
+  ['workspace.Drzwi.Color = Color3.fromRGB(255, 0, 0)', "klocek jako obiekt (serwer gry 3D): Position, Size, Color, Transparency, CanCollide, Rotation, Name"],
+  ['local k = workspace.Drzwi:Clone() k.Parent = workspace', 'kopiowanie; nowy: Instance.new("Part"), usuwanie: :Destroy(), dotyk: .Touched:Connect(fn)'],
+  ['local sklep = require("Sklep")', 'moduł: skrypt o nazwie "Sklep", który kończy się return tabela'],
+  ['saveData(player, "plecak", { "miecz", "jabłko" })', "zapisywać i wysyłać w zdarzeniach można też tabele"],
   ['saveData(player, "monety", 10)', "zapisz postęp gracza (zostaje po wyjściu z gry): liczba, tekst albo true/false"],
   ['loadData(player, "monety", 0)', "wczytaj zapis gracza (0 = gdy jeszcze nic nie ma)"],
   ['deleteData(player, "monety")', "usuń zapis"],

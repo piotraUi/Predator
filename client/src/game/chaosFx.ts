@@ -119,7 +119,7 @@ export function chaosFx(conn: Conn): () => void {
     vignette = document.createElement("div");
     vignette.style.cssText = "position:fixed;inset:0;z-index:9000;pointer-events:none;box-shadow:inset 0 0 160px 40px rgba(255,0,40,.55);animation:chaos-pulse 1.2s ease-in-out infinite";
     banner = document.createElement("div");
-    banner.textContent = "💥 CHAOS";
+    banner.textContent = "CHAOS";
     banner.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9001;pointer-events:none;font:800 22px system-ui;color:#fff;background:rgba(200,0,30,.85);padding:4px 16px;border-radius:999px;letter-spacing:2px";
     if (!document.getElementById("chaos-css")) {
       const st = document.createElement("style");

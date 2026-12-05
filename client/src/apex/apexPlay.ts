@@ -44,6 +44,7 @@ import { lookRot, rotY, type V3 } from "./math.ts";
 import { vrDiagnose, vrSupported, VrSession, type VrFrame } from "./vr.ts";
 import { VrController } from "./vrPlay.ts";
 import { isTouch } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
 
 const WALK_SPEED = 16;
 const SWIM_SLOW = 0.7;
@@ -427,7 +428,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const k = Math.max(0, Math.min(1, hp / max));
     rm.hpBar.classList.toggle("hidden", !(k < 1 && k > 0));
     rm.hpFill.style.width = k * 100 + "%";
-    rm.hpFill.style.background = k > 0.5 ? "#2ecc71" : k > 0.25 ? "#f1c40f" : "#e74c3c";
+    rm.hpFill.style.background = k > 0.5 ? "#62b36b" : k > 0.25 ? "#e0a63a" : "#d6494f";
   };
   const removeRemote = (sid: string) => {
     const rm = remotes.get(sid);
@@ -468,7 +469,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (em) {
         const e = EMOTE_ALIASES[em[1].toLowerCase()];
         if (e && hasEmote(e)) startEmote(e);
-        else if (e) toast("Tę emotkę kupisz w sklepie: Awatar → 💃 Emotki", "info");
+        else if (e) toast("Tę emotkę kupisz w sklepie: Awatar → Emotki", "info");
         else toast("Emotki: /e wave, dance, cheer, point, sit", "info");
       } else r.send("chat", t);
     },
@@ -486,7 +487,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     maxHp = max;
     const k = Math.max(0, Math.min(1, hp / max));
     hpFillEl.style.width = k * 100 + "%";
-    hpFillEl.style.background = k > 0.5 ? "#2ecc71" : k > 0.25 ? "#f1c40f" : "#e74c3c";
+    hpFillEl.style.background = k > 0.5 ? "#62b36b" : k > 0.25 ? "#e0a63a" : "#d6494f";
     hpText.textContent = String(Math.round(hp));
     if (hp < lastHp) vox?.hurt();
     if (hp < lastHp && hp > 0) {
@@ -503,42 +504,42 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const debug = h("div", { class: "apex-debug" });
   let showDebug = false;
   debug.style.display = "none";
-  const vrMenuBtn = h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), void enterVr()) }, "🥽 Włącz VR");
+  const vrMenuBtn = h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), void enterVr()) }, "Włącz VR");
   const menu = h(
     "div",
     { class: "game-menu hidden" },
     h("h3", null, init.info.name),
     h("p", { class: "muted" }, "Twórca: " + init.info.ownerName + " · silnik Apex (eksperymentalny)"),
     h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), die()) }, "Zresetuj postać (R)"),
-    h("button", { class: "btn", onClick: () => openSettings() }, "🎚 Ustawienia (silnik, kamera)"),
+    h("button", { class: "btn", onClick: () => openSettings() }, "Ustawienia (silnik, kamera)"),
     vrMenuBtn,
-    h("button", { class: "btn", onClick: () => (showDebug = !showDebug, (debug.style.display = showDebug ? "block" : "none")) }, "📊 Statystyki silnika (F3)"),
+    h("button", { class: "btn", onClick: () => (showDebug = !showDebug, (debug.style.display = showDebug ? "block" : "none")) }, "Statystyki silnika (F3)"),
     h("button", { class: "btn", onClick: () => menu.classList.add("hidden") }, "Wróć do gry"),
     h("button", { class: "btn danger", onClick: () => leave() }, "Wyjdź z gry"),
   );
   const topbar = h(
     "div",
     { class: "hud-top" },
-    h("button", { class: "hud-btn", onClick: () => menu.classList.toggle("hidden"), title: "Menu" }, "☰"),
+    h("button", { class: "hud-btn", onClick: () => menu.classList.toggle("hidden"), title: "Menu" }, icon("menu", 20)),
     chat.button,
     h("div", { class: "hud-title" }, init.info.name),
-    h("div", { class: "hud-coins" }, "🪙 ", coinsEl),
+    h("div", { class: "hud-coins" }, icon("coin", 18), coinsEl),
   );
   // konsola skryptów (tylko twórca gry)
   const consoleLog = h("div", { class: "console-log" });
   const consoleBox = h(
     "div",
     { class: "console hidden" },
-    h("div", { class: "console-head" }, "Konsola skryptów", h("button", { class: "icon-btn", onClick: () => consoleBox.classList.add("hidden") }, "✕")),
+    h("div", { class: "console-head" }, "Konsola skryptów", h("button", { class: "icon-btn", title: "Zamknij", onClick: () => consoleBox.classList.add("hidden") }, icon("close", 16))),
     consoleLog,
   );
-  if (init.info.isOwner) topbar.insertBefore(h("button", { class: "hud-btn", onClick: () => consoleBox.classList.toggle("hidden"), title: "Konsola (F9)" }, "🖥"), topbar.querySelector(".hud-title"));
+  if (init.info.isOwner) topbar.insertBefore(h("button", { class: "hud-btn", onClick: () => consoleBox.classList.toggle("hidden"), title: "Konsola (F9)" }, icon("terminal", 20)), topbar.querySelector(".hud-title"));
   const emoteMenu = h(
     "div",
     { class: "emote-menu hidden" },
     EMOTES.filter(hasEmote).map((e) => h("button", { class: "btn small", onClick: () => (startEmote(e), emoteMenu.classList.add("hidden")) }, EMOTE_LABELS[e])),
-    SHOP_EMOTES.some((e) => !hasEmote(e)) ? h("div", { class: "emote-more" }, "Więcej emotek: Awatar → 💃 Emotki") : null,
-    init.world.animations.filter((a) => a.emote).map((a) => h("button", { class: "btn small", onClick: () => (startAnimEmote(a.id), emoteMenu.classList.add("hidden")) }, "✨ " + a.name)),
+    SHOP_EMOTES.some((e) => !hasEmote(e)) ? h("div", { class: "emote-more" }, "Więcej emotek: Awatar → Emotki") : null,
+    init.world.animations.filter((a) => a.emote).map((a) => h("button", { class: "btn small", onClick: () => (startAnimEmote(a.id), emoteMenu.classList.add("hidden")) }, a.name)),
   );
   const startAnimEmote = (id: string) => {
     if (dead || myRide) return;
@@ -560,11 +561,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       hotbar.select(null);
     }
   };
-  topbar.insertBefore(h("button", { class: "hud-btn", onClick: () => emoteMenu.classList.toggle("hidden"), title: "Emotki" }, "😀"), topbar.querySelector(".hud-title"));
+  topbar.insertBefore(h("button", { class: "hud-btn", onClick: () => emoteMenu.classList.toggle("hidden"), title: "Emotki" }, icon("smile", 20)), topbar.querySelector(".hud-title"));
   const crosshair = h("div", { class: "fp-cross hidden" });
   const lastUse = new Map<string, number>();
   let lastUseAt = 0;
-  const actionBtn = h("div", { class: "action-btn hidden" }, "⚔️");
+  const actionBtn = h("div", { class: "action-btn hidden" }, icon("sword", 30));
   actionBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -576,7 +577,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     r.send("equip", id);
     if (def) emote = null;
     actionBtn.classList.toggle("hidden", !def || !isTouch());
-    if (def) actionBtn.textContent = def.type === "ranged" ? "🎯" : def.type === "melee" ? "⚔️" : "✋";
+    if (def) actionBtn.replaceChildren(icon(def.type === "ranged" ? "target" : def.type === "melee" ? "sword" : "hand", 30));
     canvas.classList.toggle("aiming", def?.type === "ranged");
   });
   hotbar.set(toolDefs(init.inventory));
@@ -598,7 +599,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   }
   // ---------- siedzenia i pojazdy ----------
   const myPose = (): Pose => ({ x: body.x, y: body.y, z: body.z, ry });
-  const exitBtn = h("button", { class: "exit-seat hidden", onClick: () => leaveSeat(true) }, "⬆ Wysiądź");
+  const exitBtn = h("button", { class: "exit-seat hidden", onClick: () => leaveSeat(true) }, "Wysiądź");
   const enterBtn = h("button", { class: "exit-seat enter hidden", onClick: () => trySit() }, "");
   function trySit() {
     const now = performance.now();
@@ -626,7 +627,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (best !== nearSeat) {
       nearSeat = best;
       enterBtn.classList.toggle("hidden", !best);
-      if (best) enterBtn.textContent = best.vehicle === "car" ? "🚗 Wsiądź (E)" : best.vehicle === "boat" ? "🚤 Wsiądź (E)" : best.vehicle === "skate" ? "🛹 Wskocz na deskę (E)" : "🪑 Usiądź (E)";
+      if (best) enterBtn.textContent = best.vehicle === "car" ? "Wsiądź (E)" : best.vehicle === "boat" ? "Wsiądź (E)" : best.vehicle === "skate" ? "Wskocz na deskę (E)" : "Usiądź (E)";
     }
   };
   /** wstawanie: send = my wstajemy (skok / przycisk); false = serwer już wie (śmierć) */
@@ -668,7 +669,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     voice.onSpeaking = (sid, on) => {
       const rm = remotes.get(sid);
       const t = rm?.tag.firstElementChild as HTMLElement | null;
-      if (rm && t) t.textContent = (on ? "🔊 " : "") + rm.username;
+      if (rm && t) t.textContent = (on ? "• " : "") + rm.username;
     };
     topbar.insertBefore(voice.button, topbar.querySelector(".hud-title"));
     wrap.append(voice.panel);
@@ -889,6 +890,21 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       collisions.set(p);
     }
   });
+  r.onMessage("partAdd", (p: Part) => {
+    parts.set(p.id, p);
+    refreshPart(p);
+    collisions.set(p);
+  });
+  r.onMessage("partRemove", (id: string) => {
+    const p = parts.get(id);
+    if (!p) return;
+    // najpierw sprzątamy napis, cząsteczki i NPC jak przy ukryciu klocka
+    refreshPart({ ...p, transparency: 1, emitter: undefined, spin: false });
+    rend.removePart(id);
+    tweens.delete(id);
+    parts.delete(id);
+    collisions.remove(id);
+  });
   r.onMessage("fx", (m: { kind: FxKind; x: number; y: number; z: number; n: number }) => fx.burst(m.kind, [m.x, m.y, m.z], m.n));
   r.onMessage("log", (l: { text: string; error: boolean }) => {
     consoleLog.append(h("div", { class: l.error ? "log-err" : "log-line" }, l.text));
@@ -907,8 +923,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       ry = ride.seat.ry * (Math.PI / 180);
       hotbar.select(null);
       exitBtn.classList.remove("hidden");
-      exitBtn.textContent = ride.type === "skate" ? "⬆ Zejdź z deski" : ride.type ? "⬆ Wysiądź" : "⬆ Wstań";
-      if (ride.type) toast(ride.type === "skate" ? "🛹 Jedziesz! Skok = ollie" : ride.type === "boat" ? "🚤 W/S - gaz, A/D - skręt" : "🚗 W/S - gaz i hamulec, A/D - skręt, spacja - wysiądź", "info");
+      exitBtn.textContent = ride.type === "skate" ? "Zejdź z deski" : ride.type ? "Wysiądź" : "Wstań";
+      if (ride.type) toast(ride.type === "skate" ? "Jedziesz! Skok = ollie" : ride.type === "boat" ? "W/S - gaz, A/D - skręt" : "W/S - gaz i hamulec, A/D - skręt, spacja - wysiądź", "info");
       return;
     }
     if (m.id) rides.start(m.sid, m.id);
@@ -972,7 +988,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("place", (m: { id: string; name: string }) => {
     if (leaving) return;
     leaving = true;
-    toast(`➡ ${m.name}`, "info");
+    toast(`${m.name}`, "info");
     const start = init.world.startPlace ?? MAIN_PLACE;
     go("play", {
       ...(params.worldId !== undefined ? { worldId: params.worldId } : {}),
@@ -1001,8 +1017,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("room", (m: { name: string; code?: string }) => {
     inRoom = true;
     const title = topbar.querySelector(".hud-title");
-    if (title) title.textContent = `${init.info.name} · 🎮 ${m.name}${m.code ? ` (kod ${m.code})` : ""}`;
-    toast(`🎮 Pokój „${m.name}”` + (m.code ? ` - kod dla znajomych: ${m.code}` : ""), "good");
+    if (title) title.textContent = `${init.info.name} · ${m.name}${m.code ? ` (kod ${m.code})` : ""}`;
+    toast(`Pokój „${m.name}”` + (m.code ? ` - kod dla znajomych: ${m.code}` : ""), "good");
   });
   r.onMessage("sky", (c: string) => ((skyColor = c), setSkybox(null)));
   r.onMessage("skybox", (id: string) => setSkybox(id || null));
@@ -1020,7 +1036,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("boost", (b: { secs: number; mult: number }) => {
     boostUntil = performance.now() + b.secs * 1000;
     boostMult = b.mult;
-    toast(`⚡ Przyspieszenie na ${b.secs} s!`, "good");
+    toast(`Przyspieszenie na ${b.secs} s!`, "good");
   });
   r.onMessage("tp", (t: { x: number; y: number; z: number }) => void Object.assign(body, t, { vx: 0, vy: 0, vz: 0 }));
   r.onMessage("stats", (s: { speed?: number; jump?: number }) => {
@@ -1037,7 +1053,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("coins", (c: { earned: number; coins: number }) => {
     coinsEl.textContent = String(c.coins);
     if (session.user) session.set({ ...session.user, coins: c.coins });
-    toast(`+${c.earned} 🪙 za granie`, "good");
+    toast(`+${c.earned} monet za granie`, "good");
   });
   r.onLeave((code) => {
     if (leaving || disposed) return;
@@ -1433,7 +1449,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       a.href = canvas.toDataURL("image/png");
       a.download = `${init.info.name || "predator"}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.png`;
       a.click();
-      toast("📸 Zapisano zrzut ekranu", "good");
+      toast("Zapisano zrzut ekranu", "good");
     }
     if (!vr) placeTags();
   }
@@ -1474,7 +1490,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
 
 
   // ---------- VR (WebXR) ----------
-  const vrFab = h("button", { class: "vr-fab hidden", title: "Włącz tryb VR", onClick: () => void enterVr() }, "🥽 VR");
+  const vrFab = h("button", { class: "vr-fab hidden", title: "Włącz tryb VR", onClick: () => void enterVr() }, icon("eye", 18), "VR");
   wrap.append(vrFab);
   // rozszerzenia (emulator VR) i gogle potrafią zgłosić się z opóźnieniem: sprawdzamy kilka razy
   let vrChecks = 0;

@@ -3,6 +3,7 @@
 import type { Part, WorldScript } from "../../../shared/types.ts";
 import { newId } from "../../../shared/world.ts";
 import { h, modal } from "../ui/dom.ts";
+import { icon, type IconName } from "../ui/icons.ts";
 import { MODELS_V2 } from "./toolboxModels.ts";
 
 // =====================================================================
@@ -377,20 +378,20 @@ export function openGuide(kind: "3d" | "2d") {
   } catch {
     /* bez pamięci też działa */
   }
-  const steps3d: [string, string, string][] = [
-    ["🧱", "Wstaw coś", "Otwórz zakładkę „Zestaw” po lewej i kliknij drzewo, dom, lawę albo cokolwiek chcesz."],
-    ["✥", "Przesuń i zmień rozmiar", "Kliknij klocek, potem ciągnij kolorowe strzałki. Klawisze: 2 = przesuń, 3 = skaluj, R = obróć."],
-    ["🎨", "Pomaluj", "Po prawej wybierz kolor jednym kliknięciem i materiał (np. Neon świeci)."],
-    ["⚡", "Dodaj zachowanie", "W „Zachowaniach” kliknij np. 💰 Daje punkt albo ↕️ Jeździ góra-dół - skrypt napisze się sam."],
-    ["▶", "Testuj", "Kliknij zielone „Testuj” i zagraj w swoją grę. Potem Zapisz 💾."],
+  const steps3d: [IconName, string, string][] = [
+    ["cube", "Wstaw coś", "Otwórz zakładkę „Zestaw” po lewej i kliknij drzewo, dom, lawę albo cokolwiek chcesz."],
+    ["move", "Przesuń i zmień rozmiar", "Kliknij klocek, potem ciągnij kolorowe strzałki. Klawisze: 2 = przesuń, 3 = skaluj, R = obróć."],
+    ["palette", "Pomaluj", "Po prawej wybierz kolor jednym kliknięciem i materiał (np. Neon świeci)."],
+    ["bolt", "Dodaj zachowanie", "W „Zachowaniach” kliknij np. „Daje punkt” albo „Jeździ góra-dół” - skrypt napisze się sam."],
+    ["play", "Testuj", "Kliknij zielone „Testuj” i zagraj w swoją grę. Potem Zapisz."],
   ];
-  const steps2d: [string, string, string][] = [
-    ["🧱", "Weź coś z Zestawu", "Zakładka „Zestaw” po lewej: ziemia, monety, kolce, drabina, potwór, meta… - od razu z zachowaniem."],
-    ["🎨", "Narysuj własne obrazki", "„+ Nowy” obiekt albo ✎ przy obiekcie: narysuj pixel art albo zwykły obrazek, albo wybierz zdjęcie. Kliknij klatkę, żeby ją poprawić."],
-    ["🖱️", "Stawiaj na planszy", "Klikaj na planszy, żeby stawiać. Postawiony obiekt możesz przeciągać, a za rogi zmieniać jego rozmiar."],
-    ["🔍", "Przesuwaj widok", "Kółko myszy przybliża, prawy albo środkowy przycisk przesuwa planszę (na telefonie dwa palce)."],
-    ["🏃", "Postać i poziomy", "Postać gracza i kolejne poziomy ustawiasz w zakładkach „Postacie” i „Poziomy”."],
-    ["▶", "Testuj", "Kliknij „Testuj” i zagraj. Potem Zapisz 💾."],
+  const steps2d: [IconName, string, string][] = [
+    ["cube", "Weź coś z Zestawu", "Zakładka „Zestaw” po lewej: ziemia, monety, kolce, drabina, potwór, meta… - od razu z zachowaniem."],
+    ["palette", "Narysuj własne obrazki", "„+ Nowy” obiekt albo ołówek przy obiekcie: narysuj pixel art albo zwykły obrazek, albo wybierz zdjęcie. Kliknij klatkę, żeby ją poprawić."],
+    ["cursor", "Stawiaj na planszy", "Klikaj na planszy, żeby stawiać. Postawiony obiekt możesz przeciągać, a za rogi zmieniać jego rozmiar."],
+    ["search", "Przesuwaj widok", "Kółko myszy przybliża, prawy albo środkowy przycisk przesuwa planszę (na telefonie dwa palce)."],
+    ["person", "Postać i poziomy", "Postać gracza i kolejne poziomy ustawiasz w zakładkach „Postacie” i „Poziomy”."],
+    ["play", "Testuj", "Kliknij „Testuj” i zagraj. Potem Zapisz."],
   ];
   const steps = kind === "3d" ? steps3d : steps2d;
   const keys3d = [
@@ -405,14 +406,14 @@ export function openGuide(kind: "3d" | "2d") {
     ["Ctrl+S", "zapisz"],
   ];
   const close = modal(
-    kind === "3d" ? "👋 Witaj w Studio! Gra w 5 krokach" : "👋 Witaj w Studio 2D! Gra w 5 krokach",
+    kind === "3d" ? "Witaj w Studio! Gra w 5 krokach" : "Witaj w Studio 2D! Gra w 5 krokach",
     h(
       "div",
       { class: "guide" },
       h(
         "ol",
         { class: "guide-steps" },
-        steps.map(([ic, title, text]) => h("li", null, h("span", { class: "guide-ic" }, ic), h("div", null, h("b", null, title), h("p", null, text)))),
+        steps.map(([ic, title, text]) => h("li", null, h("span", { class: "guide-ic" }, icon(ic, 20)), h("div", null, h("b", null, title), h("p", null, text)))),
       ),
       kind === "3d"
         ? h(
@@ -422,8 +423,8 @@ export function openGuide(kind: "3d" | "2d") {
             h("div", { class: "guide-keys-grid" }, keys3d.map(([k, v]) => h("div", null, h("kbd", null, k), " ", v))),
           )
         : "",
-      h("p", { class: "muted", style: "margin:8px 0 0;font-size:13px" }, "Ten przewodnik otworzysz zawsze przyciskiem ❓ Pomoc na górze."),
+      h("p", { class: "muted", style: "margin:8px 0 0;font-size:13px" }, "Ten przewodnik otworzysz zawsze przyciskiem „Pomoc” na górze."),
     ),
-    [{ label: "Zaczynamy! 🚀", kind: "primary", onClick: () => close() }],
+    [{ label: "Zaczynamy!", kind: "primary", onClick: () => close() }],
   );
 }

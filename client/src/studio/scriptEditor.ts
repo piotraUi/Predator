@@ -1,4 +1,5 @@
 // Okno edycji skryptu: Lua (tekst) albo bloczki.
+import { ic } from "./glyphs.ts";
 import type { WorldScript } from "../../../shared/types.ts";
 import { ask, h, toast } from "../ui/dom.ts";
 
@@ -40,7 +41,7 @@ export function openScriptEditor(script: WorldScript, onSave: (s: WorldScript) =
       nameInput,
       h("div", { class: "spacer" }),
       h("button", { class: "btn", onClick: () => close(false) }, "Anuluj"),
-      h("button", { class: "btn primary", onClick: () => close(true) }, "✔ Gotowe"),
+      h("button", { class: "btn primary", onClick: () => close(true) }, ic("check", 14), "Gotowe"),
     ),
     body,
   );

@@ -3,6 +3,7 @@ import { api, type LiveEvent } from "../api.ts";
 import { settings } from "../settings.ts";
 import { session } from "../state.ts";
 import { h } from "./dom.ts";
+import { icon } from "./icons.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
 
@@ -30,16 +31,16 @@ function show(ev: LiveEvent, go: Go) {
       : ev.kind === "playing"
         ? h("span", null, h("b", null, ev.from), " gra w ", h("b", null, ev.worldName))
         : h("span", null, h("b", null, ev.from), " zaprasza cię do gry ", h("b", null, ev.worldName));
-  const icon = ev.kind === "online" ? "🟢" : ev.kind === "playing" ? "🎮" : "📨";
+  const mark = icon(ev.kind === "online" ? "user" : ev.kind === "playing" ? "gamepad" : "mail", 20);
   const card: HTMLElement = h(
     "div",
     { class: "live-note " + ev.kind },
-    h("div", { class: "live-note-ic" }, icon),
+    h("div", { class: "live-note-ic" }, mark),
     h("div", { class: "live-note-text" }, text),
     ev.kind !== "online"
       ? h("button", { class: "btn small green", onClick: join(ev.roomId, ev.worldId, ev.kind === "invite" ? ev.privateCode : undefined) }, here ? "Przejdź" : "Dołącz")
       : null,
-    h("button", { class: "icon-btn", title: "Zamknij", onClick: () => card.remove() }, "✕"),
+    h("button", { class: "icon-btn", title: "Zamknij", onClick: () => card.remove() }, icon("close", 16)),
   );
   const c = container();
   // zaproszenie od tej osoby zastępuje kartę "gra w…"

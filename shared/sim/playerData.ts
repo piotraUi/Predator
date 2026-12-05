@@ -1,9 +1,9 @@
 // Zapisywanie postępu gracza w grze (poziom, monety, kupione rzeczy...) między wejściami.
 // Skrypt: saveData(player, "klucz", wartość), loadData(player, "klucz", domyślna), deleteData(player, "klucz").
 // Na serwerze dane trafiają do bazy (osobno dla każdej gry i gracza), w teście w Studio - do przeglądarki.
-import type { LuaEngine, LuaValue } from "../scripting/lua.ts";
+import { cleanLuaValue, type LuaEngine, type LuaValue } from "../scripting/lua.ts";
 
-export type DataValue = string | number | boolean;
+export type DataValue = string | number | boolean | DataValue[] | { [key: string]: DataValue };
 export type PlayerData = Record<string, DataValue>;
 
 /** Gdzie zapisujemy dane graczy tej gry */
@@ -24,6 +24,7 @@ export function sanitizePlayerData(raw: unknown): PlayerData {
     if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     else if (typeof v === "boolean") out[k] = v;
     else if (typeof v === "string") out[k] = v.slice(0, DATA_LIMITS.strLen);
+    else if (v && typeof v === "object") out[k] = cleanLuaValue(v) as DataValue;
     else continue;
     n++;
   }
@@ -84,9 +85,8 @@ export class PlayerDataStore {
     const S = (v: LuaValue) => (typeof v === "string" ? v : String(v ?? ""));
     lua.defineFunctions({
       saveData: (player, key, value) => {
-        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")
-          throw new Error("saveData: zapisać można liczbę, tekst albo true/false");
-        this.set(S(player), S(key), value);
+        if (value === null || value === undefined) throw new Error("saveData: zapisać można liczbę, tekst, true/false albo tabelę");
+        this.set(S(player), S(key), value as DataValue);
       },
       loadData: (player, key, def) => {
         const v = this.get(S(player), S(key));
@@ -95,10 +95,9 @@ export class PlayerDataStore {
       deleteData: (player, key) => this.set(S(player), S(key), null),
       // dane wspólne dla całej gry (rekord wszech czasów, licznik odwiedzin...)
       saveGlobal: (key, value) => {
-        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean")
-          throw new Error("saveGlobal: zapisać można liczbę, tekst albo true/false");
+        if (value === null || value === undefined) throw new Error("saveGlobal: zapisać można liczbę, tekst, true/false albo tabelę");
         this.ensureGlobal();
-        this.set("@global", S(key), value);
+        this.set("@global", S(key), value as DataValue);
       },
       loadGlobal: (key, def) => {
         this.ensureGlobal();

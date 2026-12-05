@@ -1,4 +1,5 @@
 // Edytor postaci: kolory, twarz, czapka, skala, dodatki doczepione do części ciała i zaimportowany model 3D.
+import { ic } from "./glyphs.ts";
 import { ArcRotateCamera, Color4, HemisphericLight, Scene, Vector3 } from "@babylonjs/core";
 import { JOINT_LABELS } from "../../../shared/anim.ts";
 import { CATALOG, DEFAULT_AVATAR, type WearType } from "../../../shared/catalog.ts";
@@ -114,7 +115,7 @@ export function openCharacterEditor(
             h(
               "button",
               { class: "icon-btn", title: "Usuń", onClick: () => (c.accessories.splice(i, 1), renderAcc(), refresh()) },
-              "🗑",
+              ic("trash"),
             ),
           ),
           h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Część ciała"), joint), h("label", { class: "prop" }, h("span", null, "Kształt"), shape)),
@@ -147,21 +148,21 @@ export function openCharacterEditor(
     if (!m) {
       modelBox.replaceChildren(
         h("p", { class: "muted", style: "font-size:13px;margin:0 0 8px" }, "Możesz zaimportować model postaci z pliku .glb (np. z Blendera, Sketchfaba albo Mixamo). Animacje z pliku (idle / walk) zagrają same."),
-        h("button", { class: "btn small", onClick: importModel }, "📥 Importuj model .glb"),
+        h("button", { class: "btn small", onClick: importModel }, ic("download", 14), "Importuj model .glb"),
       );
       return;
     }
     const hide = h("input", { type: "checkbox", checked: m.hideBody });
     hide.addEventListener("change", () => ((m.hideBody = hide.checked), refresh()));
     modelBox.replaceChildren(
-      h("div", { class: "row" }, h("span", null, "✅ Model wczytany"), h("span", { class: "muted" }, `(${Math.round(m.data.length / 1365)} KB)`)),
+      h("div", { class: "row" }, h("span", null, ic("check", 14), "Model wczytany"), h("span", { class: "muted" }, `(${Math.round(m.data.length / 1365)} KB)`)),
       h("label", { class: "prop check" }, hide, h("span", null, "Ukryj klockowe ciało")),
       h("div", { class: "prop-group" }, "Skala / wysokość (y) / obrót"),
       h("div", { class: "xyz" }, num(m.scale, 0.01, (v) => (m.scale = Math.max(0.001, v))), num(m.y, 0.1, (v) => (m.y = v)), num(m.ry, 15, (v) => (m.ry = v))),
       h(
         "div",
         { class: "row" },
-        h("button", { class: "btn small", onClick: fit }, "📏 Dopasuj rozmiar"),
+        h("button", { class: "btn small", onClick: fit }, ic("resize", 14), "Dopasuj rozmiar"),
         h("button", { class: "btn small", onClick: importModel }, "Zmień plik"),
         h("button", { class: "btn small danger", onClick: () => ((c.model = undefined), renderModel(), refresh()) }, "Usuń model"),
       ),
@@ -225,10 +226,10 @@ export function openCharacterEditor(
       h(
         "button",
         { class: "btn", title: "Zapisz postać do pliku, żeby użyć jej w innej grze", onClick: () => saveTextFile(fileNameFor(c.name, CHAR_EXT), makeCharacterFile(c), CHAR_EXT) },
-        "💾 " + CHAR_EXT,
+        ic("save", 14), CHAR_EXT,
       ),
       h("button", { class: "btn", onClick: () => close(false) }, "Anuluj"),
-      h("button", { class: "btn primary", onClick: () => close(true) }, "✔ Gotowe"),
+      h("button", { class: "btn primary", onClick: () => close(true) }, ic("check", 14), "Gotowe"),
     ),
     h(
       "div",

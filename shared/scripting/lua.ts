@@ -41,7 +41,91 @@ export interface ScriptHost {
 }
 
 /** Wartość przekazywana między Lua a JS w dodatkowych funkcjach */
-export type LuaValue = string | number | boolean | null | undefined | LuaValue[];
+export type LuaValue = string | number | boolean | null | undefined | LuaValue[] | { [key: string]: LuaValue };
+
+/** limity tabel przechodzących między Lua a JS (też dla danych od gracza) */
+export const TABLE_LIMITS = { depth: 8, entries: 2000, strLen: 2000 };
+
+/**
+ * Czyści wartość z niezaufanego źródła (np. wiadomość od gracza): tylko liczby, teksty,
+ * true/false i tabele w granicach limitów. Reszta = null.
+ */
+export function cleanLuaValue(v: unknown, strLen = TABLE_LIMITS.strLen): LuaValue {
+  let left = TABLE_LIMITS.entries;
+  const walk = (x: unknown, depth: number): LuaValue => {
+    if (typeof x === "string") return x.slice(0, strLen);
+    if (typeof x === "number") return Number.isFinite(x) ? x : null;
+    if (typeof x === "boolean") return x;
+    if (!x || typeof x !== "object" || depth >= TABLE_LIMITS.depth) return null;
+    if (Array.isArray(x)) {
+      const out: LuaValue[] = [];
+      for (const item of x) {
+        if (left-- <= 0) break;
+        out.push(walk(item, depth + 1));
+      }
+      return out;
+    }
+    const out: { [key: string]: LuaValue } = {};
+    for (const [k, item] of Object.entries(x)) {
+      if (left-- <= 0) break;
+      if (k !== "__proto__") out[k.slice(0, 100)] = walk(item, depth + 1);
+    }
+    return out;
+  };
+  return walk(v, 0);
+}
+
+/** wartość z JS na stos Lua (tablica JS = lista od 1, obiekt = tabela z kluczami) */
+function pushValue(L: unknown, v: LuaValue | void, depth = 0) {
+  if (typeof v === "number") pushNum(L, v);
+  else if (typeof v === "string") lua.lua_pushstring(L, to_luastring(v));
+  else if (typeof v === "boolean") lua.lua_pushboolean(L, v);
+  else if (v && typeof v === "object" && depth < TABLE_LIMITS.depth) {
+    lauxlib.luaL_checkstack(L, 4, null);
+    lua.lua_createtable(L, 0, 0);
+    if (Array.isArray(v)) {
+      v.forEach((item, i) => {
+        pushValue(L, item, depth + 1);
+        lua.lua_rawseti(L, -2, i + 1);
+      });
+    } else {
+      for (const [k, item] of Object.entries(v)) {
+        lua.lua_pushstring(L, to_luastring(k));
+        pushValue(L, item, depth + 1);
+        lua.lua_rawset(L, -3);
+      }
+    }
+  } else lua.lua_pushnil(L);
+}
+
+/** wartość ze stosu Lua do JS; funkcje i korutyny = null; za głęboka / za duża tabela = błąd */
+function readValue(L: unknown, i: number, depth = 0, budget = { left: TABLE_LIMITS.entries }): LuaValue {
+  const t = lua.lua_type(L, i);
+  if (t === lua.LUA_TNUMBER) return lua.lua_tonumber(L, i);
+  if (t === lua.LUA_TSTRING) return to_jsstring(lua.lua_tostring(L, i));
+  if (t === lua.LUA_TBOOLEAN) return lua.lua_toboolean(L, i);
+  if (t !== lua.LUA_TTABLE) return null;
+  if (depth >= TABLE_LIMITS.depth) throw new Error("tabela jest za głęboka (albo zawiera samą siebie)");
+  lauxlib.luaL_checkstack(L, 4, null);
+  const index = lua.lua_absindex(L, i);
+  const entries: [string | number, LuaValue][] = [];
+  lua.lua_pushnil(L);
+  while (lua.lua_next(L, index) !== 0) {
+    if (--budget.left < 0) throw new Error("tabela jest za duża");
+    // klucza nie wolno czytać przez lua_tostring, gdy jest liczbą (popsułoby lua_next)
+    const kt = lua.lua_type(L, -2);
+    const key = kt === lua.LUA_TNUMBER ? (lua.lua_tonumber(L, -2) as number) : kt === lua.LUA_TSTRING ? (to_jsstring(lua.lua_tostring(L, -2)) as string) : null;
+    if (key !== null && key !== "__proto__") entries.push([key, readValue(L, -1, depth + 1, budget)]);
+    lua.lua_pop(L, 1);
+  }
+  const isList = entries.every(([k]) => typeof k === "number" && Number.isInteger(k) && k >= 1 && k <= entries.length);
+  if (isList) {
+    const out: LuaValue[] = new Array(entries.length);
+    for (const [k, v] of entries) out[(k as number) - 1] = v;
+    return out;
+  }
+  return Object.fromEntries(entries.map(([k, v]) => [String(k), v]));
+}
 export type LuaFn = (...args: LuaValue[]) => LuaValue | void;
 
 /** 1000 instrukcji * 300 = 300 tys. instrukcji na jedno wywołanie */
@@ -552,40 +636,55 @@ export class LuaEngine {
       lua.lua_pushjsfunction(L, (L: any) => {
         const n = lua.lua_gettop(L);
         const args: LuaValue[] = [];
-        for (let i = 1; i <= n; i++) {
-          const t = lua.lua_type(L, i);
-          if (t === lua.LUA_TNUMBER) args.push(lua.lua_tonumber(L, i));
-          else if (t === lua.LUA_TSTRING) args.push(to_jsstring(lua.lua_tostring(L, i)));
-          else if (t === lua.LUA_TBOOLEAN) args.push(lua.lua_toboolean(L, i));
-          else args.push(null);
-        }
         let res: LuaValue | void;
         try {
+          for (let i = 1; i <= n; i++) args.push(readValue(L, i));
           res = fn(...args);
         } catch (e) {
           return lauxlib.luaL_error(L, to_luastring(name + ": " + ((e as Error).message ?? e)));
         }
-        const push = (v: LuaValue | void) => {
-          if (typeof v === "number") pushNum(L, v);
-          else if (typeof v === "string") lua.lua_pushstring(L, to_luastring(v));
-          else if (typeof v === "boolean") lua.lua_pushboolean(L, v);
-          else lua.lua_pushnil(L);
-        };
-        if (Array.isArray(res)) {
-          // lista jako tablica Lua
-          lua.lua_createtable(L, res.length, 0);
-          res.forEach((v, i) => {
-            push(v as LuaValue);
-            lua.lua_rawseti(L, -2, i + 1);
-          });
-          return 1;
-        }
         if (res === undefined) return 0;
-        push(res);
+        pushValue(L, res);
         return 1;
       });
       lua.lua_setglobal(L, to_luastring(name));
     }
+  }
+
+  /** __loadModule(nazwa) dla require: kompiluje skrypt o tej nazwie i zwraca go jako funkcję */
+  defineModuleLoader(source: (name: string) => string | undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    lua.lua_pushjsfunction(this.L, (L: any) => {
+      const name = this.str(L, 1);
+      const code = source(name);
+      if (code === undefined) return lauxlib.luaL_error(L, to_luastring("require: nie ma skryptu " + name));
+      if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring("=" + name)) !== lua.LUA_OK) return lua.lua_error(L);
+      return 1;
+    });
+    lua.lua_setglobal(this.L, to_luastring("__loadModule"));
+  }
+
+  /** zdarzenie obiektu GUI (Activated / FocusLost) */
+  uiEvent(id: number, event: string, a: string, b = "") {
+    this.call("__uiEvent", id, event, a, b);
+  }
+
+  /** funkcja zwracająca kilka wartości naraz (nie tabelę) */
+  defineMulti(name: string, fn: (...args: LuaValue[]) => LuaValue[]) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    lua.lua_pushjsfunction(this.L, (L: any) => {
+      const args: LuaValue[] = [];
+      for (let i = 1; i <= lua.lua_gettop(L); i++) args.push(readValue(L, i));
+      const res = fn(...args);
+      for (const v of res) pushValue(L, v);
+      return res.length;
+    });
+    lua.lua_setglobal(this.L, to_luastring(name));
+  }
+
+  /** kliknięcie przycisku z edytora GUI (Activated:Connect) */
+  editorClick(gui: string, el: string, player: string) {
+    this.call("__edEvent", gui, el, player);
   }
 
   /** Wywołuje zdarzenie ze skryptów (np. "level" dla onLevelEnter) */
@@ -594,7 +693,7 @@ export class LuaEngine {
   }
 
   /** Wywołuje globalną funkcję Lua z argumentami (tekst lub liczba) z limitem instrukcji. */
-  private call(fn: string, ...args: (string | number | boolean)[]): unknown {
+  private call(fn: string, ...args: LuaValue[]): unknown {
     if (this.closed) return undefined;
     const L = this.L;
     this.hooks = 0;
@@ -604,9 +703,7 @@ export class LuaEngine {
       return undefined;
     }
     for (const a of args) {
-      if (typeof a === "number") pushNum(L, a);
-      else if (typeof a === "boolean") lua.lua_pushboolean(L, a);
-      else lua.lua_pushstring(L, to_luastring(a));
+      pushValue(L, a);
     }
     if (lua.lua_pcall(L, args.length, 1, 0) !== lua.LUA_OK) {
       this.host.log(this.popString(), true);
@@ -632,7 +729,7 @@ export class LuaEngine {
   }
 
   /** zdarzenie sieciowe (fireServer / fireClient / klawisz) - do 6 argumentów */
-  fireNet(name: string, args: (string | number | boolean)[] = []) {
+  fireNet(name: string, args: LuaValue[] = []) {
     this.call("__fireNet", name, ...args.slice(0, 6));
   }
 

@@ -20,7 +20,7 @@ export function openInviteFriends(privateCode?: string) {
             btn.disabled = true;
             try {
               const r = await api.invite(f.id, privateCode);
-              btn.textContent = r.online ? "✔ Wysłano" : "✔ Wiadomość";
+              btn.textContent = r.online ? "Wysłano" : "Wiadomość";
               toast(r.online ? `Zaproszono ${f.username}` : `${f.username} nie ma teraz w Predatorze - dostanie wiadomość na czacie`, "good");
             } catch (e) {
               btn.disabled = false;
@@ -35,7 +35,7 @@ export function openInviteFriends(privateCode?: string) {
               "div",
               { class: "invite-name" },
               h("b", null, f.username),
-              h("div", { class: "muted small" }, f.playing ? `gra w ${f.playing.worldName}` : f.online ? "🟢 online" : "offline"),
+              h("div", { class: "muted small" }, f.playing ? `gra w ${f.playing.worldName}` : f.online ? "online" : "offline"),
             ),
             btn,
           );

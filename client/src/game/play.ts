@@ -48,6 +48,7 @@ import { hexColor } from "../engine/world.ts";
 import { GAME_INPUTS, lookRadPerPx, pointerButtons, robloxCamera, setCameraFirstPerson } from "../engine/camera.ts";
 import { Hotbar } from "./hotbar.ts";
 import { openSettings, settings } from "../settings.ts";
+import { icon } from "../ui/icons.ts";
 
 interface Remote {
   model: AvatarModel;
@@ -411,7 +412,7 @@ export function playScreen(
       const k = Math.max(0, Math.min(1, hp / max));
       rm.hpBar.isVisible = k < 1 && k > 0;
       rm.hpFill.width = k * 100 + "%";
-      rm.hpFill.background = k > 0.5 ? "#2ecc71" : k > 0.25 ? "#f1c40f" : "#e74c3c";
+      rm.hpFill.background = k > 0.5 ? "#62b36b" : k > 0.25 ? "#e0a63a" : "#d6494f";
     };
     const removeRemote = (sid: string) => {
       const rm = remotes.get(sid);
@@ -435,7 +436,7 @@ export function playScreen(
     // ---------- siedzenia i pojazdy ----------
     const rides = new Rides(babylonRideHost(world), collisions, parts);
     const myPose = (): Pose => ({ x: body.x, y: body.y, z: body.z, ry });
-    const exitBtn = h("button", { class: "exit-seat hidden", onClick: () => leaveSeat(true) }, "⬆ Wysiądź");
+    const exitBtn = h("button", { class: "exit-seat hidden", onClick: () => leaveSeat(true) }, "Wysiądź");
     /** siedzenie w pobliżu - przycisk "Wsiądź" (albo klawisz E) */
     let nearSeat: Part | null = null;
     const enterBtn = h("button", { class: "exit-seat enter hidden", onClick: () => trySit() }, "");
@@ -465,7 +466,7 @@ export function playScreen(
       if (best !== nearSeat) {
         nearSeat = best;
         enterBtn.classList.toggle("hidden", !best);
-        if (best) enterBtn.textContent = best.vehicle === "car" ? "🚗 Wsiądź (E)" : best.vehicle === "boat" ? "🚤 Wsiądź (E)" : best.vehicle === "skate" ? "🛹 Wskocz na deskę (E)" : "🪑 Usiądź (E)";
+        if (best) enterBtn.textContent = best.vehicle === "car" ? "Wsiądź (E)" : best.vehicle === "boat" ? "Wsiądź (E)" : best.vehicle === "skate" ? "Wskocz na deskę (E)" : "Usiądź (E)";
       }
     };
     /** wstawanie: send = my wstajemy (skok / przycisk); false = serwer już wie (śmierć) */
@@ -506,8 +507,8 @@ export function playScreen(
         emote = null;
         stopAnimEmote();
         exitBtn.classList.remove("hidden");
-        exitBtn.textContent = ride.type === "skate" ? "⬆ Zejdź z deski" : ride.type ? "⬆ Wysiądź" : "⬆ Wstań";
-        if (ride.type) toast(ride.type === "skate" ? "🛹 Jedziesz! Skok = ollie" : ride.type === "boat" ? "🚤 W/S - gaz, A/D - skręt" : "🚗 W/S - gaz i hamulec, A/D - skręt, spacja - wysiądź", "info");
+        exitBtn.textContent = ride.type === "skate" ? "Zejdź z deski" : ride.type ? "Wysiądź" : "Wstań";
+        if (ride.type) toast(ride.type === "skate" ? "Jedziesz! Skok = ollie" : ride.type === "boat" ? "W/S - gaz, A/D - skręt" : "W/S - gaz i hamulec, A/D - skręt, spacja - wysiądź", "info");
         return;
       }
       if (m.id) rides.start(m.sid, m.id);
@@ -554,7 +555,7 @@ export function playScreen(
         if (em) {
           const e = EMOTE_ALIASES[em[1].toLowerCase()];
           if (e && hasEmote(e)) startEmote(e);
-          else if (e) toast("Tę emotkę kupisz w sklepie: Awatar → 💃 Emotki", "info");
+          else if (e) toast("Tę emotkę kupisz w sklepie: Awatar → Emotki", "info");
           else toast("Emotki: /e wave, dance, cheer, point, sit", "info");
         } else r.send("chat", t);
       },
@@ -565,7 +566,7 @@ export function playScreen(
     const consoleBox = h(
       "div",
       { class: "console hidden" },
-      h("div", { class: "console-head" }, "Konsola skryptów", h("button", { class: "icon-btn", onClick: () => consoleBox.classList.add("hidden") }, "✕")),
+      h("div", { class: "console-head" }, "Konsola skryptów", h("button", { class: "icon-btn", title: "Zamknij", onClick: () => consoleBox.classList.add("hidden") }, icon("close", 16))),
       consoleLog,
     );
     const menu = h(
@@ -574,21 +575,21 @@ export function playScreen(
       h("h3", null, init.info.name),
       h("p", { class: "muted" }, "Twórca: " + init.info.ownerName),
       h("button", { class: "btn", onClick: () => { menu.classList.add("hidden"); die(); } }, "Zresetuj postać (R)"),
-      h("button", { class: "btn", onClick: () => openSettings() }, "🎚 Ustawienia (czułość kamery)"),
-      params.offline ? null : h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), openInviteFriends(params.privateCode)) }, "👥 Zaproś znajomych"),
+      h("button", { class: "btn", onClick: () => openSettings() }, "Ustawienia (czułość kamery)"),
+      params.offline ? null : h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), openInviteFriends(params.privateCode)) }, "Zaproś znajomych"),
       h("button", { class: "btn", onClick: () => menu.classList.add("hidden") }, "Wróć do gry"),
       h("button", { class: "btn danger", onClick: () => leave() }, "Wyjdź z gry"),
     );
     const topbar = h(
       "div",
       { class: "hud-top" },
-      h("button", { class: "hud-btn", onClick: () => menu.classList.toggle("hidden"), title: "Menu" }, "☰"),
+      h("button", { class: "hud-btn", onClick: () => menu.classList.toggle("hidden"), title: "Menu" }, icon("menu", 20)),
       chat.button,
       init.info.isOwner
-        ? h("button", { class: "hud-btn", onClick: () => consoleBox.classList.toggle("hidden"), title: "Konsola (F9)" }, "🖥")
+        ? h("button", { class: "hud-btn", onClick: () => consoleBox.classList.toggle("hidden"), title: "Konsola (F9)" }, icon("terminal", 20))
         : null,
       h("div", { class: "hud-title" }, init.info.name),
-      h("div", { class: "hud-coins" }, "🪙 ", coinsEl),
+      h("div", { class: "hud-coins" }, icon("coin", 18), coinsEl),
     );
     // pasek zdrowia gracza
     let maxHp = 100;
@@ -601,7 +602,7 @@ export function playScreen(
       maxHp = max;
       const k = Math.max(0, Math.min(1, hp / max));
       hpFill.style.width = k * 100 + "%";
-      hpFill.style.background = k > 0.5 ? "#2ecc71" : k > 0.25 ? "#f1c40f" : "#e74c3c";
+      hpFill.style.background = k > 0.5 ? "#62b36b" : k > 0.25 ? "#e0a63a" : "#d6494f";
       hpText.textContent = String(Math.round(hp));
       if (hp < lastHp) input.pads.rumble(hp > 0 ? 0.5 : 1, hp > 0 ? 0.3 : 0.8, hp > 0 ? 160 : 450);
       if (hp < lastHp) vox?.hurt();
@@ -682,12 +683,12 @@ export function playScreen(
       EMOTES.filter(hasEmote).map((e) =>
         h("button", { class: "btn small", onClick: () => (startEmote(e), emoteMenu.classList.add("hidden")) }, EMOTE_LABELS[e]),
       ),
-      SHOP_EMOTES.some((e) => !hasEmote(e)) ? h("div", { class: "emote-more" }, "Więcej emotek: Awatar → 💃 Emotki") : null,
+      SHOP_EMOTES.some((e) => !hasEmote(e)) ? h("div", { class: "emote-more" }, "Więcej emotek: Awatar → Emotki") : null,
       // animacje zrobione w edytorze animacji i oznaczone jako emotki
       init.world.animations
         .filter((a) => a.emote)
         .map((a) =>
-          h("button", { class: "btn small", onClick: () => (startAnimEmote(a.id), emoteMenu.classList.add("hidden")) }, "✨ " + a.name),
+          h("button", { class: "btn small", onClick: () => (startAnimEmote(a.id), emoteMenu.classList.add("hidden")) }, a.name),
         ),
     );
     const startAnimEmote = (id: string) => {
@@ -711,12 +712,12 @@ export function playScreen(
       }
     };
     topbar.insertBefore(
-      h("button", { class: "hud-btn", onClick: () => emoteMenu.classList.toggle("hidden"), title: "Emotki" }, "😀"),
+      h("button", { class: "hud-btn", onClick: () => emoteMenu.classList.toggle("hidden"), title: "Emotki" }, icon("smile", 20)),
       topbar.querySelector(".hud-title"),
     );
 
     // przycisk akcji na dotyku (strzał / cios w stronę środka ekranu)
-    const actionBtn = h("div", { class: "action-btn hidden" }, "⚔️");
+    const actionBtn = h("div", { class: "action-btn hidden" }, icon("sword", 30));
     actionBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -729,7 +730,7 @@ export function playScreen(
       r.send("equip", id);
       if (def) emote = null;
       actionBtn.classList.toggle("hidden", !def || !isTouch());
-      if (def) actionBtn.textContent = def.type === "ranged" ? "🎯" : def.type === "melee" ? "⚔️" : "✋";
+      if (def) actionBtn.replaceChildren(icon(def.type === "ranged" ? "target" : def.type === "melee" ? "sword" : "hand", 30));
       canvas.classList.toggle("aiming", def?.type === "ranged");
     });
     hotbar.set(toolDefs(init.inventory));
@@ -749,7 +750,7 @@ export function playScreen(
       voice.onSpeaking = (sid, on) => {
         const rm = remotes.get(sid);
         const t = rm?.tag.children[0] as TextBlock | undefined;
-        if (rm && t) t.text = (on ? "🔊 " : "") + rm.username;
+        if (rm && t) t.text = (on ? "• " : "") + rm.username;
       };
       topbar.insertBefore(voice.button, topbar.querySelector(".hud-title"));
       wrap.append(voice.panel);
@@ -789,7 +790,7 @@ export function playScreen(
           a.href = data;
           a.download = `${init.info.name || "predator"}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.png`;
           a.click();
-          toast("📸 Zapisano zrzut ekranu", "good");
+          toast("Zapisano zrzut ekranu", "good");
         });
       }
     };
@@ -837,6 +838,16 @@ export function playScreen(
         if (from && tw) world.tween(p.id, from, tw);
         collisions.set(p);
       }
+    });
+    r.onMessage("partAdd", (p: Part) => {
+      parts.set(p.id, p);
+      world.add(p);
+      collisions.set(p);
+    });
+    r.onMessage("partRemove", (id: string) => {
+      parts.delete(id);
+      world.remove(id);
+      collisions.remove(id);
     });
     r.onMessage("kill", () => die(true));
     r.onMessage("inv", (ids: string[]) => hotbar.set(toolDefs(ids)));
@@ -893,7 +904,7 @@ export function playScreen(
     r.onMessage("place", (m: { id: string; name: string }) => {
       if (leaving) return;
       leaving = true;
-      toast(`➡ ${m.name}`, "info");
+      toast(`${m.name}`, "info");
       // miejsce startowe gry = bez id (ten sam serwer co dla nowych graczy)
       const start = init.world.startPlace ?? MAIN_PLACE;
       go("play", {
@@ -924,8 +935,8 @@ export function playScreen(
     r.onMessage("room", (m: { name: string; code?: string }) => {
       inRoom = true;
       const title = topbar.querySelector(".hud-title");
-      if (title) title.textContent = `${init.info.name} · 🎮 ${m.name}${m.code ? ` (kod ${m.code})` : ""}`;
-      toast(`🎮 Pokój „${m.name}”` + (m.code ? ` - kod dla znajomych: ${m.code}` : ""), "good");
+      if (title) title.textContent = `${init.info.name} · ${m.name}${m.code ? ` (kod ${m.code})` : ""}`;
+      toast(`Pokój „${m.name}”` + (m.code ? ` - kod dla znajomych: ${m.code}` : ""), "good");
     });
     r.onMessage("sky", (c: string) => world.setSky(c));
     r.onMessage("skybox", (id: string) => (id ? world.setSkybox(id) : world.setSky(init.world.skyColor)));
@@ -941,7 +952,7 @@ export function playScreen(
     r.onMessage("boost", (b: { secs: number; mult: number }) => {
       boostUntil = performance.now() + b.secs * 1000;
       boostMult = b.mult;
-      toast(`⚡ Przyspieszenie na ${b.secs} s!`, "good");
+      toast(`Przyspieszenie na ${b.secs} s!`, "good");
     });
 
     // ---------- używanie narzędzi ----------
@@ -1032,7 +1043,7 @@ export function playScreen(
     r.onMessage("coins", (c: { earned: number; coins: number }) => {
       coinsEl.textContent = String(c.coins);
       if (session.user) session.set({ ...session.user, coins: c.coins });
-      toast(`+${c.earned} 🪙 za granie`, "good");
+      toast(`+${c.earned} monet za granie`, "good");
     });
     r.onMessage("log", (l: { text: string; error: boolean }) => {
       consoleLog.append(h("div", { class: l.error ? "log-err" : "log-line" }, l.text));

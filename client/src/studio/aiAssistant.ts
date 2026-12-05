@@ -1,6 +1,7 @@
 // Asystent AI w Studio (2D i 3D): okno czatu i pętla agenta.
 // Twórca pisze prośbę, model (Gemini na serwerze) odpowiada wywołaniami narzędzi, Studio je wykonuje
 // na otwartej grze i odsyła wyniki - aż model skończy. Cała prośba to jeden krok cofania (Ctrl+Z).
+import { ic } from "./glyphs.ts";
 import { aiApi, ApiError, getServerUrl, type AiContent, type AiPart } from "../api.ts";
 import { MAX_ASSISTANT_STEPS } from "../../../shared/ai/assistantTools.ts";
 import { normalizeContents } from "../../../shared/ai/contents.ts";
@@ -148,8 +149,8 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
   const pending: string[] = [];
   const thumbs = h("div", { class: "ai-thumbs" });
   const fileIn = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", multiple: true, class: "hidden" }) as HTMLInputElement;
-  const sendBtn = h("button", { class: "btn primary small", title: "Wyślij" }, "➤");
-  const stopBtn = h("button", { class: "btn small danger hidden", title: "Zatrzymaj" }, "⏹ Stop");
+  const sendBtn = h("button", { class: "btn primary small", title: "Wyślij" }, ic("send"));
+  const stopBtn = h("button", { class: "btn small danger hidden", title: "Zatrzymaj" }, "Stop");
   let ctrl: AbortController | null = null;
   let busy = false;
 
@@ -159,12 +160,12 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
     h(
       "div",
       { class: "ai-head" },
-      h("b", null, "🤖 Asystent AI"),
+      h("b", null, ic("ai", 14), "Asystent AI"),
       status,
       h("span", { class: "spacer" }),
-      h("button", { class: "icon-btn", title: "Ustawienia asystenta: własny klucz API, model, MCP, skille", onClick: () => openAiSettings(() => refreshHead()) }, "⚙"),
-      h("button", { class: "icon-btn", title: "Nowa rozmowa", onClick: () => newChat() }, "🗑"),
-      h("button", { class: "icon-btn", title: "Zamknij", onClick: () => close() }, "✕"),
+      h("button", { class: "icon-btn", title: "Ustawienia asystenta: własny klucz API, model, MCP, skille", onClick: () => openAiSettings(() => refreshHead()) }, ic("settings")),
+      h("button", { class: "icon-btn", title: "Nowa rozmowa", onClick: () => newChat() }, ic("trash")),
+      h("button", { class: "icon-btn", title: "Zamknij", onClick: () => close() }, ic("close")),
     ),
     msgs,
     thumbs,
@@ -172,7 +173,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
       "div",
       { class: "ai-inputrow" },
       fileIn,
-      h("button", { class: "icon-btn", title: "Dołącz obrazek (np. szkic mapy albo grafika do gry)", onClick: () => fileIn.click() }, "📎"),
+      h("button", { class: "icon-btn", title: "Dołącz obrazek (np. szkic mapy albo grafika do gry)", onClick: () => fileIn.click() }, ic("attach")),
       input,
       sendBtn,
       stopBtn,
@@ -184,8 +185,8 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
 
   const scroll = () => (msgs.scrollTop = msgs.scrollHeight);
   function renderItem(it: Chat["log"][number]): HTMLElement {
-    if (it.kind === "step") return h("div", { class: "ai-step" + (it.ok === false ? " bad" : "") }, (it.ok === undefined ? "⏳ " : it.ok ? "✔ " : "⚠ ") + it.text);
-    if (it.kind === "error") return h("div", { class: "ai-msg error" }, "❌ " + it.text);
+    if (it.kind === "step") return h("div", { class: "ai-step" + (it.ok === false ? " bad" : "") }, it.ok === undefined ? "" : ic(it.ok ? "check" : "close", 12), it.text);
+    if (it.kind === "error") return h("div", { class: "ai-msg error" }, it.text);
     const el = h("div", { class: "ai-msg " + it.kind });
     if (it.images?.length) el.append(h("div", { class: "ai-imgs" }, ...it.images.map((src) => h("img", { src, alt: "" }))));
     if (it.videos?.length)
@@ -193,7 +194,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
         h(
           "div",
           { class: "ai-imgs" },
-          ...it.videos.map((src) => h("div", { class: "ai-video" }, h("video", { src, controls: true, loop: true, playsinline: true, preload: "metadata" }), h("a", { class: "btn tiny", href: src, download: "film-ai.mp4", target: "_blank" }, "⬇ Pobierz"))),
+          ...it.videos.map((src) => h("div", { class: "ai-video" }, h("video", { src, controls: true, loop: true, playsinline: true, preload: "metadata" }), h("a", { class: "btn tiny", href: src, download: "film-ai.mp4", target: "_blank" }, ic("arrowDown", 14), "Pobierz"))),
         ),
       );
     el.append(it.kind === "ai" ? md(it.text) : h("div", { class: "ai-text" }, it.text));
@@ -229,7 +230,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
   }
   const renderThumbs = () =>
     thumbs.replaceChildren(
-      ...pending.map((src, i) => h("div", { class: "ai-thumb" }, h("img", { src, alt: "" }), h("button", { class: "icon-btn", onClick: () => (pending.splice(i, 1), renderThumbs()) }, "✕"))),
+      ...pending.map((src, i) => h("div", { class: "ai-thumb" }, h("img", { src, alt: "" }), h("button", { class: "icon-btn", onClick: () => (pending.splice(i, 1), renderThumbs()) }, ic("close")))),
     );
   fileIn.addEventListener("change", async () => {
     for (const f of [...(fileIn.files ?? [])].slice(0, 4)) {
@@ -258,16 +259,16 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
     input.disabled = b;
   };
   let pack: { steps: number; coins: number } | undefined;
-  const buyBtn = h("button", { class: "btn tiny hidden", title: "Przedłuż asystenta na dziś" }, "➕ więcej");
+  const buyBtn = h("button", { class: "btn tiny hidden", title: "Przedłuż asystenta na dziś" }, "więcej");
   status.after(buyBtn);
   buyBtn.addEventListener("click", async () => {
     if (!pack) return;
-    if (!(await ask(`Dokupić ${pack.steps} kroków asystenta na dziś za ${pack.coins} 🪙?`, "Kup", "Anuluj"))) return;
+    if (!(await ask(`Dokupić ${pack.steps} kroków asystenta na dziś za ${pack.coins} monet?`, "Kup", "Anuluj"))) return;
     try {
       const r = await aiApi.buy();
       session.set(r.user);
       showUsage(r.used, r.limit);
-      toast(`Dokupiono ${pack.steps} kroków 🎉`, "good");
+      toast(`Dokupiono ${pack.steps} kroków`, "good");
     } catch (e) {
       toast((e as Error).message, "error");
     }
@@ -348,7 +349,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
         session.set(r.user);
         const src = await toDataUrl(r.url);
         chat.att.images.push(src);
-        add({ kind: "ai", text: "🖼 Narysowane przez AI (Nano Banana)", images: [src] });
+        add({ kind: "ai", text: "Narysowane przez AI (Nano Banana)", images: [src] });
         return { ok: true, image_attachment: chat.att.images.length, note: "The picture is shown to the user and saved as attached image #" + chat.att.images.length + ". Use it as image_attachment if the game needs it." };
       }
       const t0 = Date.now();
@@ -365,7 +366,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
         if (st.user) session.set(st.user);
         if (st.status === "failed") throw new ToolError(st.error ?? "Video failed");
         if (st.status === "done" && st.url) {
-          add({ kind: "ai", text: "🎬 Filmik gotowy (Veo 3.1)", videos: [getServerUrl() + st.url] });
+          add({ kind: "ai", text: "Filmik gotowy (Veo 3.1)", videos: [getServerUrl() + st.url] });
           return { ok: true, note: "The video is shown to the user in the chat with a download button." };
         }
       }
@@ -385,12 +386,12 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
       } catch (e) {
         const net = (e instanceof ApiError || e instanceof ByokError) && e.status === 0;
         if (!net || signal.aborted || attempt >= 2) throw e;
-        thinking.textContent = `⏳ Brak połączenia - ponawiam (${attempt + 1}/2)…`;
+        thinking.textContent = `Brak połączenia - ponawiam (${attempt + 1}/2)…`;
         await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
       }
     }
   }
-  const thinking = h("div", { class: "ai-step thinking" }, "⏳ Myślę…");
+  const thinking = h("div", { class: "ai-step thinking" }, "Myślę…");
 
   async function agent() {
     setBusy(true);
@@ -399,7 +400,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
     try {
       for (let step = 0; step < MAX_ASSISTANT_STEPS; step++) {
         trim();
-        thinking.textContent = "⏳ Myślę…";
+        thinking.textContent = "Myślę…";
         msgs.append(thinking);
         scroll();
         chat.contents = normalizeContents(chat.contents) as AiContent[];

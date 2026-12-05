@@ -8,7 +8,7 @@ import { openSettings } from "../settings.ts";
 import { pickFile } from "../files.ts";
 import { ask, h, hashColor, logo, modal, toast } from "./dom.ts";
 import { portrait } from "./headshot.ts";
-import { icon } from "./icons.ts";
+import { icon, type IconName } from "./icons.ts";
 import { groupsView, groupView, privateServersSection, profileView, reportDialog, tradesView } from "./social.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
@@ -29,6 +29,13 @@ type Route =
 type Sort = "popular" | "rating" | "liked" | "visits" | "new";
 type Cleanup = void | (() => void);
 export type Ctx = { go: Go; nav: (r: Route, replace?: boolean) => void; back: () => void; refreshBadges: () => void };
+
+// kategorie gier: własne ikony liniowe zamiast emotek z shared/types.ts
+const GENRE_ICONS: Record<string, IconName | "coin"> = {
+  obby: "run", tycoon: "coin", horror: "ghost", adventure: "map", roleplay: "city", fight: "sword",
+  race: "car", platform: "gamepad", minigames: "dice", puzzle: "puzzle", hangout: "chat", other: "grid",
+};
+const genreIcon = (id: string): IconName | "coin" => GENRE_ICONS[id] ?? "grid";
 
 const MAIN_TABS = ["home", "charts", "avatar", "chat", "friends", "create", "admin", "groups", "trades"] as const;
 export const isHomeTab = (t: string) => (MAIN_TABS as readonly string[]).includes(t);
@@ -113,7 +120,7 @@ export function homeScreen(root: HTMLElement, params: { tab?: string; worldId?: 
       icon("logout", 22),
       h("span", null, "Wyloguj"),
     ),
-    h("div", { class: "pv-promo" }, "Też spróbuj Voxelio! 🧱"),
+    h("div", { class: "pv-promo" }, "Też spróbuj Voxelio!"),
   );
   const backdrop = h("div", { class: "pv-backdrop", onClick: () => toggleDrawer(false) });
   const toggleDrawer = (open: boolean) => {
@@ -249,7 +256,7 @@ export function homeScreen(root: HTMLElement, params: { tab?: string; worldId?: 
             h(
               "button",
               { class: "pv-notif link-row", onClick: () => (close(), nav({ v: "trades" })) },
-              h("span", { style: "font-size:22px" }, "🔁"),
+              icon("swap", 22),
               h("div", { class: "pv-notif-text" }, `Propozycje wymiany czekają na Ciebie: ${n.trades}`),
             ),
           );
@@ -327,7 +334,7 @@ function gameCard(w: WorldInfo, onClick: () => void, extra?: Node) {
     "div",
     { class: "g-card", role: "button", tabIndex: 0, onClick, onKeydown: (e: KeyboardEvent) => e.key === "Enter" && onClick() },
     // gra HTML to strona w ramce, nie gra Predatora - zawsze oznaczona
-    w.kind === "html" ? h("span", { class: "g-html-tag", title: "Gra HTML - strona internetowa, nie gra Predatora" }, "🌐 HTML") : null,
+    w.kind === "html" ? h("span", { class: "g-html-tag", title: "Gra HTML - strona internetowa, nie gra Predatora" }, icon("globe", 12), "HTML") : null,
     thumb(w),
     h("div", { class: "g-title" }, w.name),
     h(
@@ -425,7 +432,7 @@ function homeView(el: HTMLElement, ctx: Ctx): Cleanup {
       "div",
       { class: "pv-cats" },
       GENRES.map((g) =>
-        h("button", { class: "pv-cat", onClick: () => ctx.nav({ v: "charts", genre: g.id }) }, h("span", { class: "pv-cat-ic" }, g.icon), h("span", null, g.label)),
+        h("button", { class: "pv-cat", onClick: () => ctx.nav({ v: "charts", genre: g.id }) }, h("span", { class: "pv-cat-ic" }, icon(genreIcon(g.id), 20)), h("span", null, g.label)),
       ),
     ),
   );
@@ -477,7 +484,7 @@ function genreChips(active: string, pick: (id: string) => void) {
     "div",
     { class: "pv-chips pv-genres" },
     h("button", { class: "pv-chip " + (active === "" ? "active" : ""), onClick: () => pick("") }, "Wszystkie"),
-    GENRES.map((g) => h("button", { class: "pv-chip " + (g.id === active ? "active" : ""), onClick: () => pick(g.id) }, `${g.icon} ${g.label}`)),
+    GENRES.map((g) => h("button", { class: "pv-chip " + (g.id === active ? "active" : ""), onClick: () => pick(g.id) }, icon(genreIcon(g.id), 14), g.label)),
   );
 }
 
@@ -490,7 +497,7 @@ function chartsView(el: HTMLElement, ctx: Ctx, sort: Sort, genre: string) {
   const load = async () => {
     const my = ++seq;
     const g = findGenre(genre);
-    title.textContent = g ? `${g.icon} ${g.label}` : "Hity";
+    title.textContent = g ? g.label : "Hity";
     chips.replaceChildren(
       ...SORTS.map(([id, label]) => h("button", { class: "pv-chip " + (id === sort ? "active" : ""), onClick: () => ((sort = id), load()) }, label)),
     );
@@ -588,10 +595,10 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
     }
   };
   // ulubione
-  const favBtn = h("button", { class: "btn small pv-fav" }, "☆ Ulubione");
+  const favBtn = h("button", { class: "btn small pv-fav" }, "Ulubione");
   let fav = { favorite: false, favorites: 0 };
   const renderFav = () => {
-    favBtn.textContent = `${fav.favorite ? "★" : "☆"} Ulubione · ${fav.favorites}`;
+    favBtn.replaceChildren(icon("star", 16), `Ulubione · ${fav.favorites}`);
     favBtn.classList.toggle("on", fav.favorite);
   };
   api.favorite(w.id).then((f) => ((fav = f), renderFav()), () => {});
@@ -599,7 +606,7 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
     try {
       fav = await api.favorite(w.id, !fav.favorite);
       renderFav();
-      if (fav.favorite) toast("Dodano do ulubionych ⭐", "good");
+      if (fav.favorite) toast("Dodano do ulubionych", "good");
     } catch (e) {
       toast((e as Error).message, "error");
     }
@@ -628,10 +635,10 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
           h("a", { href: "#", class: "pv-link", onClick: (e: Event) => (e.preventDefault(), ctx.nav({ v: "profile", name: w.ownerName })) }, w.ownerName),
         ),
         w.kind === "html"
-          ? h("div", { class: "pv-html-note" }, h("span", { class: "html-tag" }, "🌐 Gra HTML"), h("span", { class: "muted small" }, " To strona internetowa otwierana w ramce, a nie gra Predatora. Nie podawaj w niej haseł ani danych osobowych."))
+          ? h("div", { class: "pv-html-note" }, h("span", { class: "html-tag" }, icon("globe", 12), "Gra HTML"), h("span", { class: "muted small" }, " To strona internetowa otwierana w ramce, a nie gra Predatora. Nie podawaj w niej haseł ani danych osobowych."))
           : null,
         findGenre(w.genre)
-          ? h("button", { class: "pv-genre-tag", onClick: () => ctx.nav({ v: "charts", genre: w.genre }) }, `${findGenre(w.genre)!.icon} ${findGenre(w.genre)!.label}`)
+          ? h("button", { class: "pv-genre-tag", onClick: () => ctx.nav({ v: "charts", genre: w.genre }) }, icon(genreIcon(w.genre!), 14), findGenre(w.genre)!.label)
           : null,
         h(
           "button",
@@ -643,9 +650,9 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
           icon("play", 34),
         ),
         h("div", { class: "pv-votes" }, likeBtn, bar, dislikeBtn),
-        h("div", { class: "pv-game-extra" }, favBtn, mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, "⚑ Zgłoś")),
+        h("div", { class: "pv-game-extra" }, favBtn, mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, icon("flag", 16), "Zgłoś")),
         mine
-          ? h("button", { class: "btn", onClick: () => ctx.go("studio", { worldId: w.id }) }, icon("edit", 18), " Edytuj w Studio")
+          ? h("button", { class: "btn", onClick: () => ctx.go("studio", { worldId: w.id }) }, icon("edit", 18), "Edytuj w Studio")
           : null,
       ),
     ),
@@ -668,17 +675,17 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
             h(
               "div",
               { class: "pv-badge-card" + (p.owned ? " mine" : "") },
-              h("div", { class: "pv-badge-ic shop" }, p.icon || "🛍️"),
+              h("div", { class: "pv-badge-ic shop" }, p.icon || icon("cart", 22)),
               h(
                 "div",
                 { class: "pv-badge-main" },
                 h("b", null, p.name),
                 p.description ? h("div", { class: "muted small" }, p.description) : null,
-                h("div", { class: "small" }, p.owned ? "✅ Masz to" : `🪙 ${p.price}${p.kind === "item" ? " · można kupować wiele razy" : ""}`),
+                h("div", { class: "small" }, p.owned ? [icon("check", 14), "Masz to"] : [icon("coin", 14), `${p.price}${p.kind === "item" ? " · można kupować wiele razy" : ""}`]),
               ),
             ),
           ),
-        ), h("p", { class: "muted small" }, "Kupujesz w grze - przycisk 🛒 na górze ekranu.")]
+        ), h("p", { class: "muted small" }, "Kupujesz w grze - przycisk z koszykiem na górze ekranu.")]
       : []),
     ...(w.badges?.length
       ? [h("h2", null, "Odznaki"), h(
@@ -688,7 +695,7 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
             h(
               "div",
               { class: "pv-badge-card" + (b.mine ? " mine" : "") },
-              h("div", { class: "pv-badge-ic" }, b.icon || "🏅"),
+              h("div", { class: "pv-badge-ic" }, b.icon || icon("medal", 22)),
               h(
                 "div",
                 { class: "pv-badge-main" },
@@ -697,9 +704,9 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
                 h(
                   "div",
                   { class: "small" },
-                  b.mine ? "✅ Masz ją · " : "",
+                  b.mine ? [icon("check", 14), "Masz ją · "] : "",
                   `Zdobyło: ${fmt.format(b.earned)}`,
-                  b.reward ? ` · Nagroda: ${b.reward} 🪙` : "",
+                  b.reward ? ` · Nagroda: ${b.reward} monet` : "",
                 ),
               ),
             ),
@@ -1004,17 +1011,17 @@ async function createView(el: HTMLElement, ctx: Ctx) {
       pick.replaceChildren(
         ...(
           [
-            ["3d", "🧱", "Gra 3D", "Klocki, postacie, narzędzia - jak w Robloxie"],
-            ["2d", "🎮", "Gra 2D", "Platformówka z obrazków: skakanie, monety, poziomy"],
-            ["2dtop", "🗺️", "Gra 2D z góry", "Widok z góry jak w RPG: chodzenie w 4 strony"],
-            ["blocks", "⛏️", "Świat z bloków", "Jak Minecraft: kopanie, crafting, noc z potworami"],
-            ["html", "🌐", "Gra HTML", "Własna strona z grą (HTML, CSS, JS) - pokazuje się w ramce, nie jest grą Predatora"],
+            ["3d", "cube", "Gra 3D", "Klocki, postacie, narzędzia - jak w Robloxie"],
+            ["2d", "gamepad", "Gra 2D", "Platformówka z obrazków: skakanie, monety, poziomy"],
+            ["2dtop", "map", "Gra 2D z góry", "Widok z góry jak w RPG: chodzenie w 4 strony"],
+            ["blocks", "pickaxe", "Świat z bloków", "Jak Minecraft: kopanie, crafting, noc z potworami"],
+            ["html", "globe", "Gra HTML", "Własna strona z grą (HTML, CSS, JS) - pokazuje się w ramce, nie jest grą Predatora"],
           ] as const
-        ).map(([m, icon, label, desc]) =>
+        ).map(([m, ic, label, desc]) =>
           h(
             "button",
             { class: "mode-card" + (mode === m ? " active" : ""), onClick: () => ((mode = m), renderPick()) },
-            h("span", { class: "mode-icon" }, icon),
+            h("span", { class: "mode-icon" }, icon(ic, 24)),
             h("b", null, label),
             h("span", null, desc),
           ),
@@ -1077,7 +1084,7 @@ async function createView(el: HTMLElement, ctx: Ctx) {
                   "div",
                   { class: "g-actions" },
                   w.coEditor
-                    ? h("span", { class: "pv-pill co", title: `Twórca: ${w.ownerName}` }, "👥 Współtworzysz")
+                    ? h("span", { class: "pv-pill co", title: `Twórca: ${w.ownerName}` }, icon("users", 12), "Współtworzysz")
                     : h("span", { class: "pv-pill " + (w.published ? "on" : "") }, w.published ? "Publiczna" : "Prywatna"),
                   h(
                     "button",

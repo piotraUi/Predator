@@ -1,6 +1,8 @@
 // Wygląd Studia: oryginalny Predator albo jak Roblox Studio (szare tło, karty wstążki, Eksplorator i Właściwości
 // po prawej). Motyw to atrybut na <html>, więc obejmuje też okna (skrypty, GUI, ustawienia) otwarte w Studio.
+import { ic } from "./studio/glyphs.ts";
 import { h, modal } from "./ui/dom.ts";
+import "./studio.css";
 import { onSettingsChange, settings, themePicker, type Settings } from "./settings.ts";
 
 /** włącza motyw na czas działania Studia; zwraca funkcję sprzątającą */
@@ -33,7 +35,7 @@ export function themeButton() {
         ]);
       },
     },
-    "🎨",
+    ic("palette"),
     h("span", null, "Wygląd"),
   );
 }
@@ -41,7 +43,7 @@ export function themeButton() {
 /** karta gry nad widokiem (jak karta miejsca w Roblox Studio); widoczna tylko w motywie Roblox */
 export function docTab(name: () => string, dirty: () => boolean, onClose: () => void) {
   const title = h("span", { class: "doc-name" });
-  const el = h("div", { class: "doc-tabs" }, h("div", { class: "doc-tab" }, h("span", { class: "doc-ic" }, "🧊"), title, h("button", { class: "doc-x", title: "Wyjdź", onClick: onClose }, "✕")));
+  const el = h("div", { class: "doc-tabs" }, h("div", { class: "doc-tab" }, h("span", { class: "doc-ic" }, ic("cube")), title, h("button", { class: "doc-x", title: "Wyjdź", onClick: onClose }, ic("close"))));
   const update = () => (title.textContent = name() + (dirty() ? " •" : ""));
   update();
   return { el, update };

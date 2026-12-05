@@ -10,21 +10,22 @@ import { emptyWorld2D } from "../../../shared/world2d.ts";
 import { pickFile } from "../files.ts";
 import { session } from "../state.ts";
 import { h, logo, toast } from "./dom.ts";
+import { icon, type IconName } from "./icons.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
 
-const TEMPLATES: { icon: string; name: string; description: string; make: () => WorldData }[] = [
-  { icon: "⬜", name: "Pusta gra", description: "Podłoże i spawn - zacznij od zera", make: emptyWorld },
-  { icon: "🎮", name: "Gra 2D", description: "Platformówka: gracz, ziemia, monety, kolce", make: () => ({ ...emptyWorld(), parts: [], mode: "2d", world2d: emptyWorld2D() }) },
-  { icon: "🌐", name: "Gra HTML", description: "Własna strona z grą w ramce (HTML, CSS, JS) - to nie jest gra Predatora", make: () => ({ ...emptyWorld(), parts: [], mode: "html", html: HTML_STARTER }) },
-  { icon: "⛏️", name: "Świat z bloków", description: "Jak Minecraft: kopanie, crafting, noc z potworami", make: () => demoBlocks(Math.floor(Math.random() * 1_000_000)) },
-  { icon: "🏙️", name: "Predator City", description: "Miasto do spotkań z ludźmi, prace, kawiarnia, disco", make: demoCity },
-  { icon: "⚔️", name: "Arena", description: "Walka na miecze i pistolety", make: demoArena },
-  { icon: "🔥", name: "Tor przeszkód", description: "Skoki nad lawą ze skryptami", make: demoObby },
-  { icon: "🍕", name: "Pizzeria Tycoon", description: "Zarabiaj i rozbudowuj pizzerię", make: demoTycoon },
-  { icon: "🙈", name: "Chowany", description: "Jeden szuka, reszta się chowa", make: demoHideSeek },
-  { icon: "🏎️", name: "Wyścigi", description: "Tor z turbo, skocznią i metą", make: demoRace },
-  { icon: "🗼", name: "Wieża Piekieł", description: "Wespnij się na szczyt, zanim minie czas", make: demoTower },
+const TEMPLATES: { icon: IconName; name: string; description: string; make: () => WorldData }[] = [
+  { icon: "rect", name: "Pusta gra", description: "Podłoże i spawn - zacznij od zera", make: emptyWorld },
+  { icon: "gamepad", name: "Gra 2D", description: "Platformówka: gracz, ziemia, monety, kolce", make: () => ({ ...emptyWorld(), parts: [], mode: "2d", world2d: emptyWorld2D() }) },
+  { icon: "globe", name: "Gra HTML", description: "Własna strona z grą w ramce (HTML, CSS, JS) - to nie jest gra Predatora", make: () => ({ ...emptyWorld(), parts: [], mode: "html", html: HTML_STARTER }) },
+  { icon: "pickaxe", name: "Świat z bloków", description: "Jak Minecraft: kopanie, crafting, noc z potworami", make: () => demoBlocks(Math.floor(Math.random() * 1_000_000)) },
+  { icon: "city", name: "Predator City", description: "Miasto do spotkań z ludźmi, prace, kawiarnia, disco", make: demoCity },
+  { icon: "sword", name: "Arena", description: "Walka na miecze i pistolety", make: demoArena },
+  { icon: "fire", name: "Tor przeszkód", description: "Skoki nad lawą ze skryptami", make: demoObby },
+  { icon: "counter", name: "Pizzeria Tycoon", description: "Zarabiaj i rozbudowuj pizzerię", make: demoTycoon },
+  { icon: "eyeOff", name: "Chowany", description: "Jeden szuka, reszta się chowa", make: demoHideSeek },
+  { icon: "car", name: "Wyścigi", description: "Tor z turbo, skocznią i metą", make: demoRace },
+  { icon: "layers", name: "Wieża Piekieł", description: "Wespnij się na szczyt, zanim minie czas", make: demoTower },
 ];
 
 export function offlineScreen(root: HTMLElement, _p: unknown, go: Go) {
@@ -56,7 +57,7 @@ export function offlineScreen(root: HTMLElement, _p: unknown, go: Go) {
         h("b", null, GAME_EXT),
         ". Multiplayer, publikowanie i monety działają dopiero po połączeniu z serwerem.",
       ),
-      h("button", { class: "btn primary big", onClick: openFile }, "📂 Otwórz plik " + GAME_EXT),
+      h("button", { class: "btn primary big", onClick: openFile }, icon("folder", 18), "Otwórz plik " + GAME_EXT),
       h("h3", null, "Nowa gra"),
       h(
         "div",
@@ -68,7 +69,7 @@ export function offlineScreen(root: HTMLElement, _p: unknown, go: Go) {
               class: "template",
               onClick: () => open({ name: t.name === "Pusta gra" ? "Moja gra" : t.name === "Gra 2D" ? "Moja gra 2D" : t.name, description: t.description, maxPlayers: 30 }, t.make()),
             },
-            h("span", { class: "template-icon" }, t.icon),
+            h("span", { class: "template-icon" }, icon(t.icon, 22)),
             h("b", null, t.name),
             h("span", { class: "muted" }, t.description),
           ),
@@ -77,7 +78,8 @@ export function offlineScreen(root: HTMLElement, _p: unknown, go: Go) {
       h(
         "button",
         { class: "link", onClick: () => go(session.user ? "home" : "auth") },
-        session.user ? "← Wróć do menu" : "← Zaloguj się na serwer",
+        icon("back", 16),
+        session.user ? "Wróć do menu" : "Zaloguj się na serwer",
       ),
     ),
   );

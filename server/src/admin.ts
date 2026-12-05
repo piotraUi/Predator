@@ -220,6 +220,19 @@ admin.post("/announce", async (req, res) => {
   res.json({ ok: true, rooms });
 });
 
+/** przerwa techniczna: gracze widzą ekran "zaraz wracamy" (admini grają dalej) */
+admin.get("/maintenance", (_req, res) => {
+  const message = settings.get("maintenance");
+  res.json({ on: message !== undefined, message: message ?? "" });
+});
+admin.post("/maintenance", (req, res) => {
+  const on = req.body?.on === true;
+  const message = String(req.body?.message ?? "").trim().slice(0, 200);
+  settings.set("maintenance", on ? message : null);
+  log(req, on ? "Przerwa techniczna: włączona" : "Przerwa techniczna: wyłączona", "", on ? message : "");
+  res.json({ on, message });
+});
+
 /** wyciszenie na czacie: minutes = 0 zdejmuje */
 admin.post("/users/:id/mute", async (req, res) => {
   const u = target(req, res);

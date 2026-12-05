@@ -3,6 +3,7 @@
 // Każdą osobę (albo wszystkich) można wyciszyć; w grach 3D głos cichnie z odległością.
 import { h, toast } from "../ui/dom.ts";
 import type { GameConnection } from "./connection.ts";
+import { icon } from "../ui/icons.ts";
 
 const ICE: RTCConfiguration = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
 
@@ -48,7 +49,7 @@ export class VoiceChat {
     private conn: GameConnection,
     private mySid: string,
   ) {
-    this.button = h("button", { class: "hud-btn voice-btn", title: "Czat głosowy", onClick: () => this.togglePanel() }, "🎤");
+    this.button = h("button", { class: "hud-btn voice-btn", title: "Czat głosowy", onClick: () => this.togglePanel() }, icon("mic", 20));
     this.panel = h("div", { class: "voice-panel hidden" });
     conn.onMessage("voicepeers", (list: { sid: string; username: string }[]) => this.setPeers(list));
     conn.onMessage("rtc", (m: { from: string; data: Signal }) => this.onSignal(m.from, m.data));
@@ -80,7 +81,7 @@ export class VoiceChat {
     this.conn.send("voicemode", this.friendsOnly ? "friends" : "all");
     this.conn.send("voice", true);
     this.timer = window.setInterval(() => this.tickLevels(), 150);
-    toast(this.friendsOnly ? "🎤 Głos włączony - słyszą Cię znajomi w tej grze" : "🎤 Głos włączony - słyszą Cię gracze w pobliżu", "good");
+    toast(this.friendsOnly ? "Głos włączony - słyszą Cię znajomi w tej grze" : "Głos włączony - słyszą Cię gracze w pobliżu", "good");
     this.render();
   }
 
@@ -234,7 +235,7 @@ export class VoiceChat {
   private render() {
     this.button.classList.toggle("on", this.on);
     this.button.classList.toggle("muted", this.on && this.selfMuted);
-    this.button.textContent = this.on ? (this.selfMuted ? "🔇" : "🎤") : "🎤";
+    this.button.replaceChildren(icon(this.on && this.selfMuted ? "micOff" : "mic", 20));
     if (this.panel.classList.contains("hidden")) return;
     const rows = [...this.peers.values()].map((p) => {
       const st = p.pc.connectionState;
@@ -255,13 +256,13 @@ export class VoiceChat {
               this.render();
             },
           },
-          p.muted ? "🔇" : "🔊",
+          icon(p.muted ? "mute" : "sound", 16),
         ),
-        this.onReport ? h("button", { class: "btn small danger", title: "Zgłoś (i zablokuj)", onClick: () => this.onReport?.(p.sid, p.username) }, "🚩") : "",
+        this.onReport ? h("button", { class: "btn small danger", title: "Zgłoś (i zablokuj)", onClick: () => this.onReport?.(p.sid, p.username) }, icon("flag", 16)) : "",
       );
     });
     this.panel.replaceChildren(
-      h("div", { class: "voice-head" }, h("b", null, "🎤 Czat głosowy"), h("button", { class: "icon-btn", onClick: () => this.togglePanel() }, "✕")),
+      h("div", { class: "voice-head" }, h("b", null, "Czat głosowy"), h("button", { class: "icon-btn", title: "Zamknij", onClick: () => this.togglePanel() }, icon("close", 16))),
       h(
         "p",
         { class: "voice-info" },
@@ -276,11 +277,11 @@ export class VoiceChat {
         ? h(
             "div",
             { class: "voice-actions" },
-            h("button", { class: "btn small", onClick: () => this.toggleSelfMute() }, this.selfMuted ? "🎙️ Włącz mikrofon" : "🔇 Wycisz mnie"),
-            h("button", { class: "btn small", onClick: () => this.setAllMuted(!this.allMuted) }, this.allMuted ? "🔊 Słuchaj wszystkich" : "🔈 Wycisz wszystkich"),
+            h("button", { class: "btn small", onClick: () => this.toggleSelfMute() }, this.selfMuted ? "Włącz mikrofon" : "Wycisz mnie"),
+            h("button", { class: "btn small", onClick: () => this.setAllMuted(!this.allMuted) }, this.allMuted ? "Słuchaj wszystkich" : "Wycisz wszystkich"),
             h("button", { class: "btn small danger", onClick: () => this.stop() }, "Wyłącz głos"),
           )
-        : h("button", { class: "btn primary", onClick: () => this.start() }, "🎤 Włącz czat głosowy"),
+        : h("button", { class: "btn primary", onClick: () => this.start() }, "Włącz czat głosowy"),
       this.on
         ? rows.length
           ? h("div", { class: "voice-list" }, rows)

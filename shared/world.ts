@@ -8,6 +8,7 @@ import { TOOL_MODELS, TOOL_TEMPLATES } from "./tools.ts";
 import { DEFAULT_AVATAR } from "./catalog.ts";
 import { findSkybox } from "./skybox.ts";
 import { filterChat } from "./chatFilter.ts";
+import { isLibraryMusicUrl } from "./music.ts";
 import type {
   BadgeDef,
   BlockWorldDef,
@@ -518,7 +519,7 @@ export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, 
   for (const raw of Array.isArray(w.sounds) ? w.sounds.slice(0, MAX_SOUNDS) : []) {
     const s = (raw ?? {}) as Record<string, unknown>;
     const url = typeof s.url === "string" ? s.url : "";
-    if (url.length > MAX_SOUND_CHARS || !SOUND_URL_RE.test(url)) continue;
+    if (url.length > MAX_SOUND_CHARS || !(SOUND_URL_RE.test(url) || isLibraryMusicUrl(url))) continue;
     total += url.length;
     if (total > MAX_SOUND_CHARS * 3) break;
     const name = str(s.name, 40, "").trim();

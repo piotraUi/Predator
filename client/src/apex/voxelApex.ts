@@ -14,6 +14,7 @@ import { h, isTouch, toast } from "../ui/dom.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { mul3, rotX, rotY, apply3, type V3 } from "./math.ts";
 import { MAT, rgb, type Renderer } from "./renderer.ts";
+import { icon } from "../ui/icons.ts";
 
 const REACH = 5;
 const ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -154,8 +155,8 @@ export function setupVoxelsApex(cfg: BlockWorldDef, ctx: ApexVoxelCtx) {
   // ---------- przyciski na telefon ----------
   let touchMine = false;
   if (isTouch()) {
-    const mineBtn = h("div", { class: "vox-btn vox-mine" }, "⛏");
-    const placeBtn = h("div", { class: "vox-btn vox-place" }, "🧱");
+    const mineBtn = h("div", { class: "vox-btn vox-mine" }, icon("pickaxe", 28));
+    const placeBtn = h("div", { class: "vox-btn vox-place" }, icon("cube", 28));
     mineBtn.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -175,7 +176,7 @@ export function setupVoxelsApex(cfg: BlockWorldDef, ctx: ApexVoxelCtx) {
       ev.stopPropagation();
       use();
     });
-    wrap.append(mineBtn, placeBtn, h("div", { class: "vox-btn vox-view", onClick: () => ctx.toggleView() }, "👁"));
+    wrap.append(mineBtn, placeBtn, h("div", { class: "vox-btn vox-view", onClick: () => ctx.toggleView() }, icon("eye", 22)));
   }
 
   // ---------- myszka i klawiatura ----------

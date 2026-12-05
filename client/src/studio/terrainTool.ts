@@ -1,4 +1,6 @@
 // Studio: malowanie terenu pędzlem - wzgórza, doliny, wygładzanie, kolory i woda.
+import type { IconName } from "../ui/icons.ts";
+import { ic } from "./glyphs.ts";
 import { Color3, MeshBuilder, StandardMaterial, type ArcRotateCamera, type Mesh, type Scene } from "@babylonjs/core";
 import { flatTerrain, TERRAIN_MATERIALS, TerrainGrid } from "../../../shared/terrain.ts";
 import type { WorldData } from "../../../shared/types.ts";
@@ -8,13 +10,13 @@ import { h, toast } from "../ui/dom.ts";
 type Brush = "raise" | "lower" | "smooth" | "flatten" | "paint" | "water" | "dry";
 
 const BRUSHES: { id: Brush; icon: string; label: string; tip: string }[] = [
-  { id: "raise", icon: "⛰️", label: "Podnieś", tip: "Wzgórza i góry - przytrzymaj i maluj" },
-  { id: "lower", icon: "🕳️", label: "Obniż", tip: "Doliny, rowy, dno jeziora" },
-  { id: "smooth", icon: "〰️", label: "Wygładź", tip: "Łagodne zbocza" },
-  { id: "flatten", icon: "▭", label: "Spłaszcz", tip: "Równa powierzchnia na wysokości miejsca kliknięcia" },
-  { id: "paint", icon: "🎨", label: "Maluj", tip: "Trawa, piasek, skała, śnieg..." },
-  { id: "water", icon: "🌊", label: "Woda", tip: "Wlewa wodę tam, gdzie teren jest niżej niż poziom wody" },
-  { id: "dry", icon: "🏜️", label: "Osusz", tip: "Usuwa wodę" },
+  { id: "raise", icon: "raise", label: "Podnieś", tip: "Wzgórza i góry - przytrzymaj i maluj" },
+  { id: "lower", icon: "lower", label: "Obniż", tip: "Doliny, rowy, dno jeziora" },
+  { id: "smooth", icon: "smooth", label: "Wygładź", tip: "Łagodne zbocza" },
+  { id: "flatten", icon: "flatten", label: "Spłaszcz", tip: "Równa powierzchnia na wysokości miejsca kliknięcia" },
+  { id: "paint", icon: "palette", label: "Maluj", tip: "Trawa, piasek, skała, śnieg..." },
+  { id: "water", icon: "water", label: "Woda", tip: "Wlewa wodę tam, gdzie teren jest niżej niż poziom wody" },
+  { id: "dry", icon: "drop", label: "Osusz", tip: "Usuwa wodę" },
 ];
 
 export interface TerrainToolOpts {
@@ -210,7 +212,7 @@ export function terrainTool(o: TerrainToolOpts) {
       );
       const hills = h("input", { type: "checkbox", checked: true });
       page.replaceChildren(
-        h("div", { class: "panel-title" }, "🏔 Teren"),
+        h("div", { class: "panel-title" }, ic("terrain", 14), "Teren"),
         h("p", { class: "hint" }, "Teren to ziemia, którą malujesz pędzlem: wzgórza, doliny, piasek, śnieg i jeziora. Chodzi się po nim jak po klockach."),
         h("label", null, "Wielkość", sizeSel),
         h("label", { class: "check" }, hills, h("span", null, "Od razu kilka wzgórz")),
@@ -226,11 +228,11 @@ export function terrainTool(o: TerrainToolOpts) {
     const lvl = h("input", { type: "number", step: "1", value: String(waterLevel) });
     lvl.addEventListener("change", () => (waterLevel = Number(lvl.value) || 0));
     page.replaceChildren(
-      h("div", { class: "panel-title" }, "🏔 Teren"),
+      h("div", { class: "panel-title" }, ic("terrain", 14), "Teren"),
       h(
         "button",
         { class: "btn " + (enabled ? "primary" : ""), onClick: () => ((enabled = !enabled), render(), !enabled && ring.setEnabled(false)) },
-        enabled ? "🖌 Pędzel: włączony" : "🖌 Włącz pędzel",
+        enabled ? "Pędzel: włączony" : "Włącz pędzel",
       ),
       h("p", { class: "hint" }, enabled ? "Przytrzymaj lewy przycisk (albo palec) na terenie i maluj. Kamera: prawy przycisk / wyłącz pędzel." : "Włącz pędzel, żeby malować."),
       h(
@@ -240,7 +242,7 @@ export function terrainTool(o: TerrainToolOpts) {
           h(
             "button",
             { class: "tbx-item" + (b.id === brush ? " active" : ""), title: b.tip, onClick: () => ((brush = b.id), (enabled = true), render()) },
-            h("span", { class: "tbx-ic" }, b.icon),
+            h("span", { class: "tbx-ic" }, ic(b.icon as IconName, 20)),
             h("span", { class: "tbx-name" }, b.label),
           ),
         ),
@@ -258,7 +260,6 @@ export function terrainTool(o: TerrainToolOpts) {
                   style: `background:rgb(${m.color.map((c) => Math.round(c * 255)).join(",")})`,
                   onClick: () => ((material = m.id), render()),
                 },
-                m.icon,
               ),
             ),
           )

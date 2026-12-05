@@ -20,6 +20,7 @@ import { AssetStore, unlockAudio } from "./assets.ts";
 import { GuiOverlay } from "../ui/guiOverlay.ts";
 import { promptBox, type PromptMsg } from "../game/promptBox.ts";
 import { fitScale, LevelView, type Camera2D, type Entity2D } from "./render.ts";
+import { icon } from "../ui/icons.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
 type Anims = Character2D["anims"];
@@ -307,7 +308,7 @@ export function play2dScreen(
           )
         : "",
       levelMenu(),
-      params.offline ? "" : h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), openInviteFriends(params.privateCode)) }, "👥 Zaproś znajomych"),
+      params.offline ? "" : h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), openInviteFriends(params.privateCode)) }, "Zaproś znajomych"),
       h("button", { class: "btn", onClick: () => menu.classList.add("hidden") }, "Wróć do gry"),
       h("button", { class: "btn danger", onClick: () => exit() }, params.offline ? "Wróć do Studio" : "Wyjdź z gry"),
     );
@@ -317,7 +318,7 @@ export function play2dScreen(
     { class: "hud-top" },
     h("div", { class: "hud-title" }, init.info.name),
     chat.button,
-    h("button", { class: "hud-btn", title: "Menu", onClick: () => (renderMenu(), menu.classList.toggle("hidden")) }, "☰"),
+    h("button", { class: "hud-btn", title: "Menu", onClick: () => (renderMenu(), menu.classList.toggle("hidden")) }, icon("menu", 20)),
   );
   wrap.append(topbar, chat.box, board, menu);
   // GUI gry: okienka i przyciski (serwer mówi, które są otwarte)
@@ -365,8 +366,8 @@ export function play2dScreen(
   conn.onMessage("room", (m: { name: string; code?: string; max: number }) => {
     room = m;
     const title = topbar.querySelector(".hud-title");
-    if (title) title.textContent = `${init.info.name} · 🎮 ${m.name}${m.code ? ` (kod ${m.code})` : ""}`;
-    toast(`🎮 Pokój „${m.name}”` + (m.code ? ` - kod dla znajomych: ${m.code}` : ""), "good");
+    if (title) title.textContent = `${init.info.name} · ${m.name}${m.code ? ` (kod ${m.code})` : ""}`;
+    toast(`Pokój „${m.name}”` + (m.code ? ` - kod dla znajomych: ${m.code}` : ""), "good");
   });
 
   // ---------- wiadomości ----------
@@ -420,7 +421,7 @@ export function play2dScreen(
   conn.onMessage("coins", (n: number | { earned: number }) => {
     // liczba = monety zebrane w grze, obiekt = monety Predatora za granie
     if (typeof n === "number") coins = n;
-    else toast(`+${n.earned} 🪙 za granie`, "good");
+    else toast(`+${n.earned} monet za granie`, "good");
   });
   conn.onMessage("level", (s: LevelSync & { character?: string }) => {
     // najpierw niech się skończy animacja śmierci
@@ -484,7 +485,7 @@ export function play2dScreen(
         a.download = `${init.info.name || "predator"}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.png`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        toast("📸 Zapisano zrzut ekranu", "good");
+        toast("Zapisano zrzut ekranu", "good");
       });
       return;
     }

@@ -9,7 +9,9 @@ import { h, logo, toast } from "./ui/dom.ts";
 import { showDownloadBanner, showTrailerOnce } from "./ui/intro.ts";
 import { desktop, launchFile, type OpenedFile } from "./files.ts";
 import { initEasterEggs } from "./easter.ts";
+import { watchServer } from "./ui/downScreen.ts";
 import { parseGameFile } from "../../shared/gamefile.ts";
+import { icon } from "./ui/icons.ts";
 
 type Screen = (root: HTMLElement, params: never, go: Go) => () => void;
 type Go = (screen: string, params?: Record<string, unknown>) => void;
@@ -146,7 +148,7 @@ async function checkVersion(serverHash: string) {
   const bar = h(
     "div",
     { class: "update-banner" },
-    h("span", null, "🆕 Na serwerze jest nowsza wersja Predatora. Skontaktuj się z twórcą, żeby dostać aktualizację."),
+    h("span", null, "Na serwerze jest nowsza wersja Predatora. Skontaktuj się z twórcą, żeby dostać aktualizację."),
     h(
       "button",
       {
@@ -161,7 +163,7 @@ async function checkVersion(serverHash: string) {
           }
         },
       },
-      "✕",
+      icon("close", 16),
     ),
   );
   document.body.append(bar);
@@ -239,4 +241,5 @@ try {
 } catch (e) {
   console.warn("easter eggs:", e); // niespodzianki nigdy nie mogą zepsuć startu aplikacji
 }
+watchServer();
 boot();

@@ -5,7 +5,7 @@ import { h, modal, toast } from "../ui/dom.ts";
 
 export function openEditorsDialog(worldId: number, owner: boolean, exitScreen: () => void, how: string) {
   const body = h("div", { class: "form" }, h("div", { class: "muted" }, "Ładowanie…"));
-  const close = modal("👥 Współpraca w Studiu", body);
+  const close = modal("Współpraca w Studiu", body);
   const draw = async () => {
     try {
       const r = await api.worldEditors(worldId);
@@ -21,7 +21,7 @@ export function openEditorsDialog(worldId: number, owner: boolean, exitScreen: (
                 h(
                   "div",
                   { class: "ed-row" },
-                  h("span", null, "🛠️ " + e.username),
+                  h("span", null, e.username),
                   owner || e.id === session.user?.id
                     ? h(
                         "button",

@@ -4,6 +4,7 @@
 import { roomsApi, type RoomListItem } from "../api.ts";
 import { session } from "../state.ts";
 import { h, modal, toast } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
 
@@ -48,7 +49,7 @@ export function openRoomsWindow(opts: {
             h(
               "div",
               { class: "room-row" },
-              h("div", { class: "room-main" }, h("b", null, (r.private ? "🔒 " : "🟢 ") + r.name), h("span", { class: "muted small" }, `${r.players}/${r.max} graczy`)),
+              h("div", { class: "room-main" }, h("b", null, icon(r.private ? "lock" : "globe", 14), r.name), h("span", { class: "muted small" }, `${r.players}/${r.max} graczy`)),
               r.private
                 ? h("span", { class: "muted small" }, "z kodem")
                 : h("button", { class: "btn small primary", "data-pad": "1", disabled: r.full, onClick: () => join({ roomId: r.roomId }) }, r.full ? "Pełny" : "Dołącz"),
@@ -92,15 +93,15 @@ export function openRoomsWindow(opts: {
   codeIn.addEventListener("keydown", (e) => e.key === "Enter" && joinCode());
 
   const close = modal(
-    "🎮 Pokoje",
+    "Pokoje",
     h(
       "div",
       { class: "rooms-dlg" },
       list,
       h("div", { class: "prop-group" }, "Utwórz pokój"),
       h("label", { class: "field" }, h("span", null, "Nazwa"), name),
-      h("div", { class: "row wrap" }, h("label", { class: "field" }, h("span", null, "Maks. graczy"), max), h("label", { class: "check" }, priv, h("span", null, "🔒 Prywatny (wejście tylko z kodem)"))),
-      h("button", { class: "btn primary", "data-pad": "1", onClick: create }, "➕ Utwórz pokój"),
+      h("div", { class: "row wrap" }, h("label", { class: "field" }, h("span", null, "Maks. graczy"), max), h("label", { class: "check" }, priv, h("span", null, "Prywatny (wejście tylko z kodem)"))),
+      h("button", { class: "btn primary", "data-pad": "1", onClick: create }, "Utwórz pokój"),
       h("div", { class: "prop-group" }, "Masz kod pokoju?"),
       h("div", { class: "row" }, codeIn, h("button", { class: "btn", "data-pad": "1", onClick: joinCode }, "Dołącz kodem")),
     ),

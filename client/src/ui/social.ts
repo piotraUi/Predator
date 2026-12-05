@@ -97,7 +97,7 @@ export async function profileView(el: HTMLElement, ctx: Ctx, name: string) {
             },
           },
           icon("userPlus", 18),
-          " Dodaj do znajomych",
+          "Dodaj do znajomych",
         ),
       );
     if (p.friendStatus === "outgoing") actions.push(h("button", { class: "btn", disabled: true }, "Zaproszenie wysłane"));
@@ -112,11 +112,11 @@ export async function profileView(el: HTMLElement, ctx: Ctx, name: string) {
     if (p.friendStatus === "friends") {
       if (p.playing && !p.playing.private)
         actions.push(h("button", { class: "btn green", onClick: () => ctx.go("play", { worldId: p.playing!.worldId, roomId: p.playing!.roomId }) }, "Dołącz do gry"));
-      actions.push(h("button", { class: "btn", onClick: () => ctx.nav({ v: "chat", with: p.id }) }, icon("chat", 18), " Napisz"));
-      actions.push(h("button", { class: "btn", onClick: () => newTradeDialog(p.username, () => ctx.nav({ v: "trades" })) }, "🔁 Wymiana"));
+      actions.push(h("button", { class: "btn", onClick: () => ctx.nav({ v: "chat", with: p.id }) }, icon("chat", 18), "Napisz"));
+      actions.push(h("button", { class: "btn", onClick: () => newTradeDialog(p.username, () => ctx.nav({ v: "trades" })) }, icon("swap", 18), "Wymiana"));
     }
     if (p.friendStatus !== "me") {
-      actions.push(h("button", { class: "btn small ghost", onClick: () => reportDialog("user", p.id, p.username) }, "⚑ Zgłoś"));
+      actions.push(h("button", { class: "btn small ghost", onClick: () => reportDialog("user", p.id, p.username) }, icon("flag", 16), "Zgłoś"));
       const blocked = safety.isBlocked(p.id);
       actions.push(
         h(
@@ -125,13 +125,13 @@ export async function profileView(el: HTMLElement, ctx: Ctx, name: string) {
             class: "btn small ghost",
             onClick: async () => {
               if (!blocked && !(await ask(`Zablokować ${p.username}? Przestaniecie być znajomymi, nie będzie mógł(a) do Ciebie pisać, zapraszać Cię ani rozmawiać z Tobą głosowo.`, "Zablokuj", "Anuluj", true))) return;
-              if (await run(blocked ? api.unblock(p.id) : api.block(p.id), blocked ? "Odblokowano" : "🚫 Zablokowano")) {
+              if (await run(blocked ? api.unblock(p.id) : api.block(p.id), blocked ? "Odblokowano" : "Zablokowano")) {
                 if (!blocked && p.friendStatus !== "none") p.friendStatus = "none";
                 render();
               }
             },
           },
-          blocked ? "Odblokuj" : "🚫 Zablokuj",
+          blocked ? "Odblokuj" : "Zablokuj",
         ),
       );
     }
@@ -156,7 +156,7 @@ export async function profileView(el: HTMLElement, ctx: Ctx, name: string) {
           h(
             "div",
             { class: "muted" },
-            p.online ? h("span", { class: "prof-online" }, p.playing ? `● Gra w: ${p.playing.worldName}` : "● Online") : null,
+            p.online ? h("span", { class: "prof-online" }, p.playing ? `Gra w: ${p.playing.worldName}` : "Online") : null,
             p.online ? " · " : null,
             `Na Predatorze od ${fmtDate(p.createdAt)}`,
           ),
@@ -199,7 +199,7 @@ export async function profileView(el: HTMLElement, ctx: Ctx, name: string) {
   render();
 }
 
-const roleLabel = (r: string | null) => (r === "owner" ? "👑 Właściciel" : r === "admin" ? "⭐ Zastępca" : r === "member" ? "Członek" : "");
+const roleLabel = (r: string | null) => (r === "owner" ? "Właściciel" : r === "admin" ? "Zastępca" : r === "member" ? "Członek" : "");
 
 // =====================================================================
 // Grupy
@@ -240,7 +240,7 @@ export async function groupsView(el: HTMLElement, ctx: Ctx) {
       "div",
       { class: "pv-section-head" },
       h("h1", null, "Grupy"),
-      h("button", { class: "btn primary", onClick: () => createGroupDialog(ctx) }, "+ Utwórz grupę"),
+      h("button", { class: "btn primary", onClick: () => createGroupDialog(ctx) }, icon("plus", 16), "Utwórz grupę"),
     ),
     h("h2", null, "Moje grupy"),
     mine,
@@ -298,7 +298,7 @@ function createGroupDialog(ctx: Ctx) {
     [
       { label: "Anuluj", onClick: () => close() },
       {
-        label: `Utwórz (${GROUP_PRICE} 🪙)`,
+        label: `Utwórz (${GROUP_PRICE} monet)`,
         kind: "primary",
         onClick: async () => {
           const r = await run(api.createGroup({ name: name.value.trim(), description: desc.value, icon: pick.value.icon, color: pick.value.color }), "Grupa utworzona!");
@@ -343,7 +343,7 @@ export async function groupView(el: HTMLElement, ctx: Ctx, id: number): Promise<
         ),
       );
     if (role === "owner") {
-      actions.push(h("button", { class: "btn", onClick: () => editGroupDialog(g, async () => (await load(), render())) }, icon("edit", 16), " Edytuj"));
+      actions.push(h("button", { class: "btn", onClick: () => editGroupDialog(g, async () => (await load(), render())) }, icon("edit", 16), "Edytuj"));
       actions.push(
         h(
           "button",
@@ -358,7 +358,7 @@ export async function groupView(el: HTMLElement, ctx: Ctx, id: number): Promise<
         ),
       );
     }
-    if (role !== "owner") actions.push(h("button", { class: "btn small ghost", onClick: () => reportDialog("group", g.id, g.name) }, "⚑ Zgłoś"));
+    if (role !== "owner") actions.push(h("button", { class: "btn small ghost", onClick: () => reportDialog("group", g.id, g.name) }, icon("flag", 16), "Zgłoś"));
 
     el.replaceChildren(
       back(ctx),
@@ -384,8 +384,8 @@ export async function groupView(el: HTMLElement, ctx: Ctx, id: number): Promise<
       h(
         "div",
         { class: "pv-chips" },
-        role ? h("button", { class: "pv-chip" + (tab === "chat" ? " active" : ""), onClick: () => ((tab = "chat"), render()) }, "💬 Czat grupy") : null,
-        h("button", { class: "pv-chip" + (tab === "members" ? " active" : ""), onClick: () => ((tab = "members"), render()) }, `👥 Członkowie (${g.members})`),
+        role ? h("button", { class: "pv-chip" + (tab === "chat" ? " active" : ""), onClick: () => ((tab = "chat"), render()) }, "Czat grupy") : null,
+        h("button", { class: "pv-chip" + (tab === "members" ? " active" : ""), onClick: () => ((tab = "members"), render()) }, `Członkowie (${g.members})`),
       ),
       body,
     );
@@ -404,7 +404,7 @@ export async function groupView(el: HTMLElement, ctx: Ctx, id: number): Promise<
           const acts: Node[] = [];
           const canKick = (g.myRole === "owner" && m.role !== "owner") || (g.myRole === "admin" && m.role === "member");
           if (g.myRole === "owner" && m.role === "member")
-            acts.push(h("button", { class: "btn small", onClick: async () => (await run(api.groupMember(g.id, m.id, "admin"), "Nadano zastępcę")) !== null && reload() }, "⭐ Zastępca"));
+            acts.push(h("button", { class: "btn small", onClick: async () => (await run(api.groupMember(g.id, m.id, "admin"), "Nadano zastępcę")) !== null && reload() }, "Zastępca"));
           if (g.myRole === "owner" && m.role === "admin")
             acts.push(h("button", { class: "btn small", onClick: async () => (await run(api.groupMember(g.id, m.id, "member"))) !== null && reload() }, "Odbierz"));
           if (canKick && m.id !== myId)
@@ -465,7 +465,7 @@ function groupChat(box: HTMLElement, g: GroupInfo, setTimer: (t: number) => void
         ? h(
             "button",
             { class: "grp-msg-del", title: "Usuń wiadomość", onClick: async () => (await run(api.deleteGroupChat(g.id, m.id))) !== null && row.remove() },
-            "✕",
+            icon("close", 14),
           )
         : null,
     );
@@ -541,11 +541,11 @@ function itemChip(id: string, extra?: Node) {
 }
 
 const STATUS_LABEL: Record<TradeInfo["status"], string> = {
-  pending: "⏳ Czeka",
-  accepted: "✅ Zakończona",
-  declined: "❌ Odrzucona",
+  pending: "Czeka",
+  accepted: "Zakończona",
+  declined: "Odrzucona",
   cancelled: "Anulowana",
-  failed: "⚠️ Nieaktualna",
+  failed: "Nieaktualna",
 };
 
 export async function tradesView(el: HTMLElement, ctx: Ctx) {
@@ -553,13 +553,13 @@ export async function tradesView(el: HTMLElement, ctx: Ctx) {
   const load = async () => {
     try {
       const trades = await api.trades();
-      list.replaceChildren(...(trades.length ? trades.map(row) : [h("div", { class: "pv-empty" }, "🔁", "Nie masz jeszcze żadnych wymian.")]));
+      list.replaceChildren(...(trades.length ? trades.map(row) : [h("div", { class: "pv-empty" }, icon("swap", 36), "Nie masz jeszcze żadnych wymian.")]));
     } catch (e) {
       list.replaceChildren(errorBox(e, load));
     }
   };
   const act = async (t: TradeInfo, action: "accept" | "decline" | "cancel") => {
-    const r = await run(api.tradeAction(t.id, action), action === "accept" ? "Wymiana zakończona! 🎉" : undefined);
+    const r = await run(api.tradeAction(t.id, action), action === "accept" ? "Wymiana zakończona!" : undefined);
     if (r?.user) session.set(r.user);
     ctx.refreshBadges();
     load();
@@ -582,7 +582,7 @@ export async function tradesView(el: HTMLElement, ctx: Ctx) {
         "div",
         { class: "trade-sides" },
         h("div", null, h("div", { class: "muted small" }, "Oddajesz"), h("div", { class: "trade-items" }, iGive.length ? iGive.map((i) => itemChip(i)) : h("span", { class: "muted" }, "nic"))),
-        h("div", { class: "trade-arrow" }, "⇄"),
+        h("div", { class: "trade-arrow" }, icon("swap", 20)),
         h("div", null, h("div", { class: "muted small" }, "Dostajesz"), h("div", { class: "trade-items" }, iGet.length ? iGet.map((i) => itemChip(i)) : h("span", { class: "muted" }, "nic"))),
       ),
       t.status === "pending"
@@ -622,7 +622,7 @@ export async function tradesView(el: HTMLElement, ctx: Ctx) {
             ]);
           },
         },
-        "+ Nowa wymiana",
+        icon("plus", 16), "Nowa wymiana",
       ),
     ),
     h("p", { class: "muted" }, "Wymieniaj się przedmiotami ze znajomymi. Darmowych rzeczy nie da się wymieniać. Limitowane przedmioty po wyprzedaniu zdobędziesz już tylko tutaj!"),
@@ -715,7 +715,7 @@ export function privateServersSection(w: WorldInfo, ctx: Ctx) {
               h(
                 "div",
                 { class: "ps-row" },
-                h("span", { class: "ps-ic" }, "🔒"),
+                h("span", { class: "ps-ic" }, icon("lock", 20)),
                 h(
                   "div",
                   { class: "ps-main" },
@@ -760,7 +760,7 @@ export function privateServersSection(w: WorldInfo, ctx: Ctx) {
     h(
       "div",
       { class: "pv-section-head" },
-      h("h2", null, "🔒 Prywatne serwery"),
+      h("h2", null, "Prywatne serwery"),
       h(
         "button",
         {
@@ -782,7 +782,7 @@ export function privateServersSection(w: WorldInfo, ctx: Ctx) {
             );
           },
         },
-        "+ Utwórz",
+        icon("plus", 16), "Utwórz",
       ),
     ),
     box,

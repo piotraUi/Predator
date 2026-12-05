@@ -412,6 +412,8 @@ export const adminApi = {
   publish: (id: number, published: boolean) => req("POST", `/admin/worlds/${id}/publish`, { published }),
   owner: (id: number, username: string) => req("POST", `/admin/worlds/${id}/owner`, { username }),
   deleteWorld: (id: number) => req("DELETE", "/admin/worlds/" + id),
+  maintenance: () => req<{ on: boolean; message: string }>("GET", "/admin/maintenance"),
+  setMaintenance: (on: boolean, message: string) => req<{ on: boolean; message: string }>("POST", "/admin/maintenance", { on, message }),
   announce: (text: string) => req<{ ok: true; rooms: number }>("POST", "/admin/announce", { text }),
 };
 

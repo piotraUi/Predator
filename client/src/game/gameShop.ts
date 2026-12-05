@@ -4,6 +4,7 @@ import type { ProductDef } from "../../../shared/types.ts";
 import { session } from "../state.ts";
 import { h, toast } from "../ui/dom.ts";
 import type { GameConnection } from "./connection.ts";
+import { icon } from "../ui/icons.ts";
 
 export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoins?: (coins: number) => void }) {
   let products: ProductDef[] = [];
@@ -11,7 +12,7 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
   let overlay: HTMLElement | null = null;
   let busy = "";
 
-  const button = h("button", { class: "hud-btn hidden", title: "Sklep gry", onClick: () => openShop() }, "🛒");
+  const button = h("button", { class: "hud-btn hidden", title: "Sklep gry", onClick: () => openShop() }, icon("cart", 20));
 
   const close = () => {
     overlay?.remove();
@@ -26,7 +27,7 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
       h(
         "div",
         { class: "modal shop-modal" },
-        h("div", { class: "modal-head" }, h("h2", null, title), h("button", { class: "icon-btn", onClick: close }, "✕")),
+        h("div", { class: "modal-head" }, h("h2", null, title), h("button", { class: "icon-btn", title: "Zamknij", onClick: close }, icon("close", 18))),
         h("div", { class: "modal-body" }, body),
       ),
     );
@@ -41,10 +42,10 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
 
   const coins = () => session.user?.coins ?? 0;
   const balance = () =>
-    h("div", { class: "shop-balance" }, opts.offline ? "Test w Studio - zakupy są za darmo" : `Masz: 🪙 ${coins()}`);
+    h("div", { class: "shop-balance" }, opts.offline ? "Test w Studio - zakupy są za darmo" : ["Masz:", icon("coin", 14), String(coins())]);
 
   const buyButton = (p: ProductDef) => {
-    if (p.kind === "pass" && owned.has(p.id)) return h("button", { class: "btn small", disabled: true }, "✔ Masz");
+    if (p.kind === "pass" && owned.has(p.id)) return h("button", { class: "btn small", disabled: true }, icon("check", 14), "Masz");
     const tooPoor = !opts.offline && coins() < p.price && !isOwnerFree();
     return h(
       "button",
@@ -54,7 +55,7 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
         title: tooPoor ? "Masz za mało monet" : "",
         onClick: () => buy(p),
       },
-      busy === p.id ? "…" : `Kup za 🪙 ${p.price}`,
+      busy === p.id ? "…" : ["Kup za", icon("coin", 14), String(p.price)],
     );
   };
   // twórca kupuje we własnej grze za darmo (serwer to sprawdza) - tu tylko nie blokujemy przycisku
@@ -78,7 +79,7 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
 
   function openShop() {
     if (!products.length) return;
-    show("🛒 Sklep gry", h("div", null, balance(), h("div", { class: "shop-list" }, products.map(card))));
+    show("Sklep gry", h("div", null, balance(), h("div", { class: "shop-list" }, products.map(card))));
   }
 
   function prompt(id: string) {
@@ -109,7 +110,7 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
   const refresh = () => {
     if (!overlay) return;
     const title = overlay.querySelector("h2")?.textContent ?? "";
-    if (title.startsWith("🛒")) openShop();
+    if (title === "Sklep gry") openShop();
     else if (busy) prompt(busy);
   };
 
@@ -130,7 +131,7 @@ export function gameShop(conn: GameConnection, opts: { offline?: boolean; onCoin
       opts.onCoins?.(m.coins);
     }
     close();
-    if (p) toast(`${p.icon} Kupiono „${p.name}”${m.test ? " (test - za darmo)" : m.paid ? ` za ${m.paid} 🪙` : ""}`, "good");
+    if (p) toast(`${p.icon} Kupiono „${p.name}”${m.test ? " (test - za darmo)" : m.paid ? ` za ${m.paid} monet` : ""}`, "good");
   });
   conn.onMessage("buyfail", (m: { id: string; error: string }) => {
     busy = "";

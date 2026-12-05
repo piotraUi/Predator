@@ -363,7 +363,7 @@ end)
 | `setColor`, `setPosition`, `move`, `setSize`, `setVisible`, `setTransparency`, `setCollide`, `getPosition` | klocki |
 | `kill`, `teleport`, `playerName`, `getPlayers`, `getPlayerPosition`, `setSpeed`, `setJump` | gracze |
 | `addScore`, `setScore`, `getScore` | ranking w prawym górnym rogu |
-| `playSound(player, "nazwa")`, `setMusic("nazwa", player)` | dźwięki i muzyka (Ustawienia gry → Dźwięki); `""` zamiast gracza = wszyscy |
+| `playSound(player, "nazwa")`, `setMusic("nazwa", player)` | dźwięki i muzyka (Ustawienia gry → Dźwięki); `""` zamiast gracza = wszyscy. Jest tam też 10 wbudowanych utworów retro (`client/public/music`, nuty i generator: `npm run music`, licencje: `client/public/music/CREDITS.txt`) |
 | `speak(player, "tekst", "pl-PL")` | czytanie na głos (`"en-US"` po angielsku) |
 | `prompt(player, "id", "Pytanie?")`, `onAnswer(fn(player, id, text))` | okienko z pytaniem i odpowiedź gracza |
 | `setVisibleFor(player, "Nazwa", false)` | klocek widoczny / ukryty tylko dla jednego gracza |

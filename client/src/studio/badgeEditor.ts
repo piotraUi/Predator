@@ -1,4 +1,5 @@
 // Edytor odznak gry (w Ustawieniach gry) - wspólny dla Studia 3D i 2D.
+import { ic } from "./glyphs.ts";
 import { MAX_BADGE_REWARD, type BadgeDef } from "../../../shared/types.ts";
 import { h } from "../ui/dom.ts";
 
@@ -29,7 +30,7 @@ export function badgeEditor(initial: BadgeDef[] | undefined) {
         return h(
           "div",
           { class: "badge-edit-row" },
-          h("div", { class: "badge-edit-top" }, icon, name, h("button", { class: "btn small danger", title: "Usuń", onClick: () => (list.splice(i, 1), render()) }, "✕")),
+          h("div", { class: "badge-edit-top" }, icon, name, h("button", { class: "btn small danger", title: "Usuń", onClick: () => (list.splice(i, 1), render()) }, ic("close"))),
           desc,
           h("div", { class: "badge-edit-top" }, trig, h("label", { class: "badge-edit-reward" }, "🪙", reward)),
           b.trigger === "script" ? h("code", { class: "muted small" }, `awardBadge(player, "${b.name || "Nazwa"}")`) : null,

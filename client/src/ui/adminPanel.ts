@@ -2,6 +2,7 @@
 import { CATALOG } from "../../../shared/catalog.ts";
 import { adminApi, getServerUrl, getToken, type AdminReport, type AdminUser, type AdminWorld } from "../api.ts";
 import { ask, h, modal, toast } from "./dom.ts";
+import { icon, type IconName } from "./icons.ts";
 
 const fmt = new Intl.NumberFormat("pl-PL");
 
@@ -71,20 +72,20 @@ export function adminPanel(el: HTMLElement, who: { admin: boolean; superAdmin: b
 async function statsTab(el: HTMLElement) {
   const s = await run(adminApi.stats());
   if (!s) return;
-  const card = (label: string, v: number, ic: string) =>
-    h("div", { class: "adm-stat" }, h("div", { class: "adm-stat-ic" }, ic), h("b", null, fmt.format(v)), h("span", { class: "muted" }, label));
+  const card = (label: string, v: number, ic: IconName) =>
+    h("div", { class: "adm-stat" }, h("div", { class: "adm-stat-ic" }, icon(ic, 20)), h("b", null, fmt.format(v)), h("span", { class: "muted" }, label));
   el.append(
     h(
       "div",
       { class: "adm-stats" },
-      card("Kont", s.users, "👤"),
-      card("Gier", s.worlds, "🎮"),
-      card("Online", s.online, "🟢"),
-      card("Gra teraz", s.playing, "🕹️"),
-      card("Serwerów gier", s.rooms, "🖥️"),
-      card("Przedmiotów w sklepie", s.items, "🛍️"),
-      card("Grup", s.groups, "👥"),
-      card("Otwarte zgłoszenia", s.reports, "⚑"),
+      card("Kont", s.users, "user"),
+      card("Gier", s.worlds, "gamepad"),
+      card("Online", s.online, "globe"),
+      card("Gra teraz", s.playing, "play"),
+      card("Serwerów gier", s.rooms, "server"),
+      card("Przedmiotów w sklepie", s.items, "cart"),
+      card("Grup", s.groups, "users"),
+      card("Otwarte zgłoszenia", s.reports, "flag"),
     ),
   );
 }
@@ -116,7 +117,7 @@ function usersTab(el: HTMLElement, fullAdmin = true) {
         u.banned ? h("span", { class: "adm-tag bad" }, "ZABLOKOWANY") : null,
         u.online ? h("span", { class: "adm-tag good" }, "online") : null,
         u.mutedUntil ? h("span", { class: "adm-tag warn", title: "do " + new Date(u.mutedUntil).toLocaleString("pl-PL") }, "WYCISZONY") : null,
-        h("div", { class: "muted small" }, `🪙 ${fmt.format(u.coins)} · 🎒 ${u.items} · od ${new Date(u.createdAt).toLocaleDateString("pl-PL")}`),
+        h("div", { class: "muted small" }, `Monety: ${fmt.format(u.coins)} · przedmioty: ${u.items} · od ${new Date(u.createdAt).toLocaleDateString("pl-PL")}`),
       ),
       h(
         "div",
@@ -130,21 +131,21 @@ function usersTab(el: HTMLElement, fullAdmin = true) {
               if (v !== null && v.trim()) replace(await run(adminApi.coins(u.id, Number(v)), "Zmieniono monety"));
             },
           },
-          "🪙 Monety",
+          "Monety",
         ),
         !fullAdmin ? null : h(
           "button",
           {
             class: "btn small",
             onClick: async () => {
-              const pick = h("select", { class: "input" }, h("option", { value: "all" }, "⭐ Wszystkie przedmioty"), ...CATALOG.map((i) => h("option", { value: i.id }, `${i.icon} ${i.name}`)));
+              const pick = h("select", { class: "input" }, h("option", { value: "all" }, "Wszystkie przedmioty"), ...CATALOG.map((i) => h("option", { value: i.id }, i.name)));
               const close = modal(`Daj przedmiot: ${u.username}`, pick, [
                 { label: "Anuluj", onClick: () => close() },
                 { label: "Daj", kind: "primary", onClick: async () => (close(), replace(await run(adminApi.give(u.id, pick.value), "Dano przedmiot"))) },
               ]);
             },
           },
-          "🎁 Daj",
+          "Daj",
         ),
         !fullAdmin ? null : h(
           "button",
@@ -155,7 +156,7 @@ function usersTab(el: HTMLElement, fullAdmin = true) {
               if (v) await run(adminApi.password(u.id, v), "Zmieniono hasło");
             },
           },
-          "🔑 Hasło",
+          "Hasło",
         ),
         u.admin || u.role === "moderator"
           ? null
@@ -169,7 +170,7 @@ function usersTab(el: HTMLElement, fullAdmin = true) {
                   if (m) replace(await run(adminApi.mute(u.id, m), "Wyciszono"));
                 },
               },
-              u.mutedUntil ? "🔊 Odcisz" : "🔇 Wycisz",
+              u.mutedUntil ? "Odcisz" : "Wycisz",
             ),
         u.admin || u.role === "moderator"
           ? null
@@ -183,11 +184,11 @@ function usersTab(el: HTMLElement, fullAdmin = true) {
                   if (b) replace(await run(adminApi.ban(u.id, true, b.reason, b.days), "Zablokowano"));
                 },
               },
-              u.banned ? "✅ Odblokuj" : "⛔ Zablokuj",
+              u.banned ? "Odblokuj" : "Zablokuj",
             ),
         u.admin || u.role === "moderator"
           ? null
-          : h("button", { class: "btn small", onClick: async () => (await run(adminApi.kick(u.id), "Wyrzucono z gry")) }, "👢 Wyrzuć z gry"),
+          : h("button", { class: "btn small", onClick: async () => (await run(adminApi.kick(u.id), "Wyrzucono z gry")) }, "Wyrzuć z gry"),
       ),
     );
     return r;
@@ -218,7 +219,7 @@ function worldsTab(el: HTMLElement) {
         { class: "adm-row-main" },
         h("b", null, w.name),
         w.published ? h("span", { class: "adm-tag good" }, "publiczna") : h("span", { class: "adm-tag" }, "prywatna"),
-        h("div", { class: "muted small" }, `Twórca: ${w.ownerName} · 👣 ${fmt.format(w.visits)} wizyt · 🕹️ ${w.playing}`),
+        h("div", { class: "muted small" }, `Twórca: ${w.ownerName} · wizyt: ${fmt.format(w.visits)} · grają: ${w.playing}`),
       ),
       h(
         "div",
@@ -226,7 +227,7 @@ function worldsTab(el: HTMLElement) {
         h(
           "button",
           { class: "btn small", onClick: async () => (await run(adminApi.publish(w.id, !w.published), w.published ? "Ukryto grę" : "Opublikowano")) !== null && load() },
-          w.published ? "🙈 Ukryj" : "🌍 Opublikuj",
+          w.published ? "Ukryj" : "Opublikuj",
         ),
         h(
           "button",
@@ -237,7 +238,7 @@ function worldsTab(el: HTMLElement) {
               if (v?.trim() && (await run(adminApi.owner(w.id, v.trim()), "Przekazano grę")) !== null) load();
             },
           },
-          "👤 Właściciel",
+          "Właściciel",
         ),
         h(
           "button",
@@ -248,7 +249,7 @@ function worldsTab(el: HTMLElement) {
               if ((await run(adminApi.deleteWorld(w.id), "Usunięto grę")) !== null) load();
             },
           },
-          "🗑️ Usuń",
+          "Usuń",
         ),
       ),
     );
@@ -275,7 +276,7 @@ function announceTab(el: HTMLElement) {
           }
         },
       },
-      "📢 Wyślij ogłoszenie",
+      "Wyślij ogłoszenie",
     ),
   );
 }
@@ -339,7 +340,7 @@ async function bansTab(el: HTMLElement, canUnban: boolean) {
                 h("span", { class: "adm-tag bad" }, u.ban?.until ? "do " + new Date(u.ban.until).toLocaleString("pl-PL") : "NA ZAWSZE"),
                 h("div", { class: "muted small" }, `Powód: ${u.ban?.reason || "-"} · zbanował: ${u.ban?.by || "-"} · ${u.ban?.at ? new Date(u.ban.at).toLocaleString("pl-PL") : ""}`),
               ),
-              canUnban || true ? h("div", { class: "adm-actions" }, h("button", { class: "btn small", onClick: async () => ((await run(adminApi.ban(u.id, false), "Odblokowano")) && load()) }, "✅ Odblokuj")) : null,
+              canUnban || true ? h("div", { class: "adm-actions" }, h("button", { class: "btn small", onClick: async () => ((await run(adminApi.ban(u.id, false), "Odblokowano")) && load()) }, "Odblokuj")) : null,
             ),
           )
         : [h("div", { class: "muted" }, "Nikt nie jest zbanowany.")]),
@@ -381,8 +382,8 @@ function rolesTab(el: HTMLElement) {
         : h(
             "div",
             { class: "adm-actions" },
-            u.role === "moderator" ? null : h("button", { class: "btn small", onClick: () => set("moderator") }, "🛡️ Moderator"),
-            u.role === "admin" ? null : h("button", { class: "btn small", onClick: () => set("admin") }, "👑 Admin"),
+            u.role === "moderator" ? null : h("button", { class: "btn small", onClick: () => set("moderator") }, "Moderator"),
+            u.role === "admin" ? null : h("button", { class: "btn small", onClick: () => set("admin") }, "Admin"),
             u.role ? h("button", { class: "btn small danger", onClick: () => set("") }, "Zdejmij rolę") : null,
           ),
     );
@@ -408,14 +409,14 @@ function pickMute(name: string): Promise<number | null> {
         "div",
         { class: "adm-mute" },
         h("p", { class: "muted", style: "margin:0 0 8px" }, "Gracz nie będzie mógł pisać na czacie w grach, w wiadomościach ani w grupach."),
-        MUTE_TIMES.map(([m, label]) => h("button", { class: "btn", onClick: () => finish(m) }, "🔇 " + label)),
+        MUTE_TIMES.map(([m, label]) => h("button", { class: "btn", onClick: () => finish(m) }, label)),
       ),
       [{ label: "Anuluj", onClick: () => finish(null) }],
     );
   });
 }
 
-const KIND_LABEL = { user: "👤 Gracz", world: "🎮 Gra", group: "👥 Grupa" } as const;
+const KIND_LABEL = { user: "Gracz", world: "Gra", group: "Grupa" } as const;
 
 function reportsTab(el: HTMLElement) {
   let closed = false;
@@ -427,7 +428,7 @@ function reportsTab(el: HTMLElement) {
       h("button", { class: "pv-chip" + (closed ? " active" : ""), onClick: () => ((closed = true), load()) }, "Zamknięte"),
     );
     const r = await run(adminApi.reports(closed));
-    if (r) list.replaceChildren(...(r.length ? r.map(row) : [h("div", { class: "pv-empty" }, "✅", closed ? "Brak zamkniętych zgłoszeń" : "Brak zgłoszeń - jest spokojnie!")]));
+    if (r) list.replaceChildren(...(r.length ? r.map(row) : [h("div", { class: "pv-empty" }, icon("check", 32), closed ? "Brak zamkniętych zgłoszeń" : "Brak zgłoszeń - jest spokojnie!")]));
   };
   const act = async (p: Promise<unknown>, ok: string) => {
     if ((await run(p, ok)) !== null) load();
@@ -446,7 +447,7 @@ function reportsTab(el: HTMLElement) {
                 if (m) act(adminApi.mute(r.targetId, m), "Wyciszono");
               },
             },
-            "🔇 Wycisz",
+            "Wycisz",
           ),
           h(
             "button",
@@ -455,11 +456,11 @@ function reportsTab(el: HTMLElement) {
               onClick: async () =>
                 (await ask(`Zablokować konto ${r.targetName}?`, "Zablokuj", "Anuluj", true)) && act(adminApi.ban(r.targetId, true), "Zablokowano"),
             },
-            "⛔ Zablokuj",
+            "Zablokuj",
           ),
         );
       } else if (r.kind === "world") {
-        acts.push(h("button", { class: "btn small danger", onClick: () => act(adminApi.publish(r.targetId, false), "Ukryto grę") }, "🙈 Ukryj grę"));
+        acts.push(h("button", { class: "btn small danger", onClick: () => act(adminApi.publish(r.targetId, false), "Ukryto grę") }, "Ukryj grę"));
       } else {
         acts.push(
           h(
@@ -468,11 +469,11 @@ function reportsTab(el: HTMLElement) {
               class: "btn small danger",
               onClick: async () => (await ask(`Usunąć grupę ${r.targetName}?`, "Usuń", "Anuluj", true)) && act(adminApi.deleteGroup(r.targetId), "Usunięto grupę"),
             },
-            "🗑️ Usuń grupę",
+            "Usuń grupę",
           ),
         );
       }
-      acts.push(h("button", { class: "btn small", onClick: () => act(adminApi.closeReport(r.id), "Zamknięto zgłoszenie") }, "✓ Bez kary"));
+      acts.push(h("button", { class: "btn small", onClick: () => act(adminApi.closeReport(r.id), "Zamknięto zgłoszenie") }, "Bez kary"));
     }
     return h(
       "div",
@@ -506,15 +507,15 @@ async function aiTab(el: HTMLElement) {
     if (!f) return;
     fileIn.value = "";
     if (f.size > 32_000) return toast("To za duży plik - klucz konta usługi ma ok. 2-3 KB", "error");
-    if ((await run(adminApi.uploadAiKey(await f.text()), "Klucz Gemini zapisany ✔")) !== null) redraw();
+    if ((await run(adminApi.uploadAiKey(await f.text()), "Klucz Gemini zapisany")) !== null) redraw();
   });
   // telefon: zawartość pliku można też wkleić (otwórz plik w notatkach / przeglądarce, Zaznacz wszystko, Kopiuj)
   const pasteIn = h("textarea", { rows: 3, placeholder: '…albo wklej tu całą zawartość pliku JSON (zaczyna się od { "type": "service_account" …)', autocomplete: "off", spellcheck: false });
   const pasteBtn = h("button", { class: "btn small", onClick: async () => {
     const t = pasteIn.value.trim();
     if (!t) return toast("Wklej zawartość pliku JSON", "error");
-    if ((await run(adminApi.uploadAiKey(t), "Klucz Gemini zapisany ✔")) !== null) redraw();
-  } }, "📋 Zapisz wklejony klucz");
+    if ((await run(adminApi.uploadAiKey(t), "Klucz Gemini zapisany")) !== null) redraw();
+  } }, "Zapisz wklejony klucz");
   const model = h("input", { value: s.model, placeholder: "gemini-3.8-flash" });
   const fastModel = h("input", { value: s.fastModel, placeholder: "gemini-3.5-flash-lite" });
   const loc = h("input", { value: s.location, placeholder: "global" });
@@ -538,18 +539,18 @@ async function aiTab(el: HTMLElement) {
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "✨ Gemini (Google Cloud)"),
+      h("h3", null, "Gemini (Google Cloud)"),
       h("p", { class: "muted small" }, "Gemini napędza asystenta AI w Studio i (zamiast Groq) moderację czatu, gier, obrazków i dźwięków. Serwer łączy się z Google plikiem klucza konta usługi (JSON). Plik zostaje tylko na serwerze."),
       s.ready
-        ? h("p", null, "✅ Klucz wgrany", h("br"), h("span", { class: "muted small" }, `Konto: ${s.email} · projekt: ${s.project}`))
-        : h("p", null, "❌ Brak klucza - wgraj plik JSON"),
+        ? h("p", null, "Klucz wgrany", h("br"), h("span", { class: "muted small" }, `Konto: ${s.email} · projekt: ${s.project}`))
+        : h("p", null, "Brak klucza - wgraj plik JSON"),
       s.fromEnv
         ? h("p", { class: "muted small" }, "Klucz jest ustawiony w zmiennej GOOGLE_APPLICATION_CREDENTIALS na serwerze.")
         : h(
             "div",
             { class: "row wrap" },
             fileIn,
-            h("button", { class: "btn primary small", onClick: () => fileIn.click() }, s.ready ? "📄 Wgraj nowy plik JSON" : "📄 Wgraj plik klucza JSON"),
+            h("button", { class: "btn primary small", onClick: () => fileIn.click() }, s.ready ? "Wgraj nowy plik JSON" : "Wgraj plik klucza JSON"),
             h("div", { class: "field", style: "width:100%" }, pasteIn, pasteBtn),
             s.ready
               ? h(
@@ -565,7 +566,7 @@ async function aiTab(el: HTMLElement) {
       h(
         "details",
         { class: "adm-help" },
-        h("summary", null, "❓ Jak zrobić plik klucza JSON"),
+        h("summary", null, "Jak zrobić plik klucza JSON"),
         h(
           "ol",
           { class: "small" },
@@ -581,7 +582,7 @@ async function aiTab(el: HTMLElement) {
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "⚙️ Model"),
+      h("h3", null, "Model"),
       h("label", { class: "field" }, h("span", null, "Model główny: asystent, gry, obrazki, dźwięki (np. gemini-3.8-flash)"), model),
       h("label", { class: "field" }, h("span", null, "Szybki model: czat i nicki (np. gemini-3.5-flash-lite)"), fastModel),
       h("label", { class: "field" }, h("span", null, "Region (global działa dla najnowszych modeli)"), loc),
@@ -595,14 +596,14 @@ async function aiTab(el: HTMLElement) {
             class: "btn small",
             disabled: !s.ready,
             onClick: async () => {
-              testOut.textContent = "⏳ Pytam oba modele…";
+              testOut.textContent = "Pytam oba modele…";
               const main = await run(adminApi.testAi());
               const fast = await run(adminApi.testAi(true));
-              const line = (name: string, r: typeof main) => (r ? `✅ ${name} działa (${(r.ms / 1000).toFixed(1)} s): „${r.text}”` : `❌ ${name} nie działa - zobacz komunikat`);
+              const line = (name: string, r: typeof main) => (r ? `${name} działa (${(r.ms / 1000).toFixed(1)} s): „${r.text}”` : `${name} nie działa - zobacz komunikat`);
               testOut.replaceChildren(line("Główny", main), h("br"), line("Szybki", fast));
             },
           },
-          "🧪 Sprawdź połączenie",
+          "Sprawdź połączenie",
         ),
       ),
       testOut,
@@ -610,9 +611,9 @@ async function aiTab(el: HTMLElement) {
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "🎨 Obrazy i filmiki AI"),
+      h("h3", null, "Obrazy i filmiki AI"),
       h("p", { class: "muted small" }, "Asystent w Studio może rysować obrazy (Nano Banana) i robić filmiki (Veo 3.1) przez Vertex AI - tym samym kluczem. Kosztuje to monety graczy (admini za darmo); nieudane generowanie zwraca monety. Veo działa tylko w wybranych regionach (np. us-central1)."),
-      h("p", null, m.enabled ? "✅ Włączone" : "⏸️ Wyłączone", s.ready ? "" : " (potrzebny klucz Gemini)"),
+      h("p", null, m.enabled ? "Włączone" : "Wyłączone", s.ready ? "" : " (potrzebny klucz Gemini)"),
       h("p", { class: "muted small" }, `Dzisiaj: ${m.imagesToday} obrazów, ${m.videosToday} filmików.`),
       h("label", { class: "field" }, h("span", null, "Model obrazów (Nano Banana, np. " + m.defaults.image + ")"), imgModel),
       h("label", { class: "field" }, h("span", null, "Region obrazów (global)"), imgLoc),
@@ -637,15 +638,15 @@ async function aiTab(el: HTMLElement) {
           },
           "Zapisz",
         ),
-        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ media: !m.enabled }))) && redraw() }, m.enabled ? "⏸️ Wyłącz obrazy i filmy" : "▶️ Włącz obrazy i filmy"),
+        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ media: !m.enabled }))) && redraw() }, m.enabled ? "Wyłącz obrazy i filmy" : "Włącz obrazy i filmy"),
       ),
     ),
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "🧠 Własny model asystenta (zamiast Gemini)"),
+      h("h3", null, "Własny model asystenta (zamiast Gemini)"),
       h("p", { class: "muted small" }, "Model wytrenowany przez Ciebie (ai-model/README.md) uruchomiony jako serwer zgodny z OpenAI (llama.cpp, Ollama albo vLLM). Obsługuje mapy i skrypty w grach 3D po polsku i angielsku; gry 2D, obrazy i moderacja nadal używają Gemini."),
-      h("p", null, s.local.provider === "local" ? "✅ Asystent używa własnego modelu" : "ℹ️ Asystent używa Gemini", s.local.ready ? "" : " (brak adresu modelu)"),
+      h("p", null, s.local.provider === "local" ? "Asystent używa własnego modelu" : "Asystent używa Gemini", s.local.ready ? "" : " (brak adresu modelu)"),
       h("label", { class: "field" }, h("span", null, "Adres API (kończy się na /v1)"), lUrl),
       h("label", { class: "field" }, h("span", null, "Nazwa modelu na serwerze"), lModel),
       h("label", { class: "field" }, h("span", null, "Klucz API"), lKey),
@@ -656,25 +657,25 @@ async function aiTab(el: HTMLElement) {
         h("button", { class: "btn small", onClick: async () => {
           lOut.textContent = "Łączę…";
           const r = await run(adminApi.testLocalAi());
-          if (r) lOut.textContent = r.ok ? `✅ ${r.ms} ms: ${r.reply}` : "❌ " + r.error;
-        } }, "🧪 Test połączenia"),
-        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ provider: s.local.provider === "local" ? "gemini" : "local" }))) && redraw() }, s.local.provider === "local" ? "↩️ Wróć do Gemini" : "▶️ Używaj własnego modelu"),
+          if (r) lOut.textContent = r.ok ? `${r.ms} ms: ${r.reply}` : r.error ?? "";
+        } }, "Test połączenia"),
+        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ provider: s.local.provider === "local" ? "gemini" : "local" }))) && redraw() }, s.local.provider === "local" ? "Wróć do Gemini" : "Używaj własnego modelu"),
       ),
       lOut,
     ),
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "🤖 Asystent AI w Studio"),
+      h("h3", null, "Asystent AI w Studio"),
       h("p", { class: "muted small" }, "Twórcy piszą, co chcą zrobić, a asystent sam buduje mapę, obiekty, skrypty i GUI w ich grze. Jeden krok asystenta = jedno zapytanie do Gemini (zwykła prośba to ok. 5-20 kroków)."),
-      h("p", null, s.assistant ? "✅ Włączony" : "⏸️ Wyłączony", s.ready ? "" : " (potrzebny klucz Gemini)"),
+      h("p", null, s.assistant ? "Włączony" : "Wyłączony", s.ready ? "" : " (potrzebny klucz Gemini)"),
       h("p", { class: "muted small" }, `Dzisiaj: ${fmt.format(s.stats.requests)} kroków, ${fmt.format(s.stats.tokens)} tokenów, ${s.stats.users} twórców.`),
       h("label", { class: "field" }, h("span", null, "Limit kroków na twórcę dziennie (admini bez limitu)"), limit),
       h(
         "div",
         { class: "row wrap" },
         h("button", { class: "btn small primary", onClick: async () => (await run(adminApi.setAi({ dailyLimit: Number(limit.value) || 0 }), "Zapisano")) && redraw() }, "Zapisz limit"),
-        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ assistant: !s.assistant }))) && redraw() }, s.assistant ? "⏸️ Wyłącz asystenta" : "▶️ Włącz asystenta"),
+        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ assistant: !s.assistant }))) && redraw() }, s.assistant ? "Wyłącz asystenta" : "Włącz asystenta"),
       ),
     ),
   );
@@ -690,12 +691,12 @@ async function moderationTab(el: HTMLElement) {
   const testIn = h("input", { placeholder: "Np. wiadomość do sprawdzenia" });
   const testOut = h("div", { class: "muted small" });
   const redraw = () => (el.replaceChildren(), moderationTab(el));
-  const KIND_ICONS: Record<string, string> = { "czat w grze": "💬", "wiadomość prywatna": "✉️", "czat grupy": "👥", gra: "🎮", nick: "🪪", mute: "🔇" };
+  const KIND_ICONS: Record<string, IconName> = { "czat w grze": "chat", "wiadomość prywatna": "mail", "czat grupy": "users", gra: "gamepad", nick: "user", mute: "mute" };
   el.append(
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "🛡️ Moderacja AI"),
+      h("h3", null, "Moderacja AI"),
       h(
         "p",
         { class: "muted small" },
@@ -714,20 +715,20 @@ async function moderationTab(el: HTMLElement) {
               class: "btn small" + (s.provider === pv ? " primary" : ""),
               onClick: async () => (await run(adminApi.setModeration({ provider: pv }))) && redraw(),
             },
-            pv === "gemini" ? "✨ Gemini" : "⚡ Groq",
+            pv === "gemini" ? "Gemini" : "Groq",
           ),
         ),
       ),
       h(
         "p",
         null,
-        s.enabled ? "✅ Włączona" : s.hasKey ? "⏸️ Wyłączona" : "❌ Brak klucza",
+        s.enabled ? "Włączona" : s.hasKey ? "Wyłączona" : "Brak klucza",
         s.flaggedWorlds ? ` · gier zatrzymanych przez moderację: ${s.flaggedWorlds}` : "",
       ),
       s.limits.requestsLeft !== null
         ? h("p", { class: "muted small" }, `Limit Groq: zostało zapytań ${s.limits.requestsLeft}, tokenów w tej minucie ${s.limits.tokensLeft ?? "?"}. Darmowy plan ma mało zapytań na dzień - przy wielu graczach potrzebny jest płatny plan Groq.`)
         : "",
-      s.limits.paused ? h("p", { class: "form-error" }, "⏸️ " + s.limits.paused) : "",
+      s.limits.paused ? h("p", { class: "form-error" }, s.limits.paused) : "",
       s.keyFromEnv
         ? h("p", { class: "muted small" }, "Klucz jest ustawiony w zmiennej GROQ_API_KEY na serwerze.")
         : h(
@@ -741,14 +742,14 @@ async function moderationTab(el: HTMLElement) {
         ? h(
             "button",
             { class: "btn small", onClick: async () => (await run(adminApi.setModeration({ enabled: !s.enabled }))) && redraw() },
-            s.enabled ? "⏸️ Wyłącz moderację AI" : "▶️ Włącz moderację AI",
+            s.enabled ? "Wyłącz moderację AI" : "Włącz moderację AI",
           )
         : "",
     ),
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "🧪 Sprawdź tekst" + (s.provider ? (s.provider === "gemini" ? " (Gemini)" : " (Groq)") : "")),
+      h("h3", null, "Sprawdź tekst" + (s.provider ? (s.provider === "gemini" ? " (Gemini)" : " (Groq)") : "")),
       h(
         "div",
         { class: "row" },
@@ -758,9 +759,9 @@ async function moderationTab(el: HTMLElement) {
           {
             class: "btn small",
             onClick: async () => {
-              testOut.textContent = "⏳ Sprawdzam…";
+              testOut.textContent = "Sprawdzam…";
               const r = await run(adminApi.testModeration(testIn.value));
-              testOut.textContent = r ? (r.ok ? "✅ W porządku" : "🚫 Zablokowane: " + r.reason) : "";
+              testOut.textContent = r ? (r.ok ? "W porządku" : "Zablokowane: " + r.reason) : "";
             },
           },
           "Sprawdź",
@@ -771,10 +772,10 @@ async function moderationTab(el: HTMLElement) {
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "🎮 Gry"),
+      h("h3", null, "Gry"),
       h("p", { class: "muted small" }, "Każda opublikowana gra jest sprawdzana po zapisie. Gra z problemem jest ukrywana, a twórca dostaje powiadomienie z powodem. Po poprawce i zapisie sprawdza się jeszcze raz i publikuje sama."),
       s.scanAll?.running
-        ? h("p", null, "⏳ Trwa sprawdzanie wszystkich gier…")
+        ? h("p", null, "Trwa sprawdzanie wszystkich gier…")
         : h(
             "button",
             { class: "btn small", onClick: async () => (await run(adminApi.scanAllWorlds(), "Sprawdzanie ruszyło - odśwież za chwilę")) && redraw() },
@@ -790,12 +791,12 @@ async function moderationTab(el: HTMLElement) {
               h(
                 "div",
                 { class: "adm-row" },
-                h("div", null, h("b", null, `${f.status === "pending" ? "⏳" : "🚫"} ${f.name}`), h("span", { class: "muted small" }, ` · ${f.owner}`), f.reason ? h("div", { class: "muted small" }, f.reason) : ""),
+                h("div", null, h("b", null, icon(f.status === "pending" ? "clock" : "ban", 14), " " + f.name), h("span", { class: "muted small" }, ` · ${f.owner}`), f.reason ? h("div", { class: "muted small" }, f.reason) : ""),
                 h(
                   "div",
                   { class: "row" },
-                  h("button", { class: "btn small primary", onClick: async () => (await run(adminApi.approveWorld(f.id), "Zatwierdzono grę")) && redraw() }, "✅ Zatwierdź"),
-                  h("button", { class: "btn small", onClick: async () => (await run(adminApi.scanWorld(f.id), "Sprawdzono jeszcze raz")) && redraw() }, "🔁 Sprawdź jeszcze raz"),
+                  h("button", { class: "btn small primary", onClick: async () => (await run(adminApi.approveWorld(f.id), "Zatwierdzono grę")) && redraw() }, "Zatwierdź"),
+                  h("button", { class: "btn small", onClick: async () => (await run(adminApi.scanWorld(f.id), "Sprawdzono jeszcze raz")) && redraw() }, "Sprawdź jeszcze raz"),
                 ),
               ),
             ),
@@ -805,7 +806,7 @@ async function moderationTab(el: HTMLElement) {
     h(
       "div",
       { class: "adm-box" },
-      h("h3", null, "📜 Zablokowane ostatnio"),
+      h("h3", null, "Zablokowane ostatnio"),
       h(
         "div",
         { class: "adm-list" },
@@ -817,7 +818,7 @@ async function moderationTab(el: HTMLElement) {
                 h(
                   "div",
                   { class: "adm-row-main" },
-                  h("b", null, `${KIND_ICONS[l.kind] ?? "🛡️"} ${l.kind}`),
+                  h("b", null, icon(KIND_ICONS[l.kind] ?? "shield", 14), " " + l.kind),
                   h("span", { class: "muted small" }, ` · ${l.user ?? "?"}${l.world ? " · " + l.world : ""} · ${new Date(l.at).toLocaleString("pl-PL")}`),
                   l.content ? h("div", { class: "small" }, "„" + l.content + "”") : "",
                   h("div", { class: "small" }, "Powód: " + l.reason),
@@ -829,7 +830,7 @@ async function moderationTab(el: HTMLElement) {
                         class: "btn small",
                         onClick: async () => {
                           const r = await run(adminApi.scanWorld(l.worldId!));
-                          if (r) toast(r.ok ? "✅ Gra jest teraz w porządku" : "🚫 " + r.problems.map((p) => p.where + ": " + p.reason).join("; "), r.ok ? "good" : "error");
+                          if (r) toast(r.ok ? "Gra jest teraz w porządku" : r.problems.map((p) => p.where + ": " + p.reason).join("; "), r.ok ? "good" : "error");
                         },
                       },
                       "Sprawdź grę",
@@ -847,9 +848,9 @@ async function moderationTab(el: HTMLElement) {
 function appsTab(el: HTMLElement) {
   type Info = { size: number; at: number; id: string; custom: boolean } | null;
   const KINDS = [
-    { kind: "trailer", icon: "🎬", name: "Trailer startowy (.mp4)", note: "Nowy gracz widzi go raz po wejściu, a gracze po wgraniu nowego pliku - też raz. Bez wgranego pliku działa trailer wbudowany w serwer.", accept: ".mp4,video/mp4" },
-    { kind: "apk", icon: "📱", name: "Aplikacja na Androida (.apk)", note: "Telefony z Androidem dostają na stronie przycisk pobierania tego pliku.", accept: ".apk" },
-    { kind: "setup", icon: "🖥", name: "Instalator na Windows (.exe)", note: "Komputery z Windows dostają na stronie przycisk pobierania instalatora. iOS nie dostaje nic.", accept: ".exe" },
+    { kind: "trailer", icon: "video", name: "Trailer startowy (.mp4)", note: "Nowy gracz widzi go raz po wejściu, a gracze po wgraniu nowego pliku - też raz. Bez wgranego pliku działa trailer wbudowany w serwer.", accept: ".mp4,video/mp4" },
+    { kind: "apk", icon: "phone", name: "Aplikacja na Androida (.apk)", note: "Telefony z Androidem dostają na stronie przycisk pobierania tego pliku.", accept: ".apk" },
+    { kind: "setup", icon: "monitor", name: "Instalator na Windows (.exe)", note: "Komputery z Windows dostają na stronie przycisk pobierania instalatora. iOS nie dostaje nic.", accept: ".exe" },
   ] as const;
   const box = h("div", { class: "adm-box" });
   el.append(box);
@@ -883,7 +884,7 @@ function appsTab(el: HTMLElement) {
       /* brak */
     }
     box.replaceChildren(
-      h("h3", null, "📦 Aplikacje i trailer"),
+      h("h3", null, "Aplikacje i trailer"),
       h("p", { class: "muted small" }, "Pliki leżą na serwerze w data/downloads. Wgranie nowego pliku od razu zastępuje stary."),
       ...KINDS.map((k) => {
         const cur = info?.[k.kind] ?? null;
@@ -905,7 +906,7 @@ function appsTab(el: HTMLElement) {
         return h(
           "div",
           { class: "adm-row", style: "flex-direction:column;align-items:stretch;gap:6px" },
-          h("div", null, h("b", null, `${k.icon} ${k.name}`), " · ", status),
+          h("div", null, h("b", null, icon(k.icon, 14), " " + k.name), " · ", status),
           h("span", { class: "muted small" }, k.note),
           h(
             "div",
@@ -923,7 +924,28 @@ function appsTab(el: HTMLElement) {
   draw();
 }
 
+function maintenanceBox() {
+  const box = h("div", { class: "adm-box" });
+  const message = h("input", { class: "input", maxlength: "200", placeholder: "Napis dla graczy (puste = „Zaraz wracamy!”)" });
+  const button = h("button", { class: "btn", style: "margin-top:8px", disabled: true });
+  let on = false;
+  const show = (s: { on: boolean; message: string }) => {
+    on = s.on;
+    message.value = s.message;
+    button.textContent = on ? "Wyłącz przerwę techniczną" : "Włącz przerwę techniczną";
+    button.disabled = false;
+  };
+  button.addEventListener("click", async () => {
+    const r = await run(adminApi.setMaintenance(!on, message.value));
+    if (r) show(r);
+  });
+  box.append(h("h3", null, "Przerwa techniczna"), h("p", { class: "muted" }, "Gracze widzą ekran „Przerwa techniczna” z muzyką. Admini grają dalej."), message, button);
+  void run(adminApi.maintenance()).then((r) => r && show(r));
+  return box;
+}
+
 function serverTab(el: HTMLElement) {
+  el.append(maintenanceBox());
   const upd = h("div", { class: "adm-box" });
   const backups = h("div", { class: "adm-box" });
   const size = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB");
@@ -933,7 +955,7 @@ function serverTab(el: HTMLElement) {
     const list = await run(adminApi.backups());
     if (!list) return;
     backups.replaceChildren(
-      h("h3", null, "💾 Kopie zapasowe bazy"),
+      h("h3", null, "Kopie zapasowe bazy"),
       h("p", { class: "muted small" }, "Serwer robi kopię codziennie (i przed każdą aktualizacją) i trzyma 14 ostatnich w folderze data/backups. Konta, monety i gry są bezpieczne."),
       h("button", { class: "btn primary small", onClick: async () => (await run(adminApi.backupNow(), "Zrobiono kopię")) && renderBackups() }, "Zrób kopię teraz"),
       h(
@@ -961,7 +983,7 @@ function serverTab(el: HTMLElement) {
                       setTimeout(() => URL.revokeObjectURL(url), 5000);
                     },
                   },
-                  "⬇️ Pobierz",
+                  "Pobierz",
                 ),
               ),
             )
@@ -975,7 +997,7 @@ function serverTab(el: HTMLElement) {
     if (!s) return;
     const st = s.state;
     upd.replaceChildren(
-      h("h3", null, "🔄 Aktualizacja serwera"),
+      h("h3", null, "Aktualizacja serwera"),
       !s.git
         ? h("p", { class: "form-error" }, "Serwer nie jest pobrany przez „git clone”, więc nie umie się sam zaktualizować. Pobierz nową wersję ręcznie.")
         : h(
@@ -992,7 +1014,7 @@ function serverTab(el: HTMLElement) {
           : h(
               "div",
               null,
-              h("p", null, s.check.behind ? `Nowych zmian: ${s.check.behind} (gałąź ${s.check.branch})` : `✅ Serwer jest aktualny (gałąź ${s.check.branch})`),
+              h("p", null, s.check.behind ? `Nowych zmian: ${s.check.behind} (gałąź ${s.check.branch})` : `Serwer jest aktualny (gałąź ${s.check.branch})`),
               s.check.commits?.length ? h("ul", { class: "adm-commits" }, s.check.commits.map((c) => h("li", null, c))) : "",
             )
         : "",
@@ -1027,7 +1049,7 @@ function serverTab(el: HTMLElement) {
         await adminApi.updateStatus();
         if (sawDown) {
           clearInterval(poll);
-          toast("✅ Serwer działa w nowej wersji", "good");
+          toast("Serwer działa w nowej wersji", "good");
         }
         renderUpdate();
       } catch {

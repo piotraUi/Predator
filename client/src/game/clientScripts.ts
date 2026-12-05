@@ -1,7 +1,9 @@
 // Skrypty gracza (Lua działające w przeglądarce): efekty, klawisze i rozmowa z serwerem przez zdarzenia.
 // Tylko kosmetyka i wejście gracza - świat zmienia wyłącznie serwer, a każde fireServer jest tam sprawdzane i ograniczane.
-import type { ScriptHost } from "../../../shared/scripting/lua.ts";
+import type { LuaValue, ScriptHost } from "../../../shared/scripting/lua.ts";
+import { installObjects, UiTree } from "../../../shared/scripting/objects.ts";
 import { h, toast } from "../ui/dom.ts";
+import { UiTreeView } from "../ui/uiTree.ts";
 import type { GameConnection } from "./connection.ts";
 
 export interface ClientScriptCtx {
@@ -74,12 +76,23 @@ export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientSc
     setSkyboxLocal: (id) => ctx.setSkybox(String(id ?? "")),
     playSoundLocal: (name) => ctx.playSound(String(name ?? "")),
   });
+  const ui = new UiTree();
+  const view = new UiTreeView(ctx.container, (id, event, text) => engine.uiEvent(id, event, ctx.myName, text ?? ""));
+  installObjects(engine, { ui, moduleSource: (name) => ctx.scripts.find((s) => s.name === name)?.source });
+  const flushUi = () => {
+    if (!ui.dirty) return;
+    ui.dirty = false;
+    view.update(ui.visibleFor(ctx.myName));
+  };
   for (const s of ctx.scripts) engine.runScript(s.name, s.source);
   // dopiero po załadowaniu skryptów (zdarzenia z powitania czekają w buforze)
-  ctx.conn.onMessage("sev", ((m: { n: string; a: (string | number | boolean)[] }) => {
-    if (m && typeof m.n === "string") engine.fireNet(m.n, Array.isArray(m.a) ? m.a : []);
+  ctx.conn.onMessage("sev", ((m: { n: string; a: unknown[] }) => {
+    if (m && typeof m.n === "string") engine.fireNet(m.n, Array.isArray(m.a) ? (m.a as LuaValue[]) : []);
   }) as never);
-  const timer = window.setInterval(() => engine.tick(), 50);
+  const timer = window.setInterval(() => {
+    engine.tick();
+    flushUi();
+  }, 50);
   const onKey = (e: KeyboardEvent) => {
     if (e.repeat || !ctx.keysEnabled() || (e.target as HTMLElement)?.tagName === "INPUT") return;
     const key = e.code === "Space" ? "SPACE" : e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5) : e.code.toUpperCase();
@@ -92,6 +105,7 @@ export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientSc
       clearTimeout(bannerTimer);
       window.removeEventListener("keydown", onKey);
       banner.remove();
+      view.dispose();
       engine.close();
     },
   };

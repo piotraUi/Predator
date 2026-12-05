@@ -4,6 +4,7 @@ import { item, RECIPES, type Recipe } from "../../../shared/voxel.ts";
 import type { GameConnection } from "./connection.ts";
 import { itemIcon, PLACEABLE } from "../engine/voxelAtlas.ts";
 import { h, modal } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
 
 export type Slot = [string, number] | null;
 export const HOTBAR = 9;
@@ -38,7 +39,7 @@ export function createVoxelUi(o: { wrap: HTMLElement; conn: GameConnection; crea
           s && s[1] > 1 ? h("span", { class: "vox-count" }, String(s[1])) : null,
         ),
       ),
-      h("button", { class: "vox-slot vox-bag", title: "Ekwipunek (E)", onClick: () => openInventory() }, "🎒"),
+      h("button", { class: "vox-slot vox-bag", title: "Ekwipunek (E)", onClick: () => openInventory() }, icon("bag", 22)),
     );
   };
   const select = (i: number) => {
@@ -95,7 +96,7 @@ export function createVoxelUi(o: { wrap: HTMLElement; conn: GameConnection; crea
         "div",
         { class: "row" },
         h("span", { class: "muted small" }, picked !== null ? "Kliknij inne miejsce, żeby przenieść" : "Kliknij przedmiot, potem miejsce"),
-        picked !== null ? h("button", { class: "btn small danger", onClick: () => (r.send("vd", picked), (picked = null)) }, "🗑 Wyrzuć") : null,
+        picked !== null ? h("button", { class: "btn small danger", onClick: () => (r.send("vd", picked), (picked = null)) }, icon("trash", 14), "Wyrzuć") : null,
       );
       let side: HTMLElement;
       if (creative) {
@@ -113,12 +114,12 @@ export function createVoxelUi(o: { wrap: HTMLElement; conn: GameConnection; crea
         );
       } else {
         const list = [...RECIPES].sort((a, b) => Number(b.in.every(([k, n]) => have(k) >= n)) - Number(a.in.every(([k, n]) => have(k) >= n)));
-        side = h("div", { class: "vox-crafting" }, h("div", { class: "prop-group" }, "🔨 Crafting"), ...list.map(recipeRow));
+        side = h("div", { class: "vox-crafting" }, h("div", { class: "prop-group" }, "Crafting"), ...list.map(recipeRow));
       }
-      body.replaceChildren(h("div", { class: "vox-inv-left" }, h("div", { class: "prop-group" }, "🎒 Plecak"), grid, h("div", { class: "prop-group" }, "Pasek"), hot, tools), side);
+      body.replaceChildren(h("div", { class: "vox-inv-left" }, h("div", { class: "prop-group" }, "Plecak"), grid, h("div", { class: "prop-group" }, "Pasek"), hot, tools), side);
     };
     renderInv();
-    const close = modal(creative ? "🎒 Ekwipunek (tryb kreatywny)" : "🎒 Ekwipunek i crafting", body);
+    const close = modal(creative ? "Ekwipunek (tryb kreatywny)" : "Ekwipunek i crafting", body);
     const bg = body.closest(".modal-bg");
     bg?.classList.add("vox-modal");
     invClose = () => {

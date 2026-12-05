@@ -1,8 +1,7 @@
 // Apex: postać złożona z klocków (jak awatar Predatora). Animacje chodu, skoku, pływania i emotek liczone na bieżąco,
 // twarz jako naklejka z płótna `drawFace`. Rysowana co klatkę przez renderer (bez własnych obiektów w scenie).
 import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, ToolDef } from "../../../shared/types.ts";
-import { JOINTS } from "../../../shared/types.ts";
-import { samplePose } from "../../../shared/anim.ts";
+import { AvatarAnimator, HOLD, rigFrames, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
 import { loadGlb, type GlbModel } from "./glb.ts";
 import { drawFace } from "../engine/face.ts";
 import { clothCanvas } from "../engine/clothes.ts";
@@ -14,14 +13,10 @@ import { cachedToolShape, drawTool } from "./toolModel.ts";
 import { Ragdoll, type Piece } from "./ragdoll.ts";
 import { GlbAnimator, pickClip } from "./glbAnim.ts";
 
-const HOLD = Math.PI / 2;
-const ACTION_TIME: Record<ActionAnim, number> = { swing: 0.35, shoot: 0.18, use: 0.6 };
-const smooth = (t: number) => t * t * (3 - 2 * t);
 
 type Rgb = [number, number, number];
 const ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
-interface Limb { x: number; y: number; rx: number; ry: number; rz: number }
 const DEG = Math.PI / 180;
 const euler = (x: number, y: number, z: number) => mul3(rotY(y), mul3(rotX(x), rotZ(z)));
 let glbUid = 0;
@@ -45,30 +40,20 @@ export class ApexAvatar {
   /** koszulka i spodnie jako tekstury (null = sam kolor) */
   private cloth: { torso: WebGLTexture | null; arms: WebGLTexture | null; legs: WebGLTexture | null } = { torso: null, arms: null, legs: null };
   private flashUntil = 0;
-  private limbs: Record<"la" | "ra" | "ll" | "rl", Limb> = {
-    la: { x: 1.5, y: 4, rx: 0, ry: 0, rz: 0 },
-    ra: { x: -1.5, y: 4, rx: 0, ry: 0, rz: 0 },
-    ll: { x: 0.5, y: 2, rx: 0, ry: 0, rz: 0 },
-    rl: { x: -0.5, y: 2, rx: 0, ry: 0, rz: 0 },
-  };
-  /** własna animacja z edytora animacji */
-  private custom: { anim: AnimDef; t: number; joints: Set<Joint>; usesY: boolean } | null = null;
-  private headRot = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  private torsoRot: number[] | null = null;
+  /** animacje ciała (wspólne z Babylonem) i wynikowe położenie brył */
+  private animator: AvatarAnimator;
+  private rig: RigFrames;
   private accessories: Accessory[] = [];
   /** model .glb postaci ze Studia */
   private modelDef: CharacterDef["model"] | null = null;
   private model: SharedModel | null = null;
   private modelKey = "";
   private modelToken = 0;
-  private bodyY = 0;
-  private bodyRot = 0;
-  private bodyRx = 0;
-  private actionT = 0;
-  private action: ActionAnim | null = null;
   private tool: Pick<ToolDef, "model" | "color"> | null = null;
 
   constructor(private r: Renderer, avatar: Avatar) {
+    this.animator = new AvatarAnimator(this.t);
+    this.rig = rigFrames(this.animator.pose);
     this.setLook(avatar);
   }
 
@@ -133,7 +118,7 @@ export class ApexAvatar {
       m.refs++;
       this.model = m;
       this.modelKey = key;
-      this.animator = m.glb.rig && m.glb.rig.clips.length + m.glb.rig.joints.length > 0 ? new GlbAnimator(m.glb) : null;
+      this.glbAnim = m.glb.rig && m.glb.rig.clips.length + m.glb.rig.joints.length > 0 ? new GlbAnimator(m.glb) : null;
     }).catch((e) => console.warn("Nie udało się wczytać modelu postaci", e));
   }
 
@@ -141,7 +126,7 @@ export class ApexAvatar {
     const m = this.model;
     if (!m) return;
     this.model = null;
-    this.animator = null;
+    this.glbAnim = null;
     if (--m.refs > 0) return;
     // ostatnia postać z tym modelem zniknęła - zwalniamy siatki i tekstury
     this.r.deleteMeshes(`glb:${m.uid}:`);
@@ -160,17 +145,7 @@ export class ApexAvatar {
 
   /** animacja z edytora animacji (null = koniec) */
   playCustom(anim: AnimDef | null) {
-    if (!anim) {
-      this.custom = null;
-      return;
-    }
-    const joints = new Set<Joint>();
-    let usesY = false;
-    for (const k of anim.keyframes) {
-      for (const j of JOINTS) if (k.pose.joints[j]) joints.add(j);
-      if (k.pose.y) usesY = true;
-    }
-    this.custom = { anim, t: 0, joints, usesY };
+    this.animator.playCustom(anim);
   }
 
   flash() {
@@ -178,8 +153,7 @@ export class ApexAvatar {
   }
 
   playAction(type: ActionAnim) {
-    this.action = type;
-    this.actionT = 0;
+    this.animator.playAction(type);
   }
 
   /** zakłada narzędzie do prawej ręki (null = puste ręce) */
@@ -187,16 +161,25 @@ export class ApexAvatar {
     this.tool = def;
   }
 
+  /** obrót całej postaci zwróconej w stronę `ry` */
+  private rootRot(ry: number) {
+    return rotY(ry);
+  }
+
+  /** bryła postaci w świecie (układ postaci -> świat: skala, obrót, położenie) */
+  private toWorld(f: PartFrame, ry: number): { rot: number[]; pos: V3 } {
+    const s = this.scale;
+    const root = this.rootRot(ry);
+    const p = apply3(root, [f.p[0] * s, f.p[1] * s, f.p[2] * s]);
+    return { rot: mul3(root, f.R), pos: [this.x + p[0], this.y + p[1], this.z + p[2]] };
+  }
+
   /** położenie i obrót uchwytu narzędzia w świecie dla obrotu postaci `ry` (do liczenia początku strzału) */
   private toolFrame(ry: number) {
     const s = this.scale;
-    const root = mul3(rotY(ry + this.bodyRot), rotX(this.bodyRx));
-    const l = this.limbs.ra;
-    const lr = euler(l.rx, l.ry, l.rz);
-    const v = apply3(lr, [0, -2, -0.1]);
-    const p: V3 = [(l.x + v[0]) * s, (l.y + v[1] + this.bodyY) * s, v[2] * s];
-    const wp: V3 = [this.x + root[0] * p[0] + root[1] * p[1] + root[2] * p[2], this.y + root[3] * p[0] + root[4] * p[1] + root[5] * p[2], this.z + root[6] * p[0] + root[7] * p[1] + root[8] * p[2]];
-    return { pos: wp, rot: mul3(root, mul3(lr, rotX(-HOLD))) };
+    const arm = this.toWorld(this.rig.ra, ry);
+    const v = apply3(arm.rot, [0, -1 * s, -0.1 * s]);
+    return { pos: [arm.pos[0] + v[0], arm.pos[1] + v[1], arm.pos[2] + v[2]] as V3, rot: mul3(arm.rot, rotX(-HOLD)) };
   }
 
   /** koniec lufy / ostrza w świecie, gdyby postać stała zwrócona w stronę `ry` (null = brak narzędzia) */
@@ -231,116 +214,19 @@ export class ApexAvatar {
   groundAt: ((x: number, z: number) => number) | null = null;
   private rag: Ragdoll | null = null;
   /** animacje szkieletowe modelu .glb tej postaci (null = model bez szkieletu) */
-  private animator: GlbAnimator | null = null;
+  private glbAnim: GlbAnimator | null = null;
 
   update(dt: number) {
     this.t += dt;
     if (this.anim === "dead" && this.groundAt) {
-      this.rag ??= new Ragdoll([this.x, this.y, this.z], this.ry + this.bodyRot, this.scale, this.groundAt);
+      this.rag ??= new Ragdoll([this.x, this.y, this.z], this.ry + this.animator.pose.body.ry, this.scale, this.groundAt);
       this.rag.step(dt);
     } else this.rag = null;
-    if (this.animator) {
-      this.animator.play(pickClip(this.animator.rig, this.anim));
-      this.animator.update(dt, this.anim === "walk" ? 1.15 : 1);
+    if (this.glbAnim) {
+      this.glbAnim.play(pickClip(this.glbAnim.rig, this.anim));
+      this.glbAnim.update(dt, this.anim === "walk" ? 1.15 : 1);
     }
-    const L = this.limbs;
-    const ease = (l: Limb, rx: number, rz = 0, k = 14) => {
-      const f = Math.min(1, dt * k);
-      l.rx += (rx - l.rx) * f;
-      l.rz += (rz - l.rz) * f;
-    };
-    let by = 0, brot = 0, brx = 0;
-    const a = this.anim;
-    const t = this.t;
-    if (a === "walk") {
-      const s = Math.sin(t * 10) * 0.9;
-      ease(L.la, s, 0, 20); ease(L.ra, -s, 0, 20); ease(L.ll, -s, 0, 20); ease(L.rl, s, 0, 20);
-    } else if (a === "jump" || a === "fall") {
-      ease(L.la, Math.PI * 0.9, 0.15); ease(L.ra, Math.PI * 0.9, -0.15);
-      ease(L.ll, a === "jump" ? -0.3 : 0.2); ease(L.rl, a === "jump" ? 0.3 : -0.2);
-    } else if (a === "swim" || a === "tread") {
-      const w = Math.sin(t * 7);
-      ease(L.la, Math.PI + w * 1.2); ease(L.ra, Math.PI - w * 1.2);
-      ease(L.ll, Math.sin(t * 14) * 0.35, 0, 30); ease(L.rl, -Math.sin(t * 14) * 0.35, 0, 30);
-      if (a === "swim") brx = -1.2;
-      by = a === "swim" ? 1.2 : 0;
-    } else if (a === "dead") {
-      ease(L.la, 0.4); ease(L.ra, -0.4); ease(L.ll, 0); ease(L.rl, 0);
-      brx = -Math.PI / 2;
-    } else if (a === "seated" || a === "sit") {
-      ease(L.la, 0.5); ease(L.ra, 0.5); ease(L.ll, Math.PI / 2); ease(L.rl, Math.PI / 2);
-      by = -1.2;
-    } else if (a === "drive") {
-      // za kierownicą: ręce do przodu, nogi jak przy siedzeniu
-      ease(L.la, HOLD * 0.8, -0.12); ease(L.ra, HOLD * 0.8, 0.12); ease(L.ll, Math.PI / 2); ease(L.rl, Math.PI / 2);
-      by = -1.2;
-    } else if (a === "skate") {
-      // bokiem na desce, ugięte kolana, ręce na boki do równowagi
-      const w = Math.sin(t * 2) * 0.1;
-      ease(L.la, 0, 1.0 + w, 10); ease(L.ra, 0, -1.0 - w, 10); ease(L.ll, 0.15, 0.22, 12); ease(L.rl, -0.15, -0.22, 12);
-      by = -0.35;
-      brot = Math.PI / 2;
-    } else if (a === "wave") {
-      ease(L.la, Math.PI * 0.95, 0.35 + Math.sin(t * 9) * 0.35); ease(L.ra, 0); ease(L.ll, 0); ease(L.rl, 0);
-    } else if (a === "dance" || a === "robotdance" || a === "floss" || a === "jumpjacks") {
-      const s = Math.sin(t * 9);
-      ease(L.la, Math.PI * 0.8 + s * 0.5); ease(L.ra, Math.PI * 0.8 - s * 0.5);
-      ease(L.ll, s * 0.5); ease(L.rl, -s * 0.5);
-      by = Math.abs(s) * 0.4;
-      brot = Math.sin(t * 4.5) * 0.4;
-    } else if (a === "cheer" || a === "clap") {
-      const s = Math.sin(t * 12);
-      ease(L.la, Math.PI * 0.95 + s * 0.2); ease(L.ra, Math.PI * 0.95 - s * 0.2); ease(L.ll, 0); ease(L.rl, 0);
-      by = Math.abs(s) * 0.3;
-    } else if (a === "point") {
-      ease(L.la, 0); ease(L.ra, Math.PI / 2); ease(L.ll, 0); ease(L.rl, 0);
-    } else {
-      const b = Math.sin(t * 2) * 0.05;
-      ease(L.la, b, 0, 8); ease(L.ra, -b, 0, 8); ease(L.ll, 0); ease(L.rl, 0);
-      L.la.rz += (0 - L.la.rz) * Math.min(1, dt * 10);
-      L.ra.rz += (0 - L.ra.rz) * Math.min(1, dt * 10);
-    }
-    // animacja z edytora animacji: kąty części ciała wprost z pozy (stopnie)
-    const cu = this.custom;
-    let pose = null as ReturnType<typeof samplePose> | null;
-    if (cu) {
-      cu.t += dt;
-      pose = samplePose(cu.anim, cu.t);
-      if (!cu.anim.loop && cu.t >= cu.anim.duration) this.custom = null;
-    }
-    for (const [j, k] of [["leftArm", "la"], ["rightArm", "ra"], ["leftLeg", "ll"], ["rightLeg", "rl"]] as const) {
-      const l = L[k];
-      if (cu && pose && cu.joints.has(j)) {
-        const r3 = pose.joints[j] ?? [0, 0, 0];
-        l.rx = r3[0] * DEG; l.ry = r3[1] * DEG; l.rz = r3[2] * DEG;
-      } else l.ry += (0 - l.ry) * Math.min(1, dt * 12);
-    }
-    const hj = cu && pose && cu.joints.has("head") ? (pose.joints.head ?? [0, 0, 0]) : null;
-    this.headRot = hj ? euler(hj[0] * DEG, hj[1] * DEG, hj[2] * DEG) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const tj = cu && pose && cu.joints.has("torso") ? (pose.joints.torso ?? [0, 0, 0]) : null;
-    this.torsoRot = tj ? euler(tj[0] * DEG, tj[1] * DEG, tj[2] * DEG) : null;
-    const customY = cu && pose && cu.usesY ? (pose.y ?? 0) : null;
-    // trzymanie narzędzia: ręka wyciągnięta do przodu (nie w pozach siedzenia i machania)
-    if (this.tool && a !== "seated" && a !== "sit" && a !== "wave" && a !== "drive" && a !== "skate") ease(L.ra, HOLD, 0, 20);
-    if (this.action) {
-      this.actionT += dt / ACTION_TIME[this.action];
-      const p = Math.min(1, this.actionT);
-      if (this.action === "swing") {
-        L.ra.rx = p < 0.35 ? HOLD + smooth(p / 0.35) * 1.3 : HOLD + 1.3 - smooth((p - 0.35) / 0.65) * 1.9;
-        brot += Math.sin(p * Math.PI) * -0.35;
-      } else if (this.action === "shoot") {
-        L.ra.rx = HOLD + (1 - p) * 0.35;
-      } else {
-        const k = Math.sin(p * Math.PI);
-        L.ra.rx = HOLD + k * 0.9;
-        L.ra.rz = k * 0.6;
-      }
-      if (this.actionT >= 1) this.action = null;
-    }
-    this.bodyY += (by - this.bodyY) * Math.min(1, dt * 12);
-    this.bodyRot += (brot - this.bodyRot) * Math.min(1, dt * 12);
-    this.bodyRx += (brx - this.bodyRx) * Math.min(1, dt * 10);
-    if (customY !== null) this.bodyY = customY;
+    this.rig = rigFrames(this.animator.update(dt, this.anim, !!this.tool));
   }
 
   draw() {
@@ -349,31 +235,33 @@ export class ApexAvatar {
     const s = this.scale;
     const flash = performance.now() < this.flashUntil;
     const tint = (c: Rgb): Rgb => (flash ? [Math.min(1, c[0] + 0.5), c[1] * 0.5, c[2] * 0.5] : c);
-    // obrót całego ciała: najpierw pochylenie (rx), potem obrót w poziomie
-    const root = this.torsoRot ? mul3(rotY(this.ry), this.torsoRot) : mul3(rotY(this.ry + this.bodyRot), rotX(this.bodyRx));
+    const g = this.rig;
+    const W = (f: PartFrame) => this.toWorld(f, this.ry);
+    /** punkt w układzie stóp postaci (model .glb) */
+    const bodyW = W(g.body);
     const place = (lx: number, ly: number, lz: number): V3 => {
-      const p: V3 = [lx * s, (ly + this.bodyY) * s, lz * s];
-      return [this.x + root[0] * p[0] + root[1] * p[1] + root[2] * p[2], this.y + root[3] * p[0] + root[4] * p[1] + root[5] * p[2], this.z + root[6] * p[0] + root[7] * p[1] + root[8] * p[2]];
+      const p = apply3(bodyW.rot, [lx * s, ly * s, lz * s]);
+      return [bodyW.pos[0] + p[0], bodyW.pos[1] + p[1], bodyW.pos[2] + p[2]];
     };
     const c = this.colors;
     const C = this.cloth;
     const fpv = this.firstPerson && !this.rag;
     const hidden = !!(this.modelDef?.hideBody && this.model) || (fpv && !!this.model);
-    let hr = mul3(root, this.headRot);
     const frames: Record<Joint, { rot: number[]; pos: V3 }> = {
-      head: { rot: hr, pos: place(0, 4.6, 0) },
-      torso: { rot: root, pos: place(0, 3, 0) },
-      leftArm: { rot: root, pos: [0, 0, 0] },
-      rightArm: { rot: root, pos: [0, 0, 0] },
-      leftLeg: { rot: root, pos: [0, 0, 0] },
-      rightLeg: { rot: root, pos: [0, 0, 0] },
+      head: W(g.head),
+      torso: W(g.torso),
+      leftArm: W(g.la),
+      rightArm: W(g.ra),
+      leftLeg: W(g.ll),
+      rightLeg: W(g.rl),
     };
     const rag = this.rag;
     if (rag) {
       frames.torso = { rot: rag.pieces.torso.R, pos: rag.pieces.torso.p };
       frames.head = { rot: rag.pieces.head.R, pos: rag.pieces.head.p };
-      hr = rag.pieces.head.R;
+      for (const [k, j] of [["la", "leftArm"], ["ra", "rightArm"], ["ll", "leftLeg"], ["rl", "rightLeg"]] as const) frames[j] = { rot: rag.pieces[k as Piece].R, pos: rag.pieces[k as Piece].p };
     }
+    const hr = frames.head.rot;
     if (!hidden) {
       r.drawBox("box", frames.torso.rot, frames.torso.pos, [2 * s, 2 * s, s], tint(C.torso ? [1, 1, 1] : c.torso), 1, 0, C.torso, -2);
       if (!fpv) r.drawBox("box", hr, frames.head.pos, [1.2 * s, 1.2 * s, 1.2 * s], tint(c.head));
@@ -381,22 +269,8 @@ export class ApexAvatar {
         const fo = apply3(hr, [0, 0, -0.61 * s]);
         r.drawDecal(this.face, hr, [frames.head.pos[0] + fo[0], frames.head.pos[1] + fo[1], frames.head.pos[2] + fo[2]], 1.1 * s, 1.1 * s);
       }
-    }
-    for (const [k, col, j] of [["la", c.arms, "leftArm"], ["ra", c.arms, "rightArm"], ["ll", c.legs, "leftLeg"], ["rl", c.legs, "rightLeg"]] as const) {
-      const l = this.limbs[k];
-      const lr = euler(l.rx, l.ry, l.rz);
-      let rot = mul3(root, lr);
-      // środek kończyny: staw + obrót * (0, -1, 0)
-      const off: V3 = [lr[1] * -1, lr[4] * -1, lr[7] * -1];
-      const ct = k === "la" || k === "ra" ? C.arms : C.legs;
-      let pos = place(l.x + off[0], l.y + off[1], off[2]);
-      if (rag) {
-        const pc = rag.pieces[k as Piece];
-        rot = pc.R;
-        pos = pc.p;
-      }
-      frames[j] = { rot, pos };
-      if (!hidden) r.drawBox("box", rot, pos, [s, 2 * s, s], tint(ct ? [1, 1, 1] : col), 1, 0, ct, -3);
+      for (const [col, j, ct] of [[c.arms, "leftArm", C.arms], [c.arms, "rightArm", C.arms], [c.legs, "leftLeg", C.legs], [c.legs, "rightLeg", C.legs]] as const)
+        r.drawBox("box", frames[j].rot, frames[j].pos, [s, 2 * s, s], tint(ct ? [1, 1, 1] : col), 1, 0, ct, -3);
     }
     if (!hidden) {
       if (!fpv) this.wear?.draw(r, { headRot: hr, headPos: frames.head.pos, torsoRot: frames.torso.rot, torsoPos: frames.torso.pos, s, tint, time: this.t });
@@ -410,10 +284,10 @@ export class ApexAvatar {
     const md = this.modelDef, mdl = this.model;
     if (md && mdl) {
       // model .glb: doczepiony do tułowia, przesunięty / obrócony / przeskalowany wg ustawień postaci
-      const mr = mul3(root, rotY(md.ry * DEG));
+      const mr = mul3(bodyW.rot, rotY(md.ry * DEG));
       const base = place(md.x, md.y, md.z);
       const k = md.scale * s;
-      const an = this.animator;
+      const an = this.glbAnim;
       mdl.glb.prims.forEach((p, i) => {
         if (p.skinned && an) {
           // siatka ze skórą: macierz modelu (obrót * skala, położenie) i macierze kości

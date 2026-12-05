@@ -2,8 +2,8 @@
 import type { Avatar } from "../../../shared/types.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { MAT, rgb, type Renderer } from "./renderer.ts";
-import { buildBack, buildHat, buildNeck } from "./wearables.ts";
-import { buildHair } from "./hair.ts";
+import { buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
+import { buildHair, hairFit } from "./hair.ts";
 import { Mesh, Scene, StandardMaterial, TransformNode } from "./sceneShim.ts";
 
 const scene = new Scene();
@@ -27,9 +27,11 @@ export class Wear {
   constructor(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor">) {
     const head = new TransformNode("head");
     const torso = new TransformNode("torso");
-    if (a.hair && a.hair !== "none") this.nodes.push({ node: buildHair(scene, a.hair, a.hairColor ?? "#4a2f1b", head as never, mat as never, !!a.hat && a.hat !== "none") as TransformNode, at: "head" });
+    // najpierw włosy (czapka ścina je albo dopasowuje się do ich wymiarów)
+    const hair = a.hair && a.hair !== "none" ? (buildHair(scene, a.hair, a.hairColor ?? "#4a2f1b", head as never, mat as never, hatHairCut(a.hat)) as TransformNode) : null;
+    if (hair) this.nodes.push({ node: hair, at: "head" });
     if (a.hat && a.hat !== "none") {
-      const h = buildHat(scene, a.hat, head as never, mat as never);
+      const h = buildHat(scene, a.hat, head as never, mat as never, hairFit(hair as never));
       this.nodes.push({ node: h.node as TransformNode, at: "head" });
       if (h.spin) this.spins.push(h.spin as Mesh);
     }

@@ -4,6 +4,7 @@ import { REPORT_REASONS } from "../../../shared/types.ts";
 import { safety, type BlockedUser } from "../safety.ts";
 import { h, modal, toast } from "../ui/dom.ts";
 import type { GameConnection } from "./connection.ts";
+import { icon } from "../ui/icons.ts";
 
 export interface GamePlayer {
   sid: string;
@@ -17,7 +18,7 @@ export function openGameReport(conn: GameConnection, p: GamePlayer, voice = fals
   const text = h("textarea", { rows: 3, maxLength: 300, placeholder: voice ? "Co mówił(a) na czacie głosowym?" : "Co się stało? (nieobowiązkowe)" });
   const block = h("input", { type: "checkbox", checked: true });
   const close = modal(
-    `🚩 Zgłoś gracza: ${p.username}`,
+    `Zgłoś gracza: ${p.username}`,
     h(
       "div",
       { class: "form" },
@@ -47,7 +48,7 @@ export function openGameReport(conn: GameConnection, p: GamePlayer, voice = fals
 }
 
 export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myName = "") {
-  const button = h("button", { class: "hud-btn", title: "Gracze na serwerze" }, "👥");
+  const button = h("button", { class: "hud-btn", title: "Gracze na serwerze" }, icon("users", 20));
   button.addEventListener("click", () => open());
   // administracja gry (właściciel, współtwórcy, moderatorzy): serwer sam włącza ten tryb
   let admin = false;
@@ -56,7 +57,7 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
     if (m?.on) {
       admin = true;
       tools = m.tools ?? [];
-      button.textContent = "👥🛡️";
+      button.replaceChildren(icon("users", 20), icon("shield", 14));
       button.title = "Gracze i administracja gry";
     }
   });
@@ -80,7 +81,7 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
   /** menu narzędzi: wybór narzędzia dla gracza (albo wszystkich) */
   const pickTool = (title: string): Promise<string | null> =>
     new Promise((resolve) => {
-      const sel = h("select", { class: "input" }, h("option", { value: "*" }, "⭐ Wszystkie narzędzia"), ...tools.map((t) => h("option", { value: t }, t))) as HTMLSelectElement;
+      const sel = h("select", { class: "input" }, h("option", { value: "*" }, "Wszystkie narzędzia"), ...tools.map((t) => h("option", { value: t }, t))) as HTMLSelectElement;
       let done = false;
       const fin = (v: string | null) => {
         if (done) return;
@@ -94,7 +95,7 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
       ]);
     });
   async function adminDialog(p: GamePlayer, ban: boolean) {
-    const reason = await askText(ban ? `⛔ Ban w tej grze: ${p.username}` : `👢 Wyrzuć: ${p.username}`, "Powód (zobaczy go gracz)");
+    const reason = await askText(ban ? `Ban w tej grze: ${p.username}` : `Wyrzuć: ${p.username}`, "Powód (zobaczy go gracz)");
     if (reason === null) return;
     if (!ban) return gadmin({ action: "kick", sid: p.sid, reason });
     const minutes = await askText("Na ile minut? (0 = na zawsze)", "Minuty", "60");
@@ -103,7 +104,7 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
   }
   function openBans() {
     const body = h("div", { class: "players-list" }, h("p", { class: "muted" }, "Wczytuję…"));
-    const close = modal("⛔ Zbanowani w tej grze", body);
+    const close = modal("Zbanowani w tej grze", body);
     conn.onMessage("gbans", (list: { username: string; until: number; reason: string; byName: string }[]) => {
       body.replaceChildren(
         ...(list.length
@@ -126,7 +127,7 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
   );
   conn.onMessage("blocked", (m: { blocked: BlockedUser[] }) => {
     safety.set({ blocked: m.blocked });
-    toast("🚫 Zablokowano - nie zobaczysz wiadomości tej osoby i nie usłyszysz jej głosu", "good");
+    toast("Zablokowano - nie zobaczysz wiadomości tej osoby i nie usłyszysz jej głosu", "good");
   });
   conn.onMessage("befriended", (m: { text: string; ok: boolean }) => toast(m.text, m.ok ? "good" : "error"));
 
@@ -141,16 +142,16 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
               h(
                 "div",
                 { class: "players-admin" },
-                h("b", null, "🛡️ Administracja gry"),
+                h("b", null, icon("shield", 16), "Administracja gry"),
                 h(
                   "div",
                   { class: "players-actions" },
-                  h("button", { class: "btn small", onClick: async () => { const t = await pickTool("🎁 Daj sobie narzędzie"); if (t) gadmin({ action: "give", sid: "me", tool: t }); } }, "🎁 Daj sobie narzędzie"),
-                  h("button", { class: "btn small", onClick: async () => { const t = await askText("📣 Ogłoszenie dla wszystkich", "Tekst"); if (t) gadmin({ action: "announce", text: t }); } }, "📣 Ogłoszenie"),
-                  h("button", { class: "btn small", onClick: openBans }, "⛔ Zbanowani"),
-                  h("button", { class: "btn small danger", onClick: () => { close(); gadmin({ action: "chaos", on: true }); } }, "💥 Włącz chaos"),
-                  h("button", { class: "btn small", onClick: () => { close(); gadmin({ action: "chaos", on: false }); } }, "🧹 Wyłącz chaos"),
-                  h("button", { class: "btn small danger", onClick: () => { close(); gadmin({ action: "restart" }); } }, "🔄 Restart serwera"),
+                  h("button", { class: "btn small", onClick: async () => { const t = await pickTool("Daj sobie narzędzie"); if (t) gadmin({ action: "give", sid: "me", tool: t }); } }, "Daj sobie narzędzie"),
+                  h("button", { class: "btn small", onClick: async () => { const t = await askText("Ogłoszenie dla wszystkich", "Tekst"); if (t) gadmin({ action: "announce", text: t }); } }, "Ogłoszenie"),
+                  h("button", { class: "btn small", onClick: openBans }, "Zbanowani"),
+                  h("button", { class: "btn small danger", onClick: () => { close(); gadmin({ action: "chaos", on: true }); } }, "Włącz chaos"),
+                  h("button", { class: "btn small", onClick: () => { close(); gadmin({ action: "chaos", on: false }); } }, "Wyłącz chaos"),
+                  h("button", { class: "btn small danger", onClick: () => { close(); gadmin({ action: "restart" }); } }, "Restart serwera"),
                 ),
               ),
             ]
@@ -161,19 +162,19 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
               return h(
                 "div",
                 { class: "players-row" },
-                h("b", null, (blocked ? "🚫 " : "") + p.username),
+                h("b", null, blocked ? icon("ban", 14) : null, p.username),
                 h(
                   "div",
                   { class: "players-actions" },
-                  blocked ? "" : h("button", { class: "btn small", title: "Zaproś do znajomych", onClick: () => conn.send("befriend", { sid: p.sid }) }, "➕"),
+                  blocked ? "" : h("button", { class: "btn small", title: "Zaproś do znajomych", onClick: () => conn.send("befriend", { sid: p.sid }) }, icon("userPlus", 16)),
                   blocked
                     ? h("span", { class: "muted small" }, "zablokowany")
-                    : h("button", { class: "btn small", title: "Zablokuj", onClick: () => (conn.send("block", { sid: p.sid }), setTimeout(render, 400)) }, "🚫"),
-                  h("button", { class: "btn small danger", title: "Zgłoś", onClick: () => (close(), openGameReport(conn, p)) }, "🚩"),
-                  admin ? h("button", { class: "btn small", title: "Daj narzędzie", onClick: async () => { const t = await pickTool(`🎁 Narzędzie dla: ${p.username}`); if (t) gadmin({ action: "give", sid: p.sid, tool: t }); } }, "🎁") : "",
-                  admin ? h("button", { class: "btn small", title: "Zabierz narzędzia", onClick: () => gadmin({ action: "take", sid: p.sid, tool: "*" }) }, "🧹") : "",
-                  admin ? h("button", { class: "btn small danger", title: "Wyrzuć z gry", onClick: () => (close(), void adminDialog(p, false)) }, "👢") : "",
-                  admin ? h("button", { class: "btn small danger", title: "Zbanuj w tej grze", onClick: () => (close(), void adminDialog(p, true)) }, "⛔") : "",
+                    : h("button", { class: "btn small", title: "Zablokuj", onClick: () => (conn.send("block", { sid: p.sid }), setTimeout(render, 400)) }, icon("ban", 16)),
+                  h("button", { class: "btn small danger", title: "Zgłoś", onClick: () => (close(), openGameReport(conn, p)) }, icon("flag", 16)),
+                  admin ? h("button", { class: "btn small", title: "Daj narzędzie", onClick: async () => { const t = await pickTool(`Narzędzie dla: ${p.username}`); if (t) gadmin({ action: "give", sid: p.sid, tool: t }); } }, icon("gift", 16)) : "",
+                  admin ? h("button", { class: "btn small", title: "Zabierz narzędzia", onClick: () => gadmin({ action: "take", sid: p.sid, tool: "*" }) }, icon("eraser", 16)) : "",
+                  admin ? h("button", { class: "btn small danger", title: "Wyrzuć z gry", onClick: () => (close(), void adminDialog(p, false)) }, icon("userX", 16)) : "",
+                  admin ? h("button", { class: "btn small danger", title: "Zbanuj w tej grze", onClick: () => (close(), void adminDialog(p, true)) }, icon("shield", 16)) : "",
                 ),
               );
             })
@@ -181,7 +182,7 @@ export function playersPanel(conn: GameConnection, list: () => GamePlayer[], myN
       );
     };
     render();
-    const close = modal("👥 Gracze na serwerze", h("div", null, h("p", { class: "muted", style: "margin:0 0 8px;font-size:13px" }, "➕ znajomy · 🚫 zablokuj · 🚩 zgłoś"), body));
+    const close = modal("Gracze na serwerze", h("div", null, h("div", { class: "players-legend" }, h("span", null, icon("userPlus", 14), "znajomy"), h("span", null, icon("ban", 14), "zablokuj"), h("span", null, icon("flag", 14), "zgłoś")), body));
   }
 
   void myName;

@@ -1,4 +1,5 @@
 // Edytor sklepu gry (w Ustawieniach gry) - wspólny dla Studia 3D i 2D.
+import { ic } from "./glyphs.ts";
 import { CREATOR_SHARE, GENRES, MAX_PRODUCT_PRICE, creatorCut, type ProductDef } from "../../../shared/types.ts";
 import { h } from "../ui/dom.ts";
 
@@ -34,7 +35,7 @@ export function productEditor(initial: ProductDef[] | undefined) {
         return h(
           "div",
           { class: "badge-edit-row" },
-          h("div", { class: "badge-edit-top" }, icon, name, h("button", { class: "btn small danger", title: "Usuń", onClick: () => (list.splice(i, 1), render()) }, "✕")),
+          h("div", { class: "badge-edit-top" }, icon, name, h("button", { class: "btn small danger", title: "Usuń", onClick: () => (list.splice(i, 1), render()) }, ic("close"))),
           desc,
           h("div", { class: "badge-edit-top" }, kind, h("label", { class: "badge-edit-reward" }, "🪙", price)),
           cut,
@@ -63,7 +64,7 @@ export function productEditor(initial: ProductDef[] | undefined) {
       h(
         "p",
         { class: "muted", style: "font-size:12px;margin:0 0 6px" },
-        `Gracze kupują w grze przyciskiem 🛒 albo gdy skrypt pokaże okienko. Dostajesz ${Math.round(CREATOR_SHARE * 100)}% ceny. Ty kupujesz za darmo (do testów).`,
+        `Gracze kupują w grze przyciskiem sklepu albo gdy skrypt pokaże okienko. Dostajesz ${Math.round(CREATOR_SHARE * 100)}% ceny. Ty kupujesz za darmo (do testów).`,
       ),
       box,
     ),
@@ -71,7 +72,7 @@ export function productEditor(initial: ProductDef[] | undefined) {
   };
 }
 
-const cutText = (price: number) => `Dostaniesz ${creatorCut(price)} 🪙 z każdej sprzedaży`;
+const cutText = (price: number) => `Dostaniesz ${creatorCut(price)} monet z każdej sprzedaży`;
 const usage = (p: ProductDef) =>
   p.kind === "pass"
     ? `promptPurchase(player, "${p.name || "Nazwa"}")  ·  ownsProduct(player, "${p.name || "Nazwa"}")`

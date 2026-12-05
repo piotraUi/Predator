@@ -1,7 +1,9 @@
 // GUI gry na ekranie gracza (2D i 3D) - ta sama warstwa rysuje też podgląd w edytorze GUI w Studio.
 // Pozycje w procentach, a wielkość napisów rośnie razem z ekranem (wzorzec: 1280x720).
-import type { GuiDef, GuiEl } from "../../../shared/gui.ts";
+import { applyGuiProps, type GuiDef, type GuiEl, type GuiProps } from "../../../shared/gui.ts";
+import type { UiNode } from "../../../shared/scripting/objects.ts";
 import { h } from "./dom.ts";
+import { UiTreeView } from "./uiTree.ts";
 
 const hexA = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1), 16);
@@ -84,7 +86,10 @@ export class GuiOverlay {
   private open = new Set<string>();
   private text: Record<string, string> = {};
   private where = "";
+  private props: Record<string, GuiProps> = {};
   private ro: ResizeObserver;
+  /** GUI tworzone przez skrypty serwera (Instance.new) */
+  private scriptUi: UiTreeView;
 
   constructor(
     parent: HTMLElement,
@@ -92,6 +97,7 @@ export class GuiOverlay {
     private onClick: (gui: string, el: string) => void,
   ) {
     parent.append(this.el);
+    this.scriptUi = new UiTreeView(parent, (id, event, text) => this.onClick("@ui", JSON.stringify([id, event, text ?? ""])));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.el);
     this.resize();
@@ -109,7 +115,9 @@ export class GuiOverlay {
     this.render();
   }
 
-  setState(m: { open?: string[]; text?: Record<string, string> }) {
+  setState(m: { open?: string[]; text?: Record<string, string>; ui?: UiNode[]; props?: Record<string, GuiProps> }) {
+    this.props = m.props ?? {};
+    if (m.ui) this.scriptUi.update(m.ui);
     this.open = new Set(m.open ?? []);
     this.text = m.text ?? {};
     this.render();
@@ -140,7 +148,9 @@ export class GuiOverlay {
   }
 
   private visible() {
-    return this.guis.filter((g) => this.open.has(g.id) && (!g.where || g.where === this.where));
+    return this.guis
+      .filter((g) => this.open.has(g.id) && (!g.where || g.where === this.where))
+      .map((g) => ({ ...g, elements: g.elements.flatMap((e) => applyGuiProps(e, this.props[g.id + "/" + e.id]) ?? []) }));
   }
 
   private render() {
@@ -165,6 +175,7 @@ export class GuiOverlay {
 
   dispose() {
     this.ro.disconnect();
+    this.scriptUi.dispose();
     this.el.remove();
   }
 }

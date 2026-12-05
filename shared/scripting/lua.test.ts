@@ -142,3 +142,19 @@ test("postacie, animacje i niebo", () => {
   assert.deepEqual(log, ["char:a:Zombie", "anim:a:Taniec", "stop:a", "char:a:", "npc:Barista:Machanie", "sky:#102040"]);
   e.close();
 });
+
+test("tabele przechodzą między Lua a JS w obie strony", () => {
+  const { host, log } = makeHost();
+  const engine = new LuaEngine(host);
+  const got: unknown[] = [];
+  engine.defineFunctions({
+    put: (v) => void got.push(v),
+    give: () => ({ name: "Miecz", stats: [1, 2, 3] }),
+  });
+  engine.runScript("t", `put({ a = 1, list = { "x", "y" } }) local g = give() print(g.name, #g.stats, g.stats[3])`);
+  assert.deepEqual(got, [{ a: 1, list: ["x", "y"] }]);
+  assert.ok(log.includes("log:Miecz 3 3"), log.join("|"));
+  engine.runScript("pętla", `local t = {} t.self = t put(t)`);
+  assert.ok(log.some((l) => l.startsWith("err:") && l.includes("za głęboka")), log.join("|"));
+  engine.close();
+});

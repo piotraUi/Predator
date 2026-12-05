@@ -78,7 +78,7 @@ export function authScreen(root: HTMLElement, p: { unreachable?: boolean } | und
           : await api.register(user.value.trim(), pass.value);
       setToken(res.token);
       session.set(res.user);
-      if (mode === "register") toast("Witaj w Predatorze! Na start dostajesz 50 🪙", "good");
+      if (mode === "register") toast("Witaj w Predatorze! Na start dostajesz 50 monet", "good");
       go("home");
     } catch (e) {
       err.textContent = (e as Error).message;
@@ -99,7 +99,7 @@ export function authScreen(root: HTMLElement, p: { unreachable?: boolean } | und
     const pong = await pingServer(url, 4000);
     if (disposed) return;
     if (pong) {
-      setStatus("ok", "✅ Połączono z serwerem " + url.replace(/^https?:\/\//, ""));
+      setStatus("ok", "Połączono z serwerem " + url.replace(/^https?:\/\//, ""));
       // był zalogowany wcześniej - wchodzi sam
       if (getToken()) {
         try {
@@ -117,7 +117,7 @@ export function authScreen(root: HTMLElement, p: { unreachable?: boolean } | und
     }
     showServer = true;
     renderServer();
-    setStatus("bad", `❌ Nie można połączyć z serwerem ${url.replace(/^https?:\/\//, "")}. Wpisz inny adres albo poczekaj - próbuję ponownie…`);
+    setStatus("bad", `Nie można połączyć z serwerem ${url.replace(/^https?:\/\//, "")}. Wpisz inny adres albo poczekaj - próbuję ponownie…`);
     timer = window.setTimeout(check, 5000);
   }
   // zmiana adresu = od razu nowa próba
@@ -125,12 +125,12 @@ export function authScreen(root: HTMLElement, p: { unreachable?: boolean } | und
     if (!server.value.trim()) return;
     setServerUrl(server.value);
     clearTimeout(timer);
-    setStatus("wait", "⏳ Łączę z " + server.value.trim() + "…");
+    setStatus("wait", "Łączę z " + server.value.trim() + "…");
     void check();
   });
   if (needsServerAddress) {
-    setStatus("wait", "⏳ Łączę z serwerem…");
-    if (getServerUrl() === DEFAULT_SERVER && !p?.unreachable) setStatus("wait", "⏳ Łączę z serwerem Predator…");
+    setStatus("wait", "Łączę z serwerem…");
+    if (getServerUrl() === DEFAULT_SERVER && !p?.unreachable) setStatus("wait", "Łączę z serwerem Predator…");
     void check();
   }
 

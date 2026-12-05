@@ -287,7 +287,8 @@ export interface Place3D {
   gui?: boolean;
 }
 
-/** Dźwięk w grze 3D: plik w danych gry (data URL) albo na serwerze (/game-assets/...) */
+/** Dźwięk w grze 3D: plik w danych gry (data URL), na serwerze (/game-assets/...)
+ *  albo utwór z wbudowanej biblioteki muzyki (/music/..., shared/music.ts) */
 export interface WorldSound {
   id: string;
   name: string;

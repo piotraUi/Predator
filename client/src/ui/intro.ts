@@ -2,6 +2,7 @@
 // Plik trailera i jego numer wersji daje serwer (/api/app-info), admin podmienia go w panelu.
 import { getServerUrl } from "../api.ts";
 import { h } from "./dom.ts";
+import { icon } from "./icons.ts";
 
 export interface AppInfo {
   trailer: { size: number; id: string } | null;
@@ -38,7 +39,7 @@ export async function showTrailerOnce(): Promise<void> {
   if (!id || read() === id) return;
   await new Promise<void>((resolve) => {
     const video = h("video", { class: "intro-video", playsinline: true, preload: "auto", src: `${getServerUrl()}/media/trailer.mp4?v=${id}` }) as HTMLVideoElement;
-    const hint = h("div", { class: "intro-hint hidden" }, "🔇 Dotknij ekranu, żeby włączyć dźwięk");
+    const hint = h("div", { class: "intro-hint hidden" }, icon("mute", 18), "Dotknij ekranu, żeby włączyć dźwięk");
     let done = false;
     const finish = () => {
       if (done) return;
@@ -55,7 +56,7 @@ export async function showTrailerOnce(): Promise<void> {
         resolve();
       }, 350);
     };
-    const skip = h("button", { class: "intro-skip", onClick: finish }, "Pomiń ▸");
+    const skip = h("button", { class: "intro-skip", onClick: finish }, "Pomiń", icon("chevronRight", 16));
     const box = h("div", { class: "intro" }, video, hint, skip);
     document.body.append(box);
     video.addEventListener("ended", finish);
@@ -98,7 +99,7 @@ export async function showDownloadBanner() {
   const bar = h(
     "div",
     { class: "dl-banner" },
-    h("span", { class: "dl-text" }, kind === "apk" ? "📱 Predator jest też aplikacją na Androida" : "🖥 Predator jest też aplikacją na komputer"),
+    h("span", { class: "dl-text" }, icon(kind === "apk" ? "phone" : "monitor", 18), kind === "apk" ? "Predator jest też aplikacją na Androida" : "Predator jest też aplikacją na komputer"),
     h("a", { class: "btn primary small", href: `${getServerUrl()}/download/${kind === "apk" ? "predator.apk" : "predator-setup.exe"}`, download: "" }, `Pobierz (${mb} MB)`),
     h(
       "button",
@@ -114,7 +115,7 @@ export async function showDownloadBanner() {
           }
         },
       },
-      "✕",
+      icon("close", 16),
     ),
   );
   document.body.append(bar);

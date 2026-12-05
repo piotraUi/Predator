@@ -72,12 +72,12 @@ function privacySection() {
       return h("label", null, label, s);
     };
     box.replaceChildren(
-      h("div", { class: "prop-group" }, "🔒 Prywatność"),
+      h("div", { class: "prop-group" }, "Prywatność"),
       sel("friendRequests", "Kto może zapraszać mnie do znajomych", [["all", "Wszyscy"], ["none", "Nikt"]]),
       sel("messages", "Kto może do mnie pisać", [["friends", "Znajomi"], ["none", "Nikt"]]),
       sel("invites", "Kto może zapraszać mnie do gier", [["friends", "Znajomi"], ["none", "Nikt"]]),
       sel("showPlaying", "Kto widzi, w co gram (i może dołączyć)", [["friends", "Znajomi"], ["none", "Nikt"]]),
-      h("div", { class: "prop-group" }, `🚫 Zablokowani (${safety.blocked.length})`),
+      h("div", { class: "prop-group" }, `Zablokowani (${safety.blocked.length})`),
       safety.blocked.length
         ? h(
             "div",
@@ -91,7 +91,7 @@ function privacySection() {
               ),
             ),
           )
-        : h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Nikogo nie blokujesz. Zablokować można na profilu gracza albo w grze (👥)."),
+        : h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Nikogo nie blokujesz. Zablokować można na profilu gracza albo w grze (lista graczy)."),
     );
   };
   render();
@@ -108,7 +108,7 @@ export function themePicker(onPick?: () => void) {
     box.replaceChildren(
       ...(
         [
-          ["predator", "Oryginalny Predator", "Ciemny, kolorowy, z dużymi przyciskami"],
+          ["predator", "Oryginalny Predator", "Ciemny, płaski, z czerwonym akcentem"],
           ["roblox", "Jak Roblox Studio", "Szary, z kartami wstążki, Eksploratorem i Właściwościami po prawej"],
         ] as const
       ).map(([id, name, desc]) =>

@@ -1,5 +1,6 @@
 // Okienko z pytaniem od skryptu (prompt) - gry 2D i 3D. Odpowiedź trafia do onAnswer w skryptach.
 import { h } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
 
 export interface PromptMsg {
   id: string;
@@ -35,10 +36,10 @@ export function promptBox(wrap: HTMLElement, send: (id: string, text: string) =>
       h(
         "div",
         { class: "prompt-row" },
-        m.speak && speak ? h("button", { class: "btn", title: "Posłuchaj jeszcze raz", onClick: () => speak(m.speak!, m.lang) }, "🔊") : "",
+        m.speak && speak ? h("button", { class: "btn", title: "Posłuchaj jeszcze raz", onClick: () => speak(m.speak!, m.lang) }, icon("sound", 18)) : "",
         input,
         h("button", { class: "btn primary", onClick: ok }, "OK"),
-        h("button", { class: "btn", title: "Zamknij", onClick: () => box.classList.add("hidden") }, "✕"),
+        h("button", { class: "btn", title: "Zamknij", onClick: () => box.classList.add("hidden") }, icon("close", 18)),
       ),
     );
     box.classList.remove("hidden");

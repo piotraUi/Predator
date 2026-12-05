@@ -1,4 +1,5 @@
 // Mini-pomocnik do budowania HTML bez frameworka.
+import { icon } from "./icons.ts";
 
 type Child = Node | string | number | null | undefined | false;
 type Props = Record<string, unknown> & { class?: string; style?: string };
@@ -49,7 +50,7 @@ export function modal(title: string, body: Node, actions: { label: string; kind?
     h(
       "div",
       { class: "modal" },
-      h("div", { class: "modal-head" }, h("h2", null, title), h("button", { class: "icon-btn", onClick: close }, "✕")),
+      h("div", { class: "modal-head" }, h("h2", null, title), h("button", { class: "icon-btn", title: "Zamknij", onClick: close }, icon("close", 18))),
       h("div", { class: "modal-body" }, body),
       actions.length
         ? h(

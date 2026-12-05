@@ -2,19 +2,19 @@
 import type { Emote } from "../../../shared/types.ts";
 
 export const EMOTE_LABELS: Record<Emote, string> = {
-  wave: "👋 Machaj",
-  dance: "💃 Tańcz",
-  cheer: "🙌 Wiwatuj",
-  point: "👉 Wskaż",
-  sit: "🪑 Usiądź",
-  flip: "🤸 Salto",
-  spin: "🌀 Bączek",
-  clap: "👏 Oklaski",
-  robotdance: "🤖 Robot",
-  floss: "🕺 Floss",
-  bow: "🙇 Ukłon",
-  jumpjacks: "🤾 Pajacyki",
-  zombie: "🧟 Zombie",
+  wave: "Machaj",
+  dance: "Tańcz",
+  cheer: "Wiwatuj",
+  point: "Wskaż",
+  sit: "Usiądź",
+  flip: "Salto",
+  spin: "Bączek",
+  clap: "Oklaski",
+  robotdance: "Robot",
+  floss: "Floss",
+  bow: "Ukłon",
+  jumpjacks: "Pajacyki",
+  zombie: "Zombie",
 };
 /** komendy czatu: /e taniec, /e dance ... */
 export const EMOTE_ALIASES: Record<string, Emote> = {

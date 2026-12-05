@@ -5,6 +5,7 @@ import { buildHtmlFrame, HTML_ALLOW, HTML_SANDBOX } from "../../../shared/htmlGa
 import { api } from "../api.ts";
 import { session } from "../state.ts";
 import { h, toast } from "../ui/dom.ts";
+import { icon } from "../ui/icons.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
 
@@ -41,18 +42,18 @@ export function htmlPlayScreen(root: HTMLElement, params: HtmlPlayParams, go: Go
     const warn = h(
       "div",
       { class: "html-warn" },
-      h("span", { class: "html-tag" }, "🌐 Gra HTML"),
+      h("span", { class: "html-tag" }, icon("globe", 12), "Gra HTML"),
       h("span", null, "To strona internetowa w ramce, a nie gra Predatora. Nie wpisuj w niej haseł ani danych osobowych."),
-      h("button", { class: "icon-btn", title: "Ukryj", onClick: () => warn.remove() }, "✕"),
+      h("button", { class: "icon-btn", title: "Ukryj", onClick: () => warn.remove() }, icon("close", 16)),
     );
     const bar = h(
       "div",
       { class: "html-bar" },
-      h("button", { class: "hud-btn", title: "Wyjdź z gry", onClick: back }, "←"),
+      h("button", { class: "hud-btn", title: "Wyjdź z gry", onClick: back }, icon("back", 20)),
       h("div", { class: "hud-title" }, name),
-      h("button", { class: "hud-btn", title: "Zagraj od nowa", onClick: () => frame && (frame.srcdoc = frame.srcdoc) }, "↻"),
-      h("button", { class: "hud-btn", title: "Pełny ekran", onClick: () => frame?.requestFullscreen?.().catch(() => toast("Pełny ekran nie jest dostępny", "info")) }, "⛶"),
-      worldId && session.user ? h("button", { class: "hud-btn", title: "Zgłoś grę", onClick: async () => (await import("../ui/social.ts")).reportDialog("world", worldId, name) }, "⚑") : null,
+      h("button", { class: "hud-btn", title: "Zagraj od nowa", onClick: () => frame && (frame.srcdoc = frame.srcdoc) }, icon("rotate", 18)),
+      h("button", { class: "hud-btn", title: "Pełny ekran", onClick: () => frame?.requestFullscreen?.().catch(() => toast("Pełny ekran nie jest dostępny", "info")) }, icon("frame", 18)),
+      worldId && session.user ? h("button", { class: "hud-btn", title: "Zgłoś grę", onClick: async () => (await import("../ui/social.ts")).reportDialog("world", worldId, name) }, icon("flag", 18)) : null,
     );
     wrap.append(bar, warn, frame);
     // klawisze i pad od razu trafiają do gry

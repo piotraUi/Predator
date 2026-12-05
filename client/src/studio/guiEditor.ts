@@ -1,5 +1,6 @@
 // Edytor GUI (Studio 2D i 3D): okienka, napisy, przyciski i obrazki na ekranie gracza.
 // Podgląd ekranu 16:9 - elementy przeciąga się myszką / palcem, róg zmienia rozmiar.
+import { ic } from "./glyphs.ts";
 import { guiTemplate, MAX_GUI_ELEMENTS, MAX_GUI_IMAGE, MAX_GUIS, newGuiId, type GuiActionType, type GuiDef, type GuiEl } from "../../../shared/gui.ts";
 import { pickFiles } from "../files.ts";
 import { guiScale, renderGuiEl } from "../ui/guiOverlay.ts";
@@ -20,7 +21,7 @@ export interface GuiEditorOpts {
   onClose?: () => void;
 }
 
-const KIND_LABELS: Record<GuiEl["type"], string> = { text: "🔤 Napis", button: "🔘 Przycisk", frame: "▭ Ramka", image: "🖼 Obrazek" };
+const KIND_LABELS: Record<GuiEl["type"], string> = { text: "Napis", button: "Przycisk", frame: "Ramka", image: "Obrazek" };
 
 /** obrazek z dysku jako data URL (zmniejszony, żeby zmieścił się w grze) */
 async function pickGuiImage(): Promise<string | null> {
@@ -70,7 +71,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
     h(
       "div",
       { class: "script-top" },
-      h("b", null, "🪟 Edytor GUI"),
+      h("b", null, ic("window", 14), "Edytor GUI"),
       h("span", { class: "muted ge-tip" }, "Przeciągnij element, róg zmienia rozmiar. Skrypty: showGui, hideGui, setGuiText, onGuiClick."),
       h("button", { class: "btn primary", style: "margin-left:auto", onClick: close }, "Gotowe"),
     ),
@@ -98,7 +99,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
             h(
               "button",
               { class: "tree-item " + (g === gui ? "active" : ""), onClick: () => ((gui = g), (sel = null), renderAll()) },
-              h("span", { class: "tree-icon" }, g.modal ? "🪟" : "▭"),
+              h("span", { class: "tree-icon" }, g.modal ? ic("window") : ic("rect")),
               g.name,
               g.open ? h("span", { class: "tree-kind" }, "od startu") : "",
             ),
@@ -121,7 +122,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
       renderAll();
       dlg.remove();
     };
-    const opt = (icon: string, title: string, desc: string, fn: () => void) =>
+    const opt = (icon: Node, title: string, desc: string, fn: () => void) =>
       h("button", { class: "ge-template", onClick: fn }, h("span", { class: "ge-tic" }, icon), h("b", null, title), h("span", null, desc));
     const dlg = h(
       "div",
@@ -129,14 +130,14 @@ export function openGuiEditor(o: GuiEditorOpts) {
       h(
         "div",
         { class: "modal" },
-        h("div", { class: "modal-head" }, h("h2", null, "Nowe GUI"), h("button", { class: "icon-btn", onClick: () => dlg.remove() }, "✕")),
+        h("div", { class: "modal-head" }, h("h2", null, "Nowe GUI"), h("button", { class: "icon-btn", onClick: () => dlg.remove() }, ic("close"))),
         h(
           "div",
           { class: "modal-body ge-templates" },
-          opt("🎮", "Menu gry", "Tytuł i przycisk Graj - widoczne od startu", () => pick("menu", "Menu")),
-          opt("🪟", "Okienko", "Tytuł, tekst i przycisk OK (pokazujesz skryptem)", () => pick("window", "Okienko")),
-          opt("⭐", "Licznik w rogu", "Napis zmieniany skryptem (setGuiText)", () => pick("counter", "Licznik")),
-          opt("▭", "Puste", "Sam ułożysz elementy", () => pick("empty", "GUI")),
+          opt(ic("play"), "Menu gry", "Tytuł i przycisk Graj - widoczne od startu", () => pick("menu", "Menu")),
+          opt(ic("window"), "Okienko", "Tytuł, tekst i przycisk OK (pokazujesz skryptem)", () => pick("window", "Okienko")),
+          opt(ic("star"), "Licznik w rogu", "Napis zmieniany skryptem (setGuiText)", () => pick("counter", "Licznik")),
+          opt(ic("rect"), "Puste", "Sam ułożysz elementy", () => pick("empty", "GUI")),
         ),
       ),
     );
@@ -189,7 +190,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
               renderAll();
             },
           },
-          "⧉ Kopia",
+          ic("copy", 14), "Kopia",
         ),
         h(
           "button",
@@ -204,7 +205,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
               renderAll();
             },
           },
-          "🗑 Usuń GUI",
+          ic("trash", 14), "Usuń GUI",
         ),
       ),
     );
@@ -242,9 +243,9 @@ export function openGuiEditor(o: GuiEditorOpts) {
       renderProps();
     };
     addBar.replaceChildren(
-      ...(["text", "button", "frame", "image"] as const).map((t) => h("button", { class: "btn small", onClick: add(t) }, "＋ " + KIND_LABELS[t])),
+      ...(["text", "button", "frame", "image"] as const).map((t) => h("button", { class: "btn small", onClick: add(t) }, ic("plus", 14), KIND_LABELS[t])),
       h("span", { class: "ge-sep" }),
-      h("button", { class: "btn small", title: "Pokaż GUI w grze, żeby sprawdzić, jak wygląda", onClick: () => stage.classList.toggle("ge-dark") }, "🌓 Tło podglądu"),
+      h("button", { class: "btn small", title: "Pokaż GUI w grze, żeby sprawdzić, jak wygląda", onClick: () => stage.classList.toggle("ge-dark") }, "Tło podglądu"),
     );
   }
 
@@ -382,7 +383,7 @@ export function openGuiEditor(o: GuiEditorOpts) {
         ? h(
             "div",
             { class: "row wrap" },
-            h("button", { class: "btn small", onClick: async () => { const img = await pickGuiImage(); if (img) upd(() => (e.image = img), true); } }, e.type === "button" ? "🖼 Obrazek przycisku" : "🖼 Zmień obrazek"),
+            h("button", { class: "btn small", onClick: async () => { const img = await pickGuiImage(); if (img) upd(() => (e.image = img), true); } }, e.type === "button" ? "Obrazek przycisku" : "Zmień obrazek"),
             e.type === "button" && e.image ? h("button", { class: "btn small", onClick: () => upd(() => delete e.image, true) }, "Bez obrazka") : "",
           )
         : "",
@@ -414,8 +415,8 @@ export function openGuiEditor(o: GuiEditorOpts) {
       h(
         "div",
         { class: "row wrap" },
-        h("button", { class: "btn small", title: "Na środek ekranu w poziomie", onClick: () => upd(() => (e.x = snap(50 - e.w / 2)), true) }, "↔ Środek"),
-        h("button", { class: "btn small", title: "Na środek ekranu w pionie", onClick: () => upd(() => (e.y = snap(50 - e.h / 2)), true) }, "↕ Środek"),
+        h("button", { class: "btn small", title: "Na środek ekranu w poziomie", onClick: () => upd(() => (e.x = snap(50 - e.w / 2)), true) }, "Środek"),
+        h("button", { class: "btn small", title: "Na środek ekranu w pionie", onClick: () => upd(() => (e.y = snap(50 - e.h / 2)), true) }, "Środek"),
       ),
       e.type === "button"
         ? h(
@@ -435,8 +436,8 @@ export function openGuiEditor(o: GuiEditorOpts) {
       h(
         "div",
         { class: "row wrap" },
-        h("button", { class: "btn small", title: "Na wierzch", onClick: () => upd(() => (g.elements.splice(g.elements.indexOf(e), 1), g.elements.push(e))) }, "⬆ Na wierzch"),
-        h("button", { class: "btn small", title: "Pod spód", onClick: () => upd(() => (g.elements.splice(g.elements.indexOf(e), 1), g.elements.unshift(e))) }, "⬇ Pod spód"),
+        h("button", { class: "btn small", title: "Na wierzch", onClick: () => upd(() => (g.elements.splice(g.elements.indexOf(e), 1), g.elements.push(e))) }, "Na wierzch"),
+        h("button", { class: "btn small", title: "Pod spód", onClick: () => upd(() => (g.elements.splice(g.elements.indexOf(e), 1), g.elements.unshift(e))) }, "Pod spód"),
         h(
           "button",
           {
@@ -449,9 +450,9 @@ export function openGuiEditor(o: GuiEditorOpts) {
               upd(() => {}, true);
             },
           },
-          "⧉ Kopia",
+          ic("copy", 14), "Kopia",
         ),
-        h("button", { class: "btn small danger", onClick: () => removeSel() }, "🗑 Usuń"),
+        h("button", { class: "btn small danger", onClick: () => removeSel() }, ic("trash", 14), "Usuń"),
       ),
     );
   }

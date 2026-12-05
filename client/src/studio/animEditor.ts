@@ -1,4 +1,5 @@
 // Edytor animacji: postać na środku, suwaki obrotu stawów, oś czasu z klatkami kluczowymi.
+import { ic } from "./glyphs.ts";
 import { ArcRotateCamera, Color4, HemisphericLight, MeshBuilder, PointerEventTypes, Scene, StandardMaterial, Vector3 } from "@babylonjs/core";
 import { clonePose, JOINT_LABELS, samplePose } from "../../../shared/anim.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
@@ -243,7 +244,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
   }
   const playBtn = h("button", { class: "btn small" });
   function renderControls() {
-    playBtn.textContent = playing ? "⏸ Pauza" : "▶ Odtwórz";
+    playBtn.textContent = playing ? "Pauza" : "Odtwórz";
   }
   playBtn.addEventListener("click", () => {
     playing = !playing;
@@ -275,10 +276,10 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
       h("label", { class: "top-check", title: "Długość animacji w sekundach" }, h("span", null, "Długość"), duration, h("span", null, "s")),
       check("Pętla", () => a.loop, (v) => (a.loop = v), "Animacja powtarza się w kółko"),
       check("Płynnie", () => a.smooth, (v) => (a.smooth = v), "Łagodne przejścia między klatkami"),
-      check("Emotka", () => a.emote, (v) => (a.emote = v), "Gracze mogą ją włączyć z menu 😀 w grze"),
+      check("Emotka", () => a.emote, (v) => (a.emote = v), "Gracze mogą ją włączyć z menu emotek w grze"),
       h("div", { class: "spacer" }),
       h("button", { class: "btn", onClick: () => close(false) }, "Anuluj"),
-      h("button", { class: "btn primary", onClick: () => close(true) }, "✔ Gotowe"),
+      h("button", { class: "btn primary", onClick: () => close(true) }, ic("check", 14), "Gotowe"),
     ),
     h(
       "div",
@@ -323,7 +324,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
               renderTimeline();
             },
           },
-          "🗑 Usuń klatkę",
+          ic("trash", 14), "Usuń klatkę",
         ),
         h("button", { class: "btn small", onClick: () => ((clipboard = clonePose(currentPose())), toast("Skopiowano pozę", "good")) }, "Kopiuj pozę"),
         h(

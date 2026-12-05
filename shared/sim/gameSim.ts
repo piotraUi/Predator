@@ -7,7 +7,9 @@ import { GameShop } from "./shop.ts";
 import { TerrainGrid } from "../terrain.ts";
 import { PlayerDataStore, type GameStorage } from "./playerData.ts";
 import { CollisionWorld, rayBox, raycastParts, waterAt } from "../physics.ts";
-import { LuaEngine, type ScriptHost } from "../scripting/lua.ts";
+import { installObjects } from "../scripting/objects.ts";
+import { partHost } from "../scripting/partHost.ts";
+import { cleanLuaValue, LuaEngine, type ScriptHost } from "../scripting/lua.ts";
 import { findItem } from "../catalog.ts";
 import type { ActionAnim, Anim, Atmosphere, Avatar, ChatMsg, NetPlayer, Part, ToolDef, WeatherId, WorldData } from "../types.ts";
 import { DEFAULT_ATMOSPHERE, EMOTES, MAX_HP, MAX_INVENTORY, SHOP_EMOTES, WEATHERS, type ShopEmote } from "../types.ts";
@@ -178,7 +180,10 @@ export class GameSim {
           if (p) this.heal(p, n);
         },
         log: (text, error) => this.log(text, error),
-        getData: (sid, key) => this.dataStore.get(sid, key),
+        getData: (sid, key) => {
+          const v = this.dataStore.get(sid, key);
+          return typeof v === "object" ? undefined : v;
+        },
         setData: (sid, key, value) => {
           try {
             this.dataStore.set(sid, key, value);
@@ -364,7 +369,7 @@ export class GameSim {
           p.netCount = 0;
         }
         if (++p.netCount > 30) return;
-        const args = (Array.isArray(v.a) ? v.a : []).slice(0, 5).map((x) => (typeof x === "number" && Number.isFinite(x) ? x : typeof x === "boolean" ? x : typeof x === "string" ? x.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : ""));
+        const args = (Array.isArray(v.a) ? v.a : []).slice(0, 5).map((x) => cleanLuaValue(typeof x === "string" ? x.replace(/[\u0000-\u001f]/g, "") : x, 200) ?? "");
         return this.lua?.fireNet(v.n, [sid, ...args]);
       }
       case "answer": {
@@ -380,6 +385,11 @@ export class GameSim {
 
   /** przycisk w GUI: wbudowana akcja (zamknij, otwórz inne, idź do miejsca), potem onGuiClick w skryptach */
   private onGui(sid: string, msg: unknown) {
+    if ((msg as { g?: unknown } | null)?.g === "@ui") {
+      const ev = this.gui.uiEvent(sid, msg);
+      if (ev) this.lua?.uiEvent(ev.id, ev.event, sid, ev.text);
+      return;
+    }
     const c = this.gui.click(sid, msg);
     if (!c) return;
     const a = c.el.action;
@@ -391,6 +401,7 @@ export class GameSim {
       if (a.type === "place" && a.target) this.teleportToPlace(sid, a.target);
     }
     this.lua?.fire("gui", sid, c.gui.name, c.el.name);
+    this.lua?.editorClick(c.gui.id, c.el.id, sid);
   }
 
   /** przejście gracza do innego miejsca gry - klient łączy się z serwerem tamtego miejsca */
@@ -817,6 +828,7 @@ export class GameSim {
 
   tick() {
     this.lua?.tick();
+    this.gui.flush();
     this.vox?.tick(0.05);
     this.stepRigid();
     this.stepChaos();
@@ -1103,6 +1115,28 @@ export class GameSim {
       return;
     }
     this.dataStore.register(this.lua);
+    installObjects(this.lua, {
+      ui: this.gui.ui,
+      editor: this.gui.editorHost(),
+      moduleSource: (name) => this.data.scripts.find((s) => s.enabled && s.side !== "client" && s.name === name)?.source,
+      parts: partHost({
+        parts: this.partsById,
+        change: (part, props) => this.updateParts([part], () => props),
+        clean: (props) => this.cleanProps(props),
+        add: (part) => {
+          this.partsById.set(part.id, part);
+          this.collisions.set(part);
+          this.t.broadcast("partAdd", part);
+        },
+        remove: (part) => {
+          this.partsById.delete(part.id);
+          this.collisions.remove(part.id);
+          this.rigid.remove(part.id);
+          this.dirtyParts.delete(part.id);
+          this.t.broadcast("partRemove", part.id);
+        },
+      }),
+    });
     this.shop.register(this.lua);
     if (this.vox) this.lua.defineFunctions(this.vox.luaFunctions());
     // cel: id gracza albo pusty tekst / nil = wszyscy
@@ -1194,7 +1228,7 @@ export class GameSim {
       // zdarzenia do skryptów graczy: fireClient(player, "nazwa", a, b) - player = nil: wszyscy
       fireClient: (target, name, a, b, c, d, e) => {
         const n = String(name ?? "").slice(0, 40);
-        const clean = [a, b, c, d, e].filter((x) => x !== null && x !== undefined).map((x) => (typeof x === "string" ? x.slice(0, 200) : x));
+        const clean = [a, b, c, d, e].filter((x) => x !== null && x !== undefined).map((x) => cleanLuaValue(x, 200));
         to(target, "sev", { n, a: clean });
       },
       setPhysics: (name, on, bounce) => {
@@ -1310,28 +1344,36 @@ export class GameSim {
 
   /** Zmienia wszystkie klocki o danej nazwie (skrypty odwołują się do klocków po nazwie). */
   private updatePartsByName(name: string, change: (part: Part) => Record<string, unknown>) {
-    for (const part of this.partsById.values()) {
-      if (part.name !== name) continue;
+    this.updateParts([...this.partsById.values()].filter((p) => p.name === name), change);
+  }
+
+  private cleanProps(props: Record<string, unknown>): Partial<Part> {
+    const clean: Partial<Part> = {};
+    if (typeof props.color === "string" && COLOR_RE.test(props.color)) clean.color = props.color;
+    for (const k of ["x", "z"] as const) {
+      const v = finite(props[k], -LIMIT, LIMIT);
+      if (v !== undefined) clean[k] = v;
+    }
+    const y = finite(props.y, -500, LIMIT);
+    if (y !== undefined) clean.y = y;
+    for (const k of ["sx", "sy", "sz"] as const) {
+      const v = finite(props[k], 0.1, 2048);
+      if (v !== undefined) clean[k] = v;
+    }
+    const t = finite(props.transparency, 0, 1);
+    if (t !== undefined) clean.transparency = t;
+    const ryv = finite(props.ry, -3600, 3600);
+    if (ryv !== undefined) clean.ry = ryv;
+    if (typeof props.collide === "boolean") clean.collide = props.collide;
+    if (typeof props.animId === "string") clean.animId = props.animId;
+    if (typeof props.label === "string") clean.label = filterChat(props.label.slice(0, MAX_LABEL));
+    return clean;
+  }
+
+  private updateParts(parts: Part[], change: (part: Part) => Record<string, unknown>) {
+    for (const part of parts) {
       const props = change(part);
-      const clean: Partial<Part> = {};
-      if (typeof props.color === "string" && COLOR_RE.test(props.color)) clean.color = props.color;
-      for (const k of ["x", "z"] as const) {
-        const v = finite(props[k], -LIMIT, LIMIT);
-        if (v !== undefined) clean[k] = v;
-      }
-      const y = finite(props.y, -500, LIMIT);
-      if (y !== undefined) clean.y = y;
-      for (const k of ["sx", "sy", "sz"] as const) {
-        const v = finite(props[k], 0.1, 2048);
-        if (v !== undefined) clean[k] = v;
-      }
-      const t = finite(props.transparency, 0, 1);
-      if (t !== undefined) clean.transparency = t;
-      const ryv = finite(props.ry, -3600, 3600);
-      if (ryv !== undefined) clean.ry = ryv;
-      if (typeof props.collide === "boolean") clean.collide = props.collide;
-      if (typeof props.animId === "string") clean.animId = props.animId;
-      if (typeof props.label === "string") clean.label = filterChat(props.label.slice(0, MAX_LABEL));
+      const clean = this.cleanProps(props);
       if (Object.keys(clean).length === 0) continue;
       Object.assign(part, clean);
       if (clean.x !== undefined || clean.y !== undefined || clean.z !== undefined) this.partMovedAt.set(part.id, Date.now());
