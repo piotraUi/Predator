@@ -1,17 +1,19 @@
-// Siedzenia i pojazdy (samochód, łódka, deskorolka).
+// Siedzenia i pojazdy (samochód, łódka, deskorolka, samolot).
 // Gracz siadający na klocku "seat" z pojazdem steruje całym modelem (klocki z tym samym "group").
 // W trakcie jazdy model jedzie za kierowcą u wszystkich graczy (tylko wygląd), a serwer przestawia
 // prawdziwe klocki dopiero, gdy kierowca wstanie - dlatego jazda nie obciąża sieci.
 import type { Part, VehicleType } from "../../../shared/types.ts";
-import { CollisionWorld, stepBody, waterAt, type Body, type StepResult } from "../../../shared/physics.ts";
+import { CollisionWorld, rotationMatrix, stepBody, waterAt, type Body, type StepResult } from "../../../shared/physics.ts";
+import { startFlight, stepFlight, type CrashReason, type FlightState } from "../../../shared/flight.ts";
+import { apply3, mul3 } from "../apex/math.ts";
 import type { WorldView } from "../engine/world.ts";
 
 /** Co silnik robi z klockami pojazdu - Babylon przesuwa meshe, Apex przepisuje instancje. */
 export interface RideHost {
   /** pojazd zaczyna jechać (klocki przestają być nieruchome) */
   begin(part: Part): void;
-  /** tylko wygląd: klocek w danym miejscu (ry w stopniach) */
-  place(part: Part, x: number, y: number, z: number, ryDeg: number): void;
+  /** tylko wygląd: klocek w danym miejscu (ry w stopniach); rot = pełny obrót 3x3 (samolot: pochylenie i przechył) */
+  place(part: Part, x: number, y: number, z: number, ryDeg: number, rot?: number[]): void;
   /** pojazd stanął: part ma już docelowe położenie */
   finish(part: Part): void;
 }
@@ -48,6 +50,9 @@ export interface Pose {
   z: number;
   /** obrót jak u postaci (radiany, 0 = przodem w stronę -z) */
   ry: number;
+  /** samolot: nos w górę i przechył w prawo (radiany) */
+  pitch?: number;
+  roll?: number;
 }
 
 export interface Ride {
@@ -112,8 +117,10 @@ export class Rides {
     if (!ride) return;
     this.bySid.delete(sid);
     if (!ride.type) return;
+    // wysiadając, pojazd staje prosto (bez pochylenia i przechyłu - tak samo liczy serwer)
+    const flat = pose ? { ...pose, pitch: 0, roll: 0 } : null;
     for (const o of ride.parts) {
-      const t = pose ? this.transform(ride, o, pose) : { x: o.part.x, y: o.part.y, z: o.part.z, ry: o.part.ry };
+      const t = flat ? this.transform(ride, o, flat) : { x: o.part.x, y: o.part.y, z: o.part.z, ry: o.part.ry };
       Object.assign(o.part, t);
       this.host.finish(o.part);
       this.collisions.set(o.part);
@@ -122,6 +129,7 @@ export class Rides {
 
   /** położenie części pojazdu dla pozycji kierowcy (stopy kierowcy = wierzch siedzenia) */
   private transform(ride: Ride, o: Ride["parts"][number], pose: Pose) {
+    if (pose.pitch || pose.roll) return this.transform3(ride, o, pose);
     const turn = pose.ry - ride.start.ry * DEG;
     const cos = Math.cos(turn), sin = Math.sin(turn);
     const sy = pose.y - ride.seat.sy / 2;
@@ -134,6 +142,17 @@ export class Rides {
     };
   }
 
+  /** jak transform, ale z pochyleniem i przechyłem (samolot); obraca wokół środka siedzenia */
+  private transform3(ride: Ride, o: Ride["parts"][number], pose: Pose) {
+    const tilt = rotationMatrix((pose.pitch ?? 0) / DEG, pose.ry / DEG, (pose.roll ?? 0) / DEG);
+    const m = mul3(tilt, rotationMatrix(0, -ride.start.ry, 0));
+    const d = apply3(m, [o.x - ride.start.x, o.y - ride.start.y, o.z - ride.start.z]);
+    const sy = pose.y - ride.seat.sy / 2;
+    const rot = mul3(m, rotationMatrix(o.part.rx ?? 0, o.ry, o.part.rz ?? 0));
+    const ry = (((o.ry + (pose.ry / DEG - ride.start.ry)) % 360) + 360) % 360;
+    return { x: pose.x + d[0], y: sy + d[1], z: pose.z + d[2], ry, rot };
+  }
+
   /** co klatkę: modele pojazdów jadą za kierowcami */
   update(poseOf: (sid: string) => Pose | null) {
     for (const ride of this.bySid.values()) {
@@ -142,7 +161,7 @@ export class Rides {
       if (!pose) continue;
       for (const o of ride.parts) {
         const t = this.transform(ride, o, pose);
-        this.host.place(o.part, t.x, t.y, t.z, t.ry);
+        this.host.place(o.part, t.x, t.y, t.z, t.ry, "rot" in t ? t.rot : undefined);
       }
     }
   }
@@ -164,6 +183,8 @@ export interface DriveState {
   /** prędkość do przodu (samochód, łódka) */
   speed: number;
   heading: number;
+  /** samolot: pełny stan lotu (vb to ten sam obiekt co fl.vb) */
+  fl?: FlightState;
 }
 
 export interface DriveInput {
@@ -174,7 +195,11 @@ export interface DriveInput {
   jump: boolean;
   /** kierunek kamery (do deskorolki) */
   camFwd: [number, number];
+  /** samolot: więcej / mniej gazu (-1..1); moveY = nos w górę / w dół, moveX = przechył */
+  throttle?: number;
 }
+
+export type DriveResult = StepResult & { crashed?: CrashReason | null; landed?: boolean; tookOff?: boolean };
 
 const CAR = { max: 75, reverse: 25, acc: 42, brake: 95, roll: 30, turn: 1.9 };
 const BOAT = { max: 55, reverse: 18, acc: 26, brake: 50, roll: 14, turn: 1.4 };
@@ -183,6 +208,10 @@ const SKATE = { max: 50, grip: 1.6, roll: 0.35 };
 const DRAFT = 0.6;
 
 export function startDrive(ride: Ride): DriveState {
+  if (ride.type === "plane") {
+    const fl = startFlight(ride.seat.x, ride.seat.y + ride.seat.sy / 2 - ride.lift, ride.seat.z, ride.seat.ry * DEG);
+    return { vb: fl.vb, speed: 0, heading: fl.heading, fl };
+  }
   return {
     vb: { x: ride.seat.x, y: ride.seat.y + ride.seat.sy / 2 - ride.lift, z: ride.seat.z, vx: 0, vy: 0, vz: 0, onGround: true },
     speed: 0,
@@ -191,8 +220,15 @@ export function startDrive(ride: Ride): DriveState {
 }
 
 /** jeden krok jazdy; zwraca wynik fizyki (dotknięte klocki - np. lawa) */
-export function drive(ride: Ride, st: DriveState, input: DriveInput, dt: number, gravity: number, world: CollisionWorld, jumpPower: number): StepResult {
+export function drive(ride: Ride, st: DriveState, input: DriveInput, dt: number, gravity: number, world: CollisionWorld, jumpPower: number): DriveResult {
   const vb = st.vb;
+  if (ride.type === "plane" && st.fl) {
+    // samolot: skok = hamulec kół (na ziemi)
+    const r = stepFlight(st.fl, { pitch: input.moveY, roll: input.moveX, throttle: input.throttle ?? 0, brake: input.jump }, dt, gravity, world);
+    st.heading = st.fl.heading;
+    st.speed = st.fl.speed;
+    return r;
+  }
   if (ride.type === "skate") {
     // deskorolka: jedzie tam, gdzie pchasz (względem kamery), z rozpędem i poślizgiem
     const [cx, cz] = input.camFwd;

@@ -2316,7 +2316,7 @@ export function studioScreen(
         p.kind === "seat"
           ? field(
               "Pojazd (cały model jedzie z graczem)",
-              select_(p.vehicle ?? "", [["", "— zwykłe siedzenie —"], ["car", "Samochód"], ["boat", "Łódka (tylko po wodzie)"], ["skate", "Deskorolka"]] as [string, string][], (v) =>
+              select_(p.vehicle ?? "", [["", "— zwykłe siedzenie —"], ["car", "Samochód"], ["boat", "Łódka (tylko po wodzie)"], ["skate", "Deskorolka"], ["plane", "Samolot (lata)"]] as [string, string][], (v) =>
                 upd(() => (p.vehicle = (v || undefined) as Part["vehicle"])),
               ),
             )

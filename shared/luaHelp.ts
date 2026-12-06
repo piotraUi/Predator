@@ -21,6 +21,11 @@ export const LUA_HELP: [string, string][] = [
   ["onPlayerJoin(function(player) ... end)", "gdy gracz dołączy"],
   ['onSit(function(player, seat) ... end)', "gracz usiadł na siedzeniu / wsiadł do pojazdu (typ klocka: Siedzenie / pojazd)"],
   ['onUnsit(function(player, seat) ... end)', "gracz wstał / wysiadł"],
+  ['onCrash(function(player, reason) ... end)', "pilot rozbił samolot: reason = \"ground\" (za twarde lądowanie), \"wall\" (zderzenie), \"water\", \"roll\" (skrzydło o ziemię)"],
+  ['sitIn(player, "Fotel pilota")', "posadź gracza w pojeździe / na siedzeniu o tej nazwie (pierwsze wolne) - zwraca true, gdy się udało"],
+  ["unsit(player) · getSeat(player)", "wysadź gracza z pojazdu / nazwa siedzenia, na którym siedzi (nil = nie siedzi)"],
+  ['resetVehicle("Fotel pilota")', "odstaw pusty pojazd (cały model) na miejsce, w którym stał na starcie gry"],
+  ["getFlight(player)", "samolot: tabela speed (km/h), throttle (gaz 0-100), altitude (m nad ziemią), height (y), pitch i roll (stopnie), onGround, stall - albo nil, gdy gracz nie leci"],
   ["onPlayerLeave(function(player) ... end)", "gdy gracz wyjdzie"],
   ['onTouch("Nazwa", function(player) ... end)', "gdy gracz dotknie klocka o tej nazwie"],
   ["onChat(function(player, message) ... end)", "gdy gracz coś napisze"],
@@ -205,9 +210,9 @@ export const LUA_HELP_2D: [string, string][] = [
 
 /** Grupy funkcji (do pomocy w edytorze i do instrukcji asystenta AI): nazwa grupy -> wzorzec początku funkcji */
 const GROUPS: [string, RegExp][] = [
-  ["Zdarzenia", /^(onPlayer|onTouch|onChat|onRespawn|onDied|onToolUse|onAnswer|onSit|onUnsit|onPurchase|onGuiClick|onClientEvent|onNpc|onPartClick|onBlock|onLevelEnter|-- skrypt GRACZA)/],
+  ["Zdarzenia", /^(onPlayer|onTouch|onChat|onRespawn|onDied|onToolUse|onAnswer|onSit|onUnsit|onCrash|onPurchase|onGuiClick|onClientEvent|onNpc|onPartClick|onBlock|onLevelEnter|-- skrypt GRACZA)/],
   ["Czas i timery", /^(every|after|wait|time|local t = every|cooldown|formatTime)/],
-  ["Gracze", /^(tryOn|takeOff|setAvatarColor|resetAvatar|kill|teleport|playerName|getPlayers|getPlayerPosition|getPlayerLook|addScore|setSpeed|setJump|setSpeed|giveTool|removeTool|hasTool|damage|heal|getHealth|setCharacter|playAnimation|stopAnimation|chooseCharacter|isOwner|getUserId|kick|setTeam|playerCount|playersNear|topPlayers|hidePlayer|getCoins|setPlayerAnimation|resetPlayerAnimations|autoWalk|setForce|jump|lockCamera|exitGame|setLevel|getLevel|getPlayersOnLevel)/],
+  ["Gracze", /^(tryOn|takeOff|setAvatarColor|resetAvatar|kill|teleport|sitIn|unsit|getFlight|resetVehicle|playerName|getPlayers|getPlayerPosition|getPlayerLook|addScore|setSpeed|setJump|setSpeed|giveTool|removeTool|hasTool|damage|heal|getHealth|setCharacter|playAnimation|stopAnimation|chooseCharacter|isOwner|getUserId|kick|setTeam|playerCount|playersNear|topPlayers|hidePlayer|getCoins|setPlayerAnimation|resetPlayerAnimations|autoWalk|setForce|jump|lockCamera|exitGame|setLevel|getLevel|getPlayersOnLevel)/],
   ["Klocki i obiekty", /^(setColor|setPosition|move|setSize|setVisible|setTransparency|setCollide|getPosition|getSize|getColor|partExists|tweenPart|tweenMove|setPhysics|pushPart|setLabel|setRotation|npcAnimation|setAnimation|setText|hideObject|moveObject|flipObject|showFor|countObjects|createObject|deleteObject|setVisibleFor|npc|damageNpc)/],
   ["Okienka (GUI)", /^(StarterGui|showGui|setGuiText|isGuiOpen|prompt|speak)/],
   ["Dźwięk, światło, niebo", /^(playSound|playSoundAt|setMusic|setSky|setSkybox|setLight|setHour|getHour|setDayCycle|setWeather|getWeather|setWind|flicker|effect|setBackground|setSkyFor)/],

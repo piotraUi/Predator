@@ -10,6 +10,8 @@ export class Input {
   jump = false;
   /** w dół (pływanie): C albo Ctrl */
   down = false;
+  /** samolot: więcej / mniej gazu (-1..1) - W/S, przyciski na ekranie, spusty pada */
+  throttle = 0;
   enabled = true;
   private keys = new Set<string>();
   private joy = { x: 0, y: 0 };
@@ -19,6 +21,7 @@ export class Input {
   padDpadMoves = true;
   private cleanup: (() => void)[] = [];
   readonly touchUi: HTMLElement | null = null;
+  private flying = false;
   /** pad - stan z tej klatki (update) */
   readonly pads: Gamepads;
 
@@ -44,7 +47,26 @@ export class Input {
       const knob = h("div", { class: "joy-knob" });
       const joy = h("div", { class: "joy" }, knob);
       const jumpBtn = h("div", { class: "jump-btn" }, "⤒");
-      this.touchUi = h("div", { class: "touch-ui" }, joy, jumpBtn);
+      // samolot: dwa przyciski gazu zamiast skoku (trzymasz = gaz rośnie / maleje)
+      const gasBtn = (key: string, label: string, cls: string) => {
+        const b = h("div", { class: "gas-btn " + cls }, label);
+        b.addEventListener("pointerdown", (e) => {
+          this.keys.add(key);
+          b.classList.add("active");
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        const end = () => {
+          this.keys.delete(key);
+          b.classList.remove("active");
+        };
+        b.addEventListener("pointerup", end);
+        b.addEventListener("pointercancel", end);
+        b.addEventListener("pointerleave", end);
+        return b;
+      };
+      const gas = h("div", { class: "gas-btns" }, gasBtn("TouchGasUp", "▲ GAZ", "up"), gasBtn("TouchGasDown", "▼ GAZ", "down"));
+      this.touchUi = h("div", { class: "touch-ui" }, joy, jumpBtn, gas);
       container.append(this.touchUi);
 
       let joyId: number | null = null;
@@ -97,6 +119,19 @@ export class Input {
     }
   }
 
+  /**
+   * Sterowanie samolotem: moveX = przechył (A/D, ←/→), moveY = nos w górę / w dół (↑/↓, joystick, gałka),
+   * throttle = gaz (W/S, przyciski GAZ na ekranie, RT/LT na padzie).
+   */
+  set flightMode(on: boolean) {
+    if (on === this.flying) return;
+    this.flying = on;
+    this.touchUi?.classList.toggle("flying", on);
+  }
+  get flightMode() {
+    return this.flying;
+  }
+
   /** stan pada odczytany w update() */
   get pad() {
     return this.pads.state;
@@ -106,6 +141,7 @@ export class Input {
     const pad = this.pads.poll();
     if (!this.enabled) {
       this.moveX = this.moveY = 0;
+      this.throttle = 0;
       this.jump = false;
       this.down = false;
       return;
@@ -113,6 +149,12 @@ export class Input {
     const k = this.keys;
     let x = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     let y = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+    if (this.flying) {
+      // W/S to gaz, a nos w górę / w dół tylko strzałkami
+      y = (k.has("ArrowUp") ? 1 : 0) - (k.has("ArrowDown") ? 1 : 0);
+      const t = (k.has("KeyW") || k.has("TouchGasUp") ? 1 : 0) - (k.has("KeyS") || k.has("TouchGasDown") ? 1 : 0) + pad.rt - pad.lt;
+      this.throttle = Math.max(-1, Math.min(1, t));
+    } else this.throttle = 0;
     let jx = this.joy.x, jy = this.joy.y;
     if (this.joyFourWay) {
       if (Math.abs(jy) > Math.abs(jx)) jx = 0;

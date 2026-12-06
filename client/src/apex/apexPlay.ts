@@ -5,6 +5,8 @@ import { registerWorldMeshes } from "./worldMeshes.ts";
 import { toolHold } from "../game/toolHold.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Ride, type RideHost } from "../game/vehicles.ts";
+import { FlightHud } from "../game/flightHud.ts";
+import { crashMessage, heightAboveGround, KMH, type CrashReason } from "../../../shared/flight.ts";
 import { CollisionWorld, PLAYER_HEIGHT, PLAYER_RADIUS, rayBox, raycastParts, rotationMatrix, stepBody, SWIM_CHEST, waterAt, type Body, type SwimInput } from "../../../shared/physics.ts";
 import { WeatherAudio } from "./weatherAudio.ts";
 import { SpatialAudio } from "./spatialAudio.ts";
@@ -62,6 +64,8 @@ export function apexUnsupported(init: InitMsg): string | null {
   return null;
 }
 
+const DEG_PER_RAD = 180 / Math.PI;
+
 interface Remote {
   /** wynik ostatniego promienia nicku (undefined = jeszcze nie liczony) i numer do rozłożenia promieni w czasie */
   tagHidden?: boolean;
@@ -71,6 +75,8 @@ interface Remote {
   hpFill: HTMLElement;
   hpBar: HTMLElement;
   tx: number; ty: number; tz: number; tr: number;
+  /** samolot: pochylenie i przechył z serwera (radiany) i pokazywane (wygładzone) */
+  tp?: number; tl?: number; sp?: number; sl?: number;
   username: string;
 }
 
@@ -193,8 +199,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const collisions = new CollisionWorld(init.world.parts);
   const rideHost: RideHost = {
     begin() {},
-    place(p, x, y, z, ryDeg) {
-      rend.updatePart({ ...p, x, y, z, ry: ryDeg }, rotationMatrix(p.rx ?? 0, ryDeg, p.rz ?? 0));
+    place(p, x, y, z, ryDeg, full) {
+      rend.updatePart({ ...p, x, y, z, ry: ryDeg }, full ?? rotationMatrix(p.rx ?? 0, ryDeg, p.rz ?? 0));
     },
     finish: (p) => refreshPart(p),
   };
@@ -207,6 +213,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let leftSeatId: string | null = null;
   let camHoldUntil = 0;
   let autoAlpha: number | null = null;
+  let autoBeta: number | null = null;
   const terrain = TerrainGrid.decode(init.world.terrain);
   collisions.terrain = terrain;
   rend.setTerrain(terrain);
@@ -604,7 +611,36 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     cleanups.push(() => vox?.dispose());
   }
   // ---------- siedzenia i pojazdy ----------
-  const myPose = (): Pose => ({ x: body.x, y: body.y, z: body.z, ry });
+  const myPose = (): Pose => ({ x: body.x, y: body.y, z: body.z, ry, ...(drv?.fl ? { pitch: drv.fl.pitch, roll: drv.fl.roll } : {}) });
+  // ---------- samolot: przyrządy, kamera za samolotem, rozbicie ----------
+  const flightHud = new FlightHud(wrap, isTouch());
+  cleanups.push(() => flightHud.dispose());
+  /** odległość kamery przed wejściem do samolotu (po wyjściu wraca) */
+  let radiusBeforeFlight: number | null = null;
+  const setFlying = (on: boolean) => {
+    input.flightMode = on;
+    flightHud.show(on);
+    // przyrządy zajmują dół ekranu: pasek życia chowamy, a "Wysiądź" idzie nad nie
+    wrap.classList.toggle("flying", on);
+    if (on && radiusBeforeFlight === null) {
+      radiusBeforeFlight = wantRadius;
+      if (!firstPerson()) wantRadius = 30;
+    } else if (!on && radiusBeforeFlight !== null) {
+      if (!firstPerson()) wantRadius = radiusBeforeFlight;
+      radiusBeforeFlight = null;
+    }
+  };
+  function crash(reason: CrashReason) {
+    if (dead) return;
+    const at: V3 = [body.x, body.y + 1, body.z];
+    fx.burst("fire", at, 30);
+    fx.burst("smoke", at, 24);
+    fx.burst("sparks", at, 20);
+    shakeAmt = Math.max(shakeAmt, 3);
+    toast("💥 " + crashMessage(reason), "error");
+    r.send("crash", reason);
+    die();
+  }
   const exitBtn = h("button", { class: "exit-seat hidden", onClick: () => leaveSeat(true) }, "Wysiądź");
   const enterBtn = h("button", { class: "exit-seat enter hidden", onClick: () => trySit() }, "");
   function trySit() {
@@ -667,14 +703,20 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (best !== nearSeat) {
       nearSeat = best;
       enterBtn.classList.toggle("hidden", !best);
-      if (best) enterBtn.textContent = best.vehicle === "car" ? "Wsiądź (E)" : best.vehicle === "boat" ? "Wsiądź (E)" : best.vehicle === "skate" ? "Wskocz na deskę (E)" : "Usiądź (E)";
+      if (best) enterBtn.textContent = best.vehicle === "plane" ? "Wsiądź do samolotu (E)" : best.vehicle === "car" ? "Wsiądź (E)" : best.vehicle === "boat" ? "Wsiądź (E)" : best.vehicle === "skate" ? "Wskocz na deskę (E)" : "Usiądź (E)";
     }
   };
   /** wstawanie: send = my wstajemy (skok / przycisk); false = serwer już wie (śmierć) */
   function leaveSeat(send: boolean) {
     if (!myRide) return;
     const ride = myRide;
+    // z lecącego samolotu się nie wyskakuje
+    if (send && ride.type === "plane" && drv?.fl && (drv.fl.airborne || drv.fl.speed > 8)) {
+      toast(drv.fl.airborne ? "Najpierw wyląduj!" : "Zatrzymaj samolot (gaz na zero), potem wysiądź", "info");
+      return;
+    }
     if (send) r.send("unsit");
+    if (ride.type === "plane") setFlying(false);
     rides.end(init.you, myPose());
     myRide = null;
     drv = null;
@@ -902,11 +944,14 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("join", (p: NetPlayer) => addRemote(p));
   r.onMessage("leave", (sid: string) => removeRemote(sid));
   r.onMessage("chat", (m: ChatMsg) => addChat(m));
-  r.onMessage("s", (snap: [string, number, number, number, number, Anim][]) => {
-    for (const [sid, x, y, z, rot, a] of snap) {
+  r.onMessage("s", (snap: [string, number, number, number, number, Anim, number?, number?][]) => {
+    for (const [sid, x, y, z, rot, a, pitch, roll] of snap) {
       const rm = remotes.get(sid);
       if (!rm) continue;
       rm.tx = x; rm.ty = y; rm.tz = z; rm.tr = rot;
+      // samolot: pochylenie i przechył w stopniach
+      rm.tp = typeof pitch === "number" ? pitch / DEG_PER_RAD : undefined;
+      rm.tl = typeof roll === "number" ? roll / DEG_PER_RAD : undefined;
       rm.av.anim = a;
     }
   });
@@ -963,7 +1008,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       hotbar.select(null);
       exitBtn.classList.remove("hidden");
       exitBtn.textContent = ride.type === "skate" ? "Zejdź z deski" : ride.type ? "Wysiądź" : "Wstań";
-      if (ride.type) toast(ride.type === "skate" ? "Jedziesz! Skok = ollie" : ride.type === "boat" ? "W/S - gaz, A/D - skręt" : "W/S - gaz i hamulec, A/D - skręt, spacja - wysiądź", "info");
+      if (ride.type === "plane") setFlying(true);
+      else if (ride.type) toast(ride.type === "skate" ? "Jedziesz! Skok = ollie" : ride.type === "boat" ? "W/S - gaz, A/D - skręt" : "W/S - gaz i hamulec, A/D - skręt, spacja - wysiądź", "info");
       return;
     }
     if (m.id) rides.start(m.sid, m.id);
@@ -1077,7 +1123,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     boostMult = b.mult;
     toast(`Przyspieszenie na ${b.secs} s!`, "good");
   });
-  r.onMessage("tp", (t: { x: number; y: number; z: number }) => void Object.assign(body, t, { vx: 0, vy: 0, vz: 0 }));
+  r.onMessage("tp", (t: { x: number; y: number; z: number }) => {
+    Object.assign(body, t, { vx: 0, vy: 0, vz: 0 });
+    // w pojeździe przestawiamy pojazd (inaczej jazda nadpisałaby pozycję z serwera)
+    if (drv && myRide) Object.assign(drv.vb, { x: t.x, y: t.y - myRide.lift, z: t.z, vx: 0, vy: 0, vz: 0 });
+  });
   r.onMessage("stats", (s: { speed?: number; jump?: number }) => {
     if (typeof s.speed === "number") walkSpeed = s.speed;
     if (typeof s.jump === "number") jumpPower = s.jump;
@@ -1244,7 +1294,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const jumpPressed = input.jump && !jumpWasDown;
     jumpWasDown = input.jump;
     // skok = wysiadanie (na deskorolce skok to ollie - schodzi się przyciskiem)
-    if (myRide && !dead && jumpPressed && myRide.type !== "skate") leaveSeat(true);
+    if (myRide && !dead && jumpPressed && myRide.type !== "skate" && myRide.type !== "plane") leaveSeat(true);
     if (myRide && !dead) {
       const ride = myRide;
       body.vx = body.vy = body.vz = 0;
@@ -1257,7 +1307,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       } else {
         const d = drv;
         for (let i = 0; i < steps; i++) {
-          const res = drive(ride, d, { moveX: input.moveX, moveY: input.moveY, jump: input.jump, camFwd: [fwdX, fwdZ] }, dt / steps, gravity, collisions, jumpPower);
+          const res = drive(ride, d, { moveX: input.moveX, moveY: input.moveY, jump: input.jump, camFwd: [fwdX, fwdZ], throttle: input.throttle }, dt / steps, gravity, collisions, jumpPower);
+          if (res.crashed) {
+            body.x = d.vb.x; body.y = d.vb.y + ride.lift; body.z = d.vb.z;
+            crash(res.crashed);
+            break;
+          }
           for (const p of res.touched) {
             newTouch.add(p.id);
             if (p.kind === "kill" && !dead) die();
@@ -1269,9 +1324,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
           const [bx, bz] = forward(d.heading);
           fx.burst(ride.type === "boat" ? "splash" : "dust", [d.vb.x - bx * 4, d.vb.y + 0.4, d.vb.z - bz * 4], 1);
         }
-        body.x = d.vb.x; body.y = d.vb.y + ride.lift; body.z = d.vb.z;
-        body.onGround = d.vb.onGround;
-        ry = d.heading;
+        if (myRide) {
+          body.x = d.vb.x; body.y = d.vb.y + ride.lift; body.z = d.vb.z;
+          body.onGround = d.vb.onGround;
+          ry = d.heading;
+          if (d.fl) flightHud.update(d.fl, heightAboveGround(collisions, d.vb.x, d.vb.y, d.vb.z, 3000), dt);
+        }
         if (d.vb.y < -150 && !dead) die();
       }
     }
@@ -1340,15 +1398,19 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     // w samochodzie i łódce kamera sama obraca się za pojazd (chyba że gracz właśnie nią kręci)
     if (drv && myRide?.type !== "skate" && !fp) {
       const now = performance.now();
-      if (autoAlpha !== null && Math.abs(alpha - autoAlpha) > 1e-4) camHoldUntil = now + 1500;
-      if (now > camHoldUntil && Math.abs(drv.speed) > 4) {
+      const plane = drv.fl;
+      if (autoAlpha !== null && (Math.abs(alpha - autoAlpha) > 1e-4 || (plane && autoBeta !== null && Math.abs(beta - autoBeta) > 1e-4))) camHoldUntil = now + 1500;
+      if (now > camHoldUntil && (Math.abs(drv.speed) > 4 || plane)) {
         let d = Math.PI / 2 - ry - alpha;
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
-        alpha += d * Math.min(1, dt * 2.5);
+        alpha += d * Math.min(1, dt * (plane ? 3 : 2.5));
+        // samolot: kamera trochę nad ogonem, przy wznoszeniu schodzi niżej (widać, dokąd lecimy)
+        if (plane) beta += (clampBeta(1.32 + plane.pitch * 0.55, false) - beta) * Math.min(1, dt * 2.5);
       }
       autoAlpha = alpha;
-    } else autoAlpha = null;
+      autoBeta = beta;
+    } else autoAlpha = autoBeta = null;
 
     vox?.update(dt, swimming);
     if (shakeAmt > 0.001) {
@@ -1408,7 +1470,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       rides.update((sid) => {
         if (sid === init.you) return myPose();
         const rm = remotes.get(sid);
-        return rm ? { x: rm.av.x, y: rm.av.y, z: rm.av.z, ry: rm.av.ry } : null;
+        if (!rm) return null;
+        // samolot innego gracza: płynne pochylenie i przechył
+        const k = Math.min(1, dt * 8);
+        rm.sp = rm.tp === undefined ? undefined : (rm.sp ?? rm.tp) + (rm.tp - (rm.sp ?? rm.tp)) * k;
+        rm.sl = rm.tl === undefined ? undefined : (rm.sl ?? rm.tl) + (rm.tl - (rm.sl ?? rm.tl)) * k;
+        return { x: rm.av.x, y: rm.av.y, z: rm.av.z, ry: rm.av.ry, ...(rm.sp !== undefined ? { pitch: rm.sp, roll: rm.sl ?? 0 } : {}) };
       });
     // przesuwane klocki
     for (const [id, tw] of tweens) {
@@ -1445,7 +1512,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     sendTimer += dt;
     if (sendTimer >= SEND_EVERY) {
       sendTimer = 0;
-      r.send("m", { x: body.x, y: body.y, z: body.z, ry: Math.atan2(Math.sin(ry), Math.cos(ry)), a: anim });
+      const f = myRide?.type === "plane" ? drv?.fl : undefined;
+      r.send("m", {
+        x: body.x, y: body.y, z: body.z, ry: Math.atan2(Math.sin(ry), Math.cos(ry)), a: anim,
+        // samolot: prędkość (km/h), gaz (%), pochylenie i przechył (stopnie), na ziemi, przeciągnięcie
+        ...(f ? { fl: [Math.round(f.speed * KMH), Math.round(f.throttle * 100), Math.round(f.pitch * DEG_PER_RAD), Math.round(f.roll * DEG_PER_RAD), f.airborne ? 0 : 1, f.stall ? 1 : 0] } : {}),
+      });
     }
 
     // rysowanie

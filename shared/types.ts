@@ -45,8 +45,9 @@ export const PART_EMITTERS: { id: NonNullable<Part["emitter"]>; name: string }[]
   { id: "splash", name: "Fontanna" },
 ];
 
-export type VehicleType = "car" | "boat" | "skate";
-export const VEHICLE_TYPES: VehicleType[] = ["car", "boat", "skate"];
+/** plane = samolot: gaz, start z pasa, lot i lądowanie (shared/flight.ts) */
+export type VehicleType = "car" | "boat" | "skate" | "plane";
+export const VEHICLE_TYPES: VehicleType[] = ["car", "boat", "skate", "plane"];
 
 export interface Part {
   id: string;

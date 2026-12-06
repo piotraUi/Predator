@@ -9,6 +9,21 @@ export const WEAR_TYPES: WearType[] = ["hair", "hat", "face", "shirt", "pants", 
 export type HairKind = "short" | "buzz" | "spiky" | "tall" | "long" | "bob" | "bun" | "twin" | "afro" | "mohawk" | "tail" | "curly" | "bangs";
 export type Rarity = "common" | "rare" | "epic" | "legendary";
 
+/** wzór materiału (tło całego ubrania; część wzorów ma też własny nadruk z przodu) */
+export const CLOTH_PATTERNS = [
+  "plain", "stripes", "hoodie", "jersey", "heart", "star", "dino", "rainbow", "tuxedo", "galaxy",
+  "flannel", "hero", "predator", "camo", "unicorn", "pizza", "robot", "gold", "sport", "dots", "overalls", "cat",
+  // materiały dodane z nadrukami
+  "zigzag", "checker", "tiedye", "ombre", "floral", "waves", "argyle", "pixel", "spots", "clouds",
+] as const;
+export type ClothPattern = (typeof CLOTH_PATTERNS)[number];
+/** nadruk z przodu (i z tyłu) koszulki, rysowany na dowolnym wzorze materiału */
+export const CLOTH_PRINTS = [
+  "rocket", "planet", "sunset", "paw", "note", "ghost", "fox", "panda", "bee", "daisy",
+  "icecream", "bolt", "mountains", "whale", "gamepad", "rainbowcloud", "watermelon", "smile",
+] as const;
+export type ClothPrint = (typeof CLOTH_PRINTS)[number];
+
 /** Wzór ubrania - rysowany na płótnie (model 3D i miniaturki) */
 export interface ClothSpec {
   /** kolor główny */
@@ -16,11 +31,15 @@ export interface ClothSpec {
   /** kolor dodatków (paski, nadruk) */
   accent: string;
   accent2?: string;
-  pattern:
-    | "plain" | "stripes" | "hoodie" | "jersey" | "heart" | "star" | "dino" | "rainbow" | "tuxedo" | "galaxy"
-    | "flannel" | "hero" | "predator" | "camo" | "unicorn" | "pizza" | "robot" | "gold" | "sport" | "dots" | "overalls" | "cat";
+  pattern: ClothPattern;
   /** krótkie rękawy / nogawki (reszta = kolor skóry) */
   short?: boolean;
+  /** obrazek z przodu koszulki (kolory: accent i accent2 albo własne nadruku) */
+  print?: ClothPrint;
+  /** lamówka: kołnierzyk i dół koszulki, mankiety rękawów; w spodniach pas i ściągacze nogawek */
+  trim?: string;
+  /** rękawy w innym, jednolitym kolorze (koszulka bejsbolowa) */
+  sleeveColor?: string;
 }
 
 export interface CatalogItem {
@@ -253,6 +272,43 @@ export const CATALOG: CatalogItem[] = [
   shirt("unicorn-blue", "Jednorożec (niebieski)", 130, "🦄", { color: "#d9ecff", accent: "#4a90e2", pattern: "unicorn", short: true }, { ...N, rarity: "epic" }),
   shirt("rainbow-black", "Tęcza na czarnym", 110, "🌈", { color: "#161616", accent: "#ff4d6d", pattern: "rainbow", short: true }, { ...N, rarity: "rare" }),
 
+  // koszulki z nadrukami, lamówkami i nowymi materiałami
+  shirt("tee-ringer", "Koszulka z lamówką", 15, "👕", { color: "#f5f0e6", accent: "#d62828", pattern: "plain", short: true, trim: "#d62828" }, N),
+  shirt("tee-baseball", "Bejsbolówka", 30, "⚾", { color: "#f5f5f5", accent: "#1d3557", pattern: "plain", sleeveColor: "#1d3557", trim: "#1d3557" }, N),
+  shirt("tee-rocket", "Rakieta", 40, "🚀", { color: "#14213d", accent: "#e63946", accent2: "#f1f3f5", pattern: "plain", short: true, print: "rocket" }, N),
+  shirt("tee-planet", "Planeta", 45, "🪐", { color: "#22164a", accent: "#ff9f1c", accent2: "#8ecae6", pattern: "plain", print: "planet", sleeveColor: "#3b2a7a", trim: "#8ecae6" }, N),
+  shirt("tee-sunset", "Zachód słońca", 40, "🌅", { color: "#2a1b3d", accent: "#ffd166", accent2: "#ff4d8d", pattern: "plain", short: true, print: "sunset" }, N),
+  shirt("tee-paw", "Łapka", 35, "🐾", { color: "#ffd6a5", accent: "#6b4423", pattern: "plain", short: true, print: "paw", trim: "#6b4423" }, N),
+  shirt("tee-notes", "Nutki", 35, "🎵", { color: "#e9f5ff", accent: "#1d3557", accent2: "#3a86ff", pattern: "plain", short: true, print: "note", sleeveColor: "#3a86ff", trim: "#1d3557" }, N),
+  shirt("tee-ghost", "Duszek", 40, "👻", { color: "#5a3e9b", accent: "#2b2b2b", pattern: "plain", short: true, print: "ghost" }, N),
+  shirt("tee-fox", "Lisek", 45, "🦊", { color: "#2f5d50", accent: "#f28c28", pattern: "plain", short: true, print: "fox" }, N),
+  shirt("tee-panda", "Panda", 45, "🐼", { color: "#cde8d0", accent: "#ff8fab", pattern: "plain", short: true, print: "panda", sleeveColor: "#1b1b1b", trim: "#1b1b1b" }, N),
+  shirt("tee-bee", "Pszczółka", 40, "🐝", { color: "#bfe7ff", accent: "#ffd60a", pattern: "plain", short: true, print: "bee" }, N),
+  shirt("tee-daisy", "Stokrotki", 35, "🌼", { color: "#7fb8e6", accent: "#ffffff", accent2: "#ffd60a", pattern: "plain", short: true, print: "daisy" }, N),
+  shirt("tee-icecream", "Lody", 40, "🍦", { color: "#fff0f5", accent: "#7b4a2d", accent2: "#ff8fab", pattern: "dots", short: true, print: "icecream" }, N),
+  shirt("tee-watermelon", "Arbuz", 35, "🍉", { color: "#fffbe6", accent: "#ff4d6d", pattern: "plain", short: true, print: "watermelon", trim: "#2d9d4a" }, N),
+  shirt("tee-smile", "Uśmiech", 30, "😊", { color: "#3a86ff", accent: "#ffd60a", accent2: "#1b1b1b", pattern: "plain", short: true, print: "smile" }, N),
+  shirt("tee-rainbowcloud", "Tęczowa chmurka", 55, "🌈", { color: "#d9ecff", accent: "#ffffff", pattern: "clouds", short: true, print: "rainbowcloud" }, N),
+  shirt("tee-whale", "Wieloryb", 50, "🐳", { color: "#9bd7f5", accent: "#2a6fdb", accent2: "#d9ecff", pattern: "plain", short: true, print: "whale", trim: "#2a6fdb" }, N),
+  shirt("tee-mountains", "Wyprawa w góry", 55, "🏔️", { color: "#3a5a40", accent: "#4a5d73", accent2: "#8ecae6", pattern: "plain", print: "mountains", trim: "#a3b18a" }, N),
+  shirt("hoodie-bolt", "Bluza z błyskawicą", 70, "⚡", { color: "#1b1b1b", accent: "#ffd60a", accent2: "#ffffff", pattern: "hoodie", print: "bolt", trim: "#3a3a3a" }, N),
+  shirt("hoodie-gamer", "Bluza gracza", 75, "🎮", { color: "#3a0ca3", accent: "#ffffff", accent2: "#1b1b1b", pattern: "hoodie", print: "gamepad", trim: "#5b2ee0" }, N),
+  shirt("hoodie-fox", "Bluza z liskiem", 80, "🦊", { color: "#f4ede2", accent: "#f28c28", accent2: "#ffffff", pattern: "hoodie", print: "fox", trim: "#d8cbb6" }, N),
+  shirt("tiedye", "Farbowana tie-dye", 60, "🌀", { color: "#ff70a6", accent: "#70d6ff", accent2: "#ffd670", pattern: "tiedye", short: true }, N),
+  shirt("tiedye-ocean", "Tie-dye ocean", 60, "🌊", { color: "#2a6fdb", accent: "#7ee8fa", accent2: "#ffffff", pattern: "tiedye", short: true }, N),
+  shirt("ombre-sunset", "Ombre zachód", 55, "🌇", { color: "#ffd166", accent: "#ef476f", accent2: "#ff8c42", pattern: "ombre" }, N),
+  shirt("checker-shirt", "Szachownica", 45, "🏁", { color: "#f5f5f5", accent: "#1b1b1b", pattern: "checker", short: true }, N),
+  shirt("checker-pastel", "Pastelowa kratka", 45, "🧁", { color: "#fde2ff", accent: "#c3f0ca", pattern: "checker", short: true, trim: "#b388eb" }, N),
+  shirt("sweater-argyle", "Sweter w romby", 70, "🧶", { color: "#2b4c7e", accent: "#5b8fd1", accent2: "#ffd60a", pattern: "argyle", trim: "#1b2f52" }, N),
+  shirt("sweater-zigzag", "Sweter w zygzaki", 70, "〰️", { color: "#b71c1c", accent: "#ffffff", accent2: "#2e7d32", pattern: "zigzag", trim: "#ffffff" }, N),
+  shirt("floral-shirt", "W kwiatki", 45, "🌸", { color: "#2b9348", accent: "#ffb3c6", accent2: "#ffffff", pattern: "floral", short: true }, N),
+  shirt("waves-shirt", "Morskie fale", 40, "🌊", { color: "#0077b6", accent: "#90e0ef", accent2: "#ffffff", pattern: "waves", short: true }, N),
+  shirt("pixel-camo", "Pikselowe moro", 65, "👾", { color: "#5b7553", accent: "#2f3e2b", accent2: "#9caf88", pattern: "pixel" }, N),
+  shirt("spots-shirt", "Cętki", 50, "🐆", { color: "#f2c46d", accent: "#3b2414", accent2: "#c98a3c", pattern: "spots", short: true }, N),
+  shirt("clouds-shirt", "Chmurki", 40, "☁️", { color: "#8ecae6", accent: "#ffffff", pattern: "clouds" }, N),
+  shirt("space-explorer", "Odkrywca kosmosu", 120, "🧑‍🚀", { color: "#1a1040", accent: "#ff9f1c", accent2: "#8ecae6", pattern: "galaxy", print: "planet", trim: "#b388ff" }, { ...N, rarity: "rare" }),
+  shirt("tiedye-rainbow", "Tęczowe tie-dye", 140, "🌈", { color: "#ff4d6d", accent: "#ffd60a", accent2: "#3a86ff", pattern: "tiedye", print: "rainbowcloud", trim: "#ffffff" }, { ...N, rarity: "epic" }),
+
   // ---------- spodnie ----------
   pants("jeans", "Dżinsy", 0, "👖", { color: "#3d5a80", accent: "#98c1d9", pattern: "plain" }),
   pants("black-pants", "Czarne spodnie", 0, "👖", { color: "#1f1f1f", accent: "#444444", pattern: "plain" }, N),
@@ -287,6 +343,25 @@ export const CATALOG: CatalogItem[] = [
   pants("dots-pink", "Spodnie w kropki", 40, "🔴", { color: "#ffd6e7", accent: "#ff4d8d", pattern: "dots" }, N),
   pants("hero-pants", "Spodnie superbohatera", 120, "🦸", { color: "#1d4ed8", accent: "#d62828", accent2: "#ffd60a", pattern: "hero" }, { ...N, rarity: "rare" }),
   pants("robot-pants", "Nogi robota", 90, "🤖", { color: "#9aa3ad", accent: "#3a86ff", pattern: "robot" }, { ...N, rarity: "rare" }),
+
+  // spodnie z nowymi materiałami i ściągaczami
+  pants("joggers-grey", "Szare joggery", 25, "👖", { color: "#8d99ae", accent: "#7a8698", pattern: "plain", trim: "#4a5466" }, N),
+  pants("joggers-mint", "Miętowe joggery", 30, "👖", { color: "#98e2c6", accent: "#83cdb1", pattern: "plain", trim: "#ffffff" }, N),
+  pants("joggers-lilac", "Liliowe joggery", 30, "👖", { color: "#c8b6ff", accent: "#b39ff0", pattern: "plain", trim: "#7b5cd6" }, N),
+  pants("checker-pants", "Spodnie w szachownicę", 45, "🏁", { color: "#f5f5f5", accent: "#1b1b1b", pattern: "checker", trim: "#1b1b1b" }, N),
+  pants("checker-shorts", "Szorty w kratkę", 30, "🩳", { color: "#fde2ff", accent: "#c3f0ca", pattern: "checker", short: true, trim: "#b388eb" }, N),
+  pants("tiedye-pants", "Spodnie tie-dye", 55, "🌀", { color: "#ff70a6", accent: "#70d6ff", accent2: "#ffd670", pattern: "tiedye" }, N),
+  pants("ombre-pants", "Spodnie ombre", 50, "🌇", { color: "#ffd166", accent: "#ef476f", accent2: "#ff8c42", pattern: "ombre" }, N),
+  pants("floral-pants", "Spodnie w kwiatki", 45, "🌸", { color: "#2b9348", accent: "#ffb3c6", accent2: "#ffffff", pattern: "floral" }, N),
+  pants("waves-shorts", "Kąpielówki w fale", 30, "🌊", { color: "#0077b6", accent: "#90e0ef", accent2: "#ffffff", pattern: "waves", short: true, trim: "#ffd60a" }, N),
+  pants("pixel-camo-pants", "Pikselowe moro", 55, "👾", { color: "#5b7553", accent: "#2f3e2b", accent2: "#9caf88", pattern: "pixel" }, N),
+  pants("pixel-camo-blue", "Pikselowe moro (niebieskie)", 55, "👾", { color: "#4a6fa5", accent: "#1b2f52", accent2: "#9cc3e6", pattern: "pixel" }, N),
+  pants("argyle-pants", "Spodnie w romby", 50, "🧶", { color: "#2b4c7e", accent: "#5b8fd1", accent2: "#ffd60a", pattern: "argyle" }, N),
+  pants("spots-pants", "Cętkowane", 50, "🐆", { color: "#f2c46d", accent: "#3b2414", accent2: "#c98a3c", pattern: "spots" }, N),
+  pants("clouds-pajama", "Piżama w chmurki", 40, "☁️", { color: "#8ecae6", accent: "#ffffff", pattern: "clouds", trim: "#ffffff" }, N),
+  pants("zigzag-shorts", "Szorty w zygzaki", 30, "〰️", { color: "#ff9f1c", accent: "#ffffff", accent2: "#3a86ff", pattern: "zigzag", short: true }, N),
+  pants("galaxy-joggers", "Kosmiczne joggery", 130, "🌌", { color: "#1a1040", accent: "#b388ff", pattern: "galaxy", trim: "#b388ff" }, { ...N, rarity: "rare" }),
+  pants("tiedye-rainbow-pants", "Tęczowe tie-dye", 120, "🌈", { color: "#ff4d6d", accent: "#ffd60a", accent2: "#3a86ff", pattern: "tiedye", trim: "#ffffff" }, { ...N, rarity: "epic" }),
 
   // ---------- plecy ----------
   back("backpack", "Plecak", 30, "🎒", "#e76f51", N),

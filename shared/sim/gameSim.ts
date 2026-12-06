@@ -19,6 +19,7 @@ import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type Ro
 import { findPlace, MAIN_PLACE } from "../places.ts";
 import { VoxelGame } from "./voxelSim.ts";
 import { RigidWorld } from "../rigid.ts";
+import { heightAboveGround } from "../flight.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -90,6 +91,8 @@ interface PlayerState extends NetPlayer {
   lastUse: Map<string, number>;
   /** siedzenie, na którym siedzi (id klocka) */
   seat: string | null;
+  /** samolot: stan lotu wysłany przez pilota (do getFlight i dla innych graczy) */
+  flight: FlightInfo | null;
   /** strażnik ruchu: ostatnia sprawdzona pozycja, prędkość i skok ze skryptów, przyspieszenie, czas w powietrzu */
   mv: MoveState;
 }
@@ -108,6 +111,16 @@ interface MoveState {
   airTime: number;
   airStartY: number;
   strikes: number[];
+}
+
+/** stan lotu od pilota (prędkość w km/h, kąty w stopniach) */
+interface FlightInfo {
+  speed: number;
+  throttle: number;
+  pitch: number;
+  roll: number;
+  ground: boolean;
+  stall: boolean;
 }
 
 const finite = (v: unknown, min: number, max: number): number | undefined =>
@@ -154,6 +167,8 @@ export class GameSim {
     private info: SimInfo,
   ) {
     for (const p of data.parts) this.partsById.set(p.id, p);
+    // miejsca startowe pojazdów (resetVehicle odstawia model tam, gdzie stał na początku)
+    for (const p of data.parts) if (p.kind === "seat" && p.vehicle) for (const q of this.groupParts(p)) this.vehicleHome.set(q.id, { x: q.x, y: q.y, z: q.z, ry: q.ry });
     for (const tool of data.tools) this.toolsById.set(tool.id, tool);
     this.collisions = new CollisionWorld(data.parts);
     this.collisions.terrain = TerrainGrid.decode(data.terrain);
@@ -232,6 +247,7 @@ export class GameSim {
       tools: this.starterTools(),
       lastUse: new Map(),
       seat: null,
+      flight: null,
       mv: { ...spawn, t: Date.now(), walk: 16, jump: 50, boostUntil: 0, boostMult: 1, graceUntil: Date.now() + 3000, airTime: 0, airStartY: spawn.y, strikes: [] },
     };
     this.players.set(sid, p);
@@ -360,6 +376,15 @@ export class GameSim {
         if (p) this.standUp(p);
         return;
       }
+      case "crash": {
+        // pilot rozbił samolot (zaraz potem przychodzi "died"): skrypt dostaje onCrash(player, powód)
+        const p = this.players.get(sid);
+        const seat = p?.seat ? this.partsById.get(p.seat) : undefined;
+        if (!p || p.dead || seat?.vehicle !== "plane") return;
+        const reason = ["ground", "wall", "water", "roll"].includes(String(msg)) ? String(msg) : "ground";
+        this.lua?.fire("crash", sid, reason);
+        return;
+      }
       case "cev": {
         // zdarzenie ze skryptu gracza: { n: nazwa, a: [argumenty] } - nie ufamy niczemu, limit 30 / s
         const v = (msg ?? {}) as { n?: unknown; a?: unknown };
@@ -439,6 +464,19 @@ export class GameSim {
     if (p.emotes && SHOP_EMOTES.includes(anim as ShopEmote) && !p.emotes.has(anim)) anim = "idle";
     // "dead" ustawia tylko serwer
     p.anim = p.dead ? "dead" : anim === "dead" ? "idle" : anim;
+    // samolot: pilot wysyła prędkość, gaz, pochylenie, przechył i czy stoi na ziemi
+    const fl = Array.isArray(v.fl) ? v.fl : null;
+    const seat = p.seat ? this.partsById.get(p.seat) : undefined;
+    if (fl && seat?.vehicle === "plane") {
+      p.flight = {
+        speed: finite(fl[0], 0, 2000) ?? 0,
+        throttle: finite(fl[1], 0, 100) ?? 0,
+        pitch: finite(fl[2], -90, 90) ?? 0,
+        roll: finite(fl[3], -90, 90) ?? 0,
+        ground: fl[4] === 1,
+        stall: fl[5] === 1,
+      };
+    } else p.flight = null;
   }
 
   private onChat(sid: string, text: unknown) {
@@ -457,8 +495,9 @@ export class GameSim {
     const p = this.players.get(sid);
     const part = typeof partId === "string" ? this.partsById.get(partId) : undefined;
     if (!p || !part || p.dead) return;
-    // czy gracz jest naprawdę blisko klocka (ochrona przed oszustwami)
-    const margin = 8;
+    // czy gracz jest naprawdę blisko klocka (ochrona przed oszustwami); w szybkim pojeździe pozycja z serwera bywa trochę spóźniona
+    const vehicle = p.seat ? this.partsById.get(p.seat)?.vehicle : undefined;
+    const margin = vehicle === "plane" ? 20 : vehicle ? 12 : 8;
     if (
       Math.abs(p.x - part.x) > part.sx / 2 + margin ||
       Math.abs(p.y - part.y) > part.sy / 2 + margin ||
@@ -590,12 +629,13 @@ export class GameSim {
     const climbing = [...this.collisions.query(x - 3, x + 3, z - 3, z + 3)].some((b) => b.part.shape === "truss" && y + PLAYER_HEIGHT > b.minY - 2 && y < b.maxY + 3);
     const grounded = !!seat || inWater || !!ground || climbing;
     // prędkość w poziomie
-    const speed = seat?.vehicle ? 95 : Math.max(mv.walk, 16) * (now < mv.boostUntil ? mv.boostMult : 1);
+    const plane = seat?.vehicle === "plane";
+    const speed = plane ? 140 : seat?.vehicle ? 95 : Math.max(mv.walk, 16) * (now < mv.boostUntil ? mv.boostMult : 1);
     let allowH = (speed * 1.5 + 12) * dt + 6;
     const movedPart = ground && ground.part.id !== "__terrain" ? this.partMovedAt.get(ground.part.id) : undefined;
     if (movedPart && now - movedPart < 1500) allowH += 150 * dt + 20; // ruchoma platforma
     // w górę: skok albo trampolina
-    const upSpeed = Math.max(mv.jump, this.hasBounce ? 110 : 0, 50);
+    const upSpeed = Math.max(mv.jump, this.hasBounce ? 110 : 0, plane ? 110 : 50);
     let allowUp = upSpeed * 1.4 * dt + 6;
     if (movedPart && now - movedPart < 1500) allowUp += 150 * dt + 20; // winda
     const dh = Math.hypot(x - mv.x, z - mv.z);
@@ -642,6 +682,48 @@ export class GameSim {
 
   /** kto siedzi na którym siedzeniu (id klocka -> gracz) */
   private seated = new Map<string, string>();
+  /** położenie części pojazdów na starcie gry */
+  private vehicleHome = new Map<string, { x: number; y: number; z: number; ry: number }>();
+
+  /** sadza gracza na siedzeniu / w pojeździe; force = bez sprawdzania odległości (skrypt: sitIn) */
+  private sitOn(p: PlayerState, part: Part, force: boolean): boolean {
+    if (part.kind !== "seat" || p.dead || p.seat || this.seated.has(part.id)) return false;
+    // gracz musi być przy siedzeniu (ochrona przed oszustwami)
+    const margin = 10;
+    if (!force && (Math.abs(p.x - part.x) > part.sx / 2 + margin || Math.abs(p.y - part.y) > part.sy / 2 + margin || Math.abs(p.z - part.z) > part.sz / 2 + margin)) return false;
+    this.seated.set(part.id, p.sid);
+    p.seat = part.id;
+    if (force) {
+      // skrypt przenosi gracza do pojazdu - jego nowa pozycja to siedzenie
+      Object.assign(p, { x: part.x, y: part.y + part.sy / 2, z: part.z, ry: (part.ry * Math.PI) / 180 });
+      this.moveGrace(p, 2000);
+    }
+    if (part.vehicle) {
+      const parts = new Map(this.groupParts(part).map((o) => [o.id, { x: o.x, y: o.y, z: o.z, ry: o.ry }]));
+      this.rides.set(p.sid, { seat: { x: part.x, y: part.y, z: part.z, ry: part.ry }, parts });
+    }
+    this.t.broadcast("seat", { sid: p.sid, id: part.id });
+    this.lua?.fire("sit", p.sid, part.name);
+    return true;
+  }
+
+  /** odstawia pojazd (wszystkie jego części) na miejsce startowe, jeśli nikt w nim nie siedzi */
+  private resetVehicle(seat: Part): boolean {
+    const group = this.groupParts(seat);
+    if (group.some((q) => this.seated.has(q.id))) return false;
+    const moved: Record<string, unknown>[] = [];
+    for (const q of group) {
+      const home = this.vehicleHome.get(q.id);
+      if (!home) continue;
+      Object.assign(q, home);
+      this.collisions.set(q);
+      this.dirtyParts.set(q.id, { ...this.dirtyParts.get(q.id), ...home });
+      moved.push({ id: q.id, ...home });
+    }
+    // od razu do graczy: sitIn zaraz po resetVehicle wysyła "seat", a pojazd musi już stać na miejscu
+    if (moved.length) this.t.broadcast("part", moved);
+    return true;
+  }
   /** pojazd w chwili wsiadania: siedzenie i części modelu (żeby po wyjściu przestawić cały model) */
   private rides = new Map<string, { seat: { x: number; y: number; z: number; ry: number }; parts: Map<string, { x: number; y: number; z: number; ry: number }> }>();
 
@@ -678,19 +760,7 @@ export class GameSim {
     const p = this.players.get(sid);
     const id = typeof msg === "string" ? msg : String((msg as { id?: unknown })?.id ?? "");
     const part = this.partsById.get(id);
-    if (!p || !part || part.kind !== "seat" || p.dead || p.seat) return;
-    if (this.seated.has(part.id)) return;
-    // gracz musi być przy siedzeniu (ochrona przed oszustwami)
-    const margin = 10;
-    if (Math.abs(p.x - part.x) > part.sx / 2 + margin || Math.abs(p.y - part.y) > part.sy / 2 + margin || Math.abs(p.z - part.z) > part.sz / 2 + margin) return;
-    this.seated.set(part.id, sid);
-    p.seat = part.id;
-    if (part.vehicle) {
-      const parts = new Map(this.groupParts(part).map((o) => [o.id, { x: o.x, y: o.y, z: o.z, ry: o.ry }]));
-      this.rides.set(sid, { seat: { x: part.x, y: part.y, z: part.z, ry: part.ry }, parts });
-    }
-    this.t.broadcast("seat", { sid, id: part.id });
-    this.lua?.fire("sit", sid, part.name);
+    if (p && part) this.sitOn(p, part, false);
   }
 
   /** gracz wstaje (skok, śmierć, wyjście z gry) - pojazd zostaje tam, gdzie dojechał */
@@ -699,6 +769,7 @@ export class GameSim {
     const part = this.partsById.get(p.seat);
     this.seated.delete(p.seat);
     p.seat = null;
+    p.flight = null;
     const ride = this.rides.get(p.sid);
     this.rides.delete(p.sid);
     if (part && ride) {
@@ -963,6 +1034,8 @@ export class GameSim {
         Math.round(p.z * 100) / 100,
         Math.round(p.ry * 100) / 100,
         p.anim,
+        // samolot: pochylenie i przechył (stopnie), żeby inni widzieli manewry
+        ...(p.flight ? [Math.round(p.flight.pitch), Math.round(p.flight.roll)] : []),
       ]);
       this.t.broadcast("s", snap);
     }
@@ -1377,6 +1450,36 @@ export class GameSim {
       pushPart: (name, vx, vy, vz) => {
         const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-200, Math.min(200, v)) : 0);
         for (const part of this.partsById.values()) if (part.name === String(name ?? "")) this.rigid.push(part.id, n(vx), n(vy), n(vz));
+      },
+      // pojazdy: sitIn(player, "Fotel pilota") sadza gracza w pojeździe (wolne siedzenie o tej nazwie), unsit(player) wysadza,
+      // resetVehicle("Fotel pilota") odstawia pusty pojazd na miejsce startowe, getFlight(player) = stan lotu samolotu albo nil
+      sitIn: (sid, name) => {
+        const p = this.players.get(String(sid ?? ""));
+        if (!p || p.dead || p.seat) return false;
+        for (const part of this.partsById.values())
+          if (part.name === String(name ?? "") && part.kind === "seat" && !this.seated.has(part.id) && this.sitOn(p, part, true)) return true;
+        return false;
+      },
+      unsit: (sid) => {
+        const p = this.players.get(String(sid ?? ""));
+        if (p?.seat) this.standUp(p);
+      },
+      getSeat: (sid) => {
+        const p = this.players.get(String(sid ?? ""));
+        return p?.seat ? (this.partsById.get(p.seat)?.name ?? null) : null;
+      },
+      resetVehicle: (name) => {
+        let n = 0;
+        for (const part of this.partsById.values()) if (part.name === String(name ?? "") && part.kind === "seat" && part.vehicle && this.resetVehicle(part)) n++;
+        return n > 0;
+      },
+      getFlight: (sid) => {
+        const p = this.players.get(String(sid ?? ""));
+        const f = p?.flight;
+        if (!p || !f) return null;
+        // wysokość nad ziemią (albo wodą) pod samolotem
+        const agl = heightAboveGround(this.collisions, p.x, p.y, p.z, 3000);
+        return { speed: Math.round(f.speed), throttle: Math.round(f.throttle), pitch: Math.round(f.pitch), roll: Math.round(f.roll), altitude: Math.round(agl ?? p.y), height: Math.round(p.y), onGround: f.ground, stall: f.stall };
       },
       // obrót klocka / NPC wokół osi Y w stopniach (np. potwór patrzy w stronę, w którą idzie)
       setRotation: (name, deg) => this.updatePartsByName(String(name ?? ""), () => ({ ry: deg })),

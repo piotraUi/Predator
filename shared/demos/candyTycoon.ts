@@ -13,7 +13,7 @@ type Opts = Partial<Part>;
 // ---------- dźwięki (syntezowane - krótkie pliki WAV) ----------
 
 /** krótki dźwięk z nut: [częstotliwość Hz, czas s, głośność 0-1, rodzaj fali] */
-function synth(notes: [number, number, number, ("sine" | "square" | "noise")?][], rate = 16000): string {
+export function synth(notes: [number, number, number, ("sine" | "square" | "noise")?][], rate = 16000): string {
   const total = Math.ceil(notes.reduce((s, n) => s + n[1], 0) * rate);
   const pcm = new Int16Array(total);
   let pos = 0;

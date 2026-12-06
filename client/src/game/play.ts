@@ -474,6 +474,7 @@ export function playScreen(
       if (!myRide) return;
       const ride = myRide;
       if (send) r.send("unsit");
+      input.flightMode = false;
       rides.end(init.you, myPose());
       myRide = null;
       drv = null;
@@ -503,6 +504,7 @@ export function playScreen(
         if (!ride || dead) return;
         myRide = ride;
         drv = ride.type ? startDrive(ride) : null;
+        input.flightMode = ride.type === "plane";
         ry = ride.seat.ry * (Math.PI / 180);
         emote = null;
         stopAnimEmote();
@@ -1140,7 +1142,7 @@ export function playScreen(
       jumpWasDown = input.jump;
       if (myRide && !dead) {
         // skok = wysiadanie (na deskorolce skok to ollie - schodzi się przyciskiem)
-        if (jumpPressed && myRide.type !== "skate") leaveSeat(true);
+        if (jumpPressed && myRide.type !== "skate" && myRide.type !== "plane") leaveSeat(true);
       }
       if (myRide && !dead) {
         const ride = myRide;
@@ -1156,7 +1158,13 @@ export function playScreen(
         } else {
           const d = drv;
           for (let i = 0; i < steps; i++) {
-            const res = drive(ride, d, { moveX: input.moveX, moveY: input.moveY, jump: input.jump, camFwd: [fwdX, fwdZ] }, dt / steps, gravity, collisions, jumpPower);
+            const res = drive(ride, d, { moveX: input.moveX, moveY: input.moveY, jump: input.jump, camFwd: [fwdX, fwdZ], throttle: input.throttle }, dt / steps, gravity, collisions, jumpPower);
+            // samolot (zapasowy silnik Babylon): rozbicie = śmierć
+            if (res.crashed) {
+              r.send("crash", res.crashed);
+              die();
+              break;
+            }
             for (const p of res.touched) {
               newTouch.add(p.id);
               if (p.kind === "kill" && !dead) die();

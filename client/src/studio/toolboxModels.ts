@@ -637,6 +637,8 @@ const cessnaModel = (): MP[] => {
   p.push(cyH(0, 4.2, -3.2, 3.55, 5, R, "z", { sx: 3.5, collide: false }));
   p.push(bl(0, 4.55, -7.15, 1.6, 1.6, 1.0, "#37474f"));
   p.push(glassP(-1.72, 5.2, -1.0, 0.2, 1.1, 2.3), glassP(1.72, 5.2, -1.0, 0.2, 1.1, 2.3), glassP(0, 5.45, -2.9, 2.5, 0.9, 0.2, { rx: -30 }), glassP(0, 5.9, 0.5, 3.0, 0.2, 2.0));
+  // fotel pilota: samolot da się prowadzić (gaz, start, lot, lądowanie)
+  p.push(bx(0, 3.6, -0.6, 1.8, 0.4, 1.8, "#37474f", { kind: "seat", vehicle: "plane" }));
   // skrzydła nad kabiną + zastrzały
   p.push(bx(0, 6.4, -0.8, 21, 0.4, 3.9, W), bx(-10.2, 6.4, -0.8, 1.2, 0.5, 3.9, R), bx(10.2, 6.4, -0.8, 1.2, 0.5, 3.9, R));
   for (const s of [-1, 1]) p.push(bx(s * 6.4, 3.8, -0.7, 0.2, 3.4, 0.35, "#cfd8dc", { rz: s * 28, material: "metal" }), bx(s * 6.3, 4.2, -0.7, 0.2, 2.8, 0.2, "#cfd8dc", { rz: s * 28, collide: false }));

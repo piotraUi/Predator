@@ -15,6 +15,9 @@ import { upgradeAngles, upgradeLudzikCharacters, upgradeLudzikPart2, upgradeOwnM
 import { demoCity } from "../../shared/demos/city.ts";
 import { MINIGAMES } from "../../shared/demos/minigames.ts";
 import { demoAvatarCatalog } from "../../shared/demos/avatarCatalog.ts";
+import { demoFlightSim } from "../../shared/demos/flightSim.ts";
+import { demoColorFloor } from "../../shared/demos/colorFloor.ts";
+import { demoPuzzleCastle } from "../../shared/demos/puzzleCastle.ts";
 import { CATALOG } from "../../shared/catalog.ts";
 import { api } from "./api.ts";
 import { admin } from "./admin.ts";
@@ -123,6 +126,16 @@ if (fs.existsSync(path.join(config.gamesDir, "Ludzik 3 & Nero.pgame"))) {
   ]);
 }
 for (const m of MINIGAMES) demos.push([m.name, m.description, m.make, m.thumb]);
+// gry zbudowane w kodzie (shared/demos): nowa wersja kodu podmienia grę, póki jest na koncie Predator
+for (const [name, description, make, thumb] of [
+  ["Symulator Latania", "Szkoła pilotów w klockowym świecie! Lekcja krok po kroku: gaz, rozbieg, start, zakręty, obręcze i lądowanie. Potem licencja pilota, wyścig obręczy, 8 gwiazd do znalezienia i lądowanie na wyspie. ✈️", demoFlightSim, "flight"],
+  ["Kolorowy Parkiet", "Stań na płytce w kolorze z tablicy, zanim inne znikną! Coraz szybsze rundy, nowe kolory i niespodzianki. Ostatni na parkiecie wygrywa - a kto spadnie, ląduje w galaretce. 🎨", demoColorFloor, "parkiet"],
+  ["Zamek Zagadek", "Pokój zagadek dla Ciebie albo całej drużyny: kod z tajemniczych ksiąg, melodia świecących guzików, sala świateł i zagadka strażnika skarbu. Zagadki losują się za każdym razem! 🏰", demoPuzzleCastle, "zamek"],
+] as [string, string, () => WorldData, string][]) {
+  const d = make();
+  fileHashes.set(name, crypto.createHash("sha1").update(JSON.stringify([d.parts, d.scripts, d.guis, d.terrain ?? null, d.sounds?.length])).digest("hex"));
+  demos.push([name, description, make, thumb]);
+}
 // gry przeniesione z paczki GamesToadd (npm run port-games)
 for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"]]) {
   const f = path.join(config.gamesDir, file + ".pgame");
@@ -152,6 +165,7 @@ const DEMO_GENRES: Record<string, string> = {
   "Tor przeszkód": "obby", "Katalog Avatara": "roleplay", Arena: "fight", "Predator City": "roleplay", "Ludzik 4": "platform", "Ludzik 3 & Nero": "platform",
   "Pizzeria Tycoon": "tycoon", "Fabryka Słodyczy Tycoon": "tycoon", Chowany: "minigames", "Wyścigi": "race", "Wieża Piekieł": "obby", "Hard Obby": "obby",
   "Tacos World": "adventure", "Tunnel Escape": "horror", "Spelling Bee": "puzzle",
+  "Symulator Latania": "adventure", "Kolorowy Parkiet": "minigames", "Zamek Zagadek": "puzzle",
 };
 // konto Predator: zawsze jest, ma swój wygląd, wszystkie przedmioty i jest adminem
 const owner = setupPredatorAccount();

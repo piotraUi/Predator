@@ -119,7 +119,7 @@ const PART_FIELDS: Record<string, S> = {
   collide: bool("Players collide with it (false = walk through)"),
   spin: bool("Spins slowly (coins, pickups) - visual only"),
   label: str("Floating text above the part (e.g. price)"),
-  vehicle: str("kind=seat: vehicle type, all parts of the same model drive together", { enum: ["car", "boat", "skate"] }),
+  vehicle: str("kind=seat: vehicle type, all parts of the same model drive together (plane = flyable airplane: throttle, takeoff, flight, landing)", { enum: ["car", "boat", "skate", "plane"] }),
   tool: str("kind=pickup: tool name lying on it"),
   character: str("kind=npc: character name"),
   texture: str("Surface pattern painted on the part (tinted by its color): brick, planks, stone, cobble, grass, sand, dirt, checker, tiles, metal, concrete, hazard", {

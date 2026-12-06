@@ -10,11 +10,13 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `onPlayerJoin(function(player) ... end)` — gdy gracz dołączy
 - `onSit(function(player, seat) ... end)` — gracz usiadł na siedzeniu / wsiadł do pojazdu (typ klocka: Siedzenie / pojazd)
 - `onUnsit(function(player, seat) ... end)` — gracz wstał / wysiadł
+- `onCrash(function(player, reason) ... end)` — pilot rozbił samolot: reason = "ground" (za twarde lądowanie), "wall" (zderzenie), "water", "roll" (skrzydło o ziemię)
 - `onPlayerLeave(function(player) ... end)` — gdy gracz wyjdzie
 - `onTouch("Nazwa", function(player) ... end)` — gdy gracz dotknie klocka o tej nazwie
 - `onChat(function(player, message) ... end)` — gdy gracz coś napisze
 - `onRespawn(function(player) ... end)` — gdy gracz się odrodzi
 - `onGuiClick(function(player, gui, button) ... end)` — gracz kliknął przycisk w GUI (nazwy z edytora GUI)
+- `onPartClick(function(player, name) end)` — gracz kliknął klocek (albo nacisnął E) - klocek z włączonym kliknięciem
 - `onClientEvent("nazwa", function(player, a, b) end)` — serwer: odbierz zdarzenie ze skryptu gracza (fireServer); do 5 argumentów
 - `-- skrypt GRACZA (🎮): fireServer("nazwa", a) · onServerEvent("nazwa", function(a) end) · onKey("E", function() end) · showText("Cześć", 3) · localSay("tekst") · myPos() · setLightLocal(0.5, 200) · playSoundLocal("dźwięk")` — skrypty działające u gracza (wybierz 🎮 Gracz przy skrypcie w Studiu) - tylko efekty i klawisze, świat zmienia serwer
 - `onToolUse(function(player, toolName) ... end)` — gdy gracz użyje narzędzia
@@ -35,6 +37,10 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 
 ## Gracze
 
+- `sitIn(player, "Fotel pilota")` — posadź gracza w pojeździe / na siedzeniu o tej nazwie (pierwsze wolne) - zwraca true, gdy się udało
+- `unsit(player) · getSeat(player)` — wysadź gracza z pojazdu / nazwa siedzenia, na którym siedzi (nil = nie siedzi)
+- `resetVehicle("Fotel pilota")` — odstaw pusty pojazd (cały model) na miejsce, w którym stał na starcie gry
+- `getFlight(player)` — samolot: tabela speed (km/h), throttle (gaz 0-100), altitude (m nad ziemią), height (y), pitch i roll (stopnie), onGround, stall - albo nil, gdy gracz nie leci
 - `teleportToPlace(player, "Arena")` — przenieś gracza do innego miejsca gry (Studio → Miejsca)
 - `exitGame(player)` — wyjście gracza z gry (do strony głównej)
 - `kill(player)` — zabij gracza
@@ -79,6 +85,8 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `getPosition("Nazwa")` — zwraca x, y, z klocka
 - `tweenPart("Nazwa", x, y, z, 1.5)` — przesuń klocek płynnie w tyle sekund (np. taśma, winda)
 - `tweenMove("Nazwa", 0, 10, 0, 2)` — przesuń płynnie o tyle (wszystkie klocki o tej nazwie razem)
+- `npcWalk("Zbir", x, y, z, 12)` — NPC idzie prosto do punktu; npcStep("Zbir", x, z, 16, 0.25) = krok po ziemi, ze ścianami (do gonienia w every)
+- `npcHealth(name) · damageNpc(name, ile, player)` — zdrowie NPC (Część: npcHp); onNpcHit(function(npc, player, hp) end), onNpcDied(function(npc, player) end)
 - `setPhysics("Kula", true, 0.6)` — fizyka bryły: klocek spada, odbija się (0-1) i można go popychać (maks. 100 takich klocków)
 - `pushPart("Kula", 0, 40, 30)` — kopnij klocek z fizyką (prędkość x, y, z)
 - `setRotation("Nazwa", 90)` — obróć klocek / NPC wokół osi pionowej (stopnie) - np. żeby patrzył w stronę ruchu
@@ -91,10 +99,12 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 
 ## Okienka (GUI)
 
+- `StarterGui.Menu.Graj.Text = "Start"` — GUI z edytora jako obiekty: StarterGui = wszyscy, player.PlayerGui = jeden gracz; Text, Visible, Position, Size, kolory, Image, Activated:Connect, a na całym GUI Enabled
 - `promptPurchase(player, "VIP")` — okienko zakupu produktu ze sklepu gry (Ustawienia gry → Sklep gry)
 - `showGui(player, "Menu")` — pokaż GUI graczowi (nil = wszystkim); hideGui / toggleGui tak samo
 - `setGuiText(player, "Licznik", "Napis", "⭐ 5")` — zmień napis w GUI (nil = wszystkim)
 - `isGuiOpen(player, "Menu")` — czy GUI jest otwarte u gracza
+- `StarterGui.Menu.Okno.Przycisk.Activated:Connect(function(player) end)` — zaawansowane GUI: elementy po nazwie (FindFirstChild, Visible, Text, Position = UDim2.new(...)); PlayerGui(player) zmienia tylko u jednego gracza
 - `speak(player, "Cześć!", "pl-PL")` — przeczytaj tekst na głos ("en-US" = po angielsku)
 - `prompt(player, "pytanie1", "Ile to 2+2?")` — okienko z pytaniem - odpowiedź przychodzi do onAnswer
 
@@ -115,6 +125,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 
 ## Zapis i sklep
 
+- `saveData(player, "plecak", { "miecz", "jabłko" })` — zapisywać i wysyłać w zdarzeniach można też tabele
 - `saveData(player, "monety", 10)` — zapisz postęp gracza (zostaje po wyjściu z gry): liczba, tekst albo true/false
 - `loadData(player, "monety", 0)` — wczytaj zapis gracza (0 = gdy jeszcze nic nie ma)
 - `deleteData(player, "monety")` — usuń zapis
@@ -149,6 +160,14 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 
 ## Inne
 
+- `player.WalkSpeed = 30  player:Kick("powód")` — gracz jak obiekt: Name, UserId, Health, Score, WalkSpeed, JumpPower, Position, Team, PlayerGui; Kill, TakeDamage, Heal, GiveTool, RemoveTool, Tell
+- `Players.PlayerAdded:Connect(function(player) end)` — także Players.PlayerRemoving, Players:GetPlayers(), a w skrypcie gracza Players.LocalPlayer
+- `local g = Instance.new("ScreenGui", StarterGui)` — GUI ze skryptu: StarterGui = wszyscy, PlayerGui(player) = jeden gracz; klasy: Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame, UIListLayout
+- `local b = Instance.new("TextButton", g) b.Text = "Kup" b.Position = UDim2.new(0.4, 0, 0.5, 0)` — właściwości: Text, Size, Position, AnchorPoint, BackgroundColor3, BackgroundTransparency, TextColor3, TextSize, CornerRadius, Visible, Image; usuwanie :Destroy()
+- `b.Activated:Connect(function(player) ... end)` — kliknięcie przycisku; pole TextBox: FocusLost:Connect(function(player, text) end)
+- `workspace.Drzwi.Color = Color3.fromRGB(255, 0, 0)` — klocek jako obiekt (serwer gry 3D): Position, Size, Color, Transparency, CanCollide, Rotation, Name
+- `local k = workspace.Drzwi:Clone() k.Parent = workspace` — kopiowanie; nowy: Instance.new("Part"), usuwanie: :Destroy(), dotyk: .Touched:Connect(fn)
+- `local sklep = require("Sklep")` — moduł: skrypt o nazwie "Sklep", który kończy się return tabela
 - `say("tekst")` — wiadomość do wszystkich
 - `tell(player, "tekst")` — wiadomość do jednego gracza
 - `print("tekst")` — wypisz w konsoli (F9 w grze)

@@ -293,6 +293,18 @@ label.check { flex-direction: row !important; align-items: center; gap: 10px; co
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .jump-btn.active { background: #000000a0; }
+/* samolot: przyciski gazu zamiast skoku */
+.gas-btns { display: none; position: absolute; right: 24px; bottom: calc(24px + var(--safe-bottom)); flex-direction: column; gap: 12px; pointer-events: auto; }
+.touch-ui.flying .gas-btns { display: flex; }
+.touch-ui.flying .jump-btn { display: none; }
+.gas-btn {
+  width: 96px; height: 64px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 17px; letter-spacing: 0.5px; color: #fff; text-shadow: 0 1px 3px #000;
+  border: 2px solid #ffffff66; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.gas-btn.up { background: #2e9e5bb0; }
+.gas-btn.down { background: #b8443cb0; }
+.gas-btn.active { filter: brightness(1.35); transform: scale(0.96); }
 
 /* ---------- studio ---------- */
 .studio { height: 100%; display: flex; flex-direction: column; }
@@ -1348,6 +1360,8 @@ table.shortcuts kbd { background: var(--bg3); border: 1px solid var(--line); bor
 .click-prompt.hidden { display: none; }
 .gui-tree { position: absolute; inset: 0; pointer-events: none; overflow: hidden; isolation: isolate; }
 .gui-root.gui-modal { background: rgba(0, 0, 0, 0.45); pointer-events: auto; }
+/* okno modalne gry przykrywa pasek życia i tytuł gry (leżą nad warstwą GUI, więc je chowamy) */
+.play-screen:has(.gui-root.gui-modal) :is(.hp-bar, .hud-title) { visibility: hidden; }
 .gui-el { position: absolute; display: flex; align-items: center; box-sizing: border-box; overflow: hidden; line-height: 1.15;
   padding: 0 calc(var(--gs, 1px) * 10); text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: pre-wrap; word-break: break-word; font-family: inherit; }
 .gui-el span { width: 100%; }
@@ -1727,3 +1741,62 @@ body[data-screen="play"] .dl-banner, body[data-screen="studio"] .dl-banner { dis
 .modal .prop-group { margin: 10px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .pv-view > .pv-search { margin: 8px 0 12px; max-width: 480px; min-width: 0; }
 .pv-view > h2 { margin: 18px 0 8px; }
+
+/* ---------- przyrządy samolotu (client/src/game/flightHud.ts) ---------- */
+.flight-hud {
+  position: absolute; left: 50%; bottom: calc(10px + var(--safe-bottom)); transform: translateX(-50%); z-index: 9;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; user-select: none; -webkit-user-select: none;
+  font-family: inherit; color: #fff;
+}
+.flight-hud.hidden { display: none; }
+/* w samolocie: pasek życia znika (przyrządy są na dole), a "Wysiądź" stoi nad przyrządami */
+.apex-play.flying .hp-bar { display: none; }
+.apex-play.flying .exit-seat { left: auto; right: 12px; top: calc(62px + var(--safe-top, 0px)); bottom: auto; transform: none; }
+.apex-play.flying .hud-title { visibility: hidden; }
+.fh-row {
+  display: flex; align-items: stretch; gap: 8px; padding: 8px 10px; border-radius: 18px;
+  background: linear-gradient(180deg, #121826e6, #0b0f18e6); border: 1px solid #ffffff2a; box-shadow: 0 6px 24px #0007;
+}
+.fh-box { display: flex; flex-direction: column; justify-content: center; min-width: 104px; padding: 2px 6px; }
+.fh-label { font-size: 10px; letter-spacing: 1.2px; color: #9fb3c8; font-weight: 700; }
+.fh-num b { font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.fh-num small { font-size: 12px; color: #c9d6e3; }
+.fh-bar { position: relative; height: 8px; border-radius: 4px; background: #ffffff1f; margin-top: 4px; overflow: visible; }
+.fh-fill { height: 100%; width: 0; border-radius: 4px; background: #ffb02e; transition: width 0.1s linear; }
+.fh-fill.ready { background: #36d67a; }
+.fh-mark { position: absolute; top: -3px; width: 2px; height: 14px; background: #fff; border-radius: 1px; box-shadow: 0 0 4px #fff; }
+.fh-mark.stall { background: #ff5a5a; box-shadow: 0 0 4px #ff5a5a; }
+.fh-vario { font-size: 12px; color: #9fe8b8; margin-top: 2px; font-weight: 700; }
+.fh-vario.down { color: #ff8a7a; }
+.fh-att {
+  position: relative; width: 78px; height: 78px; border-radius: 50%; overflow: hidden; border: 2px solid #ffffff55;
+  box-shadow: inset 0 0 10px #0008; flex: none;
+}
+.fh-horizon { position: absolute; left: -50%; top: -50%; width: 200%; height: 200%; transition: transform 0.08s linear; }
+.fh-sky { height: 50%; background: linear-gradient(180deg, #2f7fd6, #7cc3ff); }
+.fh-ground { height: 50%; background: linear-gradient(180deg, #a5743f, #6b4a24); border-top: 2px solid #fff; }
+.fh-plane {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 4px; margin: -2px 0 0 -23px; background: #ffd23f; border-radius: 2px;
+  box-shadow: 0 0 0 1px #0006;
+}
+.fh-plane::after { content: ""; position: absolute; left: 50%; top: -5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #ffd23f; }
+.fh-state {
+  position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 9px; font-weight: 800; letter-spacing: 0.4px;
+  text-shadow: 0 1px 2px #000; color: #fff;
+}
+.fh-gas { display: flex; flex-direction: column; align-items: center; justify-content: space-between; min-width: 44px; }
+.fh-gas b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.fh-gas-bar { position: relative; width: 16px; flex: 1; min-height: 40px; margin: 3px 0; border-radius: 8px; background: #ffffff1f; overflow: hidden; }
+.fh-gas-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #36d67a, #ffd23f 70%, #ff7a3a); }
+.fh-warn {
+  padding: 6px 14px; border-radius: 12px; background: #d7263dd9; font-weight: 800; font-size: 15px; box-shadow: 0 4px 14px #0006;
+  animation: fh-blink 0.8s ease-in-out infinite alternate;
+}
+.fh-warn.hidden { display: none; }
+@keyframes fh-blink { from { opacity: 1; } to { opacity: 0.65; } }
+.fh-keys { font-size: 11px; color: #e8eef5; background: #0009; padding: 3px 10px; border-radius: 10px; }
+/* telefon: przyrządy nad środkiem, między joystickiem i przyciskami gazu */
+@media (max-width: 760px), (max-height: 480px) {
+  .flight-hud { bottom: calc(6px + var(--safe-bottom)); transform: translateX(-50%) scale(0.82); transform-origin: 50% 100%; }
+  .fh-box { min-width: 86px; }
+}
