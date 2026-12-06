@@ -335,8 +335,10 @@ def lock(pts, w, th, color="hair", n=14, ridges=True, d=None, base=0.74, tip=0.1
         groove = [-0.02, 0.0, 0.05, 0.0, -0.02, -0.2]
     for i, p in enumerate(path):
         t = i / (n - 1)
-        prof = (root + (1 - root) * smooth(t * 2.8)) * max(0.0, 1 - t ** point) ** 0.8
-        prof = max(prof, tip if t > 0.97 else 0)
+        # końcówka węższa, ale zaokrąglona (nie igła) - włosy wyglądają naturalniej
+        prof = (root + (1 - root) * smooth(t * 2.8)) * (0.34 + 0.66 * max(0.0, 1 - t ** point) ** 0.8)
+        if t > 0.92:
+            prof *= max(0.14, 1 - (t - 0.92) / 0.08 * 0.86)
         tprof = max(0.12, (0.55 + 0.45 * smooth(t * 3)) * (1 - t ** 2.5))
         _, s, u = fr[i]
         if twist:
@@ -901,6 +903,22 @@ def _():
     shag_tips(-0.92, [116, 140, 180, 220, 244], curl=0.2, w=0.22, el0=0, zbias=0.64)
     for az1, e in ((-60, 14), (-38, 29), (-14, 33), (12, 31), (36, 28), (58, 12)):
         sweep(az1 * 0.25, 82, az1, e, w=0.24, th=0.1, mid=0.08, d1=0.11)
+
+
+@item("hair:hair-wolfcut")
+def _():
+    # wolf cut: puszysta, warstwowa korona, grzywka curtain, pasma przy twarzy odchylone na zewnątrz,
+    # z tyłu dłuższe, postrzępione warstwy do karku
+    scalp(hairline(0.43, -0.06, -0.52, temple=0.12), d=0.08)
+    crown_fan(range(60, 312, 18), 20, w=0.4, th=0.15, mid=0.1, jit=8, d0=0.1)
+    curtain_fringe(8, 18, w=0.38)
+    for s in (1, -1):
+        hang(s * 64, 50, -0.12, w=0.3, th=0.12, flare=0.2, out=0.09)
+        hang(s * 80, 44, -0.46, w=0.3, th=0.12, flare=0.24, out=0.09)
+        sweep(s * 24, 80, s * 96, 26, w=0.38, th=0.13, d0=0.09, mid=0.08)
+    back_curtain(-0.88, wave=0.05, waves=2.0, jag=0.16, flare=0.1, w=0.36, th=0.13)
+    shag_tips(-1.02, [132, 156, 180, 204, 228], curl=0.14, w=0.3, el0=2, zbias=0.62)
+    shag_tips(-0.62, [104, 118, 242, 256], curl=0.2, w=0.28, el0=16)
 
 
 @item("hair:hair-mullet")

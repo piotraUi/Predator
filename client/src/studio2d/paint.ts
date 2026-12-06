@@ -41,6 +41,9 @@ const hexToRgba = (hex: string, a = 255): [number, number, number, number] => {
 };
 const rgbaToHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
 
+/** ostatnio skopiowany rysunek (data URL) - działa też, gdy przeglądarka nie pozwala na schowek systemu */
+let paintClip: string | null = null;
+
 /** Okno wyboru: narysuj pixel art, narysuj zwykły obrazek albo wybierz plik (może być kilka - klatki animacji) */
 export function chooseImageSource(title: string, multiple: boolean): Promise<{ drawn: PaintResult } | { files: File[] } | null> {
   return new Promise((resolve) => {
@@ -453,7 +456,7 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       h("label", { class: "paint-label" }, h("span", null, "Grubość ", sizeVal), sizeIn),
       pixel ? "" : h("label", { class: "paint-label" }, h("span", null, "Krycie"), opIn),
       h("label", { class: "paint-check" }, fillIn, "Wypełnione kształty"),
-      h("p", { class: "muted small paint-help" }, "Shift przy kształtach = kwadrat / koło / prosta linia. Ctrl+Z cofnij, Ctrl+Y ponów. Kółko myszy + Ctrl = powiększenie."),
+      h("p", { class: "muted small paint-help" }, "Shift przy kształtach = kwadrat / koło / prosta linia. Ctrl+Z cofnij, Ctrl+Y ponów. Ctrl+C kopiuje rysunek, Ctrl+V wkleja go (też do innego obrazka). Kółko myszy + Ctrl = powiększenie."),
     );
 
     const sizeLabel = h("span", { class: "muted small" });
@@ -495,8 +498,78 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       URL.revokeObjectURL(url);
       render();
     };
+    // ---------- kopiuj / wklej ----------
+    /** kopiuje cały rysunek: do schowka systemu (PNG) i do schowka edytora */
+    const copyImage = async () => {
+      paintClip = img.toDataURL("image/png");
+      let system = false;
+      try {
+        const blob = await new Promise<Blob | null>((r) => img.toBlob(r, "image/png"));
+        if (blob && navigator.clipboard && typeof ClipboardItem !== "undefined") {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          system = true;
+        }
+      } catch {
+        /* schowek systemu niedostępny - zostaje schowek edytora */
+      }
+      toast(system ? "Skopiowano rysunek - wklej go w innym obrazku (Ctrl+V)" : "Skopiowano rysunek do wklejenia w innym obrazku");
+    };
+    /** wkleja obrazek na środek płótna (większy jest zmniejszany, żeby się zmieścił); przezroczystość zostaje */
+    const placeImage = (im: CanvasImageSource, iw: number, ih: number) => {
+      pushUndo();
+      const k = Math.min(1, W / iw, H / ih);
+      const dw = Math.max(1, Math.round(iw * k)), dh = Math.max(1, Math.round(ih * k));
+      ictx.imageSmoothingEnabled = !pixel && k < 1;
+      ictx.drawImage(im, Math.round((W - dw) / 2), Math.round((H - dh) / 2), dw, dh);
+      render();
+      toast(k < 1 ? "Wklejono (zmniejszone, żeby się zmieściło)" : "Wklejono rysunek");
+    };
+    const loadImage = async (src: string | Blob) => {
+      const url = typeof src === "string" ? src : URL.createObjectURL(src);
+      const im = new Image();
+      im.src = url;
+      try {
+        await im.decode();
+        return im;
+      } finally {
+        if (typeof src !== "string") setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
+    };
+    /** wkleja ze schowka systemu (obrazek), a gdy go brak - ostatnio skopiowany w edytorze */
+    const pasteImage = async (blob?: Blob | null) => {
+      try {
+        let src: string | Blob | null = blob ?? null;
+        if (!src && navigator.clipboard?.read) {
+          try {
+            for (const item of await navigator.clipboard.read()) {
+              const type = item.types.find((t) => t.startsWith("image/"));
+              if (type) {
+                src = await item.getType(type);
+                break;
+              }
+            }
+          } catch {
+            /* brak zgody na odczyt schowka */
+          }
+        }
+        src = src ?? paintClip;
+        if (!src) return toast("Nic nie skopiowano - najpierw użyj „Kopiuj” w innym obrazku", "error");
+        const im = await loadImage(src);
+        placeImage(im, im.naturalWidth, im.naturalHeight);
+      } catch {
+        toast("Nie udało się wkleić obrazka", "error");
+      }
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      e.preventDefault();
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      void pasteImage(file ?? null);
+    };
+    window.addEventListener("paste", onPaste, true);
+
     const resize = () => {
-      const wIn = h("input", { type: "number", min: "1", max: "2048", value: String(W) }) as HTMLInputElement;
+      const wIn =h("input", { type: "number", min: "1", max: "2048", value: String(W) }) as HTMLInputElement;
       const hIn = h("input", { type: "number", min: "1", max: "2048", value: String(H) }) as HTMLInputElement;
       const scaleIn = h("input", { type: "checkbox" }) as HTMLInputElement;
       const close = modal(
@@ -560,6 +633,8 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       toggleBtn(ic("mirror"), "Lustro - rysuje też po drugiej stronie (symetria)", () => mirror, (v) => (mirror = v)),
       h("button", { class: "tb-btn", title: "Odbij w poziomie", onClick: () => flip(true) }, ic("flipH")),
       h("button", { class: "tb-btn", title: "Odbij w pionie", onClick: () => flip(false) }, ic("flipV")),
+      h("button", { class: "tb-btn", title: "Kopiuj cały rysunek (Ctrl+C) - do wklejenia w innym obrazku", onClick: () => void copyImage() }, ic("copy")),
+      h("button", { class: "tb-btn", title: "Wklej skopiowany rysunek (Ctrl+V)", onClick: () => void pasteImage() }, ic("paste")),
       h("button", { class: "tb-btn", title: "Wstaw zdjęcie / obrazek jako podkład", onClick: importPhoto }, ic("image")),
       h("button", { class: "tb-btn", title: "Rozmiar płótna", onClick: resize }, ic("resize")),
       h("button", { class: "tb-btn", title: "Wyczyść wszystko", onClick: clearAll }, ic("trash")),
@@ -574,6 +649,7 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === "z") (e.preventDefault(), e.shiftKey ? doRedo() : doUndo());
       else if (ctrl && e.key.toLowerCase() === "y") (e.preventDefault(), doRedo());
+      else if (ctrl && e.key.toLowerCase() === "c") (e.preventDefault(), void copyImage());
       else if (e.key === "+" || e.key === "=") setZoom(1);
       else if (e.key === "-") setZoom(-1);
       else if (e.key === "Escape") finish(false);
@@ -589,6 +665,7 @@ export function paintEditor(opts: { title?: string; image?: string; pixel?: bool
       if (closed) return;
       closed = true;
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("paste", onPaste, true);
       overlay.remove();
       resolve(ok ? { data: img.toDataURL("image/png"), w: W, h: H, pixel } : null);
     }

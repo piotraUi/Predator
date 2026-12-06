@@ -106,6 +106,7 @@ export const CATALOG: CatalogItem[] = [
   hair("hair-bangs", "Długie z grzywką", 45, "🎀", "bangs", N),
   hair("hair-emo", "Grzywka na oko", 30, "🖤", "bangs", N),
   hair("hair-wolf", "Wilcze", 40, "🐺", "long", N),
+  hair("hair-wolfcut", "Wolf cut", 45, "🐺", "long", N),
   hair("hair-mullet", "Karpik", 35, "🦈", "long", N),
   hair("hair-ponytail", "Kucyk", 25, "🐴", "tail", N),
   hair("hair-highponytail", "Wysoki kucyk", 35, "🏇", "tail", N),

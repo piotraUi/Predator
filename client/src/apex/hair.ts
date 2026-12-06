@@ -326,6 +326,7 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       break;
     case "hair-long":
     case "hair-wolf":
+    case "hair-wolfcut":
     case "hair-elf":
       cap();
       fringe(hair === "hair-wolf" ? 0.34 : 0.4);
