@@ -7,6 +7,7 @@ import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Ride, type RideHost } from "../game/vehicles.ts";
 import { FlightHud } from "../game/flightHud.ts";
 import { crashMessage, heightAboveGround, KMH, type CrashReason } from "../../../shared/flight.ts";
+import { SurfaceGuis } from "./surfaceGui.ts";
 import { CollisionWorld, PLAYER_HEIGHT, PLAYER_RADIUS, rayBox, raycastParts, rotationMatrix, stepBody, SWIM_CHEST, waterAt, type Body, type SwimInput } from "../../../shared/physics.ts";
 import { WeatherAudio } from "./weatherAudio.ts";
 import { SpatialAudio } from "./spatialAudio.ts";
@@ -146,6 +147,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const labels = new Map<string, HTMLElement>();
   const pickups = new Map<string, Part>();
   const lamps = new Map<string, Part>();
+  const guis = new Map<string, Part>();
+  const surfaceGuis = new SurfaceGuis(rend);
   const clickables = new Map<string, Part>();
   const tweens = new Map<string, { fx: number; fy: number; fz: number; t0: number; dur: number }>();
   const shownPos = (p: Part): [number, number, number] => {
@@ -162,6 +165,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     else spinning.delete(p.id);
     if (p.click) clickables.set(p.id, p);
     else clickables.delete(p.id);
+    if (p.gui) guis.set(p.id, p);
+    else guis.delete(p.id);
     if (p.light && p.light.brightness > 0) lamps.set(p.id, p);
     else lamps.delete(p.id);
     if (isNpc(p)) {
@@ -1575,6 +1580,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
         rend.addLight({ pos: [p.x, p.y, p.z], color: [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], intensity: p.light!.brightness, range: p.light!.range });
       }
     }
+    for (const [id, p] of guis) {
+      if (!parts.has(id)) guis.delete(id);
+      else if (rend.inView(p.x, p.y, p.z, Math.max(p.sx, p.sy, p.sz), 220)) surfaceGuis.draw(p, rot(p), shownPos(p));
+    }
+    surfaceGuis.end();
     fx.update(dt);
     fx.draw(rend);
     vox?.draw();

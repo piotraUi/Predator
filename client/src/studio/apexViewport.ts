@@ -9,6 +9,7 @@ import { findSkybox } from "../../../shared/skybox.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
 import { DEFAULT_LIGHT, type WorldData } from "../../../shared/types.ts";
 import { ApexAvatar } from "../apex/avatar.ts";
+import { SurfaceGuis } from "../apex/surfaceGui.ts";
 import { ApexRenderer } from "../apex/renderer.ts";
 import { Particles } from "../apex/particles.ts";
 import { TIERS, detectTier } from "../apex/quality.ts";
@@ -61,6 +62,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     console.warn("Studio: Apex niedostępny", e);
     return null;
   }
+  const surfaceGuis = new SurfaceGuis(rend);
   canvas.before(under);
   canvas.style.position = "relative";
   canvas.style.background = "transparent";
@@ -150,6 +152,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     frameNo++;
     tools = [];
     labels = [];
+    surfaceGuis.end();
     boxes = [];
     const data = o.data();
     // klocki, które się kręcą (tylko wygląd), obracają się o 2 rad/s
@@ -164,6 +167,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       const pos: V3 = [p.x, p.y, p.z];
       if (mesh.showBoundingBox || mesh === outlined) boxes.push({ rot, pos, size: [sx, sy, sz] });
       if (p.kind === "pickup" && p.toolId) tools.push({ id: p.toolId, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
+      if (p.gui && !npc) surfaceGuis.draw(p, rot, pos);
       if (p.label && !npc) labels.push({ text: p.label, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
       if (npc) {
         const char = p.characterId ? data.characters.find((c) => c.id === p.characterId) : undefined;

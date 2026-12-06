@@ -49,6 +49,21 @@ export const PART_EMITTERS: { id: NonNullable<Part["emitter"]>; name: string }[]
 export type VehicleType = "car" | "boat" | "skate" | "plane";
 export const VEHICLE_TYPES: VehicleType[] = ["car", "boat", "skate", "plane"];
 
+export type GuiFace = "front" | "back" | "left" | "right" | "top" | "bottom";
+/** napis i obraz na jednej ścianie klocka */
+export interface PartGui {
+  face: GuiFace;
+  text?: string;
+  /** kolor napisu */
+  textColor?: string;
+  /** rozmiar napisu w % wysokości ściany (5-100) */
+  textSize?: number;
+  /** tło ściany (brak = bez tła) */
+  bg?: string;
+  /** adres https obrazu (musi pozwalać na wczytanie z innej strony, np. i.imgur.com) */
+  image?: string;
+}
+
 export interface Part {
   id: string;
   name: string;
@@ -107,6 +122,8 @@ export interface Part {
   npcHp?: number;
   /** po ilu sekundach pokonany NPC wraca na miejsce (0 = wcale) */
   respawn?: number;
+  /** napis i / lub obraz na ścianie klocka (jak SurfaceGui w Robloxie) */
+  gui?: PartGui;
 }
 
 export interface PartLight {

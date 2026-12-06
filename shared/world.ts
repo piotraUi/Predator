@@ -35,6 +35,7 @@ import type {
   WorldSound,
 } from "./types.ts";
 import { PART_EMITTERS, PART_TEXTURES, WEATHERS } from "./types.ts";
+import type { GuiFace, PartGui } from "./types.ts";
 import { findGenre, VEHICLE_TYPES, type VehicleType, JOINTS, MAX_BADGE_REWARD, MAX_PRODUCT_PRICE, type ProductDef } from "./types.ts";
 
 /** praktycznie bez limitu - ogranicza tylko rozmiar zapisu gry (60 MB) i pamięć urządzenia */
@@ -296,6 +297,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(p.dynamic === true && p.kind !== "water" && p.kind !== "seat" ? { dynamic: true, bounce: num(p.bounce, 0, 1, 0.3) } : {}),
       ...(p.kind === "seat" && VEHICLE_TYPES.includes(p.vehicle as VehicleType) ? { vehicle: p.vehicle as VehicleType } : {}),
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
+      ...(p.gui && typeof p.gui === "object" ? sanitizePartGui(p.gui as Record<string, unknown>) : {}),
       ...(p.locked === true ? { locked: true } : {}),
       ...(typeof p.place === "string" && placeIds.has(p.place) ? { place: p.place } : {}),
     };
@@ -614,4 +616,29 @@ export function sanitizeEmitterCfg(raw: unknown): EmitterCfg | undefined {
   if (typeof a.gravity === "number" && Number.isFinite(a.gravity) && Math.abs(a.gravity - 1) > 0.01) out.gravity = num(a.gravity, -3, 3, 1);
   if (typeof a.spread === "number" && Number.isFinite(a.spread) && Math.abs(a.spread - 1) > 0.01) out.spread = num(a.spread, 0, 2.5, 1);
   return Object.keys(out).length ? out : undefined;
+}
+
+export const GUI_FACES = ["front", "back", "left", "right", "top", "bottom"] as const;
+export const MAX_GUI_TEXT = 200;
+export const MAX_GUI_IMAGE = 600;
+/** ten sam wymóg co dla dźwięku: adres https bez spacji i znaków sterujących */
+export const isImageLink = (u: string) => u.length <= MAX_GUI_IMAGE && isSoundLink(u);
+
+/** napis / obraz na ścianie klocka; pusty (bez napisu, obrazu i tła) = brak */
+function sanitizePartGui(g: Record<string, unknown>): { gui?: PartGui } {
+  const text = typeof g.text === "string" ? filterChat(g.text.trim().slice(0, MAX_GUI_TEXT)) : "";
+  const image = typeof g.image === "string" && isImageLink(g.image.trim()) ? g.image.trim() : "";
+  const bg = typeof g.bg === "string" && COLOR_RE.test(g.bg) ? g.bg : "";
+  if (!text && !image && !bg) return {};
+  const face = (GUI_FACES as readonly string[]).includes(g.face as string) ? (g.face as GuiFace) : "front";
+  return {
+    gui: {
+      face,
+      ...(text ? { text } : {}),
+      textColor: color(g.textColor, "#ffffff"),
+      textSize: num(g.textSize, 5, 100, 20),
+      ...(bg ? { bg } : {}),
+      ...(image ? { image } : {}),
+    },
+  };
 }

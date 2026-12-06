@@ -7,9 +7,9 @@ import { toolIcon, TOOL_TYPE_LABELS } from "../../../shared/tools.ts";
 import { openApexPreview } from "./apexPreview.ts";
 import { attachApexViewport } from "./apexViewport.ts";
 import { groundBelow, partUnderRay, projectPoint, screenRay } from "./picker.ts";
-import type { AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript, WorldSound } from "../../../shared/types.ts";
+import type { GuiFace, PartGui, AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript, WorldSound } from "../../../shared/types.ts";
 import { MAX_PLAYERS_LIMIT, PART_EMITTERS, PART_TEXTURES, WEATHERS } from "../../../shared/types.ts";
-import { baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
+import { isImageLink, baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
 import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../shared/places.ts";
 import { openGuiEditor } from "./guiEditor.ts";
 import { chatFor, openAssistant, type AiHost } from "./aiAssistant.ts";
@@ -2313,6 +2313,68 @@ export function studioScreen(
             onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).value.trim() ? (p.label = (e.target as HTMLInputElement).value.trim()) : delete p.label)),
           }),
         ),
+        surfaceGuiBox(p, upd),
+      );
+    }
+
+    /** "Napis i obraz na ścianie" - jak SurfaceGui w Robloxie */
+    function surfaceGuiBox(p: Part, upd: (fn: () => void) => void) {
+      const g = p.gui;
+      /** zmienia pole; pusty napis + obraz + tło = usunięcie */
+      const set = (fn: (x: PartGui) => void) =>
+        upd(() => {
+          const x: PartGui = p.gui ?? { face: "front", textColor: "#ffffff", textSize: 20 };
+          fn(x);
+          if (!x.text && !x.image && !x.bg) delete p.gui;
+          else p.gui = x;
+        });
+      const faces: [GuiFace, string][] = [["front", "Przód (+Z)"], ["back", "Tył (-Z)"], ["right", "Prawa (+X)"], ["left", "Lewa (-X)"], ["top", "Góra"], ["bottom", "Dół"]];
+      return h(
+        "div",
+        { class: "surface-gui" },
+        h("div", { class: "prop-group" }, "Napis i obraz na ścianie"),
+        field(
+          "Napis",
+          h("textarea", {
+            rows: "2",
+            maxLength: 200,
+            placeholder: "np. Witaj w sklepie!",
+            value: g?.text ?? "",
+            onChange: (e: Event) => set((x) => { const t = (e.target as HTMLTextAreaElement).value.trim(); if (t) x.text = t; else delete x.text; }),
+          }),
+        ),
+        field(
+          "Ściana",
+          h("select", { onChange: (e: Event) => set((x) => (x.face = (e.target as HTMLSelectElement).value as GuiFace)) }, faces.map(([id, label]) => h("option", { value: id, selected: (g?.face ?? "front") === id }, label))),
+        ),
+        field("Kolor napisu", h("input", { type: "color", value: g?.textColor ?? "#ffffff", onChange: (e: Event) => set((x) => (x.textColor = (e.target as HTMLInputElement).value)) })),
+        field(
+          "Wielkość napisu",
+          h("input", { type: "range", min: "5", max: "100", step: "1", value: String(g?.textSize ?? 20), onInput: (e: Event) => set((x) => (x.textSize = Number((e.target as HTMLInputElement).value))) }),
+        ),
+        field(
+          "Tło ściany",
+          h(
+            "span",
+            { class: "row" },
+            h("input", { type: "color", value: g?.bg ?? "#000000", onChange: (e: Event) => set((x) => (x.bg = (e.target as HTMLInputElement).value)) }),
+            g?.bg ? h("button", { class: "btn small", onClick: () => (set((x) => delete x.bg), renderProps()) }, "Bez tła") : "",
+          ),
+        ),
+        field(
+          "Obraz (link https)",
+          h("input", {
+            value: g?.image ?? "",
+            maxLength: 600,
+            placeholder: "https://i.imgur.com/....png",
+            onChange: (e: Event) => {
+              const u = (e.target as HTMLInputElement).value.trim();
+              if (u && !isImageLink(u)) return void toast("Adres obrazu musi zaczynać się od https://", "error");
+              set((x) => { if (u) x.image = u; else delete x.image; });
+            },
+          }),
+        ),
+        h("p", { class: "muted" }, "Obraz musi pozwalać na wczytanie z innej strony (np. i.imgur.com). Jeśli się nie wczyta, na ścianie zobaczysz napis „Nie wczytano obrazu”."),
       );
     }
 
