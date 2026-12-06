@@ -229,8 +229,10 @@ function lowerSchema(v: unknown): unknown {
 
 export function toOpenRequest(req: GeminiRequest, model: string) {
   const messages: OaiMessage[] = [];
-  const sys = req.systemInstruction?.parts.map((p) => p.text).join("\n");
-  if (sys) messages.push({ role: "system", content: sys });
+  // modele open weights piszą po polsku sztywno jak z tłumacza - podpowiadamy styl
+  const style = "Jeśli rozmówca pisze po polsku, odpowiadaj naturalną, potoczną polszczyzną jak rodzony Polak: krótko, prosto, bez kalek z angielskiego i bez urzędowego tonu.";
+  const sys = [req.systemInstruction?.parts.map((p) => p.text).join("\n"), style].filter(Boolean).join("\n\n");
+  messages.push({ role: "system", content: sys });
   let n = 0;
   const pending: { id: string; name: string }[] = [];
   for (const c of req.contents) {
