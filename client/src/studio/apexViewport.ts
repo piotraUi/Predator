@@ -1,34 +1,33 @@
-// Studio na silniku Apex: cały widoczny obraz (klocki, teren, niebo, światło, NPC, napisy, narzędzia do podniesienia,
-// siatka, ramki i obrys) rysuje Apex na płótnie pod spodem. Płótno Babylona nad nim jest przezroczyste i zostaje
-// tylko do klikania i gizm. Klocki w Babylonie piszą samą głębię - dalej da się je klikać.
+// Studio na silniku Apex: cały widoczny obraz (klocki, teren, świat z bloków, niebo, światło, NPC, napisy, narzędzia
+// do podniesienia, siatka, ramki i obrys) rysuje Apex na płótnie pod spodem. Płótno nad nim jest przezroczyste i służy
+// tylko do klikania (zdarzeń myszy i dotyku). Klocki bierzemy wprost z danych gry (StudioWorld) - bez żadnego silnika siatek.
 import { registerWorldMeshes } from "../apex/worldMeshes.ts";
-import { Color4, CreateScreenshotUsingRenderTargetAsync, StandardMaterial, type AbstractMesh, type ArcRotateCamera, type Engine, type Mesh, type Scene } from "@babylonjs/core";
+import { rotationMatrix } from "../../../shared/physics.ts";
+import type { VoxelWorld } from "../../../shared/voxel.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { findSkybox } from "../../../shared/skybox.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
-import { DEFAULT_LIGHT, type Part, type WorldData } from "../../../shared/types.ts";
+import { DEFAULT_LIGHT, type WorldData } from "../../../shared/types.ts";
 import { ApexAvatar } from "../apex/avatar.ts";
-import { ApexRenderer, MAT, rgb } from "../apex/renderer.ts";
+import { ApexRenderer } from "../apex/renderer.ts";
 import { Particles } from "../apex/particles.ts";
 import { TIERS, detectTier } from "../apex/quality.ts";
 import { buildGrass, scatterTrees } from "../apex/nature.ts";
-import { apply3, lookRot, rotY, type V3 } from "../apex/math.ts";
+import { lookRot, rotY, type V3 } from "../apex/math.ts";
 import { cachedToolShape, drawTool } from "../apex/toolModel.ts";
-import type { WorldView } from "../engine/world.ts";
+import { ChunkView } from "../apex/voxelApex.ts";
 import { h } from "../ui/dom.ts";
+import { drawBoxEdges } from "./overlayDraw.ts";
 import type { StudioCamera } from "./studioCamera.ts";
+import type { StudioMesh, StudioWorld } from "./studioWorld.ts";
 
 export interface ApexViewportOptions {
   canvas: HTMLCanvasElement;
-  engine: Engine;
-  scene: Scene;
   /** kamera Studia (z niej rysuje Apex) */
   camera: StudioCamera;
   /** rysowanie na wierzchu sceny (strzałki edytora) */
   overlay?: (rend: ApexRenderer) => void;
-  /** kopia kamery w Babylonie - tylko do zrzutu ekranu warstwy narzędzi */
-  babylonCamera: ArcRotateCamera;
-  view: WorldView;
+  view: StudioWorld;
   /** dane gry (funkcja, bo Studio może je podmienić) */
   data: () => WorldData;
   /** bok kratki siatki na ziemi (0 = siatka wyłączona) */
@@ -36,22 +35,30 @@ export interface ApexViewportOptions {
 }
 
 export interface ApexViewport {
-  /** miniaturka gry */
+  /** miniaturka gry (z Apexa, bez zaznaczeń, strzałek i innych narzędzi) */
   thumbnail(width: number, height: number): Promise<string>;
-  /** biały obrys klocka pod kursorem (null = brak); zawsze true - rysuje go Apex */
-  outline(mesh: Mesh | null): boolean;
+  /** chowa narzędzia na wierzchu sceny (ramki, strzałki, pierścień pędzla, kulki innych twórców) */
+  overlayHidden: boolean;
+  /** biały obrys klocka pod kursorem (null = brak) */
+  outline(mesh: StudioMesh | null): void;
+  /** jedna klatka: synchronizacja z danymi gry i rysowanie (dt w sekundach) */
+  frame(dt: number): void;
+  /** świat z bloków pod klockami (null = bez) */
+  setVoxels(w: VoxelWorld | null): void;
+  /** teren zmieniony w miejscu (pędzel) - przebuduj go w Apexie */
+  terrainChanged(): void;
   dispose(): void;
 }
 
-/** null = brak WebGL2; Studio zostaje wtedy przy samym Babylonie */
+/** null = brak WebGL2 (Apex wymaga WebGL2) */
 export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null {
-  const { canvas, engine, scene, camera, view } = o;
+  const { canvas, camera, view } = o;
   const under = h("canvas", { class: "studio-apex", "aria-hidden": "true", style: "position:absolute;inset:0;width:100%;height:100%;display:block" });
   let rend: ApexRenderer;
   try {
     rend = new ApexRenderer(under);
   } catch (e) {
-    console.warn("Studio: Apex niedostępny, zostaje Babylon", e);
+    console.warn("Studio: Apex niedostępny", e);
     return null;
   }
   canvas.before(under);
@@ -61,21 +68,20 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   const fx = new Particles();
   registerWorldMeshes(rend, o.data().meshes);
 
-  // ---------- Babylon jako przezroczysta warstwa narzędzi ----------
-  const ghost = new StandardMaterial("apex-ghost", scene);
-  ghost.disableColorWrite = true;
-  // szkło i woda nie zasłaniają tego, co za nimi
-  const ghostThin = new StandardMaterial("apex-ghost-thin", scene);
-  ghostThin.disableColorWrite = true;
-  ghostThin.disableDepthWrite = true;
-  view.setOverlay(true);
-
-  // ramki zaznaczenia rysuje Apex; Babylon tylko pamięta, które klocki je mają (showBoundingBox)
-  scene.getBoundingBoxRenderer().enabled = false;
-  let outlined: Mesh | null = null;
-  const outline = (mesh: Mesh | null) => {
+  // ramki zaznaczenia (showBoundingBox) i obrys pod kursorem rysuje Apex
+  let outlined: StudioMesh | null = null;
+  const outline = (mesh: StudioMesh | null) => {
     outlined = mesh;
-    return true;
+  };
+
+  // ---------- świat z bloków ----------
+  let vox: ChunkView | null = null;
+  let voxWorld: VoxelWorld | null = null;
+  const setVoxels = (w: VoxelWorld | null) => {
+    vox?.dispose();
+    vox = null;
+    voxWorld = w;
+    if (w) vox = new ChunkView(rend, w);
   };
 
   // ---------- teren, trawa i drzewa ----------
@@ -96,31 +102,16 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       }
   };
 
-  // ---------- niebo i światło (Studio zmienia je przez WorldView) ----------
-  const d0 = o.data();
-  let skyColor = d0.skyColor;
-  let skyId: string | null | undefined = d0.skybox;
-  const applySky = () => rend.setSky(skyColor, findSkybox(skyId));
-  const orig = { setTerrain: view.setTerrain, setSky: view.setSky, setSkybox: view.setSkybox };
-  view.setTerrain = (g) => {
-    orig.setTerrain.call(view, g);
+  // ---------- niebo i światło ----------
+  const applySky = () => rend.setSky(view.sky.color, findSkybox(view.sky.skybox));
+  view.onTerrain = (g) => {
     grid = g;
     const now = performance.now();
     // przy malowaniu terenu przebudowa najwyżej co 100 ms, przyroda dopiero po chwili spokoju
     terrainAt ||= now + 100;
     natureAt = now + 400;
   };
-  view.setSky = (color) => {
-    orig.setSky.call(view, color);
-    skyColor = color;
-    skyId = null;
-    applySky();
-  };
-  view.setSkybox = (id) => {
-    orig.setSkybox.call(view, id);
-    skyId = id;
-    applySky();
-  };
+  view.onSky = applySky;
   applySky();
 
   let envSig = "";
@@ -153,6 +144,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   let tools: { id: string; pos: V3 }[] = [];
   let labels: { text: string; pos: V3 }[] = [];
   let boxes: { rot: number[]; pos: V3; size: V3 }[] = [];
+  let overlayHidden = false;
   let frameNo = 0;
   const syncParts = () => {
     frameNo++;
@@ -160,24 +152,20 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     labels = [];
     boxes = [];
     const data = o.data();
-    const byId = new Map(data.parts.map((p) => [p.id, p]));
+    // klocki, które się kręcą (tylko wygląd), obracają się o 2 rad/s
+    const spin = ((performance.now() / 1000) * 2 * 180) / Math.PI;
     for (const [id, mesh] of view.meshes) {
-      const p = byId.get(id);
-      if (!p) continue;
+      const p = mesh.part;
+      if (!mesh.isVisible || p.transparency >= 0.999) continue;
       const npc = p.kind === "npc";
-      const thin = npc || p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
-      const want = thin ? ghostThin : ghost;
-      if (mesh.material !== want) mesh.material = want;
-      if (!mesh.isVisible) continue;
-      const m = (mesh as AbstractMesh).computeWorldMatrix().m;
-      const sx = Math.abs(mesh.scaling.x), sy = Math.abs(mesh.scaling.y), sz = Math.abs(mesh.scaling.z);
-      const kx = Math.hypot(m[0], m[1], m[2]) || 1, ky = Math.hypot(m[4], m[5], m[6]) || 1, kz = Math.hypot(m[8], m[9], m[10]) || 1;
-      const rot = [m[0] / kx, m[4] / ky, m[8] / kz, m[1] / kx, m[5] / ky, m[9] / kz, m[2] / kx, m[6] / ky, m[10] / kz];
-      const pos: V3 = [m[12], m[13], m[14]];
+      const sx = Math.abs(p.sx), sy = Math.abs(p.sy), sz = Math.abs(p.sz);
+      const rx = p.rx ?? 0, rz = p.rz ?? 0, ry = p.spin ? p.ry + spin : p.ry;
+      const rot = rotationMatrix(rx, ry, rz);
+      const pos: V3 = [p.x, p.y, p.z];
       if (mesh.showBoundingBox || mesh === outlined) boxes.push({ rot, pos, size: [sx, sy, sz] });
-      if (p.kind === "pickup" && p.toolId && p.transparency < 0.999) tools.push({ id: p.toolId, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
-      if (p.label && !npc && p.transparency < 0.999) labels.push({ text: p.label, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
-      if (npc && p.transparency < 0.999) {
+      if (p.kind === "pickup" && p.toolId) tools.push({ id: p.toolId, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
+      if (p.label && !npc) labels.push({ text: p.label, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
+      if (npc) {
         const char = p.characterId ? data.characters.find((c) => c.id === p.characterId) : undefined;
         const anim = p.animId ? data.animations.find((a) => a.id === p.animId) : undefined;
         let n = npcs.get(id);
@@ -198,13 +186,13 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       }
       // klocek postaci to tylko uchwyt do klikania - widać samą postać
       if (npc) continue;
-      const sig = `${m[0]},${m[1]},${m[2]},${m[4]},${m[5]},${m[6]},${m[12]},${m[13]},${m[14]},${sx},${sy},${sz},${p.shape},${p.color},${p.material},${p.transparency},${p.kind},${p.texture?.length},${p.emitter},${p.emitterCfg ? JSON.stringify(p.emitterCfg) : ""}`;
+      const sig = `${rot[0]},${rot[1]},${rot[2]},${rot[3]},${rot[4]},${rot[5]},${rot[6]},${rot[7]},${rot[8]},${p.x},${p.y},${p.z},${sx},${sy},${sz},${p.shape},${p.color},${p.material},${p.transparency},${p.kind},${p.texture?.length},${p.emitter},${p.emitterCfg ? JSON.stringify(p.emitterCfg) : ""}`;
       let s = shown.get(id);
       if (!s) shown.set(id, (s = { sig: "", seen: 0, emitter: false }));
       s.seen = frameNo;
       if (s.sig === sig) continue;
       s.sig = sig;
-      rend.updatePart({ ...p, x: m[12], y: m[13], z: m[14], sx, sy, sz }, rot);
+      rend.updatePart({ ...p, sx, sy, sz }, rot);
       if (p.emitter || s.emitter) {
         s.emitter = !!p.emitter;
         fx.setEmitter(id, p.emitter ?? null, pos, [sx, sy, sz], p.emitterCfg);
@@ -221,10 +209,6 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       n.model.dispose();
       npcs.delete(id);
     }
-    // teren w Babylonie też tylko do klikania pędzlem
-    const t = view.terrain;
-    if (t.mesh && t.mesh.material !== ghost) t.mesh.material = ghost;
-    if (t.water && t.water.material !== ghostThin) t.water.material = ghostThin;
   };
 
   // ---------- napisy, siatka, ramki ----------
@@ -281,24 +265,6 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     for (let i = -6; i < 6; i++) for (let k = -6; k < 6; k++) rend.drawDecal(gridTex, FLAT, [cx + (i + 0.5) * tile, 0.03, cz + (k + 0.5) * tile], tile, tile);
   };
 
-  /** 12 krawędzi prostopadłościanu jako cienkie świecące listwy; grubość rośnie z odległością */
-  const drawBoxEdges = (b: { rot: number[]; pos: V3; size: V3 }, eye: V3) => {
-    const t = Math.max(0.03, Math.hypot(b.pos[0] - eye[0], b.pos[1] - eye[1], b.pos[2] - eye[2]) * 0.0016);
-    for (let axis = 0; axis < 3; axis++) {
-      const u = (axis + 1) % 3, v = (axis + 2) % 3;
-      for (const su of [-0.5, 0.5])
-        for (const sv of [-0.5, 0.5]) {
-          const local: V3 = [0, 0, 0];
-          local[u] = su * b.size[u];
-          local[v] = sv * b.size[v];
-          const size: V3 = [t, t, t];
-          size[axis] = b.size[axis] + t;
-          const p = apply3(b.rot, local);
-          rend.drawBox("box", b.rot, [b.pos[0] + p[0], b.pos[1] + p[1], b.pos[2] + p[2]], size, [1, 1, 1], 1, MAT.neon);
-        }
-    }
-  };
-
   const drawExtras = (eye: V3, target: V3, dt: number) => {
     for (const n of npcs.values()) {
       n.model.update(dt);
@@ -316,7 +282,8 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       rend.drawDecal(tex, lookRot([l.pos[0] - eye[0], l.pos[1] - eye[1], l.pos[2] - eye[2]]), l.pos, w * k, 72 * k);
     }
     drawGrid(target);
-    for (const b of boxes) drawBoxEdges(b, eye);
+    if (overlayHidden) return;
+    for (const b of boxes) drawBoxEdges(rend, b, eye);
     o.overlay?.(rend);
   };
 
@@ -339,16 +306,11 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     rend.render({ eye, target, fov: camera.fov, near: camera.minZ, far: camera.maxZ });
   };
   let last = performance.now();
-  // przed rysowaniem: siatki w Babylonie dostają materiał "sama głębia"
-  const before = scene.onBeforeRenderObservable.add(() => {
-    scene.clearColor = new Color4(0, 0, 0, 0);
-    syncParts();
-  });
-  // po rysowaniu Babylona kamera ma już aktualne położenie
-  const after = scene.onAfterRenderObservable.add(() => {
+  const frame = (dtIn?: number) => {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = dtIn ?? Math.min(0.1, (now - last) / 1000);
     last = now;
+    syncParts();
     fit();
     syncEnvironment(now);
     if (terrainAt && now >= terrainAt) {
@@ -359,34 +321,48 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       natureAt = 0;
       rebuildNature();
     }
+    if (vox && voxWorld) vox.update(camera.target.x, camera.target.z);
     rend.time += dt;
     fx.update(dt);
     draw(dt);
-  });
+  };
 
   return {
     outline,
+    frame,
+    setVoxels,
+    terrainChanged() {
+      const now = performance.now();
+      terrainAt ||= now + 100;
+      natureAt = now + 400;
+    },
+    get overlayHidden() {
+      return overlayHidden;
+    },
+    set overlayHidden(v: boolean) {
+      overlayHidden = v;
+    },
     async thumbnail(width, height) {
-      const front = await CreateScreenshotUsingRenderTargetAsync(engine, o.babylonCamera, { width, height }, "image/png", 1, true);
-      const img = new Image();
-      img.src = front;
-      await img.decode();
       const out = h("canvas", { width: String(width), height: String(height) });
       const g = out.getContext("2d")!;
-      // Apex rysuje w proporcjach miniaturki, żeby obie warstwy się pokrywały;
-      // płótno WebGL trzeba skopiować w tym samym zadaniu, w którym zostało narysowane
-      rend.resize(width, height, 1);
-      draw();
-      g.drawImage(under, 0, 0, width, height);
-      size = "";
-      fit();
-      draw();
-      g.drawImage(img, 0, 0, width, height);
+      const was = overlayHidden;
+      overlayHidden = true;
+      try {
+        // Apex rysuje w proporcjach miniaturki; płótno WebGL trzeba skopiować w tym samym zadaniu, w którym zostało narysowane
+        rend.resize(width, height, 1);
+        draw();
+        g.drawImage(under, 0, 0, width, height);
+      } finally {
+        overlayHidden = was;
+        size = "";
+        fit();
+        draw();
+      }
       return out.toDataURL("image/jpeg", 0.85);
     },
     dispose() {
-      scene.onBeforeRenderObservable.remove(before);
-      scene.onAfterRenderObservable.remove(after);
+      vox?.dispose();
+      view.onTerrain = view.onSky = undefined;
       for (const n of npcs.values()) n.model.dispose();
       rend.dispose();
       under.remove();

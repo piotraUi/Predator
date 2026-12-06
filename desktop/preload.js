@@ -8,6 +8,14 @@ contextBridge.exposeInMainWorld("predator", {
   setDirty: (v) => ipcRenderer.send("set-dirty", v),
   /** pobiera nową wersję gry z serwera (potem trzeba przeładować stronę) */
   updateGame: (server, hash) => ipcRenderer.invoke("update-game", { server, hash }),
+  /** wersja tej aplikacji na komputer (starsze aplikacje tego nie mają - strona traktuje je jako stare) */
+  shellVersion: () => ipcRenderer.invoke("shell:version"),
+  /** pobiera instalator z serwera, zamyka Predatora, instaluje i uruchamia od nowa (adres: <serwer>/download/predator-setup.exe) */
+  installUpdate: (url) => ipcRenderer.invoke("shell:install-update", { url }),
+  onUpdateProgress: (cb) => {
+    ipcRenderer.removeAllListeners("shell:update-progress");
+    ipcRenderer.on("shell:update-progress", (_e, p) => cb(p));
+  },
   /** MCP: sterowanie Studio z zewnętrznych programów; paczka skilli dla AI */
   mcp: {
     state: () => ipcRenderer.invoke("mcp:state"),

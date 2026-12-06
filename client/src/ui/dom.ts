@@ -115,3 +115,39 @@ export function ask(question: string, yes = "Tak", no = "Anuluj", danger = false
     obs.observe(document.body, { childList: true });
   });
 }
+
+/**
+ * Pytanie o tekst w oknie Predatora (np. nazwa skina). Nie używamy window.prompt(): w aplikacji .exe
+ * (Electron) go nie ma i zwraca nic, więc przycisk wyglądałby na zepsuty. Zwraca null po anulowaniu.
+ */
+export function askText(title: string, label: string, value = "", okLabel = "Zapisz", maxLength = 40): Promise<string | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v: string | null) => {
+      if (done) return;
+      done = true;
+      close();
+      resolve(v);
+    };
+    const input = h("input", { type: "text", value, maxLength, style: "width:100%" }) as HTMLInputElement;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") finish(input.value.trim() || null);
+    });
+    const close = modal(title, h("label", { style: "display:block" }, h("span", { style: "display:block;margin:4px 0" }, label), input), [
+      { label: "Anuluj", onClick: () => finish(null) },
+      { label: okLabel, kind: "primary", onClick: () => finish(input.value.trim() || null) },
+    ]);
+    setTimeout(() => (input.focus(), input.select()), 0);
+    // zamknięcie krzyżykiem / kliknięciem obok = anuluj
+    const obs = new MutationObserver(() => {
+      if (!document.querySelector(".modal-bg")) {
+        obs.disconnect();
+        if (!done) {
+          done = true;
+          resolve(null);
+        }
+      }
+    });
+    obs.observe(document.body, { childList: true });
+  });
+}

@@ -5,6 +5,7 @@ import { session } from "./state.ts";
 import { authScreen } from "./ui/auth.ts";
 import { startLiveNotifications } from "./ui/liveNotify.ts";
 import { autoUpdate, confirmAppStarted } from "./appUpdate.ts";
+import { checkShellUpdate } from "./shellUpdate.ts";
 import { h, logo, toast } from "./ui/dom.ts";
 import { showDownloadBanner, showTrailerOnce } from "./ui/intro.ts";
 import { desktop, launchFile, type OpenedFile } from "./files.ts";
@@ -182,6 +183,7 @@ function watchConnection() {
     if (pong) {
       fails = 0;
       checkVersion(pong.hash);
+      void checkShellUpdate(getServerUrl());
       return;
     }
     if (++fails < 2 || document.body.dataset.screen !== "home") return;
@@ -220,6 +222,7 @@ async function boot() {
       const pong = await pingServer(getServerUrl(), 5000);
       if (!pong) return go("auth", { unreachable: true });
       await checkVersion(pong.hash);
+      void checkShellUpdate(getServerUrl());
     }
     if (!getToken()) return go("auth");
     const { user } = await api.me();

@@ -68,20 +68,28 @@ fn zAt(uv: vec2<f32>) -> f32 { return textureSampleLevel(zt, nn, uv, 0.0).r; }
     }
   }
   // SSAO: ciemniejsze zakamarki (porównanie odległości z sąsiednimi pikselami)
-  if (U.a.z > 0.5 && !isSky) {
+  // z daleka SSAO znika: i tak nie widać zakamarków, a na płaskiej ziemi dawał czarne kropeczki
+  if (U.a.z > 0.5 && !isSky && z0 < 80.0) {
     var ao = 0.0;
     let rad = clamp(14.0 / z0, 2.0, 18.0);
     let rot = h12(in.pos.xy + 7.0) * 6.2832;
     let n = U.a.z;
+    // nachylenie powierzchni w tym pikselu (głębia na piksel): płaska ziemia pod małym kątem nie jest "zasłonięta"
+    let zr = zAt(uv + vec2<f32>(texel.x, 0.0)) - z0;
+    let zl = z0 - zAt(uv - vec2<f32>(texel.x, 0.0));
+    let zu = zAt(uv + vec2<f32>(0.0, texel.y)) - z0;
+    let zd = z0 - zAt(uv - vec2<f32>(0.0, texel.y));
+    let grad = vec2<f32>(select(zl, zr, abs(zr) < abs(zl)), select(zd, zu, abs(zu) < abs(zd)));
     for (var i = 0; i < 14; i++) {
       if (f32(i) >= n) { break; }
       let a = rot + f32(i) * 2.39996;
       let r = (f32(i) + 1.0) / n * rad;
-      let suv = uv + vec2<f32>(cos(a), sin(a)) * r * texel;
-      let diff = z0 - zAt(suv);
-      ao += step(0.05 + z0 * 0.004, diff) * smoothstep(2.5, 0.3, diff);
+      let off = vec2<f32>(cos(a), sin(a)) * r;
+      // głębia, jakiej oczekujemy na tej samej płaszczyźnie; zasłania tylko to, co jest wyraźnie bliżej
+      let diff = (z0 + dot(grad, off)) - zAt(uv + off * texel);
+      ao += step(0.05 + z0 * 0.008, diff) * smoothstep(2.5, 0.3, diff);
     }
-    c *= 1.0 - 0.55 * ao / n;
+    c *= 1.0 - 0.55 * (ao / n) * (1.0 - smoothstep(25.0, 80.0, z0));
   }
   c += (textureSampleLevel(b1, lin, uv, 0.0).rgb * 0.75 + textureSampleLevel(b2, lin, uv, 0.0).rgb * 1.0) * U.b.y;
   // promienie światła: marsz do słońca po pikselach nieba

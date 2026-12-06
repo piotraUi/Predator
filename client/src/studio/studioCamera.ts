@@ -1,7 +1,7 @@
 // Własna kamera Studia (orbita wokół punktu): to samo, co robiła ArcRotateCamera z Babylona, ale sterowana tu.
 // Środkowy przycisk przesuwa widok, kółko przybliża, palec obraca, dwa palce przesuwają i przybliżają.
 // Prawy przycisk (rozglądanie) i lot WASD są w studio.ts - korzystają z tych samych pól (target, alpha, beta, radius).
-import { Vector3 } from "@babylonjs/core";
+import { Vec3 as Vector3 } from "./vec.ts";
 import { ROBLOX_FOV } from "../engine/camera.ts";
 import { settings } from "../settings.ts";
 

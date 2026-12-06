@@ -1,18 +1,13 @@
 // Współpraca w Studiu 3D: zmiany wysyłane na żywo do innych twórców tej gry, a inni twórcy
 // widoczni jako kolorowe kulki (tam, gdzie mają kamerę) z nickiem; ich zaznaczony klocek ma ramkę w ich kolorze.
 import { Client, type Room } from "colyseus.js";
-import {
-  Color3,
-  DynamicTexture,
-  Mesh,
-  MeshBuilder,
-  StandardMaterial,
-  Vector3,
-  type ArcRotateCamera,
-  type Scene,
-} from "@babylonjs/core";
+import { rotationMatrix } from "../../../shared/physics.ts";
 import type { Part, WorldData } from "../../../shared/types.ts";
+import { lookRot, type V3 } from "../apex/math.ts";
+import { MAT, rgb, type ApexRenderer } from "../apex/renderer.ts";
 import { getToken, wsUrl } from "../api.ts";
+import { drawBoxEdges } from "./overlayDraw.ts";
+import type { StudioCamera } from "./studioCamera.ts";
 
 const FIELDS = [
   "scripts", "tools", "characters", "animations", "skyColor", "skybox", "gravity", "pvp", "playerCharacter",
@@ -28,11 +23,14 @@ export interface Editor {
 }
 
 interface Remote extends Editor {
-  ball: Mesh;
-  label: Mesh;
-  frame: Mesh | null;
-  target: Vector3;
+  /** gdzie kulka jest teraz (null = jeszcze nie dostaliśmy położenia) */
+  pos: V3 | null;
+  /** gdzie ma dojechać (płynnie) */
+  target: V3;
+  /** zaznaczony przez niego klocek */
   sel: string | null;
+  /** tabliczka z nickiem (powstaje przy pierwszym rysowaniu) */
+  tex: WebGLTexture | null;
 }
 
 export interface RemoteChange {
@@ -44,8 +42,7 @@ export interface RemoteChange {
 export interface CollabOpts {
   worldId: number;
   data: WorldData;
-  scene: Scene;
-  camera: ArcRotateCamera;
+  camera: StudioCamera;
   /** klocek zmieniony / dodany / usunięty przez kogoś innego - Studio odświeża widok i panele */
   onRemote: (c: RemoteChange) => void;
   /** lista twórców się zmieniła */
@@ -73,7 +70,6 @@ export class Collab {
     this.baseline();
     this.connect();
     this.cursorTimer = window.setInterval(() => this.sendCursor(), 120);
-    o.scene.onBeforeRenderObservable.add(this.animate);
   }
 
   private async connect() {
@@ -228,106 +224,72 @@ export class Collab {
     this.o.onRemote(change);
   }
 
-  // ---------- kulki innych twórców ----------
+  // ---------- kulki innych twórców (rysuje je Apex na wierzchu sceny) ----------
+
+  private rend: ApexRenderer | null = null;
+  private lastDraw = performance.now();
 
   private addRemote(e: Editor) {
     if (this.remotes.has(e.sid) || e.sid === this.me) return;
-    const scene = this.o.scene;
-    const c = Color3.FromHexString(e.color);
-    const ball = MeshBuilder.CreateSphere("editor-" + e.sid, { diameter: 1.6, segments: 16 }, scene);
-    const mat = new StandardMaterial("editor-" + e.sid, scene);
-    mat.diffuseColor = c;
-    mat.emissiveColor = c.scale(0.6);
-    mat.specularColor = new Color3(0.6, 0.6, 0.6);
-    ball.material = mat;
-    ball.isPickable = false;
-    // nick nad kulką
-    const tex = new DynamicTexture("editor-name-" + e.sid, { width: 512, height: 128 }, scene, true);
-    tex.hasAlpha = true;
-    const ctx = tex.getContext() as unknown as CanvasRenderingContext2D;
-    ctx.clearRect(0, 0, 512, 128);
-    ctx.font = "bold 64px sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const w = Math.min(500, ctx.measureText(e.username).width + 48);
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.beginPath();
-    ctx.roundRect(256 - w / 2, 20, w, 88, 40);
-    ctx.fill();
-    ctx.fillStyle = e.color;
-    ctx.fillText(e.username, 256, 66);
-    tex.update();
-    const label = MeshBuilder.CreatePlane("editor-label-" + e.sid, { width: 4, height: 1 }, scene);
-    const lm = new StandardMaterial("editor-label-" + e.sid, scene);
-    lm.diffuseTexture = tex;
-    lm.emissiveColor = Color3.White();
-    lm.disableLighting = true;
-    lm.useAlphaFromDiffuseTexture = true;
-    label.material = lm;
-    label.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    label.parent = ball;
-    label.position.y = 1.8;
-    label.isPickable = false;
-    ball.setEnabled(false);
-    this.remotes.set(e.sid, { ...e, ball, label, frame: null, target: new Vector3(), sel: null });
+    this.remotes.set(e.sid, { ...e, pos: null, target: [0, 0, 0], sel: null, tex: null });
   }
 
   private removeRemote(sid: string) {
     const r = this.remotes.get(sid);
     if (!r) return;
-    r.frame?.dispose();
-    r.label.material?.dispose();
-    r.label.dispose();
-    r.ball.material?.dispose();
-    r.ball.dispose();
+    if (r.tex) this.rend?.deleteTexture(r.tex);
     this.remotes.delete(sid);
   }
 
   private onCursor(m: { sid: string; p: number[]; t: number[]; sel: string | null }) {
     const r = this.remotes.get(m.sid);
     if (!r) return;
-    r.target.set(m.p[0], m.p[1], m.p[2]);
-    if (!r.ball.isEnabled()) {
-      r.ball.position.copyFrom(r.target);
-      r.ball.setEnabled(true);
-    }
-    if (m.sel !== r.sel) {
-      r.sel = m.sel;
-      this.updateFrame(r);
-    }
+    r.target = [m.p[0], m.p[1], m.p[2]];
+    if (!r.pos) r.pos = [...r.target];
+    r.sel = m.sel;
   }
 
-  /** ramka w kolorze twórcy wokół klocka, który zaznaczył */
-  updateFrame(r: Remote) {
-    r.frame?.dispose();
-    r.frame = null;
-    const p = r.sel ? this.o.data.parts.find((x) => x.id === r.sel) : undefined;
-    if (!p) return;
-    const box = MeshBuilder.CreateBox("editor-sel-" + r.sid, { size: 1 }, this.o.scene);
-    const mat = new StandardMaterial("editor-sel-" + r.sid, this.o.scene);
-    mat.wireframe = true;
-    mat.emissiveColor = Color3.FromHexString(r.color);
-    mat.disableLighting = true;
-    box.material = mat;
-    box.isPickable = false;
-    box.position.set(p.x, p.y, p.z);
-    box.scaling.set(p.sx + 0.3, p.sy + 0.3, p.sz + 0.3);
-    box.rotation.set(((p.rx ?? 0) * Math.PI) / 180, (p.ry * Math.PI) / 180, ((p.rz ?? 0) * Math.PI) / 180);
-    r.frame = box;
+  /** klocek zmienił się (np. inny twórca go przesunął) - ramki rysują się z aktualnych danych, więc nic do robienia */
+  refreshFrames() {}
+
+  /** nick nad kulką: ciemna pigułka z kolorowym napisem */
+  private nameTexture(rend: ApexRenderer, r: Remote) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext("2d")!;
+    ctx.font = "bold 64px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const w = Math.min(500, ctx.measureText(r.username).width + 48);
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.beginPath();
+    ctx.roundRect(256 - w / 2, 20, w, 88, 40);
+    ctx.fill();
+    ctx.fillStyle = r.color;
+    ctx.fillText(r.username, 256, 66);
+    return rend.makeTexture(c);
   }
 
-  /** klocek zmienił się (np. inny twórca go przesunął) - ramki za nim */
-  refreshFrames() {
-    for (const r of this.remotes.values()) if (r.sel) this.updateFrame(r);
-  }
-
-  private animate = () => {
-    const dt = Math.min(0.1, this.o.scene.getEngine().getDeltaTime() / 1000);
+  /** kulki innych twórców (tam, gdzie mają kamerę), ich nicki i ramki wokół zaznaczonych przez nich klocków */
+  draw(rend: ApexRenderer, eye: V3) {
+    this.rend = rend;
+    const now = performance.now();
+    const k = Math.min(1, Math.min(0.1, (now - this.lastDraw) / 1000) * 10);
+    this.lastDraw = now;
+    const ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     for (const r of this.remotes.values()) {
-      if (!r.ball.isEnabled()) continue;
-      r.ball.position.addInPlace(r.target.subtract(r.ball.position).scale(Math.min(1, dt * 10)));
+      if (!r.pos) continue;
+      for (let i = 0; i < 3; i++) r.pos[i] += (r.target[i] - r.pos[i]) * k;
+      const col = rgb(r.color);
+      rend.drawBox("sphere", ID3, r.pos, [1.6, 1.6, 1.6], col, 1, MAT.neon);
+      r.tex ??= this.nameTexture(rend, r);
+      const at: V3 = [r.pos[0], r.pos[1] + 1.8, r.pos[2]];
+      rend.drawDecal(r.tex, lookRot([at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]), at, 4, 1);
+      const p = r.sel ? this.o.data.parts.find((x) => x.id === r.sel) : undefined;
+      if (p) drawBoxEdges(rend, { rot: rotationMatrix(p.rx ?? 0, p.ry, p.rz ?? 0), pos: [p.x, p.y, p.z], size: [p.sx + 0.3, p.sy + 0.3, p.sz + 0.3] }, eye, col);
     }
-  };
+  }
 
   private sendCursor() {
     if (!this.room || !this.connected) return;
@@ -348,7 +310,6 @@ export class Collab {
     clearTimeout(this.timer);
     clearInterval(this.cursorTimer);
     this.flush();
-    this.o.scene.onBeforeRenderObservable.removeCallback(this.animate);
     for (const sid of [...this.remotes.keys()]) this.removeRemote(sid);
     this.room?.leave();
   }

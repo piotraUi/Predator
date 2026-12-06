@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { config } from "./config.ts";
+import { versionFromFileName } from "../../shared/version.ts";
 
 type Kind = "trailer" | "apk" | "setup";
 const FILES: Record<Kind, { file: string; label: string; mime: string; ext: RegExp; max: number }> = {
@@ -14,6 +15,15 @@ const FILES: Record<Kind, { file: string; label: string; mime: string; ext: RegE
 };
 const dir = path.join(config.dataDir, "downloads");
 const isKind = (k: string): k is Kind => k in FILES;
+/** wersja instalatora Windows (z nazwy wgranego pliku, np. "Predator Setup 0.2.0.exe") - aplikacje na komputer pokazują powiadomienie */
+const SETUP_VERSION = path.join(dir, "predator-setup.version");
+const setupVersion = (): string | null => {
+  try {
+    return versionFromFileName(fs.readFileSync(SETUP_VERSION, "utf8")) ;
+  } catch {
+    return null;
+  }
+};
 
 /** ścieżka pliku: wgrany przez admina, a dla trailera - domyślny z repozytorium */
 function locate(kind: Kind): string | null {
@@ -30,7 +40,7 @@ function describe(kind: Kind) {
   const p = locate(kind);
   if (!p) return null;
   const st = fs.statSync(p);
-  return { size: st.size, at: st.mtimeMs, id: `${Math.round(st.mtimeMs)}-${st.size}`, custom: p.startsWith(dir) };
+  return { size: st.size, at: st.mtimeMs, id: `${Math.round(st.mtimeMs)}-${st.size}`, custom: p.startsWith(dir), ...(kind === "setup" ? { version: setupVersion() } : {}) };
 }
 
 /** publiczne: informacje i pliki */
@@ -80,6 +90,11 @@ export function mountMediaAdmin(admin: express.Router, log: (req: express.Reques
       await pipeline(req, fs.createWriteStream(tmp));
       if (bytes < 1000) throw new Error("Pusty plik");
       fs.renameSync(tmp, path.join(dir, spec.file));
+      if (kind === "setup") {
+        const v = versionFromFileName(name);
+        if (v) fs.writeFileSync(SETUP_VERSION, v);
+        else fs.rmSync(SETUP_VERSION, { force: true });
+      }
       log(req, "Wgrano plik: " + spec.label, "", `${(bytes / 1048576).toFixed(1)} MB`);
       res.json({ ok: true, [kind]: describe(kind) });
     } catch (e) {
@@ -91,6 +106,7 @@ export function mountMediaAdmin(admin: express.Router, log: (req: express.Reques
     const kind = req.params.kind;
     if (!isKind(kind)) return void res.status(404).json({ error: "Nieznany rodzaj pliku" });
     fs.rmSync(path.join(dir, FILES[kind].file), { force: true });
+    if (kind === "setup") fs.rmSync(SETUP_VERSION, { force: true });
     log(req, "Usunięto plik: " + FILES[kind].label);
     res.json({ ok: true });
   });

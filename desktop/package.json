@@ -1,7 +1,7 @@
 {
   "name": "predator-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Predator - aplikacja na komputer",
   "main": "main.js",
   "author": "Predator",
@@ -22,6 +22,7 @@
       "main.js",
       "preload.js",
       "mcp.js",
+      "selfUpdate.js",
       "mcp-bridge.js",
       "icon.png",
       "app/**/*"

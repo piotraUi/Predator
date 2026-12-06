@@ -39,7 +39,7 @@ export interface ApexVoxelCtx {
 }
 
 /** siatki kawałków świata budowane po kolei (najpierw najbliższe graczowi), zmienione - od razu */
-class ChunkView {
+export class ChunkView {
   private dirty = new Set<string>();
   private queue: string[] = [];
   private heights: Int16Array;

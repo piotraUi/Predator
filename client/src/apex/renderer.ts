@@ -431,21 +431,29 @@ void main(){
     }
   }
   // SSAO: ciemniejsze zakamarki (porównanie głębi z sąsiednimi pikselami)
-  if (uSsao > 0.5 && d0 < 0.99999) {
+  // z daleka SSAO znika: i tak nie widać zakamarków, a na płaskiej ziemi dawał czarne kropeczki
+  if (uSsao > 0.5 && d0 < 0.99999 && z0 < 80.0) {
     float ao = 0.0;
     float rad = clamp(14.0 / z0, 2.0, 18.0);
     float rot = h12(gl_FragCoord.xy + 7.0) * 6.2832;
     float n = uSsao;
+    // nachylenie powierzchni w tym pikselu (głębia na piksel): płaska ziemia pod małym kątem nie jest "zasłonięta"
+    float zr = lin(texture(uDepth, vUv + vec2(uTexel.x, 0.0)).r) - z0;
+    float zl = z0 - lin(texture(uDepth, vUv - vec2(uTexel.x, 0.0)).r);
+    float zu = lin(texture(uDepth, vUv + vec2(0.0, uTexel.y)).r) - z0;
+    float zd = z0 - lin(texture(uDepth, vUv - vec2(0.0, uTexel.y)).r);
+    vec2 grad = vec2(abs(zr) < abs(zl) ? zr : zl, abs(zu) < abs(zd) ? zu : zd);
     for (int i = 0; i < 14; i++) {
       if (float(i) >= n) break;
       float a = rot + float(i) * 2.39996;
       float r = (float(i) + 1.0) / n * rad;
-      vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uTexel;
-      float zs = lin(texture(uDepth, uv).r);
-      float diff = z0 - zs;
-      ao += step(0.05 + z0 * 0.004, diff) * smoothstep(2.5, 0.3, diff);
+      vec2 off = vec2(cos(a), sin(a)) * r;
+      float zs = lin(texture(uDepth, vUv + off * uTexel).r);
+      // głębia, jakiej oczekujemy na tej samej płaszczyźnie; zasłania tylko to, co jest wyraźnie bliżej
+      float diff = (z0 + dot(grad, off)) - zs;
+      ao += step(0.05 + z0 * 0.008, diff) * smoothstep(2.5, 0.3, diff);
     }
-    c *= 1.0 - 0.55 * ao / n;
+    c *= 1.0 - 0.55 * (ao / n) * (1.0 - smoothstep(25.0, 80.0, z0));
   }
   c += (texture(uB1, vUv).rgb * 0.75 + texture(uB2, vUv).rgb * 1.0) * uAmount;
   // promienie światła: marsz do słońca po pikselach nieba

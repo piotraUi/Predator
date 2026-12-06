@@ -1,11 +1,14 @@
 // Studio: malowanie terenu pędzlem - wzgórza, doliny, wygładzanie, kolory i woda.
 import type { IconName } from "../ui/icons.ts";
 import { ic } from "./glyphs.ts";
-import { Color3, MeshBuilder, StandardMaterial, type ArcRotateCamera, type Mesh, type Scene } from "@babylonjs/core";
+import { rotationMatrix } from "../../../shared/physics.ts";
+import { pickRay } from "../../../shared/pick.ts";
 import { flatTerrain, TERRAIN_MATERIALS, TerrainGrid } from "../../../shared/terrain.ts";
 import type { WorldData } from "../../../shared/types.ts";
-import type { WorldView } from "../engine/world.ts";
+import { MAT, type ApexRenderer } from "../apex/renderer.ts";
 import { h, toast } from "../ui/dom.ts";
+import { screenRay } from "./picker.ts";
+import type { StudioCamera } from "./studioCamera.ts";
 
 type Brush = "raise" | "lower" | "smooth" | "flatten" | "paint" | "water" | "dry";
 
@@ -19,11 +22,20 @@ const BRUSHES: { id: Brush; icon: string; label: string; tip: string }[] = [
   { id: "dry", icon: "drop", label: "Osusz", tip: "Usuwa wodę" },
 ];
 
+/** to, czego pędzel potrzebuje od widoku świata */
+export interface TerrainHost {
+  /** usuwa klocek z widoku (stare płaskie podłoże) */
+  remove(id: string): void;
+  /** nowy teren (albo null = bez terenu) */
+  setTerrain(g: TerrainGrid | null): void;
+  /** teren zmieniony w miejscu (malowanie): odśwież widok; water = także wodę */
+  refreshTerrain(water: boolean): void;
+}
+
 export interface TerrainToolOpts {
-  scene: Scene;
   canvas: HTMLCanvasElement;
-  camera: ArcRotateCamera;
-  view: WorldView;
+  camera: StudioCamera;
+  view: TerrainHost;
   data: WorldData;
   pushUndo: () => void;
   changed: () => void;
@@ -39,19 +51,19 @@ export function terrainTool(o: TerrainToolOpts) {
   let enabled = false;
   const page = h("div", { class: "ltab-page terrain-page" });
 
-  // kółko pędzla na terenie
-  const ring = MeshBuilder.CreateTorus("brush", { diameter: 2, thickness: 0.035, tessellation: 48 }, o.scene);
-  const ringMat = new StandardMaterial("brush", o.scene);
-  ringMat.emissiveColor = new Color3(1, 1, 1);
-  ringMat.disableLighting = true;
-  ring.material = ringMat;
-  ring.isPickable = false;
-  ring.setEnabled(false);
-  (ring as Mesh).renderingGroupId = 1;
-
-  const pickTerrain = () => {
-    const pick = o.scene.pick(o.scene.pointerX, o.scene.pointerY, (m) => !!m.metadata?.terrain);
-    return pick?.hit && pick.pickedPoint ? pick.pickedPoint : null;
+  // kursor na płótnie (piksele CSS); pierścień pędzla rysuje Apex (draw)
+  let ptr: { x: number; y: number } | null = null;
+  const track = (e: PointerEvent) => {
+    const r = o.canvas.getBoundingClientRect();
+    ptr = { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  /** punkt terenu pod kursorem (własny promień przeciw siatce terenu) */
+  const pickTerrain = (): { x: number; y: number; z: number } | null => {
+    if (!ptr || !grid) return null;
+    const e = o.camera.globalPosition, t = o.camera.target;
+    const ray = screenRay([e.x, e.y, e.z], [t.x, t.y, t.z], o.camera.fov, o.canvas.clientWidth, o.canvas.clientHeight, ptr.x, ptr.y);
+    const hit = pickRay([], ray.o[0], ray.o[1], ray.o[2], ray.d[0], ray.d[1], ray.d[2], { terrain: grid, maxDist: 5000 });
+    return hit ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : null;
   };
 
   // ---------- pędzel ----------
@@ -113,8 +125,8 @@ export function terrainTool(o: TerrainToolOpts) {
     const p = pickTerrain();
     if (p) {
       apply(p.x, p.z, dt);
-      o.view.terrain.refresh();
-      if (waterDirty) (o.view.terrain.refreshWater(), (waterDirty = false));
+      o.view.refreshTerrain(waterDirty);
+      waterDirty = false;
     }
     raf = requestAnimationFrame(frame);
   }
@@ -122,6 +134,7 @@ export function terrainTool(o: TerrainToolOpts) {
   const onDown = (e: PointerEvent) => {
     if (!enabled || !grid) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    track(e);
     const p = pickTerrain();
     if (!p) return;
     // pędzel zamiast zaznaczania / obracania kamery
@@ -141,18 +154,11 @@ export function terrainTool(o: TerrainToolOpts) {
     if (grid) o.data.terrain = grid.encode();
     o.changed();
   };
-  const onMove = () => {
-    if (!enabled || !grid) return ring.setEnabled(false);
-    const p = pickTerrain();
-    ring.setEnabled(!!p);
-    if (p) {
-      ring.position.set(p.x, p.y + 0.3, p.z);
-      ring.scaling.setAll(size);
-      ringMat.emissiveColor = brush === "lower" || brush === "dry" ? new Color3(1, 0.5, 0.4) : brush === "water" ? new Color3(0.4, 0.8, 1) : new Color3(1, 1, 1);
-    }
-  };
+  const onMove = (e: PointerEvent) => track(e);
+  const onLeave = () => (ptr = null);
   o.canvas.addEventListener("pointerdown", onDown, true);
   o.canvas.addEventListener("pointermove", onMove);
+  o.canvas.addEventListener("pointerleave", onLeave);
   window.addEventListener("pointerup", onUp);
   window.addEventListener("pointercancel", onUp);
 
@@ -231,7 +237,7 @@ export function terrainTool(o: TerrainToolOpts) {
       h("div", { class: "panel-title" }, ic("terrain", 14), "Teren"),
       h(
         "button",
-        { class: "btn " + (enabled ? "primary" : ""), onClick: () => ((enabled = !enabled), render(), !enabled && ring.setEnabled(false)) },
+        { class: "btn " + (enabled ? "primary" : ""), onClick: () => ((enabled = !enabled), render()) },
         enabled ? "Pędzel: włączony" : "Włącz pędzel",
       ),
       h("p", { class: "hint" }, enabled ? "Przytrzymaj lewy przycisk (albo palec) na terenie i maluj. Kamera: prawy przycisk / wyłącz pędzel." : "Włącz pędzel, żeby malować."),
@@ -284,16 +290,34 @@ export function terrainTool(o: TerrainToolOpts) {
     deactivate() {
       if (!enabled) return;
       enabled = false;
-      ring.setEnabled(false);
       render();
+    },
+    /** pierścień pędzla na terenie (Apex, na wierzchu sceny) */
+    draw(rend: ApexRenderer) {
+      if (!enabled || !grid) return;
+      const p = pickTerrain();
+      if (!p) return;
+      const e = o.camera.globalPosition;
+      const col: [number, number, number] = brush === "lower" || brush === "dry" ? [1, 0.5, 0.4] : brush === "water" ? [0.4, 0.8, 1] : [1, 1, 1];
+      const dist = Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z);
+      const t = Math.max(0.08, dist * 0.003);
+      const SEG = 56;
+      const len = ((2 * Math.PI * size) / SEG) * 1.15;
+      for (let i = 0; i < SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2;
+        const x = p.x + Math.cos(a) * size, z = p.z + Math.sin(a) * size;
+        // pierścień leży na terenie (kreska wzdłuż stycznej do okręgu)
+        const deg = (Math.atan2(-Math.cos(a), -Math.sin(a)) * 180) / Math.PI;
+        rend.drawBox("box", rotationMatrix(0, deg, 0), [x, grid.heightAt(x, z) + 0.3, z], [len, t, t], col, 1, MAT.neon);
+      }
     },
     dispose() {
       o.canvas.removeEventListener("pointerdown", onDown, true);
       o.canvas.removeEventListener("pointermove", onMove);
+      o.canvas.removeEventListener("pointerleave", onLeave);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       cancelAnimationFrame(raf);
-      ring.dispose();
     },
   };
 }

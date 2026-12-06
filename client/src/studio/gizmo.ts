@@ -1,6 +1,5 @@
 // Strzałki Studia (przesuwanie, skalowanie, obrót) - własny kod: rysuje je Apex na wierzchu sceny,
 // a klikanie i przeciąganie liczymy tu z promienia kursora (bez Babylona).
-import { Quaternion, Vector3 } from "@babylonjs/core";
 import { rotationMatrix } from "../../../shared/physics.ts";
 import type { Part } from "../../../shared/types.ts";
 import type { ApexRenderer } from "../apex/renderer.ts";
@@ -54,11 +53,26 @@ const WORLD_AXES: V3[] = [
   [0, 0, 1],
 ];
 
-const partQuat = (p: Part) => Quaternion.FromEulerAngles(((p.rx ?? 0) * Math.PI) / 180, (p.ry * Math.PI) / 180, ((p.rz ?? 0) * Math.PI) / 180);
-const eulerDeg = (q: Quaternion) => {
-  const e = q.toEulerAngles();
+/** macierz obrotu klocka (9 liczb, świat = m * lokalny) */
+const partRot = (p: Part) => rotationMatrix(p.rx ?? 0, p.ry, p.rz ?? 0);
+/** obrót o kąt (radiany) wokół osi świata */
+const axisRot = (axis: 0 | 1 | 2, rad: number) => {
+  const d = (rad * 180) / Math.PI;
+  return rotationMatrix(axis === 0 ? d : 0, axis === 1 ? d : 0, axis === 2 ? d : 0);
+};
+const mulRot = (a: number[], b: number[]) => {
+  const o: number[] = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c]);
+  return o;
+};
+/** kąty klocka (stopnie) z macierzy obrotu - odwrotność rotationMatrix (kolejność Ry * Rx * Rz) */
+const eulerDeg = (m: number[]) => {
+  const rx = Math.asin(Math.max(-1, Math.min(1, -m[5])));
+  const lock = Math.abs(m[5]) > 0.9999999;
+  const ry = lock ? Math.atan2(-m[6], m[0]) : Math.atan2(m[2], m[8]);
+  const rz = lock ? 0 : Math.atan2(m[3], m[4]);
   const d = (r: number) => (Math.round((((((r * 180) / Math.PI) % 360) + 360) % 360) * 100) / 100) % 360;
-  return { rx: d(e.x), ry: d(e.y), rz: d(e.z) };
+  return { rx: d(rx), ry: d(ry), rz: d(rz) };
 };
 
 /** najmniejszy bok klocka przy skalowaniu */
@@ -78,7 +92,7 @@ export class StudioGizmo {
     s0: number;
     a0: number;
     size0: number;
-    members: { p: Part; x: number; y: number; z: number; q: Quaternion }[];
+    members: { p: Part; x: number; y: number; z: number; q: number[] }[];
   } | null = null;
   private off: (() => void)[] = [];
 
@@ -320,7 +334,7 @@ export class StudioGizmo {
       s0,
       a0,
       size0: [g.p.sx, g.p.sy, g.p.sz][h.axis],
-      members: this.o.members().map((m) => ({ p: m, x: m.x, y: m.y, z: m.z, q: partQuat(m) })),
+      members: this.o.members().map((m) => ({ p: m, x: m.x, y: m.y, z: m.z, q: partRot(m) })),
     };
     this.hover = h;
   };
@@ -374,11 +388,12 @@ export class StudioGizmo {
       if (rs > 0) da = Math.round(da / rs) * rs;
       if (!da && !d.started) return;
       change();
-      const dq = Quaternion.RotationAxis(new Vector3(...WORLD_AXES[d.h.axis]), da);
-      const pivot = new Vector3(...d.center);
+      const dq = axisRot(d.h.axis, da);
+      const pivot = d.center;
       for (const m of d.members) {
-        const pos = pivot.add(new Vector3(m.x, m.y, m.z).subtract(pivot).applyRotationQuaternion(dq));
-        Object.assign(m.p, { x: round3(pos.x), y: round3(pos.y), z: round3(pos.z) }, eulerDeg(dq.multiply(m.q)));
+        const rel = sub([m.x, m.y, m.z], pivot);
+        const pos = add(pivot, [dot([dq[0], dq[1], dq[2]], rel), dot([dq[3], dq[4], dq[5]], rel), dot([dq[6], dq[7], dq[8]], rel)]);
+        Object.assign(m.p, { x: round3(pos[0]), y: round3(pos[1]), z: round3(pos[2]) }, eulerDeg(mulRot(dq, m.q)));
         if (!m.p.rx) delete m.p.rx;
         if (!m.p.rz) delete m.p.rz;
         touched.push(m.p);

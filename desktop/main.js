@@ -1,13 +1,14 @@
 // Predator na komputer.
 // Gra jest wbudowana w aplikację, więc Studio działa bez serwera (pliki .pgame).
 // Z serwerem łączymy się po zalogowaniu (adres wpisuje się na ekranie logowania).
-const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } = require("electron");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { pathToFileURL } = require("node:url");
 const { setupMcp } = require("./mcp.js");
+const { setupSelfUpdate } = require("./selfUpdate.js");
 
 const APP_DIR = path.join(__dirname, "app");
 const GAME_EXT = ".pgame";
@@ -90,6 +91,8 @@ let dirty = false;
 
 // ---------- MCP (sterowanie Studio z Claude Code, Codex, opencode) i paczka skilli ----------
 setupMcp({ app, ipcMain, getWindow: () => win });
+// ---------- aktualizacja samej aplikacji (nowy instalator z serwera) ----------
+setupSelfUpdate({ app, ipcMain, dialog, net, shell, getWindow: () => win, isDirty: () => dirty });
 
 const SKILL_DIRS = () => ({
   claude: path.join(os.homedir(), ".claude", "skills"),

@@ -9,7 +9,7 @@ import { headshot } from "./headshot.ts";
 import type { Avatar } from "../../../shared/types.ts";
 import { api, type SavedSkin } from "../api.ts";
 import { session } from "../state.ts";
-import { ask, h, toast } from "./dom.ts";
+import { ask, askText, h, toast } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { createClothingRoom } from "./clothingRoom.ts";
 import { drawFace } from "../engine/face.ts";
@@ -388,7 +388,7 @@ export function avatarEditor(el: HTMLElement): () => void {
             onClick: async () => {
               clearTimeout(saveTimer);
               await api.saveAvatar(avatar).catch(() => {});
-              const name = prompt("Nazwa skina:", `Skin ${list.length + 1}`);
+              const name = await askText("Zapisz skin", "Nazwa skina:", `Skin ${list.length + 1}`);
               if (name === null) return;
               try {
                 renderSkins(await api.saveSkin(name));

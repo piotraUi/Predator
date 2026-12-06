@@ -1,16 +1,8 @@
 // Studio - edytor świata: stawianie, przesuwanie i skalowanie klocków, skrypty i ustawienia gry.
 import type { IconName } from "../ui/icons.ts";
 import { ic, modelThumb } from "./glyphs.ts";
-import {
-  ArcRotateCamera,
-  Color3,
-  CreateScreenshotUsingRenderTargetAsync,
-  MeshBuilder,
-  type LinesMesh,
-  type Mesh,
-  Scene,
-  Vector3,
-} from "@babylonjs/core";
+import { Vec3 as Vector3 } from "./vec.ts";
+import { StudioWorld, type StudioMesh } from "./studioWorld.ts";
 import { toolIcon, TOOL_TYPE_LABELS } from "../../../shared/tools.ts";
 import { openApexPreview } from "./apexPreview.ts";
 import { attachApexViewport } from "./apexViewport.ts";
@@ -27,7 +19,6 @@ import { api } from "../api.ts";
 import { desktop, pickDataUrl, pickFile, saveTextFile } from "../files.ts";
 import { session } from "../state.ts";
 import { fileNameFor, GAME_EXT, makeGameFile, parseGameFile, type GameMeta } from "../../../shared/gamefile.ts";
-import { createEngine, WorldView } from "../engine/world.ts";
 import { ask, h, isCompact, isTouch, logo, modal, toast } from "../ui/dom.ts";
 import { openScriptEditor } from "./scriptEditor.ts";
 import { openToolEditor } from "./toolEditor.ts";
@@ -52,8 +43,7 @@ import { genreSelect, productEditor } from "./productEditor.ts";
 import { soundsLightEditor } from "./soundsEditor.ts";
 import { soundProps, soundToolbox, stopPreview } from "./soundObjects.ts";
 import { SKYBOXES } from "../../../shared/skybox.ts";
-import { skyPreview } from "../engine/skybox.ts";
-import { VoxelView } from "../engine/voxelView.ts";
+import { skyPreview } from "../engine/skyPaint.ts";
 import { VoxelWorld } from "../../../shared/voxel.ts";
 import { blocksEditor } from "./blocksEditor.ts";
 import {
@@ -129,8 +119,6 @@ export function studioScreen(
   const el = h("div", { class: "studio" }, viewport);
   root.append(el);
 
-  const { engine, dispose: disposeEngine } = createEngine(canvas);
-  const scene = new Scene(engine);
   let disposed = false;
   const cleanups: (() => void)[] = [];
 
@@ -204,44 +192,26 @@ export function studioScreen(
     const undo: string[] = [];
     const redo: string[] = [];
 
-    const view = new WorldView(scene, { shadows: false, skyColor: data.skyColor, skybox: data.skybox });
+    const view = new StudioWorld({ skyColor: data.skyColor, skybox: data.skybox });
     view.setTools(data.tools);
     view.setCharacters(data.characters, data.animations);
     view.load(data.parts.filter((p) => placeOf(p) === MAIN_PLACE));
     view.setTerrain(TerrainGrid.decode(data.terrain));
-    // świat z bloków (podgląd - budują go gracze w grze)
-    let voxView: VoxelView | null = null;
+    // świat z bloków (podgląd - budują go gracze w grze); rysuje go Apex
     let voxWorld: VoxelWorld | null = null;
     function loadVoxels() {
-      voxView?.dispose();
-      voxView = null;
-      voxWorld = null;
-      if (!data.blocks || curPlace !== MAIN_PLACE) return;
-      voxWorld = new VoxelWorld(data.blocks);
-      voxView = new VoxelView(scene, voxWorld);
+      voxWorld = data.blocks && curPlace === MAIN_PLACE ? new VoxelWorld(data.blocks) : null;
+      apexView?.setVoxels(voxWorld);
     }
-    loadVoxels();
-    scene.onBeforeRenderObservable.add(() => voxView?.update(camera.target.x, camera.target.z));
-    cleanups.push(() => voxView?.dispose());
 
     // ---------- kamera ----------
     const camera = new StudioCamera();
-    // Babylon dostaje tylko kopię kamery (do strzałek, pędzla terenu, ramek innych twórców i zrzutu ekranu)
-    const bcam = new ArcRotateCamera("cam", camera.alpha, camera.beta, camera.radius, new Vector3(0, 0, 0), scene);
-    bcam.minZ = camera.minZ;
-    bcam.maxZ = camera.maxZ;
-    bcam.fov = camera.fov;
-    bcam.inputs.clear();
-    scene.onBeforeRenderObservable.add(() => {
-      bcam.target = camera.target;
-      bcam.alpha = camera.alpha;
-      bcam.beta = camera.beta;
-      bcam.radius = camera.radius;
-    });
     let apexOverlay: ((rend: ApexRenderer) => void) | null = null;
-    // świat i strzałki rysuje Apex (jak w grze), Babylon zostaje na narzędzia edytora
-    const apexView = attachApexViewport({ canvas, engine, scene, camera, babylonCamera: bcam, overlay: (rend) => apexOverlay?.(rend), view, data: () => data, gridStep: () => (showGridFloor ? Math.max(1, gridStep) : 0) });
+    // świat i strzałki rysuje Apex (jak w grze); płótno nad nim tylko łapie mysz i dotyk
+    const apexView = attachApexViewport({ canvas, camera, overlay: (rend) => apexOverlay?.(rend), view, data: () => data, gridStep: () => (showGridFloor ? Math.max(1, gridStep) : 0) });
+    if (!apexView) toast("Podgląd 3D wymaga WebGL2 - ta przeglądarka go nie ma", "error");
     cleanups.push(() => apexView?.dispose());
+    loadVoxels();
     const vw0 = voxWorld as VoxelWorld | null;
     if (vw0) {
       const sp = vw0.spawn();
@@ -319,9 +289,14 @@ export function studioScreen(
     });
     cleanups.push(() => gizmo.dispose());
     /** rysuje strzałki w Apexie (na wierzchu sceny) */
-    apexOverlay = (rend) => gizmo.draw(rend);
+    apexOverlay = (rend) => {
+      gizmo.draw(rend);
+      terrainPanel.draw(rend);
+      const e = camera.globalPosition;
+      collab?.draw(rend, [e.x, e.y, e.z]);
+    };
     if (localStorage.getItem("predator.debug"))
-      (window as unknown as { __studio: unknown }).__studio = { scene, camera, gizmo, selectMany: (names: string[]) => selectMany(names.map((n) => data.parts.find((p) => p.name === n)!)), tool: () => tool, setTool: (x: Tool) => setTool(x), view, data, apexView, partAt: (x: number, y: number) => partAt(x, y)?.name, selNames: () => selParts().map((p) => p.name), addPart: (o: Partial<Part>) => addPart(o), project: (x: number, y: number, z: number) => { const cp = camera.globalPosition, tg = camera.target; return projectPoint([cp.x, cp.y, cp.z], [tg.x, tg.y, tg.z], camera.fov, canvas.clientWidth, canvas.clientHeight, [x, y, z]); }, select: (name: string) => select(data.parts.find((p) => p.name === name) ?? null) };
+      (window as unknown as { __studio: unknown }).__studio = { camera, gizmo, selectMany: (names: string[]) => selectMany(names.map((n) => data.parts.find((p) => p.name === n)!)), tool: () => tool, setTool: (x: Tool) => setTool(x), view, data, apexView, partAt: (x: number, y: number) => partAt(x, y)?.name, selNames: () => selParts().map((p) => p.name), addPart: (o: Partial<Part>) => addPart(o), project: (x: number, y: number, z: number) => { const cp = camera.globalPosition, tg = camera.target; return projectPoint([cp.x, cp.y, cp.z], [tg.x, tg.y, tg.z], camera.fov, canvas.clientWidth, canvas.clientHeight, [x, y, z]); }, select: (name: string) => select(data.parts.find((p) => p.name === name) ?? null) };
 
     // ---------- wybieranie ----------
     /** klocek pod kursorem (bez zablokowanych i schowanych) */
@@ -420,55 +395,21 @@ export function studioScreen(
       window.removeEventListener("pointerup", onBoxUp);
     });
 
-    // obrys klocka pod kursorem
-    let hovered: Mesh | null = null;
+    // obrys klocka pod kursorem (rysuje go Apex)
+    let hovered: StudioMesh | null = null;
     const onHoverMove = (ev: PointerEvent) => {
-      let next: Mesh | null = null;
+      let next: StudioMesh | null = null;
       if (ev.pointerType === "mouse" && ev.buttons === 0 && !box) {
         const r = canvas.getBoundingClientRect();
         const p = partAt(ev.clientX - r.left, ev.clientY - r.top);
-        if (p && !selParts().includes(p)) next = (view.meshes.get(p.id) as Mesh | undefined) ?? null;
+        if (p && !selParts().includes(p)) next = view.meshes.get(p.id) ?? null;
       }
       if (next === hovered) return;
-      if (hovered) hovered.renderOutline = false;
       hovered = next;
-      if (apexView?.outline(hovered)) return;
-      if (hovered) {
-        hovered.renderOutline = true;
-        hovered.outlineColor = new Color3(1, 1, 1);
-        hovered.outlineWidth = 0.04;
-      }
+      apexView?.outline(hovered);
     };
     canvas.addEventListener("pointermove", onHoverMove);
     cleanups.push(() => canvas.removeEventListener("pointermove", onHoverMove));
-
-    // siatka na ziemi (y = 0) wokół miejsca, na które patrzy kamera
-    let gridMesh: LinesMesh | null = null;
-    let gridKey = "";
-    scene.onBeforeRenderObservable.add(() => {
-      // z Apexem siatkę rysuje on sam
-      if (!showGridFloor || apexView) {
-        if (gridMesh) (gridMesh.dispose(), (gridMesh = null), (gridKey = ""));
-        return;
-      }
-      const step = gridStep < 1 ? 1 : gridStep;
-      const R = 60 * step;
-      const cx = Math.round(camera.target.x / (step * 10)) * step * 10;
-      const cz = Math.round(camera.target.z / (step * 10)) * step * 10;
-      const key = `${cx},${cz},${step}`;
-      if (key === gridKey) return;
-      gridKey = key;
-      gridMesh?.dispose();
-      const lines: Vector3[][] = [];
-      for (let d = -R; d <= R; d += step) {
-        lines.push([new Vector3(cx + d, 0.03, cz - R), new Vector3(cx + d, 0.03, cz + R)]);
-        lines.push([new Vector3(cx - R, 0.03, cz + d), new Vector3(cx + R, 0.03, cz + d)]);
-      }
-      gridMesh = MeshBuilder.CreateLineSystem("studio-grid", { lines }, scene);
-      gridMesh.color = new Color3(1, 1, 1);
-      gridMesh.alpha = 0.18;
-      gridMesh.isPickable = false;
-    });
 
     /** części modelu (albo sam klocek) */
     function groupOf(p: Part) {
@@ -484,21 +425,6 @@ export function studioScreen(
       for (const r of selRoots()) for (const p of groupOf(r)) out.add(p);
       return [...out];
     }
-
-    // przebudowana siatka zaznaczonego klocka: gizmo i ramka na nową siatkę
-    view.onMeshRebuilt = (id) => {
-      if (selected?.id !== id) return;
-      const m = view.meshes.get(id);
-      if (m) m.showBoundingBox = true;
-    };
-    // klocki zaznaczone razem z głównym też mają ramkę po przebudowie
-    const prevRebuilt = view.onMeshRebuilt;
-    view.onMeshRebuilt = (id) => {
-      prevRebuilt?.(id);
-      const m = view.meshes.get(id);
-      if (m && selParts().some((p) => p.id === id)) m.showBoundingBox = true;
-      if (m && hiddenIds.has(id)) m.isVisible = false;
-    };
 
     /** add = Shift / Ctrl + klik: dodaj albo usuń z zaznaczenia */
     function select(p: Part | null, add = false) {
@@ -1474,20 +1400,13 @@ export function studioScreen(
     // ---------- zapisywanie ----------
     /** Miniaturka gry do menu - to, co twórca widzi w edytorze (bez zaznaczenia) */
     async function captureThumbnail(): Promise<string | undefined> {
-      const boxes = [...view.meshes.values()].filter((m) => m.showBoundingBox);
+      if (!apexView) return undefined;
       try {
-        boxes.forEach((m) => (m.showBoundingBox = false));
-        gizmo.hidden = true;
-        const url = apexView
-          ? await apexView.thumbnail(640, 360)
-          : await CreateScreenshotUsingRenderTargetAsync(engine, bcam, { width: 640, height: 360 }, "image/jpeg", 1, true);
+        // bez zaznaczenia, strzałek i pierścienia pędzla (miniaturka sama je pomija)
+        const url = await apexView.thumbnail(640, 360);
         return url.length < 390_000 ? url : undefined;
       } catch {
         return undefined; // bez miniaturki też da się zapisać
-      } finally {
-        gizmo.hidden = false;
-        boxes.forEach((m) => (m.showBoundingBox = true));
-        showSelection();
       }
     }
 
@@ -1714,7 +1633,18 @@ export function studioScreen(
     const panelSection = (title: string, actions: Node | null, body: HTMLElement, hint?: string) =>
       h("div", { class: "ltab-page" }, h("div", { class: "panel-title" }, title, actions ?? ""), hint ? h("p", { class: "panel-hint" }, hint) : "", body);
     // teren malowany pędzlem
-    const terrainPanel = terrainTool({ scene, canvas, camera: bcam, view, data, pushUndo, changed });
+    const terrainPanel = terrainTool({
+      canvas,
+      camera,
+      view: {
+        remove: (id) => view.remove(id),
+        setTerrain: (g) => view.setTerrain(g),
+        refreshTerrain: () => apexView?.terrainChanged(),
+      },
+      data,
+      pushUndo,
+      changed,
+    });
     cleanups.push(() => terrainPanel.dispose());
     const LEFT_TABS: { id: string; icon: IconName; label: string; page: HTMLElement }[] = [
       { id: "toolbox", icon: "cube", label: "Zestaw", page: panelSection("Zestaw - kliknij, żeby wstawić", null, toolboxBody) },
@@ -1956,7 +1886,6 @@ export function studioScreen(
     }
     cleanups.push(useStudioTheme(applyLayout));
     el.append(rbTabs, toolbar, doc.el, h("div", { class: "studio-main" }, leftPanel, viewport, rightPanel), mobileTabs);
-    engine.resize();
 
     function renderExplorer() {
       const q = explorerSearch.value.trim().toLowerCase();
@@ -3009,9 +2938,8 @@ export function studioScreen(
     });
 
     // WASD przesuwa kamerę (W = do przodu, tam gdzie patrzysz), Q/E w dół/górę
-    scene.onBeforeRenderObservable.add(() => {
+    const flyCamera = (dt: number) => {
       if (keys.size === 0) return;
-      const dt = engine.getDeltaTime() / 1000;
       const speed = flySpeed * (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 2.5 : 1) * dt;
       // W/S lecą dokładnie tam, gdzie patrzy kamera (też w górę i w dół), jak w Roblox Studio
       const f = camera.target.subtract(camera.position).normalize();
@@ -3025,7 +2953,19 @@ export function studioScreen(
       if (keys.has("KeyE")) move.y += 1;
       if (keys.has("KeyQ")) move.y -= 1;
       camera.target.addInPlace(move.scale(speed));
-    });
+    };
+    // pętla klatek Studia: lot kamerą (WASD) i rysowanie przez Apex
+    let rafId = 0;
+    let lastFrame = performance.now();
+    const tick = (now: number) => {
+      rafId = requestAnimationFrame(tick);
+      const dt = Math.min(0.1, (now - lastFrame) / 1000);
+      lastFrame = now;
+      flyCamera(dt);
+      apexView?.frame(dt);
+    };
+    rafId = requestAnimationFrame(tick);
+    cleanups.push(() => cancelAnimationFrame(rafId));
 
     renderToolbox();
     showLeftTab(data.parts.length > 3 ? "objects" : "toolbox");
@@ -3073,8 +3013,7 @@ export function studioScreen(
       collab = new Collab({
         worldId: src.worldId,
         data,
-        scene,
-        camera: bcam,
+        camera,
         selectedId: () => selected?.id ?? null,
         onRemote: applyRemote,
         onEditors: (list) => renderEditors(list),
@@ -3111,13 +3050,9 @@ export function studioScreen(
     renderEditors([]);
   }
 
-  engine.runRenderLoop(() => scene.activeCamera && scene.render());
-
   return () => {
     disposed = true;
     cleanups.forEach((f) => f());
-    scene.dispose();
-    disposeEngine();
     el.remove();
   };
 }
