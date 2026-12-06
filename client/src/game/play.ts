@@ -44,6 +44,7 @@ import { CollisionWorld, PLAYER_RADIUS, raycastParts, stepBody, SWIM_CHEST, wate
 import { createEngine, WorldView } from "../engine/world.ts";
 import { session } from "../state.ts";
 import { h, isTouch, toast } from "../ui/dom.ts";
+import { soundCreditsButton } from "./soundCredits.ts";
 import { hexColor } from "../engine/world.ts";
 import { GAME_INPUTS, lookRadPerPx, pointerButtons, robloxCamera, setCameraFirstPerson } from "../engine/camera.ts";
 import { Hotbar } from "./hotbar.ts";
@@ -579,6 +580,7 @@ export function playScreen(
       h("button", { class: "btn", onClick: () => { menu.classList.add("hidden"); die(); } }, "Zresetuj postać (R)"),
       h("button", { class: "btn", onClick: () => openSettings() }, "Ustawienia (czułość kamery)"),
       params.offline ? null : h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), openInviteFriends(params.privateCode)) }, "Zaproś znajomych"),
+      soundCreditsButton(init.world.sounds),
       h("button", { class: "btn", onClick: () => menu.classList.add("hidden") }, "Wróć do gry"),
       h("button", { class: "btn danger", onClick: () => leave() }, "Wyjdź z gry"),
     );

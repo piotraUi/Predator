@@ -527,6 +527,9 @@ export const MAX_SOUNDS = 30;
 /** dźwięk w danych gry: maks. ok. 3 MB (data URL) */
 export const MAX_SOUND_CHARS = 4_200_000;
 const SOUND_URL_RE = /^(data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+|\/game-assets\/[A-Za-z0-9_./-]+)$/;
+/** dźwięk z linku: tylko https, bez spacji i znaków sterujących (każdy gracz pobiera plik sam z tego adresu) */
+export const MAX_SOUND_LINK = 600;
+export const isSoundLink = (u: string) => u.length <= MAX_SOUND_LINK && /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/.test(u);
 
 /** dźwięki, muzyka i światło gry 3D */
 export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore"> {
@@ -536,15 +539,30 @@ export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, 
   for (const raw of Array.isArray(w.sounds) ? w.sounds.slice(0, MAX_SOUNDS) : []) {
     const s = (raw ?? {}) as Record<string, unknown>;
     const url = typeof s.url === "string" ? s.url : "";
-    if (url.length > MAX_SOUND_CHARS || !(SOUND_URL_RE.test(url) || isLibraryMusicUrl(url))) continue;
-    total += url.length;
+    const link = isSoundLink(url);
+    if (url.length > MAX_SOUND_CHARS || !(link || SOUND_URL_RE.test(url) || isLibraryMusicUrl(url))) continue;
+    if (!link) total += url.length;
     if (total > MAX_SOUND_CHARS * 3) break;
     const name = str(s.name, 40, "").trim();
     if (!name) continue;
-    sounds.push({ id: str(s.id, 40, newId()) || newId(), name, url, volume: num(s.volume, 0, 1, 0.8) });
+    const snd: WorldSound = { id: str(s.id, 40, newId()) || newId(), name, url, volume: num(s.volume, 0, 1, 0.8) };
+    if (s.playing === true) snd.playing = true;
+    if (s.looping === true) snd.looping = true;
+    const speed = num(s.speed, 0.25, 4, 1);
+    if (speed !== 1) snd.speed = speed;
+    const credit = str(s.credit, 120, "").trim();
+    if (credit) snd.credit = credit;
+    sounds.push(snd);
+  }
+  // stara „muzyka w tle” to teraz dźwięk, który gra od razu i w pętli
+  if (typeof w.music === "string") {
+    const m = sounds.find((x) => x.name === w.music);
+    if (m && m.playing === undefined) {
+      m.playing = true;
+      m.looping = true;
+    }
   }
   if (sounds.length) out.sounds = sounds;
-  if (typeof w.music === "string" && sounds.some((s) => s.name === w.music)) out.music = w.music;
   if (w.light && typeof w.light === "object") {
     const l = w.light as Record<string, unknown>;
     const light: WorldLight = { brightness: num(l.brightness, 0.02, 1.5, 1), fog: num(l.fog, 0, 2000, 0), flashlight: l.flashlight === true };

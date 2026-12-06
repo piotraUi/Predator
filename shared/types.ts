@@ -247,7 +247,7 @@ export interface WorldData {
   products?: ProductDef[];
   /** dźwięki gry 3D (skrypty: playSound, setMusic) */
   sounds?: WorldSound[];
-  /** nazwa dźwięku grającego w pętli jako muzyka */
+  /** @deprecated stare gry: teraz ustawia się to w samym dźwięku (playing + looping) */
   music?: string;
   /** światło: jasność, mgła i latarka gracza */
   light?: WorldLight;
@@ -316,6 +316,14 @@ export interface WorldSound {
   url: string;
   /** głośność 0-1 */
   volume: number;
+  /** gra od razu po wejściu do gry (muzyka w tle) */
+  playing?: boolean;
+  /** po końcu zaczyna od nowa */
+  looping?: boolean;
+  /** szybkość odtwarzania 0.25-4 (1 = normalnie) */
+  speed?: number;
+  /** autor / źródło (np. „Kevin MacLeod, CC BY 4.0”) - do napisów gry */
+  credit?: string;
 }
 
 export interface WorldLight {

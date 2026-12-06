@@ -702,6 +702,8 @@ export class ApexRenderer {
   private staticBatches = new Map<string, Batch>();
   /** tymczasowe klocki rysowane co klatkę (awatary, narzędzia, cząstki) */
   private frameBatches = new Map<string, Batch>();
+  /** rzeczy rysowane na wierzchu wszystkiego (strzałki edytora) - po wyczyszczeniu głębi */
+  private overlayBatches = new Map<string, Batch>();
   private shadowTex!: WebGLTexture;
   private shadowFbo!: WebGLFramebuffer;
   private shadowTex0!: WebGLTexture;
@@ -1326,8 +1328,17 @@ export class ApexRenderer {
 
   /** klocek rysowany tylko w tej klatce */
   drawBox(shape: string, rot: number[], pos: V3, size: V3, color: [number, number, number], alpha = 1, material: number = MAT.plastic, tex: WebGLTexture | null = null, tile = 0) {
+    this.pushBox(this.frameBatches, shape, rot, pos, size, color, alpha, material, tex, tile);
+  }
+
+  /** jak drawBox, ale na wierzchu całej sceny (bez zasłaniania przez klocki) - tylko w tej klatce */
+  drawOverlayBox(shape: string, rot: number[], pos: V3, size: V3, color: [number, number, number], alpha = 1, material: number = MAT.neon) {
+    this.pushBox(this.overlayBatches, shape, rot, pos, size, color, alpha, material, null, 0);
+  }
+
+  private pushBox(map: Map<string, Batch>, shape: string, rot: number[], pos: V3, size: V3, color: [number, number, number], alpha: number, material: number, tex: WebGLTexture | null, tile: number) {
     const t = alpha < 0.999 || material === MAT.glass;
-    const b = this.batchFor(this.frameBatches, shape, t, tex, tile);
+    const b = this.batchFor(map, shape, t, tex, tile);
     const i = b.add();
     const o = b.data, a = i * STRIDE;
     o[a] = rot[0] * size[0]; o[a + 1] = rot[3] * size[0]; o[a + 2] = rot[6] * size[0]; o[a + 3] = 0;
@@ -1964,6 +1975,7 @@ export class ApexRenderer {
 
     for (const b of this.staticBatches.values()) b.upload(gl);
     for (const b of this.frameBatches.values()) b.upload(gl);
+    for (const b of this.overlayBatches.values()) b.upload(gl);
     this.eyePos = look.eye;
     this.extractPlanes();
     // VR: dwa oczy mają różne kadry, więc nie wycinamy klocków poza kadrem jednej kamery
@@ -2116,7 +2128,22 @@ export class ApexRenderer {
       gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
       gl.bindVertexArray(null);
-
+      if (this.overlayBatches.size && !xr) {
+        // strzałki edytora: głębia od nowa, więc widać je przez klocki
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(p.p);
+        gl.uniform1f(p.loc("uClipY"), -1e9);
+        this.drawBatches(this.overlayBatches, false, p);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.disable(gl.CULL_FACE);
+        this.drawBatches(this.overlayBatches, true, p);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.CULL_FACE);
+        gl.bindVertexArray(null);
+      }
     };
     if (xr) {
       const w0 = this.width, h0 = this.height;
@@ -2138,6 +2165,7 @@ export class ApexRenderer {
 
     // czyścimy rzeczy tylko-na-klatkę
     for (const b of this.frameBatches.values()) b.count = 0;
+    for (const b of this.overlayBatches.values()) b.count = 0;
     this.skinQueue.length = 0;
     this.decals.length = 0;
     this.lights.length = 0;

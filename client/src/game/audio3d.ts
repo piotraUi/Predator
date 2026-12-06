@@ -18,26 +18,51 @@ export class GameAudio {
   private pendingMusic = false;
   private readonly unlock = () => {
     if (this.pendingMusic) this.music?.play().then(() => (this.pendingMusic = false), () => {});
+    if (this.pendingAmbient) {
+      this.pendingAmbient = false;
+      for (const a of this.ambient) a.play().catch(() => {});
+    }
   };
+
+  /** dźwięki z ustawieniem „gra od razu” (muzyka w tle, ambient) */
+  private ambient: HTMLAudioElement[] = [];
 
   constructor(sounds: WorldSound[] = [], music?: string) {
     for (const s of sounds) this.sounds.set(s.name, s);
     window.addEventListener("pointerdown", this.unlock);
     window.addEventListener("keydown", this.unlock);
-    if (music) this.setMusic(music);
+    // stare gry: pole „music” = dźwięk grający od razu w pętli
+    for (const s of sounds) {
+      if (!(s.playing || (music && s.name === music))) continue;
+      const a = this.make(s, s.looping ?? (music === s.name));
+      this.ambient.push(a);
+      // przeglądarki grają dźwięk dopiero po pierwszym kliknięciu / klawiszu
+      a.play().catch(() => (this.pendingAmbient = true));
+    }
+  }
+
+  private pendingAmbient = false;
+
+  private make(s: WorldSound, loop: boolean) {
+    const a = new Audio(assetUrl(s.url));
+    a.loop = loop;
+    a.volume = Math.min(1, Math.max(0, s.volume));
+    if (s.speed) a.playbackRate = s.speed;
+    return a;
   }
 
   play(name: string) {
     const s = this.sounds.get(name);
     if (!s) return;
-    const a = new Audio(assetUrl(s.url));
-    a.volume = s.volume;
+    const a = this.make(s, false);
     a.play().catch(() => {});
   }
 
   setMusic(name: string) {
     if (name === this.musicName) return;
     this.musicName = name;
+    // skrypt przejmuje muzykę: dźwięki grające w pętli od wejścia do gry przestają
+    for (const a of this.ambient) if (a.loop) a.pause();
     this.music?.pause();
     this.music = null;
     const s = name ? this.sounds.get(name) : undefined;
@@ -66,6 +91,8 @@ export class GameAudio {
     window.removeEventListener("keydown", this.unlock);
     this.music?.pause();
     this.music = null;
+    for (const a of this.ambient) a.pause();
+    this.ambient = [];
     if ("speechSynthesis" in window) speechSynthesis.cancel();
   }
 }

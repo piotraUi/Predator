@@ -1800,3 +1800,9 @@ body[data-screen="play"] .dl-banner, body[data-screen="studio"] .dl-banner { dis
   .flight-hud { bottom: calc(6px + var(--safe-bottom)); transform: translateX(-50%) scale(0.82); transform-origin: 50% 100%; }
   .fh-box { min-width: 86px; }
 }
+
+/* biblioteka dźwięków w Zestawie Studia */
+.tbx-snd { position: relative; cursor: pointer; }
+.tbx-snd-play { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+.tbx-snd-play:hover { filter: brightness(1.15); }
+.tbx-snd-tag { font-size: 10px; color: var(--muted); }

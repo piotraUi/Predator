@@ -10,24 +10,20 @@ import { musicLibraryPicker } from "../ui/musicLibrary.ts";
 
 export function soundsLightEditor(data: WorldData) {
   const sounds: WorldSound[] = structuredClone(data.sounds ?? []);
-  let music = data.music ?? "";
+  // stara „muzyka w tle” to teraz dźwięk z ustawieniem „Gra od razu” + „Pętla” (robi to sanitizer przy wczytaniu)
+  const legacy = data.music;
+  if (legacy) for (const s of sounds) if (s.name === legacy && s.playing === undefined) { s.playing = true; s.looping = true; }
   const light: WorldLight = { ...DEFAULT_LIGHT, ...(data.light ?? {}) };
   const list = h("div", { class: "snd-list" });
-  const musicSel = h("select");
   let preview: HTMLAudioElement | null = null;
 
   const render = () => {
-    musicSel.replaceChildren(
-      h("option", { value: "" }, "— bez muzyki —"),
-      ...sounds.map((s) => h("option", { value: s.name, selected: s.name === music }, s.name)),
-    );
     list.replaceChildren(
       ...(sounds.length
         ? sounds.map((s, i) => {
             const name = h("input", { value: s.name, maxLength: 40 });
             name.addEventListener("change", () => {
               const v = name.value.trim() || s.name;
-              if (music === s.name) music = v;
               s.name = v;
               render();
             });
@@ -75,8 +71,7 @@ export function soundsLightEditor(data: WorldData) {
     );
   };
   render();
-  musicSel.addEventListener("change", () => (music = musicSel.value));
-  const library = musicLibraryPicker({ sounds: () => sounds, max: MAX_SOUNDS, onAdd: (s) => { sounds.push(s); if (!music) music = s.name; render(); } });
+  const library = musicLibraryPicker({ sounds: () => sounds, max: MAX_SOUNDS, onAdd: (s) => { sounds.push(s); render(); } });
 
   const bright = h("input", { type: "range", min: "0.02", max: "1.5", step: "0.02", value: String(light.brightness) });
   const fog = h("input", { type: "number", min: "0", max: "2000", step: "5", value: String(light.fog) });
@@ -91,14 +86,14 @@ export function soundsLightEditor(data: WorldData) {
       h("p", { class: "muted", style: "font-size:12px;margin:0 0 6px" }, 'W skryptach: playSound(player, "nazwa"), setMusic("nazwa")'),
       list,
       library.el,
-      h("label", null, "Muzyka w tle", musicSel),
+      h("p", { class: "muted", style: "font-size:12px;margin:0 0 6px" }, "Muzykę w tle ustawiasz teraz w dźwięku: zakładka Obiekty → Dźwięki → „Gra od razu” i „Pętla”. Więcej dźwięków jest na dole Zestawu."),
       h("div", { class: "prop-group" }, "Światło"),
       h("label", null, "Jasność (1 = zwykła, mało = ciemno jak w horrorze)", bright),
       h("label", null, "Mgła - odległość (0 = bez mgły)", fog),
       h("label", { class: "check" }, torch, h("span", null, "Gracz ma latarkę")),
       h("label", { class: "check" }, flick, h("span", null, "Latarka czasem mruga (horror)")),
     ),
-    read(): Pick<WorldData, "sounds" | "music" | "light"> {
+    read(): Pick<WorldData, "sounds" | "light"> {
       const l: WorldLight = {
         brightness: Math.min(1.5, Math.max(0.02, Number(bright.value) || 1)),
         fog: Math.min(2000, Math.max(0, Number(fog.value) || 0)),
@@ -109,7 +104,6 @@ export function soundsLightEditor(data: WorldData) {
       library.stop();
       return {
         sounds: sounds.length ? sounds : undefined,
-        music: music && sounds.some((s) => s.name === music) ? music : undefined,
         light: l.brightness !== 1 || l.fog || l.flashlight ? l : undefined,
       };
     },

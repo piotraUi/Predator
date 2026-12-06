@@ -5,22 +5,17 @@ import {
   ArcRotateCamera,
   Color3,
   CreateScreenshotUsingRenderTargetAsync,
-  GizmoManager,
-  Matrix,
   MeshBuilder,
   type LinesMesh,
   type Mesh,
-  PointerEventTypes,
-  Quaternion,
-  Ray,
   Scene,
   Vector3,
-  type AbstractMesh,
 } from "@babylonjs/core";
 import { toolIcon, TOOL_TYPE_LABELS } from "../../../shared/tools.ts";
 import { openApexPreview } from "./apexPreview.ts";
 import { attachApexViewport } from "./apexViewport.ts";
-import type { AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript } from "../../../shared/types.ts";
+import { groundBelow, partUnderRay, projectPoint, screenRay } from "./picker.ts";
+import type { AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript, WorldSound } from "../../../shared/types.ts";
 import { MAX_PLAYERS_LIMIT, PART_EMITTERS, PART_TEXTURES, WEATHERS } from "../../../shared/types.ts";
 import { baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
 import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../shared/places.ts";
@@ -42,7 +37,10 @@ import { animTemplates, makeAnim } from "../../../shared/anim.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { CHAR_EXT, parseCharacterFile } from "../../../shared/gamefile.ts";
 import { MAX_ANIMATIONS, MAX_CHARACTERS, MAX_MODEL_CHARS } from "../../../shared/world.ts";
-import { STUDIO_INPUTS, lookRadPerPx, pointerButtons, robloxCamera } from "../engine/camera.ts";
+import { lookRadPerPx } from "../engine/camera.ts";
+import { StudioCamera } from "./studioCamera.ts";
+import { StudioGizmo } from "./gizmo.ts";
+import type { ApexRenderer } from "../apex/renderer.ts";
 import { openSettings, settings } from "../settings.ts";
 import { docTab, themeButton, useStudioTheme } from "../studioTheme.ts";
 import { badgeEditor } from "./badgeEditor.ts";
@@ -52,6 +50,7 @@ import { openEditorsDialog } from "./editorsDialog.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
 import { genreSelect, productEditor } from "./productEditor.ts";
 import { soundsLightEditor } from "./soundsEditor.ts";
+import { soundProps, soundToolbox, stopPreview } from "./soundObjects.ts";
 import { SKYBOXES } from "../../../shared/skybox.ts";
 import { skyPreview } from "../engine/skybox.ts";
 import { VoxelView } from "../engine/voxelView.ts";
@@ -181,6 +180,8 @@ export function studioScreen(
     let dirty = false;
     let doc: ReturnType<typeof docTab> | null = null;
     let selected: Part | null = null;
+    /** zaznaczony dźwięk (obiekt dźwięku w Eksploratorze) - wtedy nie ma zaznaczonego klocka */
+    let selSound: WorldSound | null = null;
     /** kilka zaznaczonych naraz (Shift + klik, ramka) - "selected" to główny z nich */
     let multi: Part[] = [];
     /** klocki schowane tylko w Studio (żeby dostać się do środka budynku) - nie zapisują się */
@@ -224,14 +225,22 @@ export function studioScreen(
     cleanups.push(() => voxView?.dispose());
 
     // ---------- kamera ----------
-    const camera = new ArcRotateCamera("cam", -Math.PI / 2 + 0.6, 1.0, 60, new Vector3(0, 0, 0), scene);
-    camera.lowerRadiusLimit = 3;
-    camera.upperRadiusLimit = 600;
-    camera.minZ = 0.3;
-    camera.maxZ = 3000;
-    robloxCamera(camera, STUDIO_INPUTS);
-    // świat rysuje Apex (jak w grze), Babylon zostaje na narzędzia edytora
-    const apexView = attachApexViewport({ canvas, engine, scene, camera, view, data: () => data, gridStep: () => (showGridFloor ? Math.max(1, gridStep) : 0) });
+    const camera = new StudioCamera();
+    // Babylon dostaje tylko kopię kamery (do strzałek, pędzla terenu, ramek innych twórców i zrzutu ekranu)
+    const bcam = new ArcRotateCamera("cam", camera.alpha, camera.beta, camera.radius, new Vector3(0, 0, 0), scene);
+    bcam.minZ = camera.minZ;
+    bcam.maxZ = camera.maxZ;
+    bcam.fov = camera.fov;
+    bcam.inputs.clear();
+    scene.onBeforeRenderObservable.add(() => {
+      bcam.target = camera.target;
+      bcam.alpha = camera.alpha;
+      bcam.beta = camera.beta;
+      bcam.radius = camera.radius;
+    });
+    let apexOverlay: ((rend: ApexRenderer) => void) | null = null;
+    // świat i strzałki rysuje Apex (jak w grze), Babylon zostaje na narzędzia edytora
+    const apexView = attachApexViewport({ canvas, engine, scene, camera, babylonCamera: bcam, overlay: (rend) => apexOverlay?.(rend), view, data: () => data, gridStep: () => (showGridFloor ? Math.max(1, gridStep) : 0) });
     cleanups.push(() => apexView?.dispose());
     const vw0 = voxWorld as VoxelWorld | null;
     if (vw0) {
@@ -239,11 +248,8 @@ export function studioScreen(
       camera.setTarget(new Vector3(sp.x, sp.y, sp.z));
       camera.radius = 90;
     }
-    // środkowy przycisk myszy = przesuwanie widoku, na dotyku dwa palce
-    camera.attachControl(true, false, 1);
-    (camera.inputs.attached.pointers as unknown as { multiTouchPanning: boolean }).multiTouchPanning = true;
-    // myszką kamera Babylona obsługuje tylko przesuwanie; obrót prawym przyciskiem robimy sami niżej
-    cleanups.push(pointerButtons(camera, canvas, [1]));
+    // środkowy przycisk myszy = przesuwanie widoku, kółko = zoom, na dotyku palec obraca, dwa palce przesuwają i przybliżają
+    cleanups.push(camera.attach(canvas, { locked: () => gizmo.active }));
 
     // prawy przycisk: rozglądanie się w miejscu (jak w Roblox Studio) - kamera stoi, obraca się widok
     let looking: number | null = null;
@@ -293,170 +299,61 @@ export function studioScreen(
       canvas.removeEventListener("pointerup", onLookUp);
       canvas.removeEventListener("pointercancel", onLookUp);
     });
-    // przesuwanie środkowym przyciskiem "chwyta" świat - prędkość zależna od odległości
-    scene.onBeforeRenderObservable.add(() => {
-      const worldPerPx = (2 * camera.radius * Math.tan(camera.fov / 2)) / Math.max(1, canvas.clientHeight);
-      camera.panningSensibility = 1 / worldPerPx;
-    });
 
-    // ---------- gizmo ----------
-    const gizmos = new GizmoManager(scene);
-    gizmos.usePointerToAttachGizmos = false;
-    gizmos.positionGizmoEnabled = true;
-    gizmos.scaleGizmoEnabled = true;
-    gizmos.rotationGizmoEnabled = true;
-    gizmos.boundingBoxGizmoEnabled = false;
-    const pg = gizmos.gizmos.positionGizmo!;
-    const sg = gizmos.gizmos.scaleGizmo!;
-    const rg = gizmos.gizmos.rotationGizmo!;
-    pg.scaleRatio = sg.scaleRatio = rg.scaleRatio = matchMedia("(pointer: coarse)").matches ? 1.6 : 1.1;
-    // obrót w osiach świata (łatwiej zrozumieć niż osie klocka) i o stały krok
-    rg.updateGizmoRotationToMatchAttachedMesh = false;
+    // ---------- strzałki (przesuwanie, skalowanie, obrót) ----------
     let rotStep = 15;
-    // skalowanie o stały krok siatki (1 → 2 → 3), a nie mnożenie rozmiaru - inaczej jeden krok
-    // w dół przy siatce 1 dawał rozmiar 0 i klocek od razu robił się płaski
-    sg.incrementalSnap = true;
-    sg.sensitivity = 1.5;
-    const applySnap = () => {
-      pg.snapDistance = gridStep;
-      sg.snapDistance = gridStep;
-      rg.snapDistance = (rotStep * Math.PI) / 180;
-    };
-    // klocek nigdy nie jest cieńszy niż krok siatki (albo 0.2)
-    sg.onDragObservable.add(() => {
-      if (!selected) return;
-      const mesh = view.meshes.get(selected.id);
-      if (!mesh) return;
-      const min = Math.max(0.2, Math.min(gridStep, 1));
-      mesh.scaling.set(Math.max(min, Math.abs(mesh.scaling.x)), Math.max(min, Math.abs(mesh.scaling.y)), Math.max(min, Math.abs(mesh.scaling.z)));
+    const gizmo = new StudioGizmo({
+      canvas,
+      camera,
+      tool: () => tool,
+      selected: () => selected,
+      members: () => selParts(),
+      gridStep: () => gridStep,
+      rotStep: () => rotStep,
+      begin: () => pushUndo(),
+      apply: (p) => view.apply(p),
+      done: () => {
+        changed();
+        renderProps();
+      },
     });
-    applySnap();
-    gizmos.positionGizmoEnabled = false;
-    gizmos.scaleGizmoEnabled = false;
-    gizmos.rotationGizmoEnabled = false;
-
-    // obracanie gizmem: model obraca się cały wokół zaznaczonego klocka
-    const eulerDeg = (q: Quaternion) => {
-      const e = q.toEulerAngles();
-      const d = (r: number) => Math.round(((((r * 180) / Math.PI) % 360) + 360) % 360 * 100) / 100 % 360;
-      return { rx: d(e.x), ry: d(e.y), rz: d(e.z) };
-    };
-    const partQuat = (p: Part) => Quaternion.FromEulerAngles(((p.rx ?? 0) * Math.PI) / 180, (p.ry * Math.PI) / 180, ((p.rz ?? 0) * Math.PI) / 180);
-    let rotStart: { q0: Quaternion; pivot: Vector3; members: { p: Part; pos: Vector3; q: Quaternion }[] } | null = null;
-    rg.onDragStartObservable.add(() => {
-      if (!selected) return (rotStart = null);
-      rotStart = {
-        q0: partQuat(selected),
-        pivot: new Vector3(selected.x, selected.y, selected.z),
-        members: selParts().map((p) => ({ p, pos: new Vector3(p.x, p.y, p.z), q: partQuat(p) })),
-      };
-    });
-    const rotDelta = () => {
-      const mesh = selected && view.meshes.get(selected.id);
-      if (!mesh || !rotStart) return null;
-      const q = mesh.rotationQuaternion ?? Quaternion.FromEulerVector(mesh.rotation);
-      return q.multiply(Quaternion.Inverse(rotStart.q0));
-    };
-    rg.onDragObservable.add(() => {
-      const dq = rotDelta();
-      if (!dq || !rotStart || rotStart.members.length < 2) return;
-      for (const m of rotStart.members) {
-        if (m.p === selected) continue;
-        const mesh = view.meshes.get(m.p.id);
-        if (!mesh) continue;
-        mesh.position.copyFrom(rotStart.pivot.add(m.pos.subtract(rotStart.pivot).applyRotationQuaternion(dq)));
-        mesh.rotationQuaternion = dq.multiply(m.q);
-      }
-    });
-    rg.onDragEndObservable.add(() => {
-      const dq = rotDelta();
-      if (!dq || !rotStart || !selected) return;
-      pushUndo();
-      for (const m of rotStart.members) {
-        const pos = rotStart.pivot.add(m.pos.subtract(rotStart.pivot).applyRotationQuaternion(dq));
-        Object.assign(m.p, { x: round(pos.x), y: round(pos.y), z: round(pos.z) }, eulerDeg(dq.multiply(m.q)));
-        if (!m.p.rx) delete m.p.rx;
-        if (!m.p.rz) delete m.p.rz;
-        view.apply(m.p);
-      }
-      rotStart = null;
-      gizmos.attachToMesh(view.meshes.get(selected.id) ?? null);
-      changed();
-      renderProps();
-    });
-
-    // model: pozostałe części jadą razem z przeciąganą
-    let dragStart: { x: number; y: number; z: number } | null = null;
-    pg.onDragStartObservable.add(() => {
-      dragStart = selected ? { x: selected.x, y: selected.y, z: selected.z } : null;
-    });
-    pg.onDragObservable.add(() => {
-      if (!selected || !dragStart || selParts().length < 2) return;
-      const mesh = view.meshes.get(selected.id);
-      if (!mesh) return;
-      const dx = mesh.position.x - dragStart.x;
-      const dy = mesh.position.y - dragStart.y;
-      const dz = mesh.position.z - dragStart.z;
-      for (const o of selParts()) {
-        if (o === selected) continue;
-        const m = view.meshes.get(o.id);
-        if (m) m.position.set(o.x + dx, o.y + dy, o.z + dz);
-      }
-    });
-    const onGizmoEnd = () => {
-      if (!selected) return;
-      const mesh = view.meshes.get(selected.id);
-      if (!mesh) return;
-      pushUndo();
-      if (dragStart && selParts().length > 1) {
-        const dx = round(mesh.position.x - dragStart.x);
-        const dy = round(mesh.position.y - dragStart.y);
-        const dz = round(mesh.position.z - dragStart.z);
-        for (const o of selParts()) {
-          if (o === selected) continue;
-          o.x = round(o.x + dx);
-          o.y = round(o.y + dy);
-          o.z = round(o.z + dz);
-          view.apply(o);
-        }
-      }
-      dragStart = null;
-      selected.x = round(mesh.position.x);
-      selected.y = round(mesh.position.y);
-      selected.z = round(mesh.position.z);
-      // rozmiar do 0.01 (bez śmieci po przecinku z macierzy gizma)
-      const size = (v: number) => Math.round(Math.max(0.2, Math.abs(v)) * 100) / 100;
-      selected.sx = size(mesh.scaling.x);
-      selected.sy = size(mesh.scaling.y);
-      selected.sz = size(mesh.scaling.z);
-      view.apply(selected);
-      changed();
-      renderProps();
-    };
-    pg.onDragEndObservable.add(onGizmoEnd);
-    sg.onDragEndObservable.add(onGizmoEnd);
+    cleanups.push(() => gizmo.dispose());
+    /** rysuje strzałki w Apexie (na wierzchu sceny) */
+    apexOverlay = (rend) => gizmo.draw(rend);
     if (localStorage.getItem("predator.debug"))
-      (window as unknown as { __studio: unknown }).__studio = { scene, camera, sg, view, data, apexView, select: (name: string) => select(data.parts.find((p) => p.name === name) ?? null) };
+      (window as unknown as { __studio: unknown }).__studio = { scene, camera, gizmo, selectMany: (names: string[]) => selectMany(names.map((n) => data.parts.find((p) => p.name === n)!)), tool: () => tool, setTool: (x: Tool) => setTool(x), view, data, apexView, partAt: (x: number, y: number) => partAt(x, y)?.name, selNames: () => selParts().map((p) => p.name), addPart: (o: Partial<Part>) => addPart(o), project: (x: number, y: number, z: number) => { const cp = camera.globalPosition, tg = camera.target; return projectPoint([cp.x, cp.y, cp.z], [tg.x, tg.y, tg.z], camera.fov, canvas.clientWidth, canvas.clientHeight, [x, y, z]); }, select: (name: string) => select(data.parts.find((p) => p.name === name) ?? null) };
 
     // ---------- wybieranie ----------
     /** klocek pod kursorem (bez zablokowanych i schowanych) */
-    const pickable = (m: AbstractMesh) => {
-      const id = m.metadata?.partId as string | undefined;
-      if (!id || hiddenIds.has(id)) return false;
-      return !data.parts.find((p) => p.id === id)?.locked;
+    const pickSkip = (p: Part) => hiddenIds.has(p.id) || !!p.locked;
+    /** promień z punktu płótna (piksele CSS) */
+    const rayAt = (x: number, y: number) => {
+      const e = camera.globalPosition, t = camera.target;
+      return screenRay([e.x, e.y, e.z], [t.x, t.y, t.z], camera.fov, canvas.clientWidth, canvas.clientHeight, x, y);
     };
-    const partAt = (x: number, y: number) => {
-      const id = scene.pick(x, y, pickable)?.pickedMesh?.metadata?.partId as string | undefined;
-      return id ? (data.parts.find((p) => p.id === id) ?? null) : null;
+    const partAt = (x: number, y: number) => partUnderRay(placeParts(), rayAt(x, y), pickSkip);
+    // stuknięcie: lewy przycisk (albo palec) puszczony blisko miejsca, w którym go wciśnięto
+    let tapDown: { id: number; x: number; y: number; t: number } | null = null;
+    const onTapDown = (e: PointerEvent) => {
+      tapDown = e.button === 0 && e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
     };
-    scene.onPointerObservable.add((pi) => {
-      if (pi.type !== PointerEventTypes.POINTERTAP || pi.event.button !== 0) return;
-      const ev = pi.event as PointerEvent;
-      const p = partAt(scene.pointerX, scene.pointerY);
-      const add = ev.shiftKey || ev.ctrlKey || ev.metaKey || addMode;
+    const onTapUp = (e: PointerEvent) => {
+      const d = tapDown;
+      tapDown = null;
+      if (!d || d.id !== e.pointerId || e.button !== 0) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 800) return;
+      const r = canvas.getBoundingClientRect();
+      const p = partAt(e.clientX - r.left, e.clientY - r.top);
+      const add = e.shiftKey || e.ctrlKey || e.metaKey || addMode;
       if (add) {
         if (p) select(p, true);
       } else select(p);
+    };
+    canvas.addEventListener("pointerdown", onTapDown);
+    canvas.addEventListener("pointerup", onTapUp);
+    cleanups.push(() => {
+      canvas.removeEventListener("pointerdown", onTapDown);
+      canvas.removeEventListener("pointerup", onTapUp);
     });
 
     // ramka zaznaczania: lewy przycisk przeciągnięty po pustym miejscu (jak w Roblox Studio)
@@ -468,7 +365,7 @@ export function studioScreen(
     };
     const onBoxDown = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || e.button !== 0) return;
-      if ([pg, sg, rg].some((g) => g.isHovered)) return;
+      if (gizmo.hovered) return;
       const p = local(e);
       if (partAt(p.x, p.y)) return;
       box = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, add: e.shiftKey || e.ctrlKey || e.metaKey, active: false, id: e.pointerId };
@@ -495,10 +392,9 @@ export function studioScreen(
       marquee.classList.add("hidden");
       if (!b.active) return;
       const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
-      const rw = engine.getRenderWidth(), rh = engine.getRenderHeight();
-      const k = rw / Math.max(1, canvas.clientWidth);
-      const vp = camera.viewport.toGlobal(rw, rh);
-      const tm = scene.getTransformMatrix();
+      const cw = canvas.clientWidth, ch = canvas.clientHeight;
+      const cp = camera.globalPosition, tg = camera.target;
+      const eyeV: [number, number, number] = [cp.x, cp.y, cp.z], tgV: [number, number, number] = [tg.x, tg.y, tg.z];
       // zaznaczają się klocki, które w całości mieszczą się w ramce (wielka podłoga się nie łapie)
       const inside = data.parts.filter((p) => {
         if (p.locked || hiddenIds.has(p.id) || !inPlace(p)) return false;
@@ -506,9 +402,9 @@ export function studioScreen(
         for (const cx of [b.x0, b.x1])
           for (const cy of [b.y0, b.y1])
             for (const cz of [b.z0, b.z1]) {
-              const s2 = Vector3.Project(new Vector3(cx, cy, cz), Matrix.IdentityReadOnly, tm, vp);
-              if (s2.z < 0 || s2.z > 1) return false;
-              const sx = s2.x / k, sy = s2.y / k;
+              const s2 = projectPoint(eyeV, tgV, camera.fov, cw, ch, [cx, cy, cz]);
+              if (s2.z < camera.minZ || s2.z > camera.maxZ) return false;
+              const sx = s2.x, sy = s2.y;
               if (sx < x0 || sx > x1 || sy < y0 || sy > y1) return false;
             }
         return true;
@@ -526,12 +422,11 @@ export function studioScreen(
 
     // obrys klocka pod kursorem
     let hovered: Mesh | null = null;
-    scene.onPointerObservable.add((pi) => {
-      if (pi.type !== PointerEventTypes.POINTERMOVE) return;
-      const ev = pi.event as PointerEvent;
+    const onHoverMove = (ev: PointerEvent) => {
       let next: Mesh | null = null;
       if (ev.pointerType === "mouse" && ev.buttons === 0 && !box) {
-        const p = partAt(scene.pointerX, scene.pointerY);
+        const r = canvas.getBoundingClientRect();
+        const p = partAt(ev.clientX - r.left, ev.clientY - r.top);
         if (p && !selParts().includes(p)) next = (view.meshes.get(p.id) as Mesh | undefined) ?? null;
       }
       if (next === hovered) return;
@@ -543,7 +438,9 @@ export function studioScreen(
         hovered.outlineColor = new Color3(1, 1, 1);
         hovered.outlineWidth = 0.04;
       }
-    });
+    };
+    canvas.addEventListener("pointermove", onHoverMove);
+    cleanups.push(() => canvas.removeEventListener("pointermove", onHoverMove));
 
     // siatka na ziemi (y = 0) wokół miejsca, na które patrzy kamera
     let gridMesh: LinesMesh | null = null;
@@ -593,7 +490,6 @@ export function studioScreen(
       if (selected?.id !== id) return;
       const m = view.meshes.get(id);
       if (m) m.showBoundingBox = true;
-      gizmos.attachToMesh(m ?? null);
     };
     // klocki zaznaczone razem z głównym też mają ramkę po przebudowie
     const prevRebuilt = view.onMeshRebuilt;
@@ -606,6 +502,10 @@ export function studioScreen(
 
     /** add = Shift / Ctrl + klik: dodaj albo usuń z zaznaczenia */
     function select(p: Part | null, add = false) {
+      if (p) {
+        selSound = null;
+        stopPreview();
+      }
       if (add && p) {
         const roots = selRoots();
         const inSel = roots.find((r) => r === p || (p.group && r.group === p.group));
@@ -629,7 +529,6 @@ export function studioScreen(
         const m = view.meshes.get(o.id);
         if (m) m.showBoundingBox = true;
       }
-      gizmos.attachToMesh(selected ? (view.meshes.get(selected.id) ?? null) : null);
     }
     /** zaznacza listę klocków (np. po ramce albo wklejeniu) */
     function selectMany(list: Part[]) {
@@ -676,18 +575,13 @@ export function studioScreen(
 
     function setTool(t: Tool) {
       tool = t;
-      gizmos.positionGizmoEnabled = !!selected && t === "move";
-      gizmos.scaleGizmoEnabled = !!selected && t === "scale";
-      gizmos.rotationGizmoEnabled = !!selected && t === "rotate";
-      if (selected) gizmos.attachToMesh(view.meshes.get(selected.id) ?? null);
-      applySnap();
       for (const b of toolbar.querySelectorAll<HTMLElement>("[data-tool]")) b.classList.toggle("active", b.dataset.tool === t);
       updateHint();
     }
 
     // ---------- zmiany i cofanie ----------
     // cofanie obejmuje klocki, teren i to, co zmienia asystent AI (skrypty, GUI, miejsca, narzędzia, ustawienia)
-    const UNDO_KEYS = ["scripts", "guis", "places", "startPlace", "tools", "badges", "skyColor", "skybox", "light", "atmosphere", "nature", "gore", "gravity", "pvp", "genre", "playerCharacter"] as const;
+    const UNDO_KEYS = ["sounds", "scripts", "guis", "places", "startPlace", "tools", "badges", "skyColor", "skybox", "light", "atmosphere", "nature", "gore", "gravity", "pvp", "genre", "playerCharacter"] as const;
     const snapshot = () => JSON.stringify({ parts: data.parts, terrain: data.terrain ?? null, extra: Object.fromEntries(UNDO_KEYS.map((k) => [k, data[k] ?? null])) });
     function pushUndo() {
       undo.push(snapshot());
@@ -749,6 +643,11 @@ export function studioScreen(
     }
 
     // ---------- operacje na klockach ----------
+    /** wysokość górnej powierzchni klocka pod (x, z) - patrząc z góry (teren się nie liczy) */
+    function surfaceTop(x: number, z: number): number | null {
+      const hit = groundBelow(placeParts(), null, x, z, 1000, (p) => hiddenIds.has(p.id) || p.transparency >= 0.999);
+      return hit ? hit.point[1] : null;
+    }
     function addPart(preset: Partial<Part>) {
       if (data.parts.length >= MAX_PARTS) return toast(`Maksymalnie ${MAX_PARTS} klocków`, "error");
       pushUndo();
@@ -756,11 +655,8 @@ export function studioScreen(
       const sy = preset.sy ?? 1;
       const p = tagPlace(makePart({ ...preset, x: snap(t.x, 1), y: sy / 2, z: snap(t.z, 1) }));
       // postaw na klocku pod spodem, jeśli jest
-      const hit = scene.pickWithRay(
-        new Ray(new Vector3(p.x, 1000, p.z), new Vector3(0, -1, 0), 2000),
-        (m: AbstractMesh) => !!m.metadata?.partId,
-      );
-      if (hit?.pickedPoint) p.y = round(hit.pickedPoint.y + sy / 2);
+      const top = surfaceTop(p.x, p.z);
+      if (top !== null) p.y = round(top + sy / 2);
       data.parts.push(p);
       view.add(p);
       changed();
@@ -809,8 +705,7 @@ export function studioScreen(
       if (data.parts.length + defs.length > MAX_PARTS) return toast(`Maksymalnie ${MAX_PARTS} klocków`, "error");
       pushUndo();
       const { x: ox, z: oz } = freeSpot(defs, camera.target.x, camera.target.z);
-      const hit = scene.pickWithRay(new Ray(new Vector3(ox, 1000, oz), new Vector3(0, -1, 0), 2000), (mm: AbstractMesh) => !!mm.metadata?.partId);
-      const base = hit?.pickedPoint ? hit.pickedPoint.y : 0;
+      const base = surfaceTop(ox, oz) ?? 0;
       // wszystkie części modelu mają jedną nazwę - zachowanie (np. jazda) działa na cały model
       const name = uniqueName(defs.length > 1 ? m.name : (defs[0].name ?? m.name));
       const group = defs.length > 1 ? newId() : undefined;
@@ -854,7 +749,31 @@ export function studioScreen(
               : "",
           ),
         ]),
+        ...soundToolbox({ sounds: () => data.sounds ?? [], onAdd: addSound }),
       );
+    }
+
+    /** nowy dźwięk w grze (z biblioteki, własnego pliku albo linku) - od razu zaznaczony do ustawienia */
+    function addSound(s: WorldSound) {
+      pushUndo();
+      (data.sounds ??= []).push(s);
+      select(null);
+      selSound = s;
+      renderProps();
+      renderExplorer();
+      changed();
+      toast(`Dodano dźwięk: ${s.name}. Ustaw „Gra od razu” i „Pętla” we Właściwościach`, "good");
+    }
+    function removeSound(s: WorldSound) {
+      pushUndo();
+      data.sounds = (data.sounds ?? []).filter((x) => x !== s);
+      if (!data.sounds.length) delete data.sounds;
+      if (data.music === s.name) delete data.music;
+      if (selSound === s) selSound = null;
+      stopPreview();
+      renderProps();
+      renderExplorer();
+      changed();
     }
 
     /** zachowanie: zmiana typu klocka albo gotowy skrypt Lua */
@@ -1029,8 +948,7 @@ export function studioScreen(
       const minY = Math.min(...clip.parts.map((p) => p.y - p.sy / 2));
       const defs = clip.parts.map((p) => ({ ...p, x: p.x - cx, z: p.z - cz }));
       const { x: ox, z: oz } = freeSpot(defs, camera.target.x, camera.target.z);
-      const hit = scene.pickWithRay(new Ray(new Vector3(ox, 1000, oz), new Vector3(0, -1, 0), 2000), (mm: AbstractMesh) => !!mm.metadata?.partId);
-      const base = hit?.pickedPoint ? hit.pickedPoint.y : 0;
+      const base = surfaceTop(ox, oz) ?? 0;
       const name = uniqueName(clip.name);
       const group = clip.parts.length > 1 ? newId() : undefined;
       // kilka obiektów: każdy z własną (wolną) nazwą, modele dostają nowe id grup
@@ -1450,11 +1368,8 @@ export function studioScreen(
       const xs = [b.x0 + 0.05, (b.x0 + b.x1) / 2, b.x1 - 0.05], zs = [b.z0 + 0.05, (b.z0 + b.z1) / 2, b.z1 - 0.05];
       for (const x of xs)
         for (const z of zs) {
-          const hit = scene.pickWithRay(
-            new Ray(new Vector3(x, b.y0 - 0.01, z), new Vector3(0, -1, 0), 5000),
-            (m: AbstractMesh) => m.isPickable && m.isVisible && !ids.has(m.metadata?.partId) && (!!m.metadata?.partId || m.name === "terrain"),
-          );
-          if (hit?.pickedPoint) top = Math.max(top, hit.pickedPoint.y);
+          const hit = groundBelow(placeParts(), view.terrain.current, x, z, b.y0 - 0.01, (p) => ids.has(p.id) || hiddenIds.has(p.id) || p.transparency >= 0.999);
+          if (hit) top = Math.max(top, hit.point[1]);
         }
       if (top === -Infinity) top = 0;
       const dy = round(top - b.y0);
@@ -1562,14 +1477,15 @@ export function studioScreen(
       const boxes = [...view.meshes.values()].filter((m) => m.showBoundingBox);
       try {
         boxes.forEach((m) => (m.showBoundingBox = false));
-        gizmos.attachToMesh(null);
+        gizmo.hidden = true;
         const url = apexView
           ? await apexView.thumbnail(640, 360)
-          : await CreateScreenshotUsingRenderTargetAsync(engine, camera, { width: 640, height: 360 }, "image/jpeg", 1, true);
+          : await CreateScreenshotUsingRenderTargetAsync(engine, bcam, { width: 640, height: 360 }, "image/jpeg", 1, true);
         return url.length < 390_000 ? url : undefined;
       } catch {
         return undefined; // bez miniaturki też da się zapisać
       } finally {
+        gizmo.hidden = false;
         boxes.forEach((m) => (m.showBoundingBox = true));
         showSelection();
       }
@@ -1677,12 +1593,12 @@ export function studioScreen(
     const saveBtn = h("button", { class: "tb-btn", onClick: () => save(), title: "Zapisz (Ctrl+S)" }, ic("save"), h("span", null, "Zapisz"));
     const gridSel = h(
       "select",
-      { class: "tb-select", title: "Krok siatki", onChange: (e: Event) => ((gridStep = Number((e.target as HTMLSelectElement).value)), applySnap()) },
+      { class: "tb-select", title: "Krok siatki", onChange: (e: Event) => ((gridStep = Number((e.target as HTMLSelectElement).value))) },
       [0.25, 0.5, 1, 2, 4].map((v) => h("option", { value: String(v), selected: v === 1 }, `Siatka ${v}`)),
     );
     const rotSel = h(
       "select",
-      { class: "tb-select", title: "Krok obracania", onChange: (e: Event) => ((rotStep = Number((e.target as HTMLSelectElement).value)), applySnap()) },
+      { class: "tb-select", title: "Krok obracania", onChange: (e: Event) => ((rotStep = Number((e.target as HTMLSelectElement).value))) },
       [
         [1, "Obrót 1°"],
         [5, "Obrót 5°"],
@@ -1798,7 +1714,7 @@ export function studioScreen(
     const panelSection = (title: string, actions: Node | null, body: HTMLElement, hint?: string) =>
       h("div", { class: "ltab-page" }, h("div", { class: "panel-title" }, title, actions ?? ""), hint ? h("p", { class: "panel-hint" }, hint) : "", body);
     // teren malowany pędzlem
-    const terrainPanel = terrainTool({ scene, canvas, camera, view, data, pushUndo, changed });
+    const terrainPanel = terrainTool({ scene, canvas, camera: bcam, view, data, pushUndo, changed });
     cleanups.push(() => terrainPanel.dispose());
     const LEFT_TABS: { id: string; icon: IconName; label: string; page: HTMLElement }[] = [
       { id: "toolbox", icon: "cube", label: "Zestaw", page: panelSection("Zestaw - kliknij, żeby wstawić", null, toolboxBody) },
@@ -2080,6 +1996,33 @@ export function studioScreen(
             h("button", { class: "exp-ic" + (hidden ? " on" : ""), title: hidden ? "Pokaż w Studio" : "Schowaj w Studio (w grze dalej widać)", onClick: () => setHidden(members, !hidden) }, hidden ? ic("eyeOff") : ic("eye")),
           );
         }),
+        ...(data.sounds?.length && !q
+          ? [
+              h("div", { class: "explorer-count" }, `Dźwięki (${data.sounds.length})`),
+              ...data.sounds.map((s) =>
+                h(
+                  "div",
+                  { class: "exp-row" },
+                  h(
+                    "button",
+                    {
+                      class: "tree-item " + (selSound === s ? "active" : ""),
+                      title: "Kliknij, żeby ustawić: gra od razu, pętla, głośność, link",
+                      onClick: () => {
+                        select(null);
+                        selSound = s;
+                        renderProps();
+                        renderExplorer();
+                      },
+                    },
+                    h("span", { class: "tree-icon" }, ic("sound", 14)),
+                    s.name,
+                    s.playing ? h("span", { class: "tree-kind" }, s.looping ? "gra · pętla" : "gra") : null,
+                  ),
+                ),
+              ),
+            ]
+          : []),
       );
       explorer.querySelector(".active")?.scrollIntoView({ block: "nearest" });
     }
@@ -2179,6 +2122,25 @@ export function studioScreen(
 
     function renderProps() {
       updateFab();
+      if (selSound && !selected && multi.length < 2 && data.sounds?.includes(selSound)) {
+        const s = selSound;
+        props.replaceChildren(
+          soundProps(s, {
+            edit: (fn) => (pushUndo(), fn(), changed(), renderExplorer()),
+            remove: () => removeSound(s),
+            rename: (name) => {
+              pushUndo();
+              if (data.music === s.name) data.music = name;
+              s.name = name;
+              changed();
+              renderProps();
+              renderExplorer();
+            },
+            taken: (name) => !!data.sounds?.some((x) => x !== s && x.name === name),
+          }),
+        );
+        return;
+      }
       if (multi.length > 1) return renderMultiProps();
       const p = selected;
       if (!p) {
@@ -2189,7 +2151,6 @@ export function studioScreen(
         pushUndo();
         fn();
         view.apply(p);
-        if (selected === p) gizmos.attachToMesh(view.meshes.get(p.id) ?? null);
         changed();
       };
       const numInput = (key: "x" | "y" | "z" | "sx" | "sy" | "sz", min = -5000) =>
@@ -3045,7 +3006,6 @@ export function studioScreen(
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("beforeunload", onBeforeUnload);
-      gizmos.dispose();
     });
 
     // WASD przesuwa kamerę (W = do przodu, tam gdzie patrzysz), Q/E w dół/górę
@@ -3103,7 +3063,6 @@ export function studioScreen(
       if (f.has("blocks")) loadVoxels();
       if (selected && c.del.includes(selected.id)) select(null);
       else if (selected && c.parts.includes(selected)) {
-        gizmos.attachToMesh(view.meshes.get(selected.id) ?? null);
         // nie odświeżamy pól, w których ktoś właśnie pisze
         if (!props.contains(document.activeElement)) renderProps();
       }
@@ -3115,7 +3074,7 @@ export function studioScreen(
         worldId: src.worldId,
         data,
         scene,
-        camera,
+        camera: bcam,
         selectedId: () => selected?.id ?? null,
         onRemote: applyRemote,
         onEditors: (list) => renderEditors(list),

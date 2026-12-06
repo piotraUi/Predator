@@ -16,12 +16,18 @@ import { apply3, lookRot, rotY, type V3 } from "../apex/math.ts";
 import { cachedToolShape, drawTool } from "../apex/toolModel.ts";
 import type { WorldView } from "../engine/world.ts";
 import { h } from "../ui/dom.ts";
+import type { StudioCamera } from "./studioCamera.ts";
 
 export interface ApexViewportOptions {
   canvas: HTMLCanvasElement;
   engine: Engine;
   scene: Scene;
-  camera: ArcRotateCamera;
+  /** kamera Studia (z niej rysuje Apex) */
+  camera: StudioCamera;
+  /** rysowanie na wierzchu sceny (strzałki edytora) */
+  overlay?: (rend: ApexRenderer) => void;
+  /** kopia kamery w Babylonie - tylko do zrzutu ekranu warstwy narzędzi */
+  babylonCamera: ArcRotateCamera;
   view: WorldView;
   /** dane gry (funkcja, bo Studio może je podmienić) */
   data: () => WorldData;
@@ -311,6 +317,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     }
     drawGrid(target);
     for (const b of boxes) drawBoxEdges(b, eye);
+    o.overlay?.(rend);
   };
 
   // ---------- klatka ----------
@@ -360,7 +367,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   return {
     outline,
     async thumbnail(width, height) {
-      const front = await CreateScreenshotUsingRenderTargetAsync(engine, camera, { width, height }, "image/png", 1, true);
+      const front = await CreateScreenshotUsingRenderTargetAsync(engine, o.babylonCamera, { width, height }, "image/png", 1, true);
       const img = new Image();
       img.src = front;
       await img.decode();

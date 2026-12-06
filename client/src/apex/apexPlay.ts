@@ -29,6 +29,7 @@ import { session } from "../state.ts";
 import { GuiOverlay } from "../ui/guiOverlay.ts";
 import { WorldGuiLayer } from "../ui/worldGui.ts";
 import { h, toast } from "../ui/dom.ts";
+import { soundCreditsButton } from "../game/soundCredits.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
 import { Hotbar } from "../game/hotbar.ts";
@@ -528,6 +529,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     h("button", { class: "btn", onClick: () => openSettings() }, "Ustawienia (silnik, kamera)"),
     vrMenuBtn,
     h("button", { class: "btn", onClick: () => (showDebug = !showDebug, (debug.style.display = showDebug ? "block" : "none")) }, "Statystyki silnika (F3)"),
+    soundCreditsButton(init.world.sounds),
     h("button", { class: "btn", onClick: () => menu.classList.add("hidden") }, "Wróć do gry"),
     h("button", { class: "btn danger", onClick: () => leave() }, "Wyjdź z gry"),
   );
