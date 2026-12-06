@@ -804,7 +804,13 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   cleanups.push(() => worldGui.dispose());
 
   function die(fromServer = false) {
-    if (dead) return;
+    if (dead && !ragSince) return;
+    if (ragSince) {
+      // śmierć w czasie ragdolla (np. od broni) - zwykłe odrodzenie
+      clearTimeout(ragTimer);
+      ragSince = 0;
+      dead = false;
+    }
     dead = true;
     anim = "dead";
     if (myRide) leaveSeat(false);
@@ -821,6 +827,40 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       setHp(maxHp, maxHp);
       r.send("respawned");
     }, 3000);
+  }
+  /** klawisz R: ragdoll bez śmierci - postać pada, a po chwili (R albo skok) wstaje tam, gdzie leży */
+  let ragSince = 0;
+  let ragTimer = 0;
+  function toggleRagdoll() {
+    if (dead && ragSince === 0) return; // prawdziwa śmierć - czeka na odrodzenie
+    if (ragSince === 0) {
+      if (myRide) leaveSeat(true);
+      dead = true;
+      ragSince = performance.now();
+      anim = "dead";
+      hotbar.select(null);
+      ragTimer = window.setTimeout(() => ragSince && getUp(), 9000);
+    } else if (performance.now() - ragSince > 900) getUp();
+  }
+  function getUp() {
+    clearTimeout(ragTimer);
+    const f = local.ragFocus();
+    if (f && f.torso[1] < -50) {
+      // wpadł w przepaść - zwykłe odrodzenie
+      ragSince = 0;
+      dead = false;
+      die();
+      return;
+    }
+    if (f) {
+      body.x = f.torso[0];
+      body.z = f.torso[2];
+      body.y = Math.max(body.y, groundUnder(f.torso[0], f.torso[1] + 2, f.torso[2])?.[1] ?? body.y);
+      body.vx = body.vy = body.vz = 0;
+    }
+    ragSince = 0;
+    dead = false;
+    anim = "idle";
   }
   function leave() {
     leaving = true;
@@ -923,13 +963,15 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     r.send("use", msg);
   }
 
+  let ragCam: V3 = [0, 0, 0];
+  let ragCamOn = false;
   let shotPending = false;
   const onKey = (e: KeyboardEvent) => {
     if (chat.typing()) return;
     if (e.key === "Enter" || e.key === "/") {
       e.preventDefault();
       chat.focus();
-    } else if (e.code === "KeyR") die();
+    } else if (e.code === "KeyR") toggleRagdoll();
     else if (/^Digit[1-9]$/.test(e.code)) !vox && hotbar.toggle(Number(e.code.slice(5)) - 1);
     else if (e.code === "Digit0" || e.code === "Backquote") hotbar.select(null);
     else if (e.key === "Escape") menu.classList.toggle("hidden");
@@ -1427,7 +1469,18 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     // kamera
     radius += (Math.min(radius, wantRadius) - radius);
-    const head: V3 = [body.x, body.y + 4.6, body.z];
+    let head: V3 = [body.x, body.y + 4.6, body.z];
+    // po śmierci i w ragdollu kamera idzie za głową leżącej postaci (a nie zostaje tam, gdzie upadła)
+    const rf = dead ? local.ragFocus() : null;
+    if (rf) {
+      const k = Math.min(1, dt * 12);
+      if (!ragCamOn) ragCam = [head[0], head[1], head[2]];
+      ragCam[0] += (rf.head[0] - ragCam[0]) * k;
+      ragCam[1] += (rf.head[1] + 0.8 - ragCam[1]) * k;
+      ragCam[2] += (rf.head[2] - ragCam[2]) * k;
+      ragCamOn = true;
+      head = [ragCam[0], ragCam[1], ragCam[2]];
+    } else ragCamOn = false;
     let useRadius = wantRadius;
     if (fp) {
       const down = Math.max(0, dir[1]);

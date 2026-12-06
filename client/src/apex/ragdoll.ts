@@ -41,6 +41,8 @@ interface Limb {
   len: number;
   maxAng: number;
   head: boolean;
+  /** promień kapsuły (jednostki postaci) - do zderzeń kończyn ze sobą i z tułowiem */
+  radius: number;
   tip: V3;
   prev: V3;
 }
@@ -62,7 +64,7 @@ export class Ragdoll {
     const mk = (pivot: V3, rest: V3, len: number, maxAng: number, head = false): Limb => {
       const pv = loc(pivot), rv = loc(rest);
       const tip: V3 = [center[0] + (pv[0] + rv[0] * len) * s, center[1] + (pv[1] + rv[1] * len) * s, center[2] + (pv[2] + rv[2] * len) * s];
-      return { pivot, rest, len, maxAng, head, tip, prev: [...tip] as V3 };
+      return { pivot, rest, len, maxAng, head, radius: head ? 0.55 : 0.47, tip, prev: [...tip] as V3 };
     };
     this.limbs = {
       head: mk([0, 1, 0], [0, 1, 0], 0.65, 0.95, true),
@@ -174,20 +176,126 @@ export class Ragdoll {
           l.prev[2] += (l.tip[2] - l.prev[2]) * 0.35;
           l.prev[1] = l.tip[1];
         }
-        // twarda długość kończyny
-        let d = norm([l.tip[0] - pv[0], l.tip[1] - pv[1], l.tip[2] - pv[2]]);
-        // limit zgięcia stawu względem kierunku spoczynkowego (w układzie tułowia)
-        const rest = norm(this.toWorld(l.rest));
-        const cosA = dot(d, rest);
-        const cosMax = Math.cos(l.maxAng);
-        if (cosA < cosMax) {
-          const perp = norm([d[0] - rest[0] * cosA, d[1] - rest[1] * cosA, d[2] - rest[2] * cosA]);
-          const sinMax = Math.sin(l.maxAng);
-          d = norm([rest[0] * cosMax + perp[0] * sinMax, rest[1] * cosMax + perp[1] * sinMax, rest[2] * cosMax + perp[2] * sinMax]);
+        this.constrain(l);
+      }
+      // kończyny nie przenikają przez siebie ani przez tułów
+      for (let k = 0; k < 8; k++) {
+        this.collide();
+        for (const l of Object.values(this.limbs)) {
+          this.constrain(l);
+          const gg = this.ground(l.tip[0], l.tip[2]) + 0.35 * s;
+          if (l.tip[1] < gg) l.tip[1] = gg;
         }
-        l.tip = [pv[0] + d[0] * len, pv[1] + d[1] * len, pv[2] + d[2] * len];
       }
     }
     this.sync();
   }
+
+  /** twarda długość kończyny i limit zgięcia stawu */
+  private constrain(l: Limb) {
+    const s = this.s;
+    const pv = this.pivotWorld(l);
+    const len = l.len * s;
+    let d = norm([l.tip[0] - pv[0], l.tip[1] - pv[1], l.tip[2] - pv[2]]);
+    // limit zgięcia stawu względem kierunku spoczynkowego (w układzie tułowia)
+    const rest = norm(this.toWorld(l.rest));
+    const cosA = dot(d, rest);
+    const cosMax = Math.cos(l.maxAng);
+    if (cosA < cosMax) {
+      const perp = norm([d[0] - rest[0] * cosA, d[1] - rest[1] * cosA, d[2] - rest[2] * cosA]);
+      const sinMax = Math.sin(l.maxAng);
+      d = norm([rest[0] * cosMax + perp[0] * sinMax, rest[1] * cosMax + perp[1] * sinMax, rest[2] * cosMax + perp[2] * sinMax]);
+    }
+    l.tip = [pv[0] + d[0] * len, pv[1] + d[1] * len, pv[2] + d[2] * len];
+  }
+
+  /** przesuwa koniec kończyny o amount w kierunku n, ale tylko wzdłuż okręgu wokół stawu (długość kończyny jest stała), bez nabierania pędu */
+  private nudge(l: Limb, pv: V3, n: V3, amount: number) {
+    const ax = norm([l.tip[0] - pv[0], l.tip[1] - pv[1], l.tip[2] - pv[2]]);
+    const along = dot(n, ax);
+    const t: V3 = [n[0] - ax[0] * along, n[1] - ax[1] * along, n[2] - ax[2] * along];
+    const m = Math.hypot(t[0], t[1], t[2]);
+    if (m < 0.05) return;
+    const k = amount / Math.max(m, 0.3);
+    for (let i = 0; i < 3; i++) {
+      l.tip[i] += t[i] * k;
+      l.prev[i] += t[i] * k;
+    }
+  }
+
+  /** punkt na kończynie: t = 0 (staw) ... 1 (koniec) */
+  private at(l: Limb, pv: V3, t: number): V3 {
+    return [pv[0] + (l.tip[0] - pv[0]) * t, pv[1] + (l.tip[1] - pv[1]) * t, pv[2] + (l.tip[2] - pv[2]) * t];
+  }
+
+  /** odpycha kończyny od siebie (kapsuły) i od tułowia (pudełko) - przesuwa końce, bo stawy są przyczepione do tułowia */
+  private collide() {
+    const s = this.s;
+    const list = Object.values(this.limbs);
+    const pvs = list.map((l) => this.pivotWorld(l));
+    // kończyna z kończyną
+    for (let a = 0; a < list.length; a++)
+      for (let b = a + 1; b < list.length; b++) {
+        const A = list[a], B = list[b];
+        const [ts, tu] = closestParams(pvs[a], A.tip, pvs[b], B.tip);
+        const ca = this.at(A, pvs[a], ts), cb = this.at(B, pvs[b], tu);
+        const dv: V3 = [ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2]];
+        const dist = Math.hypot(dv[0], dv[1], dv[2]);
+        const pen = (A.radius + B.radius) * s - dist;
+        if (pen <= 0) continue;
+        // blisko siebie kierunek odpychania jest przypadkowy - wtedy odpychamy od siebie stawy (kończyny rozchodzą się jak na zawiasach)
+        let n: V3 = dist > 0.2 * s ? [dv[0] / dist, dv[1] / dist, dv[2] / dist] : [pvs[a][0] - pvs[b][0], pvs[a][1] - pvs[b][1], pvs[a][2] - pvs[b][2]];
+        if (Math.hypot(n[0], n[1], n[2]) < 1e-5) n = this.toWorld([-1, 0, 0]);
+        n = norm(n);
+        const ka = Math.min(3, 0.5 / Math.max(ts, 0.2)), kb = Math.min(3, 0.5 / Math.max(tu, 0.2));
+        this.nudge(A, pvs[a], n, pen * ka);
+        this.nudge(B, pvs[b], [-n[0], -n[1], -n[2]], pen * kb);
+      }
+    // kończyna z tułowiem
+    const T = this.pieces.torso;
+    const R = T.R;
+    const [hx, hy, hz] = [1, 1, 0.5];
+    for (let a = 0; a < list.length; a++) {
+      const l = list[a];
+      const r = l.radius;
+      for (const t of [0.5, 0.75, 1]) {
+        const p = this.at(l, pvs[a], t);
+        const d: V3 = [(p[0] - T.p[0]) / s, (p[1] - T.p[1]) / s, (p[2] - T.p[2]) / s];
+        // do układu tułowia (R jest ortogonalna: transpozycja)
+        const lc: V3 = [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]];
+        const px = hx + r - Math.abs(lc[0]), py = hy + r - Math.abs(lc[1]), pz = hz + r - Math.abs(lc[2]);
+        if (px <= 0 || py <= 0 || pz <= 0) continue;
+        const axis = pz <= px && pz <= py ? 2 : px <= py ? 0 : 1;
+        const depth = [px, py, pz][axis];
+        const sign = lc[axis] >= 0 ? 1 : -1;
+        const w = this.toWorld([axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0]);
+        const k = Math.min(3, 1 / t);
+        for (let i = 0; i < 3; i++) {
+          l.tip[i] += w[i] * depth * s * k;
+          l.prev[i] += w[i] * depth * s * k;
+        }
+      }
+    }
+  }
+}
+
+/** parametry najbliższych punktów dwóch odcinków p1-q1 i p2-q2 (0..1) */
+function closestParams(p1: V3, q1: V3, p2: V3, q2: V3): [number, number] {
+  const d1: V3 = [q1[0] - p1[0], q1[1] - p1[1], q1[2] - p1[2]];
+  const d2: V3 = [q2[0] - p2[0], q2[1] - p2[1], q2[2] - p2[2]];
+  const r: V3 = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
+  const a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
+  const clamp = (x: number) => Math.max(0, Math.min(1, x));
+  if (a < 1e-9 || e < 1e-9) return [0, 0];
+  const c = dot(d1, r), b = dot(d1, d2), den = a * e - b * b;
+  let sp = den > 1e-9 ? clamp((b * f - c * e) / den) : 0;
+  let tp = (b * sp + f) / e;
+  if (tp < 0) {
+    tp = 0;
+    sp = clamp(-c / a);
+  } else if (tp > 1) {
+    tp = 1;
+    sp = clamp((b - c) / a);
+  }
+  return [sp, tp];
 }

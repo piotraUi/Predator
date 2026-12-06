@@ -104,17 +104,17 @@ export class Gore {
 
   /** dziura po kuli w miejscu trafienia (normalna powierzchni = kierunek wyjścia z powierzchni) */
   bullet(pos: V3, normal: V3) {
-    this.r.addWorldDecal(this.tex(this.holes[Math.floor(Math.random() * this.holes.length)]), pos, normal, 0.9 + Math.random() * 0.5, Math.random() * 6.28, 45);
+    this.r.addWorldDecal(this.tex(this.holes[Math.floor(Math.random() * this.holes.length)]), pos, normal, 0.9 + Math.random() * 0.5, Math.random() * 6.28, 6);
   }
 
   /** plama krwi na powierzchni (np. na ziemi pod trafionym graczem) */
   splat(pos: V3, normal: V3 = [0, 1, 0], size = 2.2) {
-    this.r.addWorldDecal(this.tex(this.splats[Math.floor(Math.random() * this.splats.length)]), pos, normal, size * (0.7 + Math.random() * 0.6), Math.random() * 6.28, 40);
+    this.r.addWorldDecal(this.tex(this.splats[Math.floor(Math.random() * this.splats.length)]), pos, normal, size * (0.7 + Math.random() * 0.6), Math.random() * 6.28, 9);
   }
 
   /** kałuża rosnąca pod pokonanym graczem */
   pool(pos: V3) {
-    this.r.addWorldDecal(this.tex(this.puddle), pos, [0, 1, 0], 6.5, Math.random() * 6.28, 30, 2.5);
+    this.r.addWorldDecal(this.tex(this.puddle), pos, [0, 1, 0], 6.5, Math.random() * 6.28, 14, 2.5);
   }
 }
 

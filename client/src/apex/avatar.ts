@@ -336,6 +336,10 @@ export class ApexAvatar {
   /** wysokość ziemi pod punktem (do ragdolla); brak = ragdoll wyłączony */
   groundAt: ((x: number, z: number) => number) | null = null;
   private rag: Ragdoll | null = null;
+  /** gdzie leży ragdoll (głowa i tułów) - kamera idzie za nim; null = brak ragdolla */
+  ragFocus(): { head: V3; torso: V3 } | null {
+    return this.rag ? { head: this.rag.pieces.head.p, torso: this.rag.pieces.torso.p } : null;
+  }
   /** animacje szkieletowe modelu .glb tej postaci (null = model bez szkieletu) */
   private glbAnim: GlbAnimator | null = null;
 
