@@ -395,12 +395,12 @@ admin.put("/ai", (req, res) => {
   const b = req.body ?? {};
   if (typeof b.model === "string") {
     const m = b.model.trim();
-    if (m && !/^[a-z0-9][a-z0-9.\-_@]{1,80}$/i.test(m)) return fail(res, 400, "Zła nazwa modelu");
+    if (m && !/^[a-z0-9][a-z0-9.\-_@/]{1,100}$/i.test(m)) return fail(res, 400, "Zła nazwa modelu");
     settings.set("gemini_model", m || null);
   }
   if (typeof b.fastModel === "string") {
     const m = b.fastModel.trim();
-    if (m && !/^[a-z0-9][a-z0-9.\-_@]{1,80}$/i.test(m)) return fail(res, 400, "Zła nazwa modelu");
+    if (m && !/^[a-z0-9][a-z0-9.\-_@/]{1,100}$/i.test(m)) return fail(res, 400, "Zła nazwa modelu");
     settings.set("gemini_fast_model", m || null);
   }
   if (typeof b.location === "string") {
