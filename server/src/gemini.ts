@@ -8,7 +8,7 @@ import { config } from "./config.ts";
 import { settings } from "./settings.ts";
 
 const KEY_FILE = path.join(config.dataDir, "gemini-key.json");
-export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const DEFAULT_GEMINI_MODEL = "deepseek-ai/deepseek-v4.1-flash-1017-maas";
 /** szybki model do czatu i nicków (gracz nie może czekać) */
 export const DEFAULT_GEMINI_FAST_MODEL = "gemini-3.5-flash-lite";
 
@@ -162,6 +162,7 @@ const unsupported = new Set<string>();
 
 /** model: zwykły (gry, obrazki, asystent) albo inny, np. szybki do czatu */
 export async function gemini(req: GeminiRequest, timeoutMs = 60_000, model = geminiModel(), location?: string): Promise<GeminiResponse> {
+  if (isOpenModel(model)) return openModel(req, timeoutMs, model, location);
   const loc = location || geminiLocation();
   const base = process.env.VERTEX_BASE_URL || `https://${loc === "global" ? "aiplatform.googleapis.com" : `${loc}-aiplatform.googleapis.com`}`;
   const project = account()?.project_id;
@@ -198,6 +199,137 @@ export async function gemini(req: GeminiRequest, timeoutMs = 60_000, model = gem
     }
     if (res.status === 404) msg = `Nie ma modelu „${model}” w regionie „${loc}” (albo projekt nie ma włączonego Vertex AI). Sprawdź nazwę modelu w panelu admina. ${msg}`;
     if (res.status === 403) msg = `Brak dostępu - konto usługi potrzebuje roli „Vertex AI User”, a projekt włączonego Vertex AI API. ${msg}`;
+    throw new GeminiError(res.status, `Gemini ${res.status}: ${msg.slice(0, 400)}`, Number(res.headers.get("retry-after")) || 0);
+  }
+}
+
+// ---------- modele open weights (DeepSeek, GLM, GPT OSS...) przez Vertex "openapi" ----------
+// Nazwa z ukośnikiem, np. "deepseek-ai/deepseek-v4.1-flash-1017-maas", idzie na endpoint zgodny z OpenAI.
+// Zamieniamy zapytanie i odpowiedź na format Gemini, więc reszta serwera nic nie zauważa.
+
+export const isOpenModel = (model: string) => model.includes("/");
+
+interface OaiMessage {
+  role: "system" | "user" | "assistant" | "tool";
+  content?: string | { type: string; text?: string; image_url?: { url: string } }[] | null;
+  tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+  tool_call_id?: string;
+}
+
+/** typy schematu Gemini są wielkimi literami (OBJECT) - OpenAI chce małych */
+function lowerSchema(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(lowerSchema);
+  if (v && typeof v === "object") {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) o[k] = k === "type" && typeof x === "string" ? x.toLowerCase() : lowerSchema(x);
+    return o;
+  }
+  return v;
+}
+
+export function toOpenRequest(req: GeminiRequest, model: string) {
+  const messages: OaiMessage[] = [];
+  const sys = req.systemInstruction?.parts.map((p) => p.text).join("\n");
+  if (sys) messages.push({ role: "system", content: sys });
+  let n = 0;
+  const pending: { id: string; name: string }[] = [];
+  for (const c of req.contents) {
+    const texts: string[] = [];
+    const images: { type: "image_url"; image_url: { url: string } }[] = [];
+    const calls: NonNullable<OaiMessage["tool_calls"]> = [];
+    const results: OaiMessage[] = [];
+    for (const p of c.parts) {
+      if (p.thought) continue;
+      if (p.text) texts.push(p.text);
+      else if (p.inlineData) {
+        if (p.inlineData.mimeType.startsWith("image/")) images.push({ type: "image_url", image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } });
+        else texts.push(`[załącznik ${p.inlineData.mimeType} pominięty - ten model czyta tylko obrazy i tekst]`);
+      } else if (p.functionCall) {
+        const id = p.functionCall.id || `call_${n++}`;
+        pending.push({ id, name: p.functionCall.name });
+        calls.push({ id, type: "function", function: { name: p.functionCall.name, arguments: JSON.stringify(p.functionCall.args ?? {}) } });
+      } else if (p.functionResponse) {
+        const i = pending.findIndex((x) => x.name === p.functionResponse!.name);
+        const id = p.functionResponse.id || (i >= 0 ? pending.splice(i, 1)[0].id : `call_${n++}`);
+        results.push({ role: "tool", tool_call_id: id, content: JSON.stringify(p.functionResponse.response ?? {}) });
+      }
+    }
+    if (c.role === "model") {
+      if (texts.length || calls.length) messages.push({ role: "assistant", content: texts.join("") || null, ...(calls.length ? { tool_calls: calls } : {}) });
+    } else {
+      messages.push(...results);
+      if (images.length) messages.push({ role: "user", content: [...texts.map((t) => ({ type: "text", text: t })), ...images] });
+      else if (texts.length) messages.push({ role: "user", content: texts.join("\n") });
+    }
+  }
+  const gc = (req.generationConfig ?? {}) as Record<string, unknown>;
+  const body: Record<string, unknown> = { model, messages, stream: false };
+  if (typeof gc.temperature === "number") body.temperature = gc.temperature;
+  if (typeof gc.topP === "number") body.top_p = gc.topP;
+  if (typeof gc.maxOutputTokens === "number") body.max_tokens = gc.maxOutputTokens;
+  if (gc.responseMimeType === "application/json") body.response_format = { type: "json_object" };
+  const decls = (req.tools ?? []).flatMap((t) => t.functionDeclarations as { name: string; description?: string; parameters?: unknown }[]);
+  if (decls.length)
+    body.tools = decls.map((d) => ({ type: "function", function: { name: d.name, description: d.description ?? "", parameters: lowerSchema(d.parameters ?? { type: "object", properties: {} }) } }));
+  return body;
+}
+
+interface OaiResponse {
+  choices?: { message?: { content?: string | null; tool_calls?: { id?: string; function: { name: string; arguments?: string } }[] }; finish_reason?: string }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+}
+
+export function fromOpenResponse(r: OaiResponse): GeminiResponse {
+  const ch = r.choices?.[0];
+  const parts: GeminiPart[] = [];
+  const text = ch?.message?.content;
+  if (text) parts.push({ text });
+  for (const t of ch?.message?.tool_calls ?? []) {
+    let args: Record<string, unknown> = {};
+    try {
+      args = JSON.parse(t.function.arguments || "{}");
+    } catch {
+      /* uszkodzone argumenty - puste */
+    }
+    parts.push({ functionCall: { name: t.function.name, args, ...(t.id ? { id: t.id } : {}) } });
+  }
+  const fr = ch?.finish_reason;
+  return {
+    candidates: [{ content: { role: "model", parts }, finishReason: fr === "length" ? "MAX_TOKENS" : fr === "content_filter" ? "SAFETY" : "STOP" }],
+    usageMetadata: { promptTokenCount: r.usage?.prompt_tokens, candidatesTokenCount: r.usage?.completion_tokens, totalTokenCount: r.usage?.total_tokens },
+  };
+}
+
+async function openModel(req: GeminiRequest, timeoutMs: number, model: string, location?: string): Promise<GeminiResponse> {
+  const loc = location || geminiLocation();
+  const base = process.env.VERTEX_BASE_URL || `https://${loc === "global" ? "aiplatform.googleapis.com" : `${loc}-aiplatform.googleapis.com`}`;
+  const url = `${base}/v1/projects/${account()?.project_id}/locations/${loc}/endpoints/openapi/chat/completions`;
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
+      body: JSON.stringify(toOpenRequest(req, model)),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.ok) return fromOpenResponse((await res.json()) as OaiResponse);
+    const text = await res.text().catch(() => "");
+    let msg = text;
+    try {
+      const j = JSON.parse(text) as { error?: { message?: string } } | { error?: { message?: string } }[];
+      msg = (Array.isArray(j) ? j[0] : j).error?.message ?? text;
+    } catch {
+      /* zwykły tekst */
+    }
+    if (res.status === 401 && attempt === 0) {
+      token = null;
+      continue;
+    }
+    if ((res.status === 503 || res.status === 500) && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      continue;
+    }
+    if (res.status === 404) msg = `Nie ma modelu „${model}” w regionie „${loc}”. Modele open weights działają zwykle tylko w „global”. ${msg}`;
+    if (res.status === 403) msg = `Brak dostępu - konto usługi potrzebuje roli „Vertex AI User”, a projekt włączonego Vertex AI API (i modelu w Model Garden). ${msg}`;
     throw new GeminiError(res.status, `Gemini ${res.status}: ${msg.slice(0, 400)}`, Number(res.headers.get("retry-after")) || 0);
   }
 }

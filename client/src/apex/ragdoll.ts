@@ -178,7 +178,8 @@ export class Ragdoll {
         }
         this.constrain(l);
       }
-      // kończyny nie przenikają przez siebie ani przez tułów
+      // kończyny nie przenikają przez siebie ani przez tułów; korekty pozycji nie zmieniają pędu (inaczej kończyny drgają)
+      const vel = Object.values(this.limbs).map((l) => [l.tip[0] - l.prev[0], l.tip[1] - l.prev[1], l.tip[2] - l.prev[2]]);
       for (let k = 0; k < 8; k++) {
         this.collide();
         for (const l of Object.values(this.limbs)) {
@@ -187,6 +188,11 @@ export class Ragdoll {
           if (l.tip[1] < gg) l.tip[1] = gg;
         }
       }
+      Object.values(this.limbs).forEach((l, i) => {
+        // pęd sprzed korekt, ale bez składowej w dół, gdy koniec leży na ziemi
+        const onGround = l.tip[1] <= this.ground(l.tip[0], l.tip[2]) + 0.35 * s + 1e-3;
+        l.prev = [l.tip[0] - vel[i][0], l.tip[1] - (onGround ? Math.max(0, vel[i][1]) : vel[i][1]), l.tip[2] - vel[i][2]];
+      });
     }
     this.sync();
   }

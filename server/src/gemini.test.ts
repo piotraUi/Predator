@@ -171,3 +171,26 @@ test("asystent w Studio: instrukcje + narzędzia, format rozmowy, limit dzienny"
     server.close();
   }
 });
+
+test("model open weights (z ukośnikiem) idzie na endpoint openapi, odpowiedź wraca w formacie Gemini", () => {
+  const body = gem.toOpenRequest(
+    {
+      systemInstruction: { parts: [{ text: "Bądź krótki" }] },
+      contents: [
+        { role: "user", parts: [{ text: "dodaj" }] },
+        { role: "model", parts: [{ functionCall: { name: "add", args: { a: 1 } } }] },
+        { role: "user", parts: [{ functionResponse: { name: "add", response: { ok: true } } }] },
+      ],
+      tools: [{ functionDeclarations: [{ name: "add", description: "d", parameters: { type: "OBJECT", properties: { a: { type: "NUMBER" } } } }] }],
+      generationConfig: { maxOutputTokens: 50, responseMimeType: "application/json" },
+    },
+    "deepseek-ai/x-maas",
+  ) as { messages: { role: string; tool_call_id?: string; tool_calls?: { id: string }[] }[]; tools: { function: { parameters: { type: string } } }[]; max_tokens: number };
+  assert.deepEqual(body.messages.map((m) => m.role), ["system", "user", "assistant", "tool"]);
+  assert.equal(body.messages[3].tool_call_id, body.messages[2].tool_calls![0].id);
+  assert.equal(body.tools[0].function.parameters.type, "object");
+  assert.equal(body.max_tokens, 50);
+  const r = gem.fromOpenResponse({ choices: [{ message: { content: "hej", tool_calls: [{ id: "c1", function: { name: "add", arguments: '{"a":2}' } }] }, finish_reason: "tool_calls" }] });
+  assert.equal(r.candidates![0].content!.parts[0].text, "hej");
+  assert.deepEqual(r.candidates![0].content!.parts[1].functionCall, { name: "add", args: { a: 2 }, id: "c1" });
+});
