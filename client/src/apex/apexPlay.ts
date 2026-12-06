@@ -1477,6 +1477,15 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
         rm.sl = rm.tl === undefined ? undefined : (rm.sl ?? rm.tl) + (rm.tl - (rm.sl ?? rm.tl)) * k;
         return { x: rm.av.x, y: rm.av.y, z: rm.av.z, ry: rm.av.ry, ...(rm.sp !== undefined ? { pitch: rm.sp, roll: rm.sl ?? 0 } : {}) };
       });
+    // samolot: pilot pochyla się i przechyla razem z maszyną (obrót wokół środka siedzenia)
+    {
+      const lr = rides.bySid.get(init.you);
+      local.tilt = lr?.type === "plane" && drv?.fl && (drv.fl.pitch || drv.fl.roll) ? { pitch: drv.fl.pitch, roll: drv.fl.roll, h: lr.seat.sy / 2 } : null;
+      for (const [sid, rm] of remotes) {
+        const rr = rides.bySid.get(sid);
+        rm.av.tilt = rr?.type === "plane" && rm.sp !== undefined && (rm.sp || rm.sl) ? { pitch: rm.sp, roll: rm.sl ?? 0, h: rr.seat.sy / 2 } : null;
+      }
+    }
     // przesuwane klocki
     for (const [id, tw] of tweens) {
       const p = parts.get(id);

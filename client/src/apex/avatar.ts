@@ -7,6 +7,7 @@ import { drawFace } from "../engine/face.ts";
 import { faceAnimatorFor, type FaceAnimator } from "../engine/faceAnim.ts";
 import { clothCanvas } from "../engine/clothes.ts";
 import { findItem } from "../../../shared/catalog.ts";
+import { rotationMatrix } from "../../../shared/physics.ts";
 import { Wear } from "./wear.ts";
 import { loadWear, wearReady } from "../engine/wearMesh.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
@@ -227,17 +228,24 @@ export class ApexAvatar {
     this.tool = def;
   }
 
+  /** samolot: pochylenie (nos w górę) i przechył (w prawo) w radianach; h = wysokość stóp nad osią obrotu (środkiem siedzenia) */
+  tilt: { pitch: number; roll: number; h: number } | null = null;
+
   /** obrót całej postaci zwróconej w stronę `ry` */
   private rootRot(ry: number) {
-    return rotY(ry);
+    const t = this.tilt;
+    if (!t) return rotY(ry);
+    const k = 180 / Math.PI;
+    return rotationMatrix(t.pitch * k, ry * k, t.roll * k);
   }
 
   /** bryła postaci w świecie (układ postaci -> świat: skala, obrót, położenie) */
   private toWorld(f: PartFrame, ry: number): { rot: number[]; pos: V3 } {
     const s = this.scale;
     const root = this.rootRot(ry);
-    const p = apply3(root, [f.p[0] * s, f.p[1] * s, f.p[2] * s]);
-    return { rot: mul3(root, f.R), pos: [this.x + p[0], this.y + p[1], this.z + p[2]] };
+    const h = this.tilt?.h ?? 0;
+    const p = apply3(root, [f.p[0] * s, f.p[1] * s + h, f.p[2] * s]);
+    return { rot: mul3(root, f.R), pos: [this.x + p[0], this.y - h + p[1], this.z + p[2]] };
   }
 
   /** położenie i obrót uchwytu narzędzia w świecie dla obrotu postaci `ry` (do liczenia początku strzału) */
