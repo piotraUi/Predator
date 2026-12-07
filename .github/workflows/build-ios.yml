@@ -1,0 +1,43 @@
+# Buduje tylko iOS (.ipa bez podpisu) - szybciej i taniej niż pełne "Zbuduj aplikacje".
+# Uruchom: zakładka Actions -> "Zbuduj tylko iOS" -> Run workflow. Gotowy plik jest w Artifacts (Predator-iOS).
+name: Zbuduj tylko iOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ios:
+    name: iOS (.ipa bez podpisu)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Zbuduj grę i projekt iOS
+        working-directory: client
+        run: |
+          npm run build:app
+          npx cap add ios
+          npx capacitor-assets generate --ios --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff'
+          npx cap sync ios
+          # pozwól na połączenia http do Twojego serwera gry
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'Mikrofon służy do czatu głosowego ze znajomymi w grze.'" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Predator łączy się z serwerem gry w Twojej sieci.'" ios/App/App/Info.plist || true
+      - name: Zbuduj aplikację (bez podpisu)
+        working-directory: client/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r Predator-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Predator-iOS
+          path: client/ios/App/Predator-unsigned.ipa
+          retention-days: 7
