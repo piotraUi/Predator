@@ -117,3 +117,25 @@ test("kolorowy parkiet: z dwoma graczami wygrywa ostatni na parkiecie, a pokonan
   r.done();
   assert.deepEqual(r.errors, []);
 });
+
+test("kolorowy parkiet: samotnemu graczowi dołączają boty, biegają po płytkach, a drugi człowiek je wypiera", () => {
+  const env = setup();
+  const { r, text, isOpen, data } = env;
+  const bots = () => data.parts.filter((p) => p.kind === "npc");
+  const visible = () => bots().filter((p) => p.transparency < 0.5);
+  r.join("a");
+  r.advance(0.5);
+  assert.equal(visible().length, 5, "boty czekają w poczekalni");
+  r.advance(9);
+  assert.ok(isOpen("a", "Runda"));
+  assert.match(text("a", "Runda", "Info"), /Na parkiecie: 6/);
+  // przez pierwsze 3 rundy boty nie popełniają błędów - po rundzie stoją na parkiecie
+  const start = visible().map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(";");
+  r.advance(5);
+  assert.notEqual(visible().map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(";"), start, "boty się ruszają");
+  r.join("b");
+  r.advance(150);
+  assert.equal(visible().length, 0, "przy dwóch ludziach botów nie ma");
+  r.done();
+  assert.deepEqual(r.errors, []);
+});

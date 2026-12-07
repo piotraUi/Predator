@@ -50,6 +50,12 @@ Use this before building a whole game. Then build with `predator-3d-building`, `
 - Cap exploits: `cooldown("key", n)` on repeatable rewards; validate server-side (all Lua runs on the server).
 - Predator coins from badges: reward 0-25 each; give a badge for first win, for 100 coins collected, for beating the boss, for a secret.
 
+## An identity for every game
+
+Before building, decide in one line: theme, 3 colors, GUI style (see `predator-gui-design`), sky. Use them everywhere (map, windows, messages), so two of your games never look the same.
+
+Games that need other players (rounds, races, party games) should still work for one person: add bots that act like people (see `predator-lua-scripting`) or a solo goal with a record.
+
 ## Polish, juice, and finishing touches
 
 - A title/menu GUI with "Graj" button for anything beyond a tiny demo; a HUD for the key number; a win screen.

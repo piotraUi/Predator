@@ -1,6 +1,6 @@
 ---
 name: predator-gui-design
-description: Designing on-screen GUIs for Predator games (menus, HUD, shops, dialogs, end screens) with the save_gui tool and Lua: percent-based layout for phones and PCs, element types, actions, scripting GUIs, polished visual styles and ready layouts. Use when making or fixing any menu, HUD, counter, shop window or button in a Predator game.
+description: Designing on-screen GUIs for Predator games (menus, HUD, shops, dialogs, end screens) with the save_gui tool and Lua: ten ready themed styles, different layouts, percent-based layout for phones and PCs, element types, actions and scripting. Use when making or fixing any menu, HUD, counter, shop window or button in a Predator game.
 ---
 
 # GUI design for Predator
@@ -9,10 +9,53 @@ A GUI is a named screen layer with **elements** (`frame`, `text`, `button`, `ima
 
 ## Element fields (save_gui)
 
-`name` (unique inside the GUI; scripts use it), `type`, `x y w h` (%, top-left origin), `text`, `color` (text), `bg`, `bgOpacity` 0-1, `radius` (px at 1280×720), `fontSize` (px at 1280×720, default 24), `bold`, `align` left|center|right, `border` color, `image_attachment`, `action {type, target}`.
-GUI-level: `open` (visible from start), `modal` (dims and pauses game underneath - menus/shops), `where` (only on this 2D level / 3D place).
+`name` (unique inside the GUI; scripts use it), `type`, `x y w h` (%, top-left origin), `text`, `color` (text), `bg`, `bg2` (second color: top-to-bottom gradient), `bgOpacity` 0-1, `radius` (px at 1280×720), `border` color, `borderWidth` 1-12, `font` default|cartoon|fantasy|impact|mono, `fontSize` (px at 1280×720, default 24), `bold`, `align` left|center|right, `image_attachment`, `action {type, target}`.
+GUI-level: `open` (visible from start), `modal` (dims and pauses the game - menus, shops), `where` (only on this 2D level / 3D place).
 
-**Button actions without scripts**: `close` (closes this GUI), `open` (target = other GUI name), `level` (2D: go to level), `place` (3D: teleport to place), plus any button always triggers `onGuiClick(player, gui, button)` in scripts.
+**Button actions without scripts**: `close`, `open` (target = other GUI), `level` (2D), `place` (3D). Every button also fires `onGuiClick(player, gui, button)`.
+
+## 1. Pick a style (never the same navy box every time)
+
+Take the style that fits the game's theme. Use its colors, radius, border and font on **every** window of that game.
+
+| Style | Window bg → bg2 | Border | Button | Text | radius / font | Good for |
+|---|---|---|---|---|---|---|
+| Drewno | `#8a5a2b` → `#5c3a1a` | `#3b230f`, 8 | `#6fa84f` | `#fff3d6` | 10 / fantasy | farm, jungle, village |
+| Kosmos | `#0b1030` → `#1b0b3a` | `#35e0ff`, 3 | `#35e0ff` (text `#06101f`) | `#d8f6ff` | 4 / mono | space, robots, sci-fi |
+| Cukierki | `#ffd6ec` → `#ff9ecf` | `#ffffff`, 8 | `#ff5aa5` | `#6a1b4d` | 40 / cartoon | sweets, pets, simulator |
+| Komiks | `#ffe14a` → `#ffb81f` | `#111111`, 8 | `#e8332a` | `#111111` | 6 / impact | superheroes, fights, obby |
+| Pergamin | `#f4e3b5` → `#d9bd82` | `#7a5527`, 5 | `#8c2f24` | `#3d2a12` | 4 / fantasy | castle, quests, RPG |
+| Klinika | `#ffffff` → `#e3f4f6` | `#17b8b0`, 4 | `#17b8b0` | `#123a46` | 22 / default | hospital, school, city |
+| Magazyn | `#4a4d52` → `#2b2d31` | `#ffc400`, 6 | `#ffc400` (text `#1a1a1a`) | `#f2f2f2` | 2 / impact | prison, factory, army base |
+| Podwodny | `#0aa6c2` → `#05415c` | `#9ff3e4`, 4 | `#ff8a5c` | `#eaffff` | 30 / cartoon | ocean, pirates |
+| Arcade | `#14001f` → `#2a0040` | `#ff3df2`, 5 | `#39ff88` (text `#111111`) | `#ffffff` | 0 / mono | racing, arcade, retro |
+| Noc grozy | `#1a0d0d` → `#050505` | `#7a1010`, 4 | `#7a1010` | `#e8d9c8` | 2 / fantasy | horror, mystery |
+
+## 2. Pick a layout (vary it too)
+
+- **Cards in a row** - 3 tall cards side by side (shop with 3 items, role picker).
+- **List rows** - icon left, name and price middle, button right (long lists).
+- **Side drawer** - panel on the right `x62 y8 w36 h84`, game stays visible on the left.
+- **Bottom bar** - `x4 y68 w92 h28` with items in a row (dialogs, quick shop, hotbar).
+- **Big banner + one button** - title screen and round results.
+- **Counter tag** - small frame + text in a corner (HUD).
+
+Add one detail that belongs to the theme: a header plank, hazard stripes made of small alternating frames, a "price tag" frame behind the price, big emoji as item pictures (font size 60-90).
+
+## Example: wooden shop with three cards
+
+```json
+{"name":"Sklep","open":false,"modal":true,"elements":[
+ {"name":"Tlo","type":"frame","x":15,"y":12,"w":70,"h":76,"bg":"#8a5a2b","bg2":"#5c3a1a","border":"#3b230f","borderWidth":8,"radius":10},
+ {"name":"Deska","type":"frame","x":28,"y":7,"w":44,"h":12,"bg":"#b9803f","bg2":"#8a5a2b","border":"#3b230f","borderWidth":6,"radius":8},
+ {"name":"Tytul","type":"text","x":28,"y":7,"w":44,"h":12,"text":"🪵 Sklepik u Borsuka","color":"#fff3d6","fontSize":40,"bold":true,"font":"fantasy"},
+ {"name":"Karta1","type":"frame","x":18,"y":24,"w":20,"h":46,"bg":"#f4e3b5","border":"#3b230f","radius":10},
+ {"name":"Ikona1","type":"text","x":18,"y":26,"w":20,"h":16,"text":"👟","fontSize":70},
+ {"name":"Nazwa1","type":"text","x":18,"y":44,"w":20,"h":8,"text":"Szybkie buty","color":"#3d2a12","bold":true,"font":"fantasy"},
+ {"name":"Kup1","type":"button","x":20,"y":55,"w":16,"h":11,"text":"5 🪙","bg":"#6fa84f","bg2":"#4b7d33","color":"#fff3d6","radius":10,"bold":true},
+ {"name":"Zamknij","type":"button","x":40,"y":74,"w":20,"h":10,"text":"Wychodzę","bg":"#a8432f","color":"#fff3d6","radius":10,"action":{"type":"close"}}
+]}
+```
 
 ## Script control
 
@@ -26,39 +69,30 @@ onGuiClick(function(player, gui, button)
   if gui == "Menu" and button == "Graj" then hideGui(player, "Menu") end
 end)
 ```
-You cannot move/resize elements from Lua; to "move" something, swap between GUIs or toggle elements' text/visibility via separate GUIs.
 
-## Layout rules (make it look professional)
+Elements can also be changed as objects, for one player: `Visible`, `Text`, `Position`, `Size`, `BackgroundColor3`, `TextColor3`.
 
-- **Buttons ≥ 6% tall** and ≥ 14% wide; text inside readable: fontSize 26-40 for buttons, 20-24 for body, 48-72 titles.
-- **Safe margins**: keep 2-3% from the screen edges; HUD counters in corners (top-left coins, top-right timer), menus centered.
-- **Contrast**: dark panel `#1b1d2a` at `bgOpacity 0.92` with light text `#ffffff`; accent color for primary action (green `#2ecc71` for Play, red `#e74c3c` for danger, blue `#3a86ff` neutral).
-- **Rounded corners** `radius 12-24` and a thin `border` in a lighter shade give the "app" look.
-- **One primary action per screen**; secondary buttons smaller/grey.
-- **Hierarchy**: title (big, bold) → subtitle (muted `#b8b8d0`) → content → buttons at the bottom.
-- Text must fit: short labels, emojis as icons (🪙 ⭐ ❤ ⏱ 🛒 ▶ ✖). Long text → smaller font and bigger frame.
-- Mobile: don't put important buttons within the bottom-left (joystick) or bottom-right (jump button) corners.
-- Order matters: put background frame first, then decorations, then text, then buttons.
+```lua
+onPlayerJoin(function(player)
+  local hud = PlayerGui(player).HUD
+  hud.Pasek.Size = UDim2.new(0.2, 0, 0.03, 0)   -- progress bar: change the width
+  hud.Rada.Visible = false
+end)
+```
 
-## Ready layouts
+## Layout rules
 
-**HUD (always on)** - GUI `HUD`, `open: true`: coin chip top-left `frame x2 y2 w16 h7 bg #000 op .55 radius 20` + `text Monety x2 y2 w16 h7 "🪙 0"`; timer chip top-center; optional objective text under it.
-
-**Title menu** - GUI `Menu`, `open: true`, `modal: true`: full-screen dim frame (`x0 y0 w100 h100 bg #0b0c14 op .85`), title text `x10 y12 w80 h16 fontSize 72 bold`, buttons `Graj` (x32 y45 w36 h12 green), `Sklep`, `Wyjdź` (action none → script `exitGame`). Script: `onGuiClick` → `hideGui(player,"Menu")`.
-
-**Shop window** - modal panel `x20 y12 w60 h76` with item rows (name left, price right, `Kup` button each), a close `✖` button top-right. Handle purchases in `onGuiClick`, check coins in your own saved variable or use `promptPurchase` for Predator-coin products.
-
-**Game over / win screen** - modal panel with result text (setGuiText to show score), buttons `Jeszcze raz` and `Menu`.
-
-**Dialog / quest text** - bottom panel `x10 y70 w80 h24` with NPC name (small) + message (24px) + `Dalej` button.
-
-**Progress bar** - back frame `x30 y3 w40 h3 bg #333` and a front frame whose width you change by *swapping GUIs* (e.g. `Pasek_0`..`Pasek_10`) or by using text blocks "████░░░░░░" via `setGuiText` (works great and is free).
+- **Buttons ≥ 8% tall** and ≥ 14% wide; fontSize 26-40 for buttons, 20-24 for body, 44-72 for titles.
+- Keep 2-3% from the screen edges. Nothing important in the bottom-left (joystick) or bottom-right (jump) corners.
+- Dark text on light backgrounds, light text on dark ones.
+- One primary action per screen. A modal window always has a close button.
+- Short Polish labels; emojis as icons (🪙 ⭐ ❤ ⏱ 🛒 ▶ ✖). Some symbols (🗡 ✖ ☠) take the text `color` - make it dark on a light card. Line breaks in fixed element text are removed - use separate text elements.
+- Order matters: background first, then decorations, texts, buttons.
 
 ## Checklist
 
-- [ ] Every button has a unique `name`; script compares exact names.
-- [ ] Menus `modal: true`; HUD not modal.
-- [ ] Initial state right: menu `open: true`, others `open: false`.
-- [ ] Layout checked at 16:9 *and* narrow (phone) - nothing at the very edge, text not clipped.
-- [ ] Polish copy, consistent style (colors/radius/font sizes) across GUIs.
-- [ ] `run_test` with `gui_click` actions to confirm flow.
+- [ ] The style matches the theme and every window of the game uses it.
+- [ ] Every button has a unique `name`; the script compares exact names.
+- [ ] Menus `modal: true`; HUD not modal. Menu `open: true`, other windows `open: false`.
+- [ ] Nothing overlaps by accident or sticks out of 0-100.
+- [ ] `run_test` with `gui_click` actions confirms the flow.

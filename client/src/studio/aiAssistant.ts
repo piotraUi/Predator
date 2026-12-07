@@ -3,7 +3,7 @@
 // na otwartej grze i odsyła wyniki - aż model skończy. Cała prośba to jeden krok cofania (Ctrl+Z).
 import { ic } from "./glyphs.ts";
 import { aiApi, ApiError, getServerUrl, type AiContent, type AiPart } from "../api.ts";
-import { MAX_ASSISTANT_STEPS } from "../../../shared/ai/assistantTools.ts";
+import { asksToContinue, MAX_ASSISTANT_STEPS } from "../../../shared/ai/assistantTools.ts";
 import { normalizeContents } from "../../../shared/ai/contents.ts";
 import { ToolError, type AiAttachments, type Args } from "./aiCommon.ts";
 import { ask, h, toast } from "../ui/dom.ts";
@@ -38,7 +38,7 @@ export const chatFor = (key: string): Chat => {
   return c;
 };
 
-const READ_ONLY = new Set(["get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
+const READ_ONLY = new Set(["read_skill", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const q = (v: unknown) => `„${String(v ?? "")}”`;
 const LABELS: Record<string, (a: Args) => string> = {
@@ -56,6 +56,7 @@ const LABELS: Record<string, (a: Args) => string> = {
   write_script: (a) => `Piszę skrypt ${q(a.name)}`,
   delete_script: (a) => `Usuwam skrypt ${q(a.name)}`,
   get_gui: (a) => `Czytam GUI ${q(a.name)}`,
+  read_skill: (a) => `Czytam poradnik ${q(String(a.name ?? "").replace("predator-", ""))}`,
   save_gui: (a) => `Robię GUI ${q(a.name)}`,
   delete_gui: (a) => `Usuwam GUI ${q(a.name)}`,
   run_test: (a) => `Testuję grę (${a.seconds ?? 10} s)`,
@@ -293,14 +294,18 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
     })
     .catch(() => refreshHead());
 
+  /** dopisywane za twórcę, gdy asystent sam się zatrzymał w połowie roboty */
+  const AUTO_GO = "Continue the work until it is finished. Do not ask whether to continue.";
   /** rozmowa nie może rosnąć bez końca - stare kroki wypadają (od pełnej wiadomości twórcy) */
   function trim() {
     const MAX = MAX_ASSISTANT_STEPS * 2 + 20;
     while (chat.contents.length > MAX) {
-      const next = chat.contents.findIndex((c, i) => i > 0 && c.role === "user" && c.parts.some((p) => p.text !== undefined && !p.functionResponse));
+      const next = chat.contents.findIndex((c, i) => i > 0 && c.role === "user" && c.parts.some((p) => p.text !== undefined && p.text !== AUTO_GO && !p.functionResponse));
       if (next <= 0) break;
       chat.contents = chat.contents.slice(next);
     }
+    // jedna długa praca: zostawiamy prośbę, wypadają najstarsze pary (wywołanie narzędzia + wynik)
+    while (chat.contents.length > MAX && chat.contents[1]?.role === "model") chat.contents.splice(1, 2);
   }
 
   async function send() {
@@ -398,7 +403,9 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
     ctrl = new AbortController();
     let began = false;
     try {
-      for (let step = 0; step < MAX_ASSISTANT_STEPS; step++) {
+      // asystent pracuje sam do końca (można przerwać przyciskiem Stop); sufit tylko na wypadek zapętlenia
+      let nudges = 0;
+      for (let step = 0; step < MAX_ASSISTANT_STEPS * 10; step++) {
         trim();
         thinking.textContent = "Myślę…";
         msgs.append(thinking);
@@ -416,7 +423,13 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
         if (said) add({ kind: "ai", text: said });
         const calls = content.parts.filter((p) => p.functionCall);
         if (!calls.length) {
-          if (!said) add({ kind: "ai", text: res.finish === "MAX_TOKENS" ? "Odpowiedź była za długa - napisz „dalej”, a dokończę." : "Gotowe." });
+          // urwane na limicie długości albo model prosi o „dalej” - kontynuujemy za twórcę
+          if (!ctrl.signal.aborted && nudges < 5 && (res.finish === "MAX_TOKENS" || asksToContinue(said))) {
+            nudges++;
+            chat.contents.push({ role: "user", parts: [{ text: AUTO_GO }] });
+            continue;
+          }
+          if (!said) add({ kind: "ai", text: "Gotowe." });
           break;
         }
         const responses: AiPart[] = [];
@@ -461,7 +474,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
         }
         chat.contents.push({ role: "user", parts: responses });
         if (ctrl.signal.aborted) break;
-        if (step === MAX_ASSISTANT_STEPS - 1) add({ kind: "ai", text: "Zrobiłem dużo kroków naraz - napisz „dalej”, jeśli mam kontynuować." });
+        if (step === MAX_ASSISTANT_STEPS * 10 - 1) add({ kind: "ai", text: "To już bardzo dużo kroków - sprawdź grę i napisz „dalej”, jeśli czegoś brakuje." });
       }
     } catch (e) {
       const msg = (e as Error).message;

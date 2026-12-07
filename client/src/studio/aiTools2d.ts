@@ -2,6 +2,7 @@
 import type { WorldData } from "../../../shared/types.ts";
 import type { Asset2D, Inst2D, Level2D, Obj2D } from "../../../shared/types2d.ts";
 import { sanitizeWorld } from "../../../shared/world.ts";
+import { readSkill } from "../../../shared/ai/skills.ts";
 import { emptyLevel, levelByName, MAX_INSTANCES_2D, MAX_LEVELS_2D, MAX_OBJECTS_2D, newId2d, sanitizeObj2D } from "../../../shared/world2d.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, attachment, type AiAttachments, type Args } from "./aiCommon.ts";
 
@@ -335,6 +336,11 @@ export function tools2d(hk: Studio2DHooks, att: AiAttachments) {
         for (const k of ["gravity", "jumpSpeed", "maxSpeed", "acceleration", "deceleration", "maxFallSpeed", "ladderSpeed"]) if (n(a[k]) !== undefined) ph[k] = Math.min(10_000, Math.max(0, n(a[k])!));
         hk.refresh();
         return { physics: W.physics };
+      }
+      case "read_skill": {
+        const r = readSkill(String(a.name ?? ""));
+        if (!r.ok) throw new ToolError(r.text);
+        return { skill: r.text };
       }
       case "read_script":
       case "write_script":

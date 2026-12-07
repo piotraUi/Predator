@@ -191,7 +191,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     if (p.kind === "pickup" && p.toolId && p.transparency < 0.999) pickups.set(p.id, p);
     else pickups.delete(p.id);
-    if (p.label && p.transparency < 0.999 && p.kind !== "npc") {
+    if (p.label && p.transparency < 0.999) {
       let el = labels.get(p.id);
       if (!el) tagLayer.append((el = h("div", { class: "apex-tag part" })));
       labels.set(p.id, el);
@@ -1698,7 +1698,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     for (const [id, el] of labels) {
       const p = parts.get(id);
-      if (p) put(el, [p.x, p.y + p.sy / 2 + 0.6, p.z], 150);
+      if (!p) continue;
+      // NPC chodzą płynnie - nick idzie za postacią, nie za celem kroku
+      const [x, y, z] = shownPos(p);
+      put(el, [x, y + p.sy / 2 + (p.kind === "npc" ? 1.4 : 0.6), z], 150);
     }
   };
 

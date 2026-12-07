@@ -18,6 +18,8 @@ const luminance = (hex: string) => {
   return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 };
 
+const GUI_FONTS = { cartoon: "'Comic Sans MS', 'Comic Neue', cursive", fantasy: "Georgia, 'Times New Roman', serif", impact: "Impact, 'Arial Black', sans-serif", mono: "ui-monospace, Consolas, monospace" };
+
 /** pozycja i rozmiar w jednej osi: pos/size w % ekranu, px = piksele wzorca na 1% */
 function place(st: CSSStyleDeclaration, posProp: "left" | "top", sizeProp: "width" | "height", pos: number, size: number, px: number) {
   // tła i paski na całą szerokość / wysokość dalej wypełniają ekran
@@ -55,7 +57,9 @@ export function renderGuiEl(el: GuiEl, text?: string, editor = false): HTMLEleme
   else if (el.type === "button" && !imgButton) st.background = hexA("#3a86ff", el.bgOpacity ?? 1);
   if (imgButton) node.classList.add("gui-imgbtn");
   if (el.radius) st.borderRadius = `calc(var(--gs, 1px) * ${el.radius})`;
-  if (el.border) st.border = `calc(var(--gs, 1px) * 3) solid ${el.border}`;
+  if (el.border) st.border = `calc(var(--gs, 1px) * ${el.borderWidth ?? 3}) solid ${el.border}`;
+  if (el.bg && el.bg2) st.background = `linear-gradient(180deg, ${hexA(el.bg, el.bgOpacity ?? 1)}, ${hexA(el.bg2, el.bgOpacity ?? 1)})`;
+  if (el.font) st.fontFamily = GUI_FONTS[el.font];
   st.color = el.color ?? "#ffffff";
   // ciemny napis (np. czarny jak w GDevelopie) - bez cienia
   if (el.color && luminance(el.color) < 0.55) st.textShadow = "none";
@@ -190,7 +194,8 @@ export class GuiOverlay {
 
   /** czy jest otwarte okno przyciemniające grę (np. menu) */
   get modal() {
-    return this.visible().some((g) => g.modal);
+    // zaawansowane GUI (drzewo) z "modal" też zatrzymuje postać (własne tło rysuje samo drzewo)
+    return this.visible().some((g) => g.modal) || this.openTrees(false).some((t) => t.gui.modal);
   }
 
   /**

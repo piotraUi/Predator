@@ -5,7 +5,7 @@ description: Writing correct server-side Lua scripts for Predator 3D and 2D game
 
 # Lua in Predator
 
-Scripts are **Lua 5.3, sandboxed, run on the server**. There are **no Roblox objects** (`game`, `workspace`, `Instance.new`, `Players` do not exist). You only have the functions in [reference-3d.md](reference-3d.md) (3D) or [../predator-2d-games/reference-lua-2d.md](../predator-2d-games/reference-lua-2d.md) (2D). **If a function is not there, it does not exist - do not invent one.** When something is impossible say so and offer the closest thing possible. (In Studio MCP you can fetch the list with `lua_api_reference`.)
+Scripts are **Lua 5.3, sandboxed, run on the server**. Some Roblox-like objects exist (`workspace.Name`, `Instance.new` for parts and GUI, `StarterGui`, `PlayerGui(player)`, `Players.PlayerAdded:Connect`, `UDim2`, `Color3.fromRGB`, `Vector3`, `.Touched:Connect`), but there is **no** `game`, `GetService`, `Enum`, `TweenService` or `ColorSequence`. You only have the functions and objects in [reference-3d.md](reference-3d.md) (3D) or [../predator-2d-games/reference-lua-2d.md](../predator-2d-games/reference-lua-2d.md) (2D). **If a function is not there, it does not exist - do not invent one.** When something is impossible say so and offer the closest thing possible. (In Studio MCP you can fetch the list with `lua_api_reference`.)
 
 ## Rules of the sandbox
 
@@ -99,16 +99,44 @@ end)
 
 **Randomness** - `math.random`, `choice(list)`, `shuffle(list)`.
 
+## NPCs and bots that act like people
+
+NPCs are parts with `kind: npc` (+ a character for the look, `label` for the name above the head). `npcStep(name, x, z, speed, seconds)` walks one step on the ground and stops at walls (call it from `every(0.1, ...)`); `npcWalk(name, x, y, z, speed)` glides straight to a point.
+
+Bots that fill an empty game: show them only while a player is alone, give each its own nick, speed and "skill", wait 0.2-1 s before reacting, aim near (not exactly at) the target, let them make mistakes more often in later rounds, and now and then write a short chat line with `say`.
+
+```lua
+local bot = { part = "Bot_1", x = 0, z = 0, czeka = 0 }
+local function nowyCel()
+  bot.x, bot.z = math.random(-20, 20), math.random(-20, 20)
+  bot.czeka = 0.3 + math.random() * 0.7      -- czas reakcji jak u człowieka
+end
+every(0.1, function()
+  if bot.czeka > 0 then bot.czeka = bot.czeka - 0.1 return end
+  local x, _, z = getPosition(bot.part)
+  if not x then return end
+  if (x - bot.x) ^ 2 + (z - bot.z) ^ 2 < 2 then nowyCel()
+  else npcStep(bot.part, bot.x, bot.z, 14, 0.12) end
+end)
+```
+
+## Limits and traps
+
+- One script holds at most **50 000 characters** (longer text is cut off) - split big games into several scripts.
+- `onTouch` fires again and again while a player stands on a part: guard with `cooldown` or a flag.
+- Chat messages go through a word filter; unusual number + currency texts may be censored - keep messages simple.
+- Polish text always with diacritics (ą ć ę ł ń ó ś ź ż).
+
 ## Anti-patterns that break games
 
-1. Inventing functions (`getService`, `Instance`, `:Connect`) - they do not exist.
+1. Inventing functions (`getService`, `game.Workspace`, `Enum`) - they do not exist.
 2. Handlers registered inside handlers (they pile up).
 3. `wait()` at top level; infinite `while true do` loops without `wait` (freezes the server) - use `every`.
 4. Using the player object as a table key across rejoins; use `playerName(player)`.
 5. Global variables for per-player data (all players share them).
 6. Not guarding rewards/spam - use `cooldown(key, seconds)`.
 7. Hard-coding part names that do not exist (case-sensitive) - `partExists("Nazwa")` helps; verify with `find_parts`.
-8. Writing Roblox-style `.Touched` / `.Parent` code. Translate the idea into `onTouch("Name", fn)` etc.
+8. Copying Roblox code blindly. Prefer `onTouch("Name", fn)` and the plain functions; use objects only as listed in the reference.
 9. Very long scripts without testing: write → `run_test` → fix, in small increments.
 
 ## Style

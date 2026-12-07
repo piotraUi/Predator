@@ -32,6 +32,14 @@ write(
     bps.map((b) => `| \`${b.id}\` | ${b.pl} / ${b.en} | ${b.foot[0]}×${b.foot[1]} | ${b.parts} | ${b.options ? JSON.stringify(b.options).slice(0, 120).replace(/\|/g, "/") : ""} |`).join("\n"),
 );
 
+// kopia SKILL.md dla asystenta w Studio (narzędzie read_skill działa w przeglądarce i w testach bez czytania plików)
+const docs = Object.fromEntries(
+  fs.readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && e.name !== "predator-studio-mcp")
+    .map((e) => [e.name, fs.readFileSync(path.join(root, e.name, "SKILL.md"), "utf8").replace(/\r\n/g, "\n")]),
+);
+fs.writeFileSync(path.join(root, "..", "shared", "ai", "skillDocs.ts"), "// Plik wygenerowany przez scripts/build-skills.ts - nie edytuj ręcznie\nexport const SKILL_DOCS: Record<string, string> = " + JSON.stringify(docs, null, 1) + ";\n", "utf8");
+
 const tools = mcpTools();
 write(
   "predator-studio-mcp/tools.md",

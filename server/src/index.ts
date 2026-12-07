@@ -18,6 +18,8 @@ import { demoAvatarCatalog } from "../../shared/demos/avatarCatalog.ts";
 import { demoFlightSim } from "../../shared/demos/flightSim.ts";
 import { demoColorFloor } from "../../shared/demos/colorFloor.ts";
 import { demoPuzzleCastle } from "../../shared/demos/puzzleCastle.ts";
+import { demoHospital } from "../../shared/demos/hospital.ts";
+import { demoPrisonEscape } from "../../shared/demos/prisonEscape.ts";
 import { CATALOG } from "../../shared/catalog.ts";
 import { api } from "./api.ts";
 import { admin } from "./admin.ts";
@@ -131,6 +133,8 @@ for (const [name, description, make, thumb] of [
   ["Symulator Latania", "Szkoła pilotów w klockowym świecie! Lekcja krok po kroku: gaz, rozbieg, start, zakręty, obręcze i lądowanie. Potem licencja pilota, wyścig obręczy, 8 gwiazd do znalezienia i lądowanie na wyspie. ✈️", demoFlightSim, "flight"],
   ["Kolorowy Parkiet", "Stań na płytce w kolorze z tablicy, zanim inne znikną! Coraz szybsze rundy, nowe kolory i niespodzianki. Ostatni na parkiecie wygrywa - a kto spadnie, ląduje w galaretce. 🎨", demoColorFloor, "parkiet"],
   ["Zamek Zagadek", "Pokój zagadek dla Ciebie albo całej drużyny: kod z tajemniczych ksiąg, melodia świecących guzików, sala świateł i zagadka strażnika skarbu. Zagadki losują się za każdym razem! 🏰", demoPuzzleCastle, "zamek"],
+  ["Szpital Puls", "Zagraj w szpital! Bądź lekarzem, pielęgniarką, ratownikiem, recepcjonistą albo pacjentem. Stawiaj diagnozy, zakładaj gips, operuj, jeździj karetką na sygnale. Zarabiaj, awansuj i kupuj ulepszenia - sam albo z całym serwerem. 🏥", demoHospital, "szpital"],
+  ["Ucieczka z Więzienia", "Uciekaj z celi przez szyb wentylacyjny, pralnię pełną strażników i rozdzielnię prądu aż do bramy. Rozwiązuj zagadki, zbieraj cyfry kodu i omijaj reflektory. Zmierz się z rankingiem najszybszych ucieczek! 🔓", demoPrisonEscape, "wiezienie"],
 ] as [string, string, () => WorldData, string][]) {
   const d = make();
   fileHashes.set(name, crypto.createHash("sha1").update(JSON.stringify([d.parts, d.scripts, d.guis, d.terrain ?? null, d.sounds?.length])).digest("hex"));
@@ -166,6 +170,7 @@ const DEMO_GENRES: Record<string, string> = {
   "Pizzeria Tycoon": "tycoon", "Fabryka Słodyczy Tycoon": "tycoon", Chowany: "minigames", "Wyścigi": "race", "Wieża Piekieł": "obby", "Hard Obby": "obby",
   "Tacos World": "adventure", "Tunnel Escape": "horror", "Spelling Bee": "puzzle",
   "Symulator Latania": "adventure", "Kolorowy Parkiet": "minigames", "Zamek Zagadek": "puzzle",
+  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle",
 };
 // konto Predator: zawsze jest, ma swój wygląd, wszystkie przedmioty i jest adminem
 const owner = setupPredatorAccount();

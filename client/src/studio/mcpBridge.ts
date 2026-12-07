@@ -12,7 +12,7 @@ export interface McpCall {
 }
 
 /** to samo co READ_ONLY w oknie asystenta: tych narzędzi nie liczymy jako zmiany (bez punktu cofania) */
-const READ_ONLY = new Set(["get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "list_examples", "get_example", ...META_NAMES]);
+const READ_ONLY = new Set(["read_skill", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "list_examples", "get_example", ...META_NAMES]);
 
 export interface DesktopMcp {
   setTools(tools: unknown): Promise<void>;

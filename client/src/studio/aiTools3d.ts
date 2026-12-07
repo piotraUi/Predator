@@ -6,6 +6,8 @@ import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../
 import { SKYBOXES } from "../../../shared/skybox.ts";
 import { exampleOf, listBlueprints } from "../../../shared/blueprints/catalog.ts";
 import { placeParts } from "../../../shared/ai/localFormat.ts";
+import { floatingParts, floatingWarning } from "../../../shared/ai/floating.ts";
+import { readSkill } from "../../../shared/ai/skills.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, type AiAttachments, type Args } from "./aiCommon.ts";
 
 /** to, czego narzędzia potrzebują od Studia 3D */
@@ -151,6 +153,11 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
         const limit = Math.min(300, Math.max(1, n(a.limit) ?? 80));
         return { total: res.length, parts: res.slice(0, limit).map(brief), ...(res.length > limit ? { note: `showing ${limit} of ${res.length} - narrow the filter` } : {}) };
       }
+      case "read_skill": {
+        const r = readSkill(String(a.name ?? ""));
+        if (!r.ok) throw new ToolError(r.text);
+        return { skill: r.text };
+      }
       case "list_examples":
         return { count: listBlueprints().length, examples: listBlueprints().map((b) => ({ id: b.id, name: `${b.pl} / ${b.en}`, footprint: `${b.foot[0]}x${b.foot[1]}`, parts: b.parts, ...(b.options ? { options: b.options } : {}) })) };
       case "get_example": {
@@ -177,9 +184,11 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
           if (group && !sp.name) p.name = String(a.model_name).slice(0, 40);
           return p;
         });
+        const warning = floatingWarning(floatingParts(made, inPlace(pl)));
         d.parts.push(...made);
         hk.added(made.filter((p) => placeOf(p) === hk.place()));
-        return { created: made.length, ids: made.map((p) => ({ id: p.id, name: p.name })), ...(pl !== hk.place() ? { note: `Created in place "${placeName(pl)}" (not the one open in the editor)` } : {}) };
+        // ostrzeżenie na początku, żeby długa lista id go nie zasłoniła
+        return { ...(warning ? { warning } : {}), created: made.length, ids: made.map((p) => ({ id: p.id, name: p.name })), ...(pl !== hk.place() ? { note: `Created in place "${placeName(pl)}" (not the one open in the editor)` } : {}) };
       }
       case "update_parts": {
         const changed: Part[] = [];
@@ -194,7 +203,9 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
           }
         }
         hk.updated(changed);
-        return { updated: changed.length };
+        const moved = new Set(changed);
+        const warning = floatingWarning(floatingParts(changed, changed.length ? inPlace(placeOf(changed[0])).filter((p) => !moved.has(p)) : []));
+        return { updated: changed.length, ...(warning ? { warning } : {}) };
       }
       case "delete_parts": {
         const ids = new Set(list<string>(a.ids));

@@ -4,8 +4,9 @@
 // Rundy są coraz szybsze, dochodzą kolory, a co kilka rund jest niespodzianka (kolor zmienia się
 // w ostatniej chwili). Kto spadnie, ląduje miękko w galaretce i kibicuje z trybun.
 // Wygrywa ostatni gracz na parkiecie; w pojedynkę bijesz swój rekord rund. Rekordy się zapisują.
+import { DEFAULT_AVATAR } from "../catalog.ts";
 import type { GuiDef, GuiEl } from "../gui.ts";
-import type { BadgeDef, Part, WorldData, WorldScript, WorldSound } from "../types.ts";
+import type { Avatar, BadgeDef, Part, WorldData, WorldScript, WorldSound } from "../types.ts";
 import { emptyWorld, welcomeBadge } from "../world.ts";
 import { synth } from "./candyTycoon.ts";
 
@@ -23,6 +24,15 @@ export const COLORS: { name: string; hex: string; icon: string }[] = [
   { name: "ŻÓŁTY", hex: "#ffd23f", icon: "🟨" },
   { name: "FIOLETOWY", hex: "#9b5cff", icon: "🟪" },
   { name: "POMARAŃCZOWY", hex: "#ff8a1f", icon: "🟧" },
+];
+
+/** boty grają, gdy jesteś sam - każdy ma swój nick i wygląd jak zwykły gracz */
+export const BOTS: { nick: string; look: Partial<Avatar> }[] = [
+  { nick: "Kuba_Pro", look: { torso: "#e63946", arms: "#f5cd30", legs: "#1d3557", hair: "hair-messy", hairColor: "#3b2314" } },
+  { nick: "zuzia2015", look: { torso: "#ff8fab", arms: "#ffd7b5", legs: "#6d4c9f", hair: "hair-ponytail", hairColor: "#b5651d", head: "#ffd7b5" } },
+  { nick: "MrKlocek", look: { torso: "#2a9d8f", legs: "#264653", hair: "hair-spiky", hairColor: "#1a1a1a" } },
+  { nick: "olek_xd", look: { torso: "#222222", arms: "#e0ac69", head: "#e0ac69", legs: "#457b9d", hair: "hair-wolfcut", hairColor: "#4a2f1b" } },
+  { nick: "Maja_Star", look: { torso: "#8338ec", legs: "#222222", hair: "hair-long", hairColor: "#f0d58c" } },
 ];
 
 function buildParts(): Part[] {
@@ -80,6 +90,8 @@ function buildParts(): Part[] {
   P({ name: "Lina kuli", x: 0, y: FLOOR_Y + 52, z: 0, sx: 0.3, sy: 18, sz: 0.3, color: "#888899", collide: false });
   // gwiazdka bonusowa (skrypt stawia ją na płytce)
   P({ name: "Gwiazdka", x: 0, y: -50, z: 0, sx: 3, sy: 3, sz: 3, ry: 45, color: "#ffe14d", material: "neon", collide: false, spin: true, emitter: "magic" });
+  // boty (niewidoczne, dopóki skrypt ich nie wpuści)
+  BOTS.forEach((b, i) => P({ name: "Bot_" + (i + 1), kind: "npc", characterId: "cf-bot" + (i + 1), label: b.nick, x: -8 + i * 4, y: -60, z: L.z, sx: 2, sy: 5, sz: 1, transparency: 1, collide: false }));
   return parts;
 }
 
@@ -113,6 +125,61 @@ local takt = 0
 
 local function kto() return getPlayers() end
 
+-- ---------- boty ----------
+local NICKI = { ${BOTS.map((b) => `"${b.nick}"`).join(", ")} }
+local boty = {}
+for i, nick in ipairs(NICKI) do
+  boty[i] = { part = "Bot_" .. i, nick = nick, jest = false, gra = false, spada = 0, czeka = 0, tx = 0, tz = 0, szybkosc = 13 + math.random() * 4, spryt = math.random() }
+end
+local czatPauza = 0
+local bezLudzi = 0
+
+local function chetniGracze()
+  local n = 0
+  for _, p in ipairs(kto()) do if gracze[p] and not gracze[p].ogladam then n = n + 1 end end
+  return n
+end
+
+local function gadaj(b, teksty, szansa)
+  if czatPauza <= 0 and math.random() < szansa then
+    czatPauza = 5
+    say("💬 " .. b.nick .. ": " .. teksty[math.random(1, #teksty)])
+  end
+end
+
+local function doPoczekalni(b)
+  b.spada = 0
+  b.czeka = math.random() * 2
+  b.tx, b.tz = LOBBY.x + math.random(-26, 26), LOBBY.z + math.random(-6, 8)
+  setPosition(b.part, b.tx, LOBBY.y + 1.5, b.tz)
+end
+
+local function pokazBota(b, tak)
+  if b.jest == tak then return end
+  b.jest = tak
+  b.gra = false
+  if tak then
+    setTransparency(b.part, 0)
+    doPoczekalni(b)
+  else
+    setTransparency(b.part, 1)
+    setPosition(b.part, 0, -60, LOBBY.z)
+  end
+end
+
+local function botyZywe()
+  local n = 0
+  for _, b in ipairs(boty) do if b.gra then n = n + 1 end end
+  return n
+end
+
+local function pole(x, z)
+  local i = math.floor((x + POL) / TILE)
+  local j = math.floor((z + POL) / TILE)
+  if i < 0 or i >= N or j < 0 or j >= N then return nil end
+  return j * N + i + 1
+end
+
 local function napis(p, gui, el, tekst)
   local k = p .. "|" .. gui .. "|" .. el
   if napisy[k] ~= tekst then
@@ -125,7 +192,7 @@ local function wszystkim(gui, el, tekst)
   for _, p in ipairs(kto()) do napis(p, gui, el, tekst) end
 end
 
-local function zywi()
+local function ludzieWGrze()
   local n = 0
   for _, p in ipairs(kto()) do if gracze[p] and gracze[p].gra then n = n + 1 end end
   return n
@@ -135,6 +202,27 @@ local function srodek(i)
   local x = (i - 1) % N
   local z = math.floor((i - 1) / N)
   return -POL + TILE / 2 + x * TILE, -POL + TILE / 2 + z * TILE
+end
+
+local function zywi() return ludzieWGrze() + botyZywe() end
+
+-- bot wybiera płytkę: jedną z bliskich w danym kolorze (czasem się myli, im dalej w grę, tym częściej)
+local function wybierzCel(b, kolor, moznaPomylka)
+  local bx, _, bz = getPosition(b.part)
+  local pomylka = moznaPomylka and runda > 3 and math.random() < math.min(0.45, (runda - 3) * 0.04 + (1 - b.spryt) * 0.15)
+  local lista = {}
+  for i = 1, ILE do
+    if (pola[i] == kolor) ~= pomylka then
+      local x, z = srodek(i)
+      lista[#lista + 1] = { x = x, z = z, d = (x - bx) ^ 2 + (z - bz) ^ 2 + math.random() * 60 }
+    end
+  end
+  table.sort(lista, function(a, c) return a.d < c.d end)
+  local w = lista[1]
+  if not w then return end
+  b.tx, b.tz = w.x + math.random(-22, 22) / 10, w.z + math.random(-22, 22) / 10
+  -- czas reakcji jak u człowieka
+  b.czeka = 0.2 + (1 - b.spryt) * 0.4 + math.random() * 0.4
 end
 
 local function pokazTablice(nazwa, kolor)
@@ -214,6 +302,9 @@ local function nowaRunda()
     pokazTablice(k.nazwa, k.hex)
     wszystkim("Runda", "Rada", "Stań na płytce w kolorze: " .. string.lower(k.nazwa))
   end
+  for _, b in ipairs(boty) do
+    if b.gra then wybierzCel(b, niespodzianka and (cel % #KOLORY + 1) or cel, not niespodzianka) end
+  end
   playSound("", "runda")
   odswiezLiczniki()
 end
@@ -228,6 +319,18 @@ local function znikaj()
     end
   end
   setPosition("Gwiazdka", 0, -50, 0)
+  for _, b in ipairs(boty) do
+    if b.gra then
+      local x, _, z = getPosition(b.part)
+      local i = pole(x, z)
+      if not i or pola[i] ~= cel then
+        b.gra = false
+        b.spada = 2.2
+        npcWalk(b.part, x, 5, z, 30)
+        gadaj(b, { "nieee", "aaa!", "no nie xd", "lag!!", "ugh" }, 0.6)
+      end
+    end
+  end
   playSound("", "znika")
   wszystkim("Runda", "Rada", "⬇ Płytki znikają!")
 end
@@ -267,12 +370,26 @@ end
 local function koniecGry()
   faza = "koniec"
   czas = 4
+  local zBotami = false
+  for _, b in ipairs(boty) do if b.jest then zBotami = true end end
+  local zwyciezca = nil
+  if ludzieWGrze() == 0 and botyZywe() > 0 then
+    for _, b in ipairs(boty) do if b.gra then zwyciezca = b break end end
+    say("🏆 " .. zwyciezca.nick .. " wygrywa Kolorowy Parkiet!")
+    gadaj(zwyciezca, { "ez", "gg", "udalo sie!!", "jeszcze raz?" }, 1)
+  end
+  for _, b in ipairs(boty) do
+    if b.gra then b.gra = false doPoczekalni(b) end
+  end
   for _, p in ipairs(kto()) do
     local g = gracze[p]
     if g and g.gra then
-      if startowalo > 1 then
+      if startowalo > 1 and not zBotami then
         awardBadge(p, "Mistrz parkietu")
         addScore(p, 10)
+        say("🏆 " .. playerName(p) .. " wygrywa Kolorowy Parkiet!")
+      elseif startowalo > 1 and g.rundy < MAX_RUND then
+        addScore(p, 3)
         say("🏆 " .. playerName(p) .. " wygrywa Kolorowy Parkiet!")
       elseif g.rundy >= MAX_RUND then
         awardBadge(p, "Mistrz parkietu")
@@ -303,6 +420,20 @@ local function startGry()
   end
   if startowalo == 0 then faza = "czekanie" return end
   for i = 1, ILE do setCollide("Pole_" .. i, true) setTransparency("Pole_" .. i, 0) end
+  bezLudzi = 0
+  -- sam na parkiecie: wchodzą boty
+  local samotny = startowalo == 1 and chetniGracze() == 1
+  for _, b in ipairs(boty) do
+    pokazBota(b, samotny)
+    if samotny then
+      b.gra = true
+      b.spada = 0
+      local x, z = srodek(math.random(1, ILE))
+      setPosition(b.part, x, Y + 2.5, z)
+      startowalo = startowalo + 1
+    end
+  end
+  if samotny then gadaj(boty[math.random(1, #boty)], { "powodzenia!", "hej", "tym razem wygram", "gl hf" }, 0.9) end
   nowaRunda()
 end
 
@@ -368,6 +499,38 @@ onDied(function(p)
   if gracze[p] and gracze[p].gra then koniecGracza(p, false) end
 end)
 
+-- ruch botów: na parkiecie biegną do płytki, w poczekalni kręcą się i czasem podskakują
+every(0.1, function()
+  czatPauza = czatPauza - 0.1
+  local samotny = chetniGracze() == 1
+  for _, b in ipairs(boty) do
+    -- w poczekalni boty czekają razem z samotnym graczem; gdy przyjdzie drugi człowiek, wychodzą
+    if faza == "czekanie" or faza == "odliczanie" then pokazBota(b, samotny) end
+    if b.jest then
+      if b.spada > 0 then
+        b.spada = b.spada - 0.1
+        if b.spada <= 0 then doPoczekalni(b) end
+      elseif b.czeka > 0 then
+        b.czeka = b.czeka - 0.1
+      elseif b.gra then
+        if faza == "kolor" then npcStep(b.part, b.tx, b.tz, b.szybkosc, 0.12) end
+      else
+        local x, y, z = getPosition(b.part)
+        if (x - b.tx) ^ 2 + (z - b.tz) ^ 2 > 1 then
+          npcStep(b.part, b.tx, b.tz, 9, 0.12)
+        elseif math.random() < 0.04 then
+          if math.random() < 0.3 then
+            npcWalk(b.part, x, y + 3, z, 18)
+            after(0.2, function() if b.jest and not b.gra then npcWalk(b.part, x, y, z, 18) end end)
+          else
+            b.tx, b.tz = LOBBY.x + math.random(-26, 26), LOBBY.z + math.random(-6, 8)
+          end
+        end
+      end
+    end
+  end
+end)
+
 every(0.1, function()
   czas = czas - 0.1
   -- kto spadł z parkietu, ten odpada (nawet jeśli nie dotknął galaretki)
@@ -395,6 +558,7 @@ every(0.1, function()
       ogloszenie("🌀 " .. k.nazwa .. "!", k.hex)
       pokazTablice(k.nazwa .. "!", k.hex)
       wszystkim("Runda", "Rada", "🌀 Zmiana! Teraz: " .. string.lower(k.nazwa) .. " - szybko!")
+      for _, b in ipairs(boty) do if b.gra then wybierzCel(b, cel, true) end end
       playSound("", "runda")
     end
     if czas <= 0 then znikaj() end
@@ -411,7 +575,9 @@ every(0.1, function()
         end
       end
       local z = zywi()
-      if z == 0 or (startowalo > 1 and z <= 1) or runda >= MAX_RUND then koniecGry()
+      -- gdy odpadli wszyscy ludzie, boty grają jeszcze najwyżej 2 rundy
+      if ludzieWGrze() == 0 then bezLudzi = bezLudzi + 1 end
+      if z == 0 or (startowalo > 1 and z <= 1) or bezLudzi > 2 or runda >= MAX_RUND then koniecGry()
       else nowaRunda() end
     end
   elseif faza == "koniec" then
@@ -488,6 +654,7 @@ export function demoColorFloor(): WorldData {
     parts: buildParts(),
     scripts: [{ id: "cf-gra", name: "Parkiet", type: "lua", enabled: true, source: gameScript() } satisfies WorldScript],
     guis: guis(),
+    characters: BOTS.map((b, i) => ({ id: "cf-bot" + (i + 1), name: b.nick, look: { ...DEFAULT_AVATAR, ...b.look }, scale: 1, accessories: [] })),
     skyColor: "#3a2466",
     skybox: "sunset",
     atmosphere: { hour: 18.5, cycle: 0 },

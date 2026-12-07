@@ -1,0 +1,28 @@
+// Skille asystenta AI w Studio: te same pliki co w folderze skills/ (kopię w skillDocs.ts generuje
+// `npx tsx scripts/build-skills.ts`). Asystent czyta je narzędziem read_skill przed robotą.
+import { SKILL_DOCS } from "./skillDocs.ts";
+
+/** skille dostępne w Studio (studio-mcp jest tylko dla zewnętrznych programów) */
+export const ASSISTANT_SKILLS: [string, string][] = [
+  ["predator-game-design", "planning a whole game or making it more fun"],
+  ["predator-3d-building", "building anything from parts"],
+  ["predator-map-design", "maps, areas, sky and atmosphere"],
+  ["predator-gui-design", "menus, HUD, shops, windows: themed styles and layouts"],
+  ["predator-lua-scripting", "writing or fixing Lua scripts, NPCs and bots"],
+  ["predator-game-templates", "ready, tested scripts for common mechanics (obby, tycoon, rounds...)"],
+  ["predator-testing-debugging", "testing with run_test and fixing errors"],
+  ["predator-2d-games", "2D games"],
+];
+
+/** losowy styl dopisywany do skilla o GUI, żeby okna bez narzuconego tematu nie wychodziły wszystkie tak samo */
+export const STYLE_NAMES = ["Drewno", "Kosmos", "Cukierki", "Komiks", "Pergamin", "Klinika", "Magazyn", "Podwodny", "Arcade", "Noc grozy"];
+
+export function readSkill(name: string, pick = Math.random()): { ok: boolean; text: string } {
+  const id = ASSISTANT_SKILLS.find(([n]) => n === name || n === "predator-" + name)?.[0];
+  const doc = id ? SKILL_DOCS[id] : undefined;
+  if (!id || !doc) return { ok: false, text: `No skill "${name}". Skills: ${ASSISTANT_SKILLS.map(([n]) => n).join(", ")}` };
+  // linki do plików pomocniczych nic tu nie dadzą - pełne listy funkcji i przykładów asystent ma w instrukcji i narzędziach
+  let text = doc.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/\[([^\]]+)\]\((?!https?:)[^)]+\.md\)/g, "$1");
+  if (id === "predator-gui-design") text += `\n\n**Style for this request:** if the game's theme does not dictate a look, use the "${STYLE_NAMES[Math.floor(pick * STYLE_NAMES.length) % STYLE_NAMES.length]}" style.`;
+  return { ok: true, text };
+}

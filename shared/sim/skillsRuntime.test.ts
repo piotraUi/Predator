@@ -58,3 +58,17 @@ test("Szablony z paczki skilli działają w symulacji bez błędów", { skip: !f
     }
   }
 });
+
+test("Przykład bota ze skilla o Lua chodzi bez błędów", () => {
+  const lua = [path.resolve("skills", "predator-lua-scripting", "SKILL.md"), path.resolve("..", "skills", "predator-lua-scripting", "SKILL.md")].find((f) => fs.existsSync(f))!;
+  const src = /## NPCs and bots[\s\S]*?```lua\n([\s\S]*?)```/.exec(fs.readFileSync(lua, "utf8").replace(/\r\n/g, "\n"))![1];
+  const w = world(src);
+  w.parts.push(makePart({ name: "Bot_1", kind: "npc", x: 0, y: 2.5, z: -20, sx: 2, sy: 5, sz: 1 }));
+  const r = run(w);
+  r.join("a", true);
+  const bot = w.parts.find((p) => p.name === "Bot_1")!;
+  r.advance(3);
+  assert.deepEqual(r.errors, []);
+  assert.ok(bot.x !== 0 || bot.z !== -20, "bot się ruszył");
+  r.done();
+});

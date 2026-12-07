@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { ASSISTANT_SKILLS, readSkill } from "./ai/skills.ts";
+import { SKILL_DOCS } from "./ai/skillDocs.ts";
 import { luaSyntaxError } from "./scripting/lua.ts";
 
 const root = [path.resolve("skills"), path.resolve("..", "skills")].find((d) => fs.existsSync(d)) ?? "";
@@ -40,4 +42,15 @@ test("Skille: linki do plików w skillach istnieją", { skip: !root }, () => {
   for (const f of walk(root).filter((x) => x.endsWith(".md"))) {
     for (const m of fs.readFileSync(f, "utf8").matchAll(/\]\((?!https?:)([^)#]+\.md)\)/g)) assert.ok(fs.existsSync(path.resolve(path.dirname(f), m[1])), `${path.relative(root, f)} → ${m[1]}`);
   }
+});
+
+test("Skille asystenta: skillDocs.ts jest aktualny (npx tsx scripts/build-skills.ts), a read_skill je czyta", { skip: !root }, () => {
+  for (const [name] of ASSISTANT_SKILLS) {
+    assert.equal(SKILL_DOCS[name], read(path.join(root, name, "SKILL.md")), name + ": uruchom scripts/build-skills.ts");
+    const r = readSkill(name, 0);
+    assert.ok(r.ok && !r.text.startsWith("---") && r.text.length > 500, name);
+  }
+  assert.ok(Object.keys(SKILL_DOCS).length === ASSISTANT_SKILLS.length);
+  assert.match(readSkill("gui-design", 0).text, /use the "Drewno" style/);
+  assert.equal(readSkill("nie-ma").ok, false);
 });

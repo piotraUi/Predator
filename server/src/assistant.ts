@@ -6,7 +6,7 @@ import express from "express";
 import { MAX_ASSISTANT_STEPS, TOOLS_2D, TOOLS_3D } from "../../shared/ai/assistantTools.ts";
 import { requireAuth, type AuthedRequest } from "./auth.ts";
 import { db, isAdminName, toPublicUser, users } from "./db.ts";
-import { gemini, GeminiError, geminiModel, geminiReady, type GeminiContent, type GeminiPart } from "./gemini.ts";
+import { gemini, GeminiError, geminiModel, geminiReady, isOpenModel, type GeminiContent, type GeminiPart } from "./gemini.ts";
 import { settings } from "./settings.ts";
 import { aiProvider, localChat, localModel, localReady, LocalLlmError } from "./localLlm.ts";
 import { assistantPrompt } from "../../shared/ai/assistantPrompt.ts";
@@ -126,7 +126,7 @@ assistantRouter.post("/assistant", jsonBody("12mb"), requireAuth, async (req, re
     if (!geminiReady()) return void res.status(503).json({ error: "Gry 2D wymagają klucza Gemini (własny model obsługuje na razie tylko gry 3D)" });
     const r = await gemini(
       {
-        systemInstruction: { parts: [{ text: assistantPrompt(mode, u.username) }] },
+        systemInstruction: { parts: [{ text: assistantPrompt(mode, u.username, isOpenModel(geminiModel())) }] },
         contents,
         tools: [{ functionDeclarations: FUNCTION_DECLS[mode] }],
         generationConfig: { temperature: 0.4, maxOutputTokens: 32_768 },

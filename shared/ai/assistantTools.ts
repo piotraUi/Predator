@@ -1,6 +1,7 @@
 // Narzędzia asystenta AI w Studio (Gemini function calling). Serwer wysyła je do modelu,
 // a wykonuje je Studio w przeglądarce (client/src/studio/ai*.ts) - na żywej grze, z cofaniem.
 // Schematy w formacie Vertex AI (typy wielkimi literami).
+import { ASSISTANT_SKILLS } from "./skills.ts";
 
 type S = Record<string, unknown>;
 const str = (description: string, extra: S = {}): S => ({ type: "STRING", description, ...extra });
@@ -35,6 +36,9 @@ const GUI_EL = obj(
     bold: bool("Bold text"),
     align: str("Text alignment", { enum: ["left", "center", "right"] }),
     border: str("Border color #rrggbb"),
+    borderWidth: num("Border thickness in px (1-12, default 3)"),
+    bg2: str("Second background color #rrggbb: makes a top-to-bottom gradient from bg to bg2"),
+    font: str("Text style", { enum: ["default", "cartoon", "fantasy", "impact", "mono"] }),
     image_attachment: int("image elements: index (1-based) of an image the user attached in this chat"),
     action: obj(
       {
@@ -158,8 +162,15 @@ const MEDIA_TOOLS = [
   ),
 ];
 
+const READ_SKILL = fn(
+  "read_skill",
+  "Read an expert guide for the task BEFORE doing it (once per conversation for each skill): " + ASSISTANT_SKILLS.map(([n, d]) => `${n} (${d})`).join("; ") + ".",
+  obj({ name: str("Skill name", { enum: ASSISTANT_SKILLS.map(([n]) => n) }) }, ["name"]),
+);
+
 export const TOOLS_3D = [
-  fn("get_overview", "Summary of the whole 3D game: places, part counts and extents, spawn, scripts, GUIs, tools, characters, sounds, settings, the camera focus point and the user's selection. Call this first."),
+  READ_SKILL,
+  fn("get_overview","Summary of the whole 3D game: places, part counts and extents, spawn, scripts, GUIs, tools, characters, sounds, settings, the camera focus point and the user's selection. Call this first."),
   fn(
     "list_examples",
     "List the library of VERIFIED EXAMPLE BUILDINGS (houses, castles, towers, trees, vehicles, furniture, playground, obby, arena, maze, skyscraper, school, ...). Each has an id, names, footprint and part count. Use it to find which examples to study before you build something.",
@@ -348,6 +359,7 @@ const INST_FIELDS: Record<string, S> = {
 };
 
 export const TOOLS_2D = [
+  READ_SKILL,
   fn("get_overview", "Summary of the whole 2D game: levels (size, instance counts, settings), objects (kind, role, solid, size, animations), characters, image/sound assets, physics, scripts, GUIs, the level open in the editor, the visible area and the selection. Call this first."),
   fn(
     "find_instances",
@@ -425,3 +437,7 @@ export const TOOLS_2D = [
 ];
 
 export const MAX_ASSISTANT_STEPS = 40;
+
+/** czy odpowiedź to prośba o pozwolenie na dalszą pracę ("napisz dalej", "czy mam kontynuować?") */
+export const asksToContinue = (text: string) =>
+  /(napisz|powiedz|wpisz)[^.!?\n]{0,20}[„"'*]+\s*(dalej|kontynuuj)|czy (mam )?(kontynuowa|robi[ćc] dalej|działa[ćc] dalej)|(should|shall) i (continue|proceed)/i.test(text.slice(-400));

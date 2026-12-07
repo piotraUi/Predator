@@ -54,6 +54,10 @@ export interface GuiEl {
   pixel?: boolean;
   /** obrazek odbity w poziomie */
   flip?: boolean;
+  /** drugi kolor tła: przejście z góry (bg) w dół (bg2) */
+  bg2?: string;
+  borderWidth?: number;
+  font?: "cartoon" | "fantasy" | "impact" | "mono";
   action?: GuiAction;
 }
 
@@ -163,6 +167,10 @@ function sanitizeEl(raw: unknown): GuiEl {
   if (typeof e.image === "string" && e.image.length <= MAX_GUI_IMAGE && IMAGE_RE.test(e.image)) out.image = e.image;
   if (e.pixel === true) out.pixel = true;
   if (e.flip === true) out.flip = true;
+  const bg2 = color(e.bg2);
+  if (bg2) out.bg2 = bg2;
+  if (e.borderWidth !== undefined) out.borderWidth = num(e.borderWidth, 1, 12, 3);
+  if (e.font === "cartoon" || e.font === "fantasy" || e.font === "impact" || e.font === "mono") out.font = e.font;
   const a = obj(e.action);
   if (ACTIONS.includes(a.type as GuiActionType) && a.type !== "none") {
     out.action = { type: a.type as GuiActionType };

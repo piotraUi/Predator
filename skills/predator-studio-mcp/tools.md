@@ -41,6 +41,13 @@ Marks the game as changed and saves it (autosave / write to the file or server t
 
 Bez parametrów.
 
+## read_skill
+
+Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: themed styles and layouts); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games).
+
+Parametry:
+  - `name` (wymagane): string [predator-game-design|predator-3d-building|predator-map-design|predator-gui-design|predator-lua-scripting|predator-game-templates|predator-testing-debugging|predator-2d-games] — Skill name
+
 ## get_overview
 
 [3D game] Summary of the whole 3D game: places, part counts and extents, spawn, scripts, GUIs, tools, characters, sounds, settings, the camera focus point and the user's selection. Call this first.

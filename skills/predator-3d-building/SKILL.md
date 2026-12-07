@@ -21,7 +21,10 @@ Everything is made of **parts**: `shape` box | sphere | cylinder | wedge, with c
 3. Design your OWN version (different size, shape, palette, details) at the same quality.
 4. Build in **local coordinates** (center x=0,z=0, ground y=0, **front/door facing -Z**) and let `create_parts.origin = {x, z, yaw, y}` place it: positions are moved, rotated and lifted for you. To make a building face point P from (x,z): `yaw = atan2(Px - x, Pz - z)` in degrees **+ 180**.
 5. Give parts shared clear names (`Ściana`, `Dach`, `Szyba`, `Drzwi`) and group a whole object with `model_name` so it moves/copies together.
-6. Verify with `find_parts` (near the build) + `show_to_user`; fix floating/overlapping/missing pieces.
+6. Read the tool result: `create_parts` and `update_parts` return a **`warning`** that lists floating parts and the `y` where each would rest. Fix them with `update_parts` before you answer (ignore only things meant to fly: balloons, planets).
+7. Verify with `find_parts` (near the build) + `show_to_user`; fix overlapping or missing pieces.
+
+**Small decorations are what floats most** - compute them from what they sit on: flower head `y = stem.y + stem.sy/2 + head.sy/2`; wall lamp touching the wall `z = wall.z - wall.sz/2 - lamp.sz/2`; leaves around the top of a trunk must overlap it; a sign needs a post that reaches the ground.
 
 Catalog of verified examples: [examples-catalog.md](examples-catalog.md).
 

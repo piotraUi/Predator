@@ -14,7 +14,7 @@ description: Testing and debugging Predator games: using run_test (headless simu
 {"at": 3, "type": "gui_click", "target": "Menu", "text": "Graj"}
 {"at": 4, "type": "answer", "target": "pytanie1", "text": "4"}
 ```
-Players spawn on the spawn part. **Always test** the main path: join → menu click → touch things in order → win/lose; then edge cases (touch twice, rejoin, 2 players, spam clicking).
+Players spawn on the spawn part. One good test with all the actions beats many tiny ones: do not run the same passing test again. **Always test** the main path: join → menu click → touch things in order → win/lose; then edge cases (touch twice, rejoin, 2 players, spam clicking).
 
 ### Reading the report
 
