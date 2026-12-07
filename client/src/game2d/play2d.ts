@@ -96,7 +96,8 @@ export function play2dScreen(
   let petInputs: { t: number; input: Input2D }[] = [];
   let dead = 0;
   let pendingSync: (LevelSync & { character?: string }) | null = null;
-  let checkpoint: { x: number; y: number } | null = null;
+  /** ostatni złapany checkpoint (prostokąt jego obiektu) */
+  let checkpoint: { x: number; y: number; w: number; h: number } | null = null;
   let coins = 0;
   let levelStart = 0;
   let time = 0;
@@ -546,7 +547,8 @@ export function play2dScreen(
       const p = respawnPoint();
       placeActor(me, p.x, p.y);
     } else {
-      const p = checkpoint ?? respawnPoint();
+      // postać staje na dole checkpointu (jak na starcie), a nie lewym górnym rogiem - inaczej wchodzi w podłoże i przepada
+      const p = checkpoint ? { x: checkpoint.x + checkpoint.w / 2 - me.char.w / 2, y: checkpoint.y + checkpoint.h - me.char.h } : respawnPoint();
       placeActor(me, p.x, p.y);
     }
     me.body.vx = me.body.vy = me.body.fallV = me.body.jumpV = 0;
@@ -724,7 +726,7 @@ export function play2dScreen(
       for (const { inst, obj } of checkpoints) {
         if (overlaps(box, instBox(inst, obj))) {
           const was = checkpoint;
-          checkpoint = { x: inst.x, y: inst.y };
+          checkpoint = { x: inst.x, y: inst.y, w: inst.w, h: inst.h };
           if (obj.anims[1]) view.state.set(inst.id, { ...(view.state.get(inst.id) ?? {}), anim: obj.anims[1].name });
           if (!was || was.x !== inst.x || was.y !== inst.y) assets.play(w.sounds.checkpoint);
         }
