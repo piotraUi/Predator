@@ -750,7 +750,9 @@ SZPITAL.LEKI = { ${MEDS.map(luaStr).join(", ")} }
 SZPITAL.PLYNY = { ${FLUIDS.map(luaStr).join(", ")} }
 SZPITAL.RANGI = { ${RANKS.map(([x, n]) => `{ ${x}, ${luaStr(n)} }`).join(", ")} }
 SZPITAL.SKLEP = { ${SHOP.map((s) => `{ id = "${s.id}", nazwa = ${luaStr(s.nazwa)}, cena = ${s.cena} }`).join(", ")} }
-SZPITAL.IMIONA = { "Ola", "Kuba", "Zosia", "Antek", "Lena", "Franek", "Maja", "Staś", "Hania", "Tymek", "Pani Ela", "Pan Józek", "Julka", "Igor", "Nina", "Pan Marek" }
+-- imię pasuje do wyglądu pacjenta: PLEC[nr] odpowiada kolejności PATIENT_LOOKS
+SZPITAL.PLEC = { "K", "M", "M", "S", "M", "K", "M", "K", "M", "K" }
+SZPITAL.IMIONA = { K = { "Ola", "Zosia", "Lena", "Maja", "Hania", "Julka", "Nina" }, M = { "Kuba", "Antek", "Franek", "Staś", "Tymek", "Igor", "Pan Józek", "Pan Marek" }, S = { "Pani Ela", "Pani Halina", "Pani Krysia" } }
 SZPITAL.INFO = ${luaStr(INFO_TEXT)}
 SZPITAL.ZASADY = ${luaStr(RULES_TEXT)}
 `;
@@ -978,7 +980,7 @@ local function nowyPacjent(ch, opcje)
   nrKarty = nrKarty + 1
   local c = CH[ch]
   local r = {
-    id = nrKarty, ch = ch, imie = opcje.imie or choice(IMIONA), aktywny = true, bledy = 0, start = time(), od = time(),
+    id = nrKarty, ch = ch, imie = opcje.imie or choice(IMIONA[D.PLEC[opcje.npcNr] or "M"]), aktywny = true, bledy = 0, start = time(), od = time(),
     temp = round(c.t1 + math.random() * (c.t2 - c.t1), 1), puls = math.random(c.p1, c.p2),
     cisn = math.random(105, 135) .. "/" .. math.random(65, 88), stan = "nowy", przybyl = false,
     gracz = opcje.gracz, npc = opcje.npc, npcNr = opcje.npcNr, sor = opcje.sor, miejsce = opcje.miejsce,
