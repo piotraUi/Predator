@@ -28,13 +28,17 @@ export interface GizmoHost {
 
 type Handle = { kind: "move" | "scale" | "rotate"; axis: 0 | 1 | 2; sign: 1 | -1 };
 
-const COLORS: [number, number, number][] = [
-  [0.95, 0.27, 0.27],
-  [0.3, 0.85, 0.3],
-  [0.3, 0.52, 1],
+type RGB = [number, number, number];
+// ciemniejsze niż mają wyglądać: Apex rozjaśnia materiał nakładki (neon)
+const COLORS: RGB[] = [
+  [0.56, 0.04, 0.07],
+  [0.05, 0.4, 0.1],
+  [0.03, 0.2, 0.66],
 ];
-const HOT: [number, number, number] = [1, 0.92, 0.3];
-const RING_SEGMENTS = 56;
+/** uchwyt pod kursorem: jaśniejszy odcień swojej osi */
+const light = (c: RGB): RGB => [c[0] + (1 - c[0]) * 0.65, c[1] + (1 - c[1]) * 0.65, c[2] + (1 - c[2]) * 0.65];
+const RING_SEGMENTS = 72;
+const KEYS = ["sx", "sy", "sz"] as const;
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -80,6 +84,24 @@ export const minPartSize = (gridStep: number) => Math.max(0.2, Math.min(gridStep
 /** rozmiar do 0.01 (bez śmieci po przecinku) */
 export const cleanSize = (v: number) => Math.round(v * 100) / 100;
 
+/**
+ * Skalowanie jak w Roblox Studio: ciągnięta ściana się przesuwa, a przeciwna stoi w miejscu.
+ * `both` (Ctrl) - rośnie na obie strony, `uniform` (Shift) - z zachowaniem proporcji.
+ * `drag` to ruch kursora na zewnątrz ciągniętej ściany; `shift` to przesunięcie środka wzdłuż osi (ze znakiem strony).
+ */
+export function scaleResult(size: [number, number, number], axis: 0 | 1 | 2, sign: 1 | -1, drag: number, step: number, both = false, uniform = false) {
+  const grow = both ? drag * 2 : drag;
+  const snapped = step > 0 ? Math.round(grow / step) * step : grow;
+  const min = minPartSize(step);
+  const next = [...size] as [number, number, number];
+  next[axis] = cleanSize(Math.max(Math.min(min, size[axis]), size[axis] + snapped));
+  if (uniform) {
+    const k = next[axis] / size[axis];
+    for (let i = 0; i < 3; i++) if (i !== axis) next[i] = cleanSize(Math.max(Math.min(min, size[i]), size[i] * k));
+  }
+  return { size: next, shift: both ? 0 : ((next[axis] - size[axis]) / 2) * sign };
+}
+
 export class StudioGizmo {
   hidden = false;
   private hover: Handle | null = null;
@@ -91,13 +113,19 @@ export class StudioGizmo {
     axis: V3;
     s0: number;
     a0: number;
-    size0: number;
+    size0: [number, number, number];
     members: { p: Part; x: number; y: number; z: number; q: number[] }[];
   } | null = null;
   private off: (() => void)[] = [];
+  /** dymek przy kursorze: wymiary, przesunięcie albo kąt podczas przeciągania */
+  private label = document.createElement("div");
 
   constructor(private o: GizmoHost) {
     const c = o.canvas;
+    this.label.className = "gizmo-label";
+    this.label.hidden = true;
+    document.body.append(this.label);
+    this.off.push(() => this.label.remove());
     // capture: strzałka ma pierwszeństwo przed zaznaczaniem, ramką i kamerą
     c.addEventListener("pointerdown", this.onDown, true);
     c.addEventListener("pointermove", this.onHover);
@@ -155,6 +183,13 @@ export class StudioGizmo {
       [m[2], m[5], m[8]],
     ];
   }
+  /** odległość uchwytu od środka: tuż za ścianką klocka (jak w Roblox Studio) */
+  private reach(p: Part, axis: number, L: number, kind: "move" | "scale") {
+    return p[KEYS[axis]] / 2 + L * (kind === "scale" ? 0.2 : 0.12);
+  }
+  private ringRadius(p: Part, L: number) {
+    return Math.min(L * 2.6, Math.max(L * 0.9, Math.hypot(p.sx, p.sy, p.sz) * 0.55));
+  }
   private ringPoint(center: V3, axes: V3[], axis: number, r: number, k: number): V3 {
     const e1 = axes[(axis + 1) % 3], e2 = axes[(axis + 2) % 3];
     const a = (k / RING_SEGMENTS) * Math.PI * 2;
@@ -182,7 +217,7 @@ export class StudioGizmo {
     const c0 = proj(center);
     for (let i = 0; i < 3; i++) {
       if (g.tool === "rotate") {
-        const r = L * 0.85;
+        const r = this.ringRadius(g.p, L);
         let prev = proj(this.ringPoint(center, axes, i, r, 0));
         for (let k = 1; k <= RING_SEGMENTS; k++) {
           const cur = proj(this.ringPoint(center, axes, i, r, k));
@@ -193,12 +228,12 @@ export class StudioGizmo {
           prev = cur;
         }
       } else {
-        for (const sign of g.tool === "scale" ? ([1, -1] as const) : ([1] as const)) {
-          const end = proj(add(center, axes[i], sign * L));
+        for (const sign of [1, -1] as const) {
+          const base = this.reach(g.p, i, L, g.tool);
+          const end = proj(add(center, axes[i], sign * (base + (g.tool === "move" ? L * 0.62 : 0))));
           if (end.z <= 0 || c0.z <= 0) continue;
-          const start = g.tool === "move" ? proj(add(center, axes[i], sign * L * 0.12)) : c0;
-          // dla skalowania liczy się sam kwadracik na końcu (promień trafienia większy)
-          const d = g.tool === "scale" ? Math.max(0, Math.hypot(end.x - px, end.y - py) - 6) : segDist(start, end);
+          // dla skalowania liczy się sama kulka (promień trafienia większy)
+          const d = g.tool === "scale" ? Math.max(0, Math.hypot(end.x - px, end.y - py) - 8) : segDist(proj(add(center, axes[i], sign * base)), end);
           if (d < bestD) (bestD = d), (best = { kind: g.tool, axis: i as 0 | 1 | 2, sign });
         }
       }
@@ -214,7 +249,7 @@ export class StudioGizmo {
     const center: V3 = [p.x, p.y, p.z];
     const L = this.unit(center);
     const axes = this.axes(p, kind);
-    const pt = kind === "rotate" ? this.ringPoint(center, axes, axis, L * 0.85, k) : add(center, axes[axis], sign * L * (kind === "move" ? 0.7 : 1));
+    const pt = kind === "rotate" ? this.ringPoint(center, axes, axis, this.ringRadius(p, L), k) : add(center, axes[axis], sign * (this.reach(p, axis, L, kind) + (kind === "move" ? L * 0.45 : 0)));
     const r = projectPoint(v.eye, v.target, v.fov, v.w, v.h, pt);
     return r.z > 0 ? { x: r.x, y: r.y } : null;
   }
@@ -227,41 +262,50 @@ export class StudioGizmo {
     const L = this.unit(center);
     const axes = this.axes(g.p, g.tool);
     const act = this.drag?.h ?? this.hover;
-    const th = L * 0.03;
-    const box = (rot: number[], pos: V3, size: V3, col: [number, number, number]) => rend.drawOverlayBox("box", rot, pos, size, col);
+    const th = L * 0.032;
     for (let i = 0; i < 3; i++) {
       const ax = axes[i];
       const u = axes[(i + 1) % 3], w = axes[(i + 2) % 3];
       if (g.tool === "rotate") {
         const hot = act?.kind === "rotate" && act.axis === i;
-        const col = hot ? HOT : COLORS[i];
-        const r = L * 0.85;
-        const seg = ((Math.PI * 2 * r) / RING_SEGMENTS) * 1.15;
+        const col = hot ? light(COLORS[i]) : COLORS[i];
+        const r = this.ringRadius(g.p, L);
+        const seg = ((Math.PI * 2 * r) / RING_SEGMENTS) * 1.12;
+        const t = th * (hot ? 1.8 : 1.1);
         for (let k = 0; k < RING_SEGMENTS; k++) {
           const a = ((k + 0.5) / RING_SEGMENTS) * Math.PI * 2;
           const radial = add(scale(u, Math.cos(a)), w, Math.sin(a));
           const tangent = add(scale(u, -Math.sin(a)), w, Math.cos(a));
-          const pos = add(center, radial, r);
-          rend.drawOverlayBox("box", basisRot(tangent, radial, ax), pos, [seg, th * (hot ? 1.6 : 1.2), th * (hot ? 1.6 : 1.2)], col);
+          rend.drawOverlayBox("box", basisRot(tangent, radial, ax), add(center, radial, r), [seg, t, t], col);
         }
+        // gałki na obręczy - widać, za co złapać
+        const knob = L * (hot ? 0.13 : 0.1);
+        for (let k = 0; k < 4; k++) rend.drawOverlayBox("sphere", [1, 0, 0, 0, 1, 0, 0, 0, 1], this.ringPoint(center, axes, i, r, (k * RING_SEGMENTS) / 4), [knob, knob, knob], col);
         continue;
       }
-      for (const sign of g.tool === "scale" ? [1, -1] : [1]) {
+      for (const sign of [1, -1]) {
         const hot = act?.kind === g.tool && act.axis === i && act.sign === sign;
-        const col = hot ? HOT : COLORS[i];
+        const col = hot ? light(COLORS[i]) : COLORS[i];
         const dir = scale(ax, sign);
         const rot = basisRot(u, dir, w);
+        const base = this.reach(g.p, i, L, g.tool);
+        const half = g.p[KEYS[i]] / 2;
         if (g.tool === "move") {
-          box(rot, add(center, dir, L * 0.5), [th * (hot ? 1.7 : 1.3), L * 0.8, th * (hot ? 1.7 : 1.3)], col);
-          rend.drawOverlayBox("cylinder", rot, add(center, dir, L * 0.93), [L * 0.13, L * 0.2, L * 0.13], col);
+          const t = th * (hot ? 1.9 : 1.2);
+          rend.drawOverlayBox("cylinder", rot, add(center, dir, base + L * 0.2), [t, L * 0.4, t], col);
+          // grot ze schodkowych walców = stożek
+          const wide = L * (hot ? 0.21 : 0.17), slices = 7, tip = L * 0.28;
+          for (let k = 0; k < slices; k++) {
+            const d = wide * (1 - k / slices);
+            rend.drawOverlayBox("cylinder", rot, add(center, dir, base + L * 0.4 + (tip * (k + 0.5)) / slices), [d, (tip / slices) * 1.05, d], col);
+          }
         } else {
-          box(rot, add(center, dir, L * 0.5), [th * 0.7, L, th * 0.7], col);
-          box(rot, add(center, dir, L), [L * 0.14, L * 0.14, L * 0.14], col);
+          const ball = L * (hot ? 0.22 : 0.17);
+          rend.drawOverlayBox("cylinder", rot, add(center, dir, (half + base) / 2), [th * 0.8, base - half, th * 0.8], col);
+          rend.drawOverlayBox("sphere", rot, add(center, dir, base), [ball, ball, ball], col);
         }
       }
     }
-    // mała kulka w środku - pokazuje, gdzie jest zaznaczony klocek
-    rend.drawOverlayBox("sphere", [1, 0, 0, 0, 1, 0, 0, 0, 1], center, [L * 0.09, L * 0.09, L * 0.09], [1, 1, 1]);
   }
 
   // ---------- myszka i dotyk ----------
@@ -333,7 +377,7 @@ export class StudioGizmo {
       axis,
       s0,
       a0,
-      size0: [g.p.sx, g.p.sy, g.p.sz][h.axis],
+      size0: [g.p.sx, g.p.sy, g.p.sz],
       members: this.o.members().map((m) => ({ p: m, x: m.x, y: m.y, z: m.z, q: partRot(m) })),
     };
     this.hover = h;
@@ -360,6 +404,7 @@ export class StudioGizmo {
       const delta = step > 0 ? Math.round((s - d.s0) / step) * step : s - d.s0;
       if (!delta && !d.started) return;
       change();
+      this.showLabel(e, (delta > 0 ? "+" : "") + cleanSize(delta));
       for (const m of d.members) {
         m.p.x = round3(m.x + d.axis[0] * delta);
         m.p.y = round3(m.y + d.axis[1] * delta);
@@ -369,14 +414,15 @@ export class StudioGizmo {
     } else if (d.h.kind === "scale") {
       const s = this.axisParam(ray, d.center, d.axis);
       if (s === null) return;
-      // klocek rośnie na obie strony; krok siatki, nigdy cieńszy niż minimum
-      const grow = (s - d.s0) * d.h.sign * 2;
-      const snapped = step > 0 ? Math.round(grow / step) * step : grow;
-      const size = cleanSize(Math.max(minPartSize(step), d.size0 + snapped));
-      const key = (["sx", "sy", "sz"] as const)[d.h.axis];
-      if (size === sel[key] && !d.started) return;
+      const r = scaleResult(d.size0, d.h.axis, d.h.sign, (s - d.s0) * d.h.sign, step, e.ctrlKey || e.metaKey, e.shiftKey);
+      const same = KEYS.every((key, i) => r.size[i] === sel[key]);
+      if (same && !d.started) return;
       change();
-      sel[key] = size;
+      KEYS.forEach((key, i) => (sel[key] = r.size[i]));
+      sel.x = round3(d.center[0] + d.axis[0] * r.shift);
+      sel.y = round3(d.center[1] + d.axis[1] * r.shift);
+      sel.z = round3(d.center[2] + d.axis[2] * r.shift);
+      this.showLabel(e, r.size.join(" × "));
       touched.push(sel);
     } else {
       const axes = this.axes(sel, "rotate");
@@ -388,6 +434,7 @@ export class StudioGizmo {
       if (rs > 0) da = Math.round(da / rs) * rs;
       if (!da && !d.started) return;
       change();
+      this.showLabel(e, Math.round((da * 180) / Math.PI) + "°");
       const dq = axisRot(d.h.axis, da);
       const pivot = d.center;
       for (const m of d.members) {
@@ -402,10 +449,18 @@ export class StudioGizmo {
     for (const t of touched) this.o.apply(t);
   };
 
+  private showLabel(e: PointerEvent, text: string) {
+    this.label.textContent = text;
+    this.label.style.left = e.clientX + 18 + "px";
+    this.label.style.top = e.clientY + 18 + "px";
+    this.label.hidden = false;
+  }
+
   private onUp = (e: PointerEvent) => {
     const d = this.drag;
     if (!d || e.pointerId !== d.pid) return;
     this.drag = null;
+    this.label.hidden = true;
     try {
       this.o.canvas.releasePointerCapture(e.pointerId);
     } catch {

@@ -204,3 +204,7 @@ html[data-studio-theme] .script-top b { display: inline-flex; align-items: cente
   /* podpowiedź pod paskiem stanu, żeby się nie nakładały */
   html[data-studio-theme] .studio-hint { top: 56px; }
 }
+
+/* dymek przy kursorze podczas przesuwania, skalowania i obracania klocka */
+.gizmo-label { position: fixed; z-index: 60; pointer-events: none; padding: 4px 10px; border-radius: 8px; background: #111317e8; border: 1px solid #ffffff2e; color: #fff; font: 600 13px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 4px 14px #0006; }
+.gizmo-label[hidden] { display: none; }

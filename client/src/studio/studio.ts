@@ -477,7 +477,7 @@ export function studioScreen(
         ? !selected
           ? [["Stuknij klocek albo ", h("b", null, ic("plus")), " dodaj model"], ["1 palec: obrót"], ["2 palce: przesuń i zoom"]]
           : tool === "scale"
-            ? [["Ciągnij kwadraciki, żeby zmienić rozmiar"]]
+            ? [["Ciągnij kulki, żeby zmienić rozmiar"]]
             : tool === "move"
               ? [["Ciągnij kolorowe strzałki"]]
               : [["Wybrano: ", h("b", null, selected.name)]]
@@ -493,7 +493,7 @@ export function studioScreen(
         : tool === "move"
           ? [[multi.length > 1 ? `Zaznaczono ${multi.length} - ciągnij strzałki, przesuwają się wszystkie` : selected.group ? "Model - ciągnij strzałki, przesuwa się cały" : "Ciągnij kolorowe strzałki, żeby przesunąć"], k("R", "obróć"), k("Ctrl+D", "kopia"), k("Shift+klik", "więcej"), k("?", "skróty")]
           : tool === "scale"
-            ? [["Ciągnij kwadraciki, żeby zmienić rozmiar"], k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
+            ? [["Ciągnij kulkę - rośnie tylko w tę stronę"], k("Ctrl", "obie strony"), k("Shift", "proporcje"), k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
             : [["Wybrano: ", h("b", null, selected.name)], k("2", "przesuń"), k("3", "skaluj"), k("R", "obróć")];
       hintBar.replaceChildren(...parts.map((x) => h("span", null, ...x)));
       updateFab();
