@@ -49,6 +49,7 @@ export function exprForAnim(anim: string): FaceExpr {
     case "zombie":
       return "zombie";
     case "dead":
+    case "ragdoll":
       return "ko";
     default:
       return "neutral";

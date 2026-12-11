@@ -47,7 +47,7 @@ Lua code
 
 Tools (* required): ${LOCAL_TOOLS.map(sig).join("; ")}
 
-World: Y is up, floor top y=0, 1 unit ~ 1 stud. Player 5.2 tall, 2 wide, walks 16/s, jumps ~6 up and ~8 far. Door 4.5x7.5, room height 10. Obby gaps 3-6, platforms >= 3x3. Parts never move physically (anchored); scripts move them.
+World: Y is up, floor top y=0, 1 unit ~ 1 stud. Player 5.2 tall, 2 wide, walks 16/s, jumps ~6 up and ~8 far. Door 4.5x7.5, room height 10. Obby gaps 3-6, platforms >= 3x3. Parts are anchored unless dynamic: true; scripts move anchored parts.
 
 Lua (server, Lua 5.3): handlers registered at top level; state per player keyed by playerName(player). Functions: ${luaNames().join(", ")}.
 

@@ -5,7 +5,7 @@ description: Writing correct server-side Lua scripts for Predator 3D and 2D game
 
 # Lua in Predator
 
-Scripts are **Lua 5.3, sandboxed, run on the server**. Some Roblox-like objects exist (`workspace.Name`, `Instance.new` for parts and GUI, `StarterGui`, `PlayerGui(player)`, `Players.PlayerAdded:Connect`, `UDim2`, `Color3.fromRGB`, `Vector3`, `.Touched:Connect`), but there is **no** `game`, `GetService`, `Enum`, `TweenService` or `ColorSequence`. You only have the functions and objects in [reference-3d.md](reference-3d.md) (3D) or [../predator-2d-games/reference-lua-2d.md](../predator-2d-games/reference-lua-2d.md) (2D). **If a function is not there, it does not exist - do not invent one.** When something is impossible say so and offer the closest thing possible. (In Studio MCP you can fetch the list with `lua_api_reference`.)
+Scripts are **Lua 5.3, sandboxed, run on the server**. Roblox-style Luau works too (see "Roblox-style scripts" below); there is **no** `ColorSequence`. You only have the functions and objects in [reference-3d.md](reference-3d.md) (3D) or [../predator-2d-games/reference-lua-2d.md](../predator-2d-games/reference-lua-2d.md) (2D). **If a function is not there, it does not exist - do not invent one.** When something is impossible say so and offer the closest thing possible. (In Studio MCP you can fetch the list with `lua_api_reference`.)
 
 ## Rules of the sandbox
 
@@ -99,6 +99,18 @@ end)
 
 **Randomness** - `math.random`, `choice(list)`, `shuffle(list)`.
 
+## Roblox-style scripts work too
+
+You may write Luau like in Roblox: `+=`, `continue`, type annotations, `` `text {x}` ``, `game:GetService` (Players, ReplicatedStorage, TweenService, RunService, Debris, UserInputService), `Enum`, `task.wait/spawn/delay`, `Vector3`, `CFrame` (position and horizontal rotation), `Color3`, `BrickColor`, `Instance.new` (Part, GUI, Folder, IntValue, StringValue, BoolValue, RemoteEvent, BindableEvent, ClickDetector, ProximityPrompt), `leaderstats` (the first value is the score), `Humanoid` (Health, WalkSpeed, JumpPower, TakeDamage, Died), `Touched` + `GetPlayerFromCharacter(hit.Parent)`. `script.Parent` is the part set on the script (`parent`).
+
+Also: `workspace:Raycast(origin, direction, RaycastParams)`, `PathfindingService:CreatePath()` + `ComputeAsync` / `GetWaypoints`, `Humanoid:MoveTo` on NPC parts, `DataStoreService:GetDataStore(name)` (put `player.UserId` in the key for per-player data), `part.Orientation` / `CFrame.Angles` on all three axes.
+
+Physics works like in Roblox, but parts are anchored unless you say otherwise: set `part.Anchored = false` (or tick physics in Studio) and it falls, tumbles, stacks and can be pushed (no limit, but hundreds moving at once make the server work harder). `AssemblyLinearVelocity` / `Velocity`, `AssemblyAngularVelocity`, `ApplyImpulse`, `Mass`. Constraints: `WeldConstraint`, `HingeConstraint` (motor: `ActuatorType = Enum.ActuatorType.Motor`, `AngularVelocity`; axis is `Attachment0.Axis`, default up), `BallSocketConstraint`, `RopeConstraint` (`Length`), `SpringConstraint` (`Stiffness`, `Damping`) - connect with `Part0`/`Part1` or `Attachment0`/`Attachment1` and set `.Parent`.
+
+Union / Negate: `local door = wall:SubtractAsync({ hole })` or `a:UnionAsync({ b, c })`, then `door.Parent = workspace` and destroy the originals. `Instance.new("MeshPart")` + `MeshId = other.MeshId` copies a mesh that already exists in the game (models from Roblox asset ids cannot be downloaded - the author uploads .obj / .glb with the Studio button "Model 3D").
+
+Not available: OrderedDataStore, MarketplaceService, VehicleSeat motors, `rbxassetid://` assets.
+
 ## NPCs and bots that act like people
 
 NPCs are parts with `kind: npc` (+ a character for the look, `label` for the name above the head). `npcStep(name, x, z, speed, seconds)` walks one step on the ground and stops at walls (call it from `every(0.1, ...)`); `npcWalk(name, x, y, z, speed)` glides straight to a point.
@@ -129,7 +141,7 @@ end)
 
 ## Anti-patterns that break games
 
-1. Inventing functions (`getService`, `game.Workspace`, `Enum`) - they do not exist.
+1. Inventing functions or services that are not listed (`MarketplaceService`, `OrderedDataStore`) - they do not exist.
 2. Handlers registered inside handlers (they pile up).
 3. `wait()` at top level; infinite `while true do` loops without `wait` (freezes the server) - use `every`.
 4. Using the player object as a table key across rejoins; use `playerName(player)`.

@@ -112,6 +112,12 @@ export interface Part {
   place?: string;
   /** fizyka brył: klocek spada, toczy się i da się go popychać (kula się toczy, pudło się ślizga) */
   dynamic?: boolean;
+  /** kolizje dokładnie według siatki (Union, MeshPart) zamiast prostopadłościanu */
+  exactMesh?: boolean;
+  /** w Studio: ten klocek wycina przy łączeniu (Negate) */
+  negate?: boolean;
+  /** części, z których powstał Union (pozycje względem jego środka) */
+  union?: Part[];
   /** sprężystość odbić (0 - 1) dla klocka z fizyką */
   bounce?: number;
   /** klocek do kliknięcia (przycisk, drzwi): z bliska klikasz go albo wciskasz E; skrypt: onPartClick */
@@ -236,6 +242,8 @@ export interface WorldScript {
   place?: string;
   /** "client" = skrypt gracza: działa w przeglądarce każdego gracza (efekty, klawisze) i gada z serwerem przez zdarzenia; brak = serwer */
   side?: "client";
+  /** nazwa klocka, w którym "siedzi" skrypt - to jego script.Parent */
+  parent?: string;
 }
 
 export interface WorldData {
@@ -527,7 +535,7 @@ export type FreeEmote = "wave" | "dance" | "cheer" | "point" | "sit";
 /** emotki ze sklepu */
 export type ShopEmote = "flip" | "spin" | "clap" | "robotdance" | "floss" | "bow" | "jumpjacks" | "zombie";
 export type Emote = FreeEmote | ShopEmote;
-export type Anim = "idle" | "walk" | "jump" | "fall" | "dead" | "swim" | "tread" | "seated" | "drive" | "skate" | Emote;
+export type Anim = "idle" | "walk" | "jump" | "fall" | "dead" | "ragdoll" | "swim" | "tread" | "seated" | "drive" | "skate" | Emote;
 export const FREE_EMOTES: FreeEmote[] = ["wave", "dance", "cheer", "point", "sit"];
 export const SHOP_EMOTES: ShopEmote[] = ["flip", "spin", "clap", "robotdance", "floss", "bow", "jumpjacks", "zombie"];
 export const EMOTES: Emote[] = [...FREE_EMOTES, ...SHOP_EMOTES];

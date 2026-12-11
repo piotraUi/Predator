@@ -77,9 +77,50 @@ test("pudło nie przenika przez ścianę", () => {
   assert.ok(b.x < 18.1, `pudło zostało przed ścianą, x=${b.x}`);
 });
 
-test("limit liczby brył", () => {
+test("nie ma limitu liczby brył", () => {
   const { rw } = world([]);
-  let ok = 0;
-  for (let i = 0; i < 130; i++) if (rw.add(part({ id: "p" + i, y: 3, dynamic: true }))) ok++;
-  assert.equal(ok, 100);
+  for (let i = 0; i < 400; i++) assert.ok(rw.add(part({ id: "p" + i, x: (i % 20) * 6 - 60, z: Math.floor(i / 20) * 6 - 60, y: 3, dynamic: true })));
+  run(rw, 2);
+  assert.equal(rw.bodies.size, 400);
+});
+
+test("pudła układają się w stos", () => {
+  const boxes = [0, 1, 2].map((i) => part({ id: "s" + i, y: 3 + i * 5, dynamic: true, bounce: 0 }));
+  const { rw } = world(boxes);
+  for (const b of boxes) rw.add(b);
+  run(rw, 5);
+  boxes.forEach((b, i) => assert.ok(Math.abs(b.y - (2 + i * 4)) < 0.2, `pudło ${i} na y=${b.y}`));
+});
+
+test("deska na krawędzi przewraca się i obraca", () => {
+  const ledge = part({ id: "l", y: 2, x: -4, sx: 4, sy: 4, sz: 4 });
+  const plank = part({ id: "d", y: 4.6, x: 0, sx: 10, sy: 1, sz: 4, dynamic: true });
+  const { rw } = world([ledge, plank]);
+  rw.add(plank);
+  run(rw, 3);
+  assert.ok(Math.abs(plank.rz ?? 0) > 20, `deska przechylona, rz=${plank.rz}`);
+});
+
+test("spaw, lina i zawias trzymają klocki", () => {
+  const hook = part({ id: "h", y: 30, sx: 1, sy: 1, sz: 1 });
+  const weight = part({ id: "w", y: 25, sx: 2, sy: 2, sz: 2, dynamic: true });
+  const stuck = part({ id: "k", y: 29, x: 10, sx: 2, sy: 2, sz: 2, dynamic: true });
+  const post = part({ id: "p", y: 5, x: -20, sx: 1, sy: 10, sz: 1 });
+  const door = part({ id: "d", y: 5, x: -17, sx: 5, sy: 8, sz: 0.5, dynamic: true });
+  const wall = part({ id: "m", y: 29, x: 12, sx: 2, sy: 2, sz: 2 });
+  const { rw } = world([hook, weight, stuck, post, door, wall]);
+  rw.add(weight);
+  rw.add(stuck);
+  rw.add(door);
+  rw.joint("lina", { type: "rope", a: "h", b: "w", length: 8 });
+  rw.joint("spaw", { type: "weld", a: "m", b: "k" });
+  rw.joint("zawias", { type: "hinge", a: "p", b: "d", pa: [0.5, 0, 0], speed: 2 });
+  run(rw, 3);
+  assert.ok(Math.abs(weight.y - 22) < 0.5, `ciężar wisi na linie, y=${weight.y}`);
+  assert.ok(Math.abs(stuck.y - 29) < 0.3, `przyspawany nie spada, y=${stuck.y}`);
+  assert.ok(Math.abs(door.ry) > 20, `silnik zawiasu obraca drzwi, ry=${door.ry}`);
+  assert.ok(Math.abs(door.y - 5) < 0.5, `drzwi wiszą na zawiasie, y=${door.y}`);
+  rw.unjoint("spaw");
+  run(rw, 3);
+  assert.ok(stuck.y < 3, `po usunięciu spawu spada, y=${stuck.y}`);
 });

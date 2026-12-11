@@ -18,6 +18,8 @@ function setup(modules: Record<string, string> = {}) {
   const parts: PartHost = partHost({
     parts: world,
     change: (p, props) => void Object.assign(p, props),
+    meshes: {},
+    addMesh: () => {},
     clean: (props) => props as Partial<Part>,
     add: (p) => void world.set(p.id, p),
     remove: (p) => void world.delete(p.id),

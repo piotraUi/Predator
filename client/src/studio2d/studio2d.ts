@@ -1,6 +1,7 @@
 // Predator Studio 2D: poziomy, obiekty (obrazki, animacje, kafelki, napisy, światła, strefy),
 // stawianie i przesuwanie na planszy, zachowania bez kodu, postacie, dźwięki, skrypty Lua,
 // test bez serwera i zapis na serwer albo do pliku .pgame. Działa też na telefonie.
+import { onServerBreak } from "../ui/downScreen.ts";
 import type { IconName } from "../ui/icons.ts";
 import { ic } from "../studio/glyphs.ts";
 import { fileNameFor, GAME_EXT, makeGameFile, parseGameFile, type GameMeta } from "../../../shared/gamefile.ts";
@@ -233,6 +234,9 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         return undefined;
       }
     }
+    // aktualizacja serwera: gra z serwera zapisuje się sama, zanim serwer się wyłączy
+    if (src.online) cleanups.push(onServerBreak(async () => !dirty || (await save(true))));
+
     async function save(quiet = false) {
       try {
         await src.save(meta, data, src.published, src.online ? captureThumbnail() : undefined);

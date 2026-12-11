@@ -1,255 +1,505 @@
-// Fizyka brył (Apex i Babylon - liczona na serwerze): klocki z polem `dynamic` spadają, odbijają się, toczą (kule)
-// i ślizgają (pudła), a gracze mogą je popychać. Kolizje ze światem to kule próbkujące wokół bryły + te same funkcje
-// odległości co dla gracza (sdf klocków i teren). Pudła zostają "stojące" (obraca się tylko w poziomie).
-import { surfaceNormal, sdf, terrainContact, type CollisionWorld } from "./physics.ts";
+// Fizyka brył jak w Robloxie (silnik Rapier, liczona na serwerze): klocki z polem `dynamic` spadają, przewracają się,
+// układają w stosy, toczą i dają się popychać; łączą je spawy, zawiasy, przeguby, liny i sprężyny.
+// Klocki nieruchome stają się kolizjami dopiero, gdy coś ruchomego jest w pobliżu.
+import RAPIER from "@dimforge/rapier3d-compat";
+import { rotationMatrix, terrainContact, voxelBoxes, type Box, type CollisionWorld } from "./physics.ts";
 import type { Part } from "./types.ts";
 
-export const MAX_RIGID = 100;
+await RAPIER.init();
+
 const SUBSTEP = 1 / 60;
-const SLEEP_SPEED = 0.15;
-const SLEEP_TIME = 0.6;
+const PLAYER_H = 5.2;
+/** trochę więcej niż promień gracza, żeby samo dotknięcie popychało (klient zatrzymuje gracza na powierzchni) */
+const PUSH_R = 1.15;
+const DENSITY: Record<string, number> = { plastic: 0.7, metal: 7.8, glass: 2.4, neon: 0.7 };
 
 export interface RigidBody {
   id: string;
   part: Part;
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
-  /** próbki kolizji: przesunięcia w układzie bryły (przed obrotem w poziomie) i promień */
-  samples: [number, number, number][];
-  r: number;
-  /** promień obwiedni w poziomie (kolizje bryła-bryła i z graczem) */
-  reach: number;
-  roll: boolean;
-  bounce: number;
   sleeping: boolean;
-  still: number;
-  /** pozycja ostatnio wysłana do klientów */
+  /** pozycja i obrót ostatnio wysłane do klientów */
   sx: number; sy: number; sz: number;
+  rot: [number, number, number];
+  home: [number, number, number];
+  handle: RAPIER.RigidBody;
 }
 
 export interface PushSource {
+  id?: string;
   x: number; y: number; z: number;
   /** prędkość pozioma gracza (jednostki / s) */
   vx: number; vz: number;
 }
 
-const PLAYER_R = 0.9;
-const PLAYER_H = 5.2;
+export type JointType = "weld" | "hinge" | "ball" | "rope" | "spring";
 
-function samplesFor(p: Part): { samples: [number, number, number][]; r: number; reach: number; roll: boolean } {
-  if (p.shape === "sphere") {
-    const r = Math.min(p.sx, p.sy, p.sz) / 2;
-    return { samples: [[0, 0, 0]], r, reach: Math.max(p.sx, p.sz) / 2, roll: true };
-  }
-  // pudło / walec / klin: kule o promieniu połowy najmniejszego wymiaru ułożone w siatkę
-  const r = Math.max(0.2, Math.min(p.sx, p.sy, p.sz) / 2);
-  const axis = (size: number): number[] => {
-    const span = Math.max(0, size / 2 - r);
-    const n = Math.min(4, Math.max(1, Math.ceil(size / (r * 1.6))));
-    return n === 1 ? [0] : Array.from({ length: n }, (_, i) => -span + (2 * span * i) / (n - 1));
+export interface JointSpec {
+  type: JointType;
+  /** id klocków */
+  a: string;
+  b: string;
+  /** punkty zaczepienia w układzie klocka (domyślnie środek; zawias i przegub: pomiędzy klockami) */
+  pa?: [number, number, number];
+  pb?: [number, number, number];
+  /** oś zawiasu w układzie klocka A */
+  axis?: [number, number, number];
+  /** lina: największa długość; sprężyna: długość spoczynkowa */
+  length?: number;
+  stiffness?: number;
+  damping?: number;
+  /** silnik zawiasu (radiany / s) */
+  speed?: number;
+}
+
+type V3 = { x: number; y: number; z: number };
+type Quat = { x: number; y: number; z: number; w: number };
+
+const rad = Math.PI / 180;
+
+function mul(a: Quat, b: Quat): Quat {
+  return {
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
   };
-  const out: [number, number, number][] = [];
-  for (const x of axis(p.sx)) for (const y of axis(p.sy)) for (const z of axis(p.sz)) out.push([x, y, z]);
-  return { samples: out, r, reach: Math.hypot(p.sx, p.sz) / 2, roll: false };
+}
+const conj = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
+function turn(q: Quat, v: V3): V3 {
+  const r = mul(mul(q, { ...v, w: 0 }), conj(q));
+  return { x: r.x, y: r.y, z: r.z };
+}
+
+/** kąty klocka (kolejność jak w rotationMatrix: Ry * Rx * Rz) -> kwaternion */
+function quatOf(p: Part): Quat {
+  const half = (deg: number) => [Math.sin((deg * rad) / 2), Math.cos((deg * rad) / 2)] as const;
+  const [sx, cx] = half(p.rx ?? 0), [sy, cy] = half(p.ry), [sz, cz] = half(p.rz ?? 0);
+  return mul(mul({ x: 0, y: sy, z: 0, w: cy }, { x: sx, y: 0, z: 0, w: cx }), { x: 0, y: 0, z: sz, w: cz });
+}
+
+/** kwaternion -> kąty klocka w stopniach */
+export function anglesOf(q: Quat): [number, number, number] {
+  const { x, y, z, w } = q;
+  const m12 = 2 * (y * z - x * w);
+  const round = (r: number) => Math.round((r / rad) * 10) / 10 || 0;
+  if (Math.abs(m12) > 0.9999) {
+    return [round(-Math.sign(m12) * (Math.PI / 2)), round(Math.atan2(-2 * (x * z - y * w), 1 - 2 * (y * y + z * z))), 0];
+  }
+  return [
+    round(Math.asin(-m12)),
+    round(Math.atan2(2 * (x * z + y * w), 1 - 2 * (x * x + y * y))),
+    round(Math.atan2(2 * (x * y + z * w), 1 - 2 * (x * x + z * z))),
+  ];
+}
+
+/** wierzchołki klina / klina narożnego w układzie klocka (jak w sdf z physics.ts) */
+function wedgePoints(hx: number, hy: number, hz: number, corner: boolean): Float32Array {
+  const bottom = [-hx, -hy, -hz, hx, -hy, -hz, -hx, -hy, hz, hx, -hy, hz];
+  const top = corner ? [hx, hy, hz] : [-hx, hy, hz, hx, hy, hz];
+  return new Float32Array([...bottom, ...top]);
+}
+
+function colliderFor(shape: Part["shape"], hx: number, hy: number, hz: number): RAPIER.ColliderDesc {
+  const thin = (v: number) => Math.max(0.02, v);
+  [hx, hy, hz] = [thin(hx), thin(hy), thin(hz)];
+  if (shape === "sphere") return RAPIER.ColliderDesc.ball(Math.min(hx, hy, hz));
+  if (shape === "cylinder") return RAPIER.ColliderDesc.cylinder(hy, Math.min(hx, hz));
+  if (shape === "wedge" || shape === "cornerwedge") {
+    const hull = RAPIER.ColliderDesc.convexHull(wedgePoints(hx, hy, hz, shape === "cornerwedge"));
+    if (hull) return hull;
+  }
+  return RAPIER.ColliderDesc.cuboid(hx, hy, hz);
+}
+
+interface Joint {
+  spec: JointSpec;
+  joint: RAPIER.ImpulseJoint | null;
+  /** ciała-kotwice dla nieruchomych końców */
+  anchors: RAPIER.RigidBody[];
 }
 
 export class RigidWorld {
   readonly bodies = new Map<string, RigidBody>();
+  private joints = new Map<string, Joint>();
+  private engine: RAPIER.World | null = null;
+  private statics = new Map<string, { box: Box | null; collider: RAPIER.Collider }>();
+  private players = new Map<string, RAPIER.RigidBody>();
 
   constructor(private world: CollisionWorld, public gravity: number) {}
 
-  add(part: Part): RigidBody | null {
-    if (this.bodies.size >= MAX_RIGID) return null;
-    const s = samplesFor(part);
+  private rapier(): RAPIER.World {
+    if (!this.engine) {
+      this.engine = new RAPIER.World({ x: 0, y: -this.gravity, z: 0 });
+      this.engine.integrationParameters.lengthUnit = 2;
+    }
+    return this.engine;
+  }
+
+  add(part: Part): RigidBody {
+    const old = this.bodies.get(part.id);
+    if (old) return old;
+    // ten klocek mógł być do tej pory nieruchomą kolizją
+    this.dropStatic(part.id);
+    const handle = this.rapier().createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(part.x, part.y, part.z)
+        .setRotation(quatOf(part))
+        .setAngularDamping(part.shape === "sphere" ? 0.6 : 0.2)
+        .setLinearDamping(0.05)
+        .setCcdEnabled(true),
+    );
     const b: RigidBody = {
-      id: part.id, part, x: part.x, y: part.y, z: part.z, vx: 0, vy: 0, vz: 0, ...s,
-      bounce: part.bounce ?? 0.3, sleeping: false, still: 0, sx: part.x, sy: part.y, sz: part.z,
+      id: part.id, part, x: part.x, y: part.y, z: part.z, vx: 0, vy: 0, vz: 0, sleeping: false,
+      sx: part.x, sy: part.y, sz: part.z, rot: [part.rx ?? 0, part.ry, part.rz ?? 0], home: [part.x, part.y, part.z], handle,
     };
     this.bodies.set(part.id, b);
+    this.shape(b);
+    this.relink(part.id);
     return b;
   }
 
+  private shape(b: RigidBody) {
+    const engine = this.rapier();
+    while (b.handle.numColliders() > 0) engine.removeCollider(b.handle.collider(0), false);
+    const p = b.part;
+    // ruchoma siatka koliduje swoją otoczką wypukłą (bez dziur)
+    const tris = this.world.get(b.id)?.tris;
+    const hull = tris && RAPIER.ColliderDesc.convexHull(tris.slice());
+    const desc = (hull || colliderFor(p.shape, p.sx / 2, p.sy / 2, p.sz / 2))
+      .setRestitution(p.bounce ?? 0.3)
+      .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max)
+      .setFriction(0.5)
+      .setDensity(DENSITY[p.material ?? "plastic"] ?? 0.7);
+    if (!p.collide) desc.setSensor(true);
+    engine.createCollider(desc, b.handle);
+  }
+
   remove(id: string) {
-    this.bodies.delete(id);
+    const b = this.bodies.get(id);
+    for (const [key, j] of this.joints) if (j.spec.a === id || j.spec.b === id) (this.unlink(j), b || this.joints.delete(key));
+    if (b) {
+      this.bodies.delete(id);
+      this.engine?.removeRigidBody(b.handle);
+      this.relink(id);
+    }
+    const gone = this.statics.get(id)?.box;
+    this.dropStatic(id);
+    if (gone) this.wakeNear(gone);
+    if (b) this.wakeNear({ minX: b.x - b.part.sx, maxX: b.x + b.part.sx, minY: b.y - b.part.sy, maxY: b.y + b.part.sy, minZ: b.z - b.part.sz, maxZ: b.z + b.part.sz });
+  }
+
+  private wakeNear(box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }) {
+    for (const b of this.bodies.values()) {
+      const r = Math.hypot(b.part.sx, b.part.sy, b.part.sz) / 2 + 1;
+      if (b.x + r > box.minX && b.x - r < box.maxX && b.y + r > box.minY && b.y - r < box.maxY && b.z + r > box.minZ && b.z - r < box.maxZ) this.wake(b.id);
+    }
   }
 
   wake(id: string) {
     const b = this.bodies.get(id);
     if (b) {
       b.sleeping = false;
-      b.still = 0;
+      b.handle.wakeUp();
     }
   }
 
-  /** nagła zmiana (skrypt przesunął klocek albo go popchnął) */
+  private wakeAll() {
+    for (const id of this.bodies.keys()) this.wake(id);
+  }
+
+  /** nagła zmiana (skrypt popchnął klocek): dodaje prędkość */
   push(id: string, vx: number, vy: number, vz: number) {
     const b = this.bodies.get(id);
     if (!b) return;
-    b.vx += vx; b.vy += vy; b.vz += vz;
-    this.wake(id);
+    const v = b.handle.linvel();
+    this.setVelocity(id, v.x + vx, v.y + vy, v.z + vz);
+  }
+
+  setVelocity(id: string, vx: number, vy: number, vz: number) {
+    const b = this.bodies.get(id);
+    if (!b) return;
+    b.handle.setLinvel({ x: vx, y: vy, z: vz }, true);
+    b.vx = vx; b.vy = vy; b.vz = vz;
+    b.sleeping = false;
+  }
+
+  setSpin(id: string, x: number, y: number, z: number) {
+    this.bodies.get(id)?.handle.setAngvel({ x, y, z }, true);
+  }
+
+  /** popchnięcie z uwzględnieniem masy (part:ApplyImpulse) */
+  impulse(id: string, x: number, y: number, z: number) {
+    const b = this.bodies.get(id);
+    if (!b) return;
+    b.handle.applyImpulse({ x, y, z }, true);
+    const v = b.handle.linvel();
+    b.vx = v.x; b.vy = v.y; b.vz = v.z;
+    b.sleeping = false;
+  }
+
+  mass(id: string) {
+    return this.bodies.get(id)?.handle.mass() ?? 0;
   }
 
   teleport(id: string, x: number, y: number, z: number) {
     const b = this.bodies.get(id);
     if (!b) return;
     b.x = x; b.y = y; b.z = z; b.vx = b.vy = b.vz = 0;
+    b.sx = x; b.sy = y; b.sz = z;
+    b.handle.setTranslation({ x, y, z }, true);
+    b.handle.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    b.handle.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    b.sleeping = false;
+  }
+
+  /** skrypt zmienił obrót, rozmiar albo materiał klocka */
+  reshape(id: string) {
+    const b = this.bodies.get(id);
+    if (!b) return;
+    b.handle.setRotation(quatOf(b.part), true);
+    b.rot = [b.part.rx ?? 0, b.part.ry, b.part.rz ?? 0];
+    this.shape(b);
     this.wake(id);
   }
 
+  // ---------- złącza ----------
+
+  joint(key: string, spec: JointSpec) {
+    this.unjoint(key);
+    const j: Joint = { spec: { ...spec }, joint: null, anchors: [] };
+    this.joints.set(key, j);
+    this.link(j);
+  }
+
+  unjoint(key: string) {
+    const j = this.joints.get(key);
+    if (!j) return;
+    this.unlink(j);
+    this.joints.delete(key);
+    this.wakeAll();
+  }
+
+  motor(key: string, speed: number) {
+    const j = this.joints.get(key);
+    if (!j) return;
+    j.spec.speed = speed;
+    if (j.joint && j.spec.type === "hinge") (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(speed, 10);
+    this.wake(j.spec.a);
+    this.wake(j.spec.b);
+  }
+
+  private relink(id: string) {
+    for (const j of this.joints.values()) {
+      if (j.spec.a !== id && j.spec.b !== id) continue;
+      this.unlink(j);
+      this.link(j);
+    }
+  }
+
+  private unlink(j: Joint) {
+    // usunięcie ciała w Rapierze usuwa też jego złącza
+    if (j.joint && this.engine && this.engine.impulseJoints.contains(j.joint.handle)) this.engine.removeImpulseJoint(j.joint, true);
+    for (const a of j.anchors) this.engine?.removeRigidBody(a);
+    j.joint = null;
+    j.anchors = [];
+  }
+
+  private link(j: Joint) {
+    const { spec } = j;
+    // co najmniej jeden koniec musi się ruszać
+    if (!this.bodies.has(spec.a) && !this.bodies.has(spec.b)) return;
+    const end = (id: string) => {
+      const body = this.bodies.get(id)?.handle;
+      if (body) return body;
+      const part = this.world.get(id)?.part;
+      if (!part) return null;
+      const anchor = this.rapier().createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(part.x, part.y, part.z).setRotation(quatOf(part)));
+      // kolizja nieruchomego końca jest na kotwicy: złącze wyłącza wtedy zderzenia między tą parą
+      if (part.collide) this.rapier().createCollider(colliderFor(part.shape, part.sx / 2, part.sy / 2, part.sz / 2).setFriction(0.5), anchor);
+      this.dropStatic(id);
+      j.anchors.push(anchor);
+      return anchor;
+    };
+    const a = end(spec.a), b = end(spec.b);
+    if (!a || !b) return this.unlink(j);
+    const pa = a.translation(), pb = b.translation(), qa = a.rotation(), qb = b.rotation();
+    const middle = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2, z: (pa.z + pb.z) / 2 };
+    const local = (p: V3, q: Quat, at: V3) => turn(conj(q), { x: at.x - p.x, y: at.y - p.y, z: at.z - p.z });
+    const point = (own: [number, number, number] | undefined, fallback: V3) => (own ? { x: own[0], y: own[1], z: own[2] } : fallback);
+    const zero = { x: 0, y: 0, z: 0 };
+    let data: RAPIER.JointData;
+    if (spec.type === "weld") {
+      // zostają w takim położeniu względem siebie, w jakim są teraz
+      data = RAPIER.JointData.fixed(local(pa, qa, pb), mul(conj(qa), qb), zero, { x: 0, y: 0, z: 0, w: 1 });
+    } else if (spec.type === "rope" || spec.type === "spring") {
+      const length = spec.length ?? Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
+      data = spec.type === "rope"
+        ? RAPIER.JointData.rope(length, point(spec.pa, zero), point(spec.pb, zero))
+        : RAPIER.JointData.spring(length, spec.stiffness ?? 100, spec.damping ?? 5, point(spec.pa, zero), point(spec.pb, zero));
+    } else {
+      const at = point(spec.pa, local(pa, qa, middle));
+      const world = turn(qa, at);
+      const other = point(spec.pb, local(pb, qb, { x: pa.x + world.x, y: pa.y + world.y, z: pa.z + world.z }));
+      const axis = point(spec.axis, { x: 0, y: 1, z: 0 });
+      data = spec.type === "hinge" ? RAPIER.JointData.revolute(at, other, axis) : RAPIER.JointData.spherical(at, other);
+    }
+    j.joint = this.rapier().createImpulseJoint(data, a, b, true);
+    j.joint.setContactsEnabled(false);
+    if (spec.type === "hinge" && spec.speed) (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(spec.speed, 10);
+  }
+
+  // ---------- krok ----------
+
   /** jeden krok symulacji; zwraca bryły, które się ruszyły (do wysłania klientom) */
   step(dt: number, pushers: PushSource[] = []): RigidBody[] {
+    if (!this.engine || this.bodies.size === 0) return [];
+    const engine = this.engine;
+    engine.gravity = { x: 0, y: -this.gravity, z: 0 };
     const n = Math.max(1, Math.ceil(dt / SUBSTEP));
-    const h = dt / n;
-    for (let i = 0; i < n; i++) this.sub(h, pushers);
+    engine.timestep = dt / n;
+    this.syncStatics(dt);
+    this.syncPlayers(pushers);
+    for (let i = 0; i < n; i++) {
+      for (const [key, body] of this.players) {
+        const p = pushers.find((q, index) => (q.id ?? String(index)) === key)!;
+        // płynnie w stronę nowej pozycji gracza
+        const at = body.translation(), k = 1 / (n - i);
+        body.setNextKinematicTranslation({ x: at.x + (p.x - at.x) * k, y: at.y + (p.y + PLAYER_H / 2 + 0.2 - at.y) * k, z: at.z + (p.z - at.z) * k });
+      }
+      engine.step();
+      if (this.world.terrain) for (const b of this.bodies.values()) this.onTerrain(b);
+    }
     const moved: RigidBody[] = [];
     for (const b of this.bodies.values()) {
-      if (Math.abs(b.x - b.sx) + Math.abs(b.y - b.sy) + Math.abs(b.z - b.sz) < 0.02) continue;
+      const at = b.handle.translation(), v = b.handle.linvel();
+      b.x = at.x; b.y = at.y; b.z = at.z;
+      b.vx = v.x; b.vy = v.y; b.vz = v.z;
+      b.sleeping = b.handle.isSleeping();
+      if (b.y < -300) {
+        // spadł ze świata - wraca na pozycję początkową
+        this.teleport(b.id, b.home[0], b.home[1] + 5, b.home[2]);
+      }
+      const rot = b.sleeping ? b.rot : anglesOf(b.handle.rotation());
+      const turned = rot.some((a, i) => Math.abs(a - b.rot[i]) > 0.5);
+      if (!turned && Math.abs(b.x - b.sx) + Math.abs(b.y - b.sy) + Math.abs(b.z - b.sz) < 0.02) continue;
       b.sx = b.x; b.sy = b.y; b.sz = b.z;
-      b.part.x = b.x; b.part.y = b.y; b.part.z = b.z;
+      b.rot = rot;
+      Object.assign(b.part, { x: b.x, y: b.y, z: b.z, rx: rot[0], ry: rot[1], rz: rot[2] });
       this.world.set(b.part);
       moved.push(b);
     }
     return moved;
   }
 
-  private sub(dt: number, pushers: PushSource[]) {
-    const list = [...this.bodies.values()];
-    // gracze popychają bryły (obwiednia kapsuły vs obwiednia bryły w poziomie)
-    for (const p of pushers) {
-      for (const b of list) {
-        if (p.y > b.y + b.part.sy / 2 + 0.1 || p.y + PLAYER_H < b.y - b.part.sy / 2) continue;
-        const dx = b.x - p.x, dz = b.z - p.z;
-        const d = Math.hypot(dx, dz);
-        const min = PLAYER_R + b.reach;
-        if (d >= min) continue;
-        // gracz stoi na bryle (jego stopy nad górą) - nie popychamy
-        if (p.y >= b.y + b.part.sy / 2 - 0.3) continue;
-        const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0;
-        const push = min - d;
-        b.x += nx * push;
-        b.z += nz * push;
-        const approach = p.vx * nx + p.vz * nz;
-        if (approach > 0) {
-          // składowa prędkości wzdłuż normalnej dogania prędkość gracza
-          const along = b.vx * nx + b.vz * nz;
-          const want = approach * 1.1;
-          if (along < want) {
-            b.vx += nx * (want - along);
-            b.vz += nz * (want - along);
-          }
-        }
-        b.sleeping = false;
-        b.still = 0;
-      }
+  private dropStatic(key: string) {
+    const s = this.statics.get(key);
+    if (!s) return;
+    this.engine!.removeCollider(s.collider, false);
+    this.statics.delete(key);
+  }
+
+  /** kolizje dla nieruchomych klocków i bloków w pobliżu brył */
+  private syncStatics(dt: number) {
+    const engine = this.engine!;
+    let changed = false;
+    for (const [key, s] of this.statics) {
+      if (!s.box || this.world.get(key) === s.box) continue;
+      this.dropStatic(key);
+      this.wakeNear(s.box);
+      const now = this.world.get(key);
+      if (now) this.wakeNear(now);
     }
-    for (const b of list) {
-      if (b.sleeping) continue;
-      b.vy -= this.gravity * dt;
-      b.vy = Math.max(b.vy, -150);
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      b.z += b.vz * dt;
-      this.collide(b, dt);
-      if (b.y < -300) {
-        // spadł ze świata - wraca na pozycję początkową
-        b.x = b.part.x; b.y = b.part.y + 5; b.z = b.part.z; b.vx = b.vy = b.vz = 0;
-      }
+    const blocks = new Set<string>();
+    const jointed = new Set<string>();
+    for (const j of this.joints.values()) if (j.anchors.length) jointed.add(j.spec.a).add(j.spec.b);
+    for (const b of this.bodies.values()) {
+      if (b.handle.isSleeping() && !this.world.voxels) continue;
+      const p = b.part;
       const speed = Math.hypot(b.vx, b.vy, b.vz);
-      if (speed < SLEEP_SPEED) {
-        b.still += dt;
-        if (b.still > SLEEP_TIME) {
-          b.sleeping = true;
-          b.vx = b.vy = b.vz = 0;
-        }
-      } else b.still = 0;
-    }
-    // bryły między sobą (obwiednie)
-    for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i], c = list[j];
-        if (a.sleeping && c.sleeping) continue;
-        const dx = c.x - a.x, dz = c.z - a.z;
-        const dyMax = (a.part.sy + c.part.sy) / 2;
-        if (Math.abs(c.y - a.y) > dyMax) continue;
-        const d = Math.hypot(dx, dz);
-        const min = a.reach + c.reach;
-        if (d >= min || d < 1e-5) continue;
-        const nx = dx / d, nz = dz / d;
-        const push = (min - d) / 2;
-        a.x -= nx * push; a.z -= nz * push;
-        c.x += nx * push; c.z += nz * push;
-        const rv = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
-        if (rv < 0) {
-          const e = Math.min(a.bounce, c.bounce);
-          const j2 = (-(1 + e) * rv) / 2;
-          a.vx -= nx * j2; a.vz -= nz * j2;
-          c.vx += nx * j2; c.vz += nz * j2;
-        }
-        a.sleeping = c.sleeping = false;
-        a.still = c.still = 0;
+      const r = Math.hypot(p.sx, p.sy, p.sz) / 2 + speed * dt * 2 + 4;
+      for (const box of this.world.query(b.x - r, b.x + r, b.z - r, b.z + r)) {
+        const id = box.part.id;
+        if (!box.part.collide || this.bodies.has(id) || this.statics.has(id) || jointed.has(id)) continue;
+        if (box.minY > b.y + r || box.maxY < b.y - r) continue;
+        const mesh = box.tris && RAPIER.ColliderDesc.trimesh(box.tris.slice(), Uint32Array.from({ length: box.tris.length / 3 }, (_, i) => i));
+        const desc = (mesh || colliderFor(box.part.shape, box.hx, box.hy, box.hz))
+          .setTranslation(box.part.x, box.part.y, box.part.z)
+          .setRotation(quatOf(box.part))
+          .setFriction(0.5);
+        this.statics.set(id, { box, collider: engine.createCollider(desc) });
       }
+      if (this.world.voxels) {
+        const around = Math.min(r, 12);
+        for (const box of voxelBoxes(this.world.voxels, b.x - around, b.x + around, b.y - around, b.y + around, b.z - around, b.z + around)) {
+          const key = `#${box.part.x},${box.part.y},${box.part.z}`;
+          blocks.add(key);
+          if (this.statics.has(key)) continue;
+          const desc = RAPIER.ColliderDesc.cuboid(box.hx, box.hy, box.hz).setTranslation(box.part.x, box.part.y, box.part.z);
+          this.statics.set(key, { box: null, collider: engine.createCollider(desc) });
+        }
+      }
+    }
+    for (const [key, s] of this.statics) {
+      if (s.box || blocks.has(key)) continue;
+      this.dropStatic(key);
+      changed = true;
+    }
+    if (changed) this.wakeAll();
   }
 
-  /** kolizje próbek bryły ze światem: wypchnięcie + odbicie i tarcie */
-  private collide(b: RigidBody, dt: number) {
-    const yaw = (b.part.ry * Math.PI) / 180;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const terr = this.world.terrain;
-    let grounded = false;
-    for (let iter = 0; iter < 3; iter++) {
-      let hit = false;
-      for (const [ox, oy, oz] of b.samples) {
-        const px = b.x + ox * cy + oz * sy;
-        const py = b.y + oy;
-        const pz = b.z - ox * sy + oz * cy;
-        const r = b.r;
-        const near = this.world.query(px - r, px + r, pz - r, pz + r);
-        for (const bx of near) {
-          if (!bx.part.collide || bx.part.id === b.id || this.bodies.has(bx.part.id)) continue;
-          if (px < bx.minX - r || px > bx.maxX + r || py < bx.minY - r || py > bx.maxY + r || pz < bx.minZ - r || pz > bx.maxZ + r) continue;
-          const d = sdf(bx, px, py, pz);
-          if (d >= r) continue;
-          const [nx, ny, nz] = surfaceNormal(bx, px, py, pz);
-          this.resolve(b, nx, ny, nz, r - d);
-          if (ny > 0.6) grounded = true;
-          hit = true;
-        }
-        if (terr) {
-          const td = terrainContact(terr, px, py, pz);
-          if (td && td.d < r) {
-            this.resolve(b, td.n[0], td.n[1], td.n[2], r - td.d);
-            if (td.n[1] > 0.6) grounded = true;
-            hit = true;
-          }
-        }
+  /** gracze jako ciała sterowane z zewnątrz: popychają bryły */
+  private syncPlayers(pushers: PushSource[]) {
+    const engine = this.engine!;
+    const seen = new Set<string>();
+    pushers.forEach((p, i) => {
+      const key = p.id ?? String(i);
+      seen.add(key);
+      const at = { x: p.x, y: p.y + PLAYER_H / 2 + 0.2, z: p.z };
+      let body = this.players.get(key);
+      if (!body) {
+        body = engine.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, at.y, at.z));
+        // kapsuła zaczyna się nad stopami, żeby stojący na bryle jej nie wgniatał
+        engine.createCollider(RAPIER.ColliderDesc.capsule(PLAYER_H / 2 - PUSH_R - 0.2, PUSH_R), body);
+        this.players.set(key, body);
       }
-      if (!hit) break;
-    }
-    if (grounded) {
-      // tarcie: toczenie kuli jest łagodne, pudło hamuje szybko
-      const damp = Math.exp(-(b.roll ? 0.35 : 3.2) * dt);
-      b.vx *= damp;
-      b.vz *= damp;
-    } else {
-      const air = Math.exp(-0.05 * dt);
-      b.vx *= air;
-      b.vz *= air;
+      const now = body.translation();
+      // teleport / odrodzenie: bez rozpędzania wszystkiego po drodze
+      if (Math.hypot(now.x - at.x, now.y - at.y, now.z - at.z) > 8) body.setTranslation(at, false);
+    });
+    for (const [key, body] of this.players) {
+      if (seen.has(key)) continue;
+      engine.removeRigidBody(body);
+      this.players.delete(key);
     }
   }
 
-  private resolve(b: RigidBody, nx: number, ny: number, nz: number, pen: number) {
-    const p = Math.min(pen, 2);
-    b.x += nx * p;
-    b.y += ny * p;
-    b.z += nz * p;
-    const vn = b.vx * nx + b.vy * ny + b.vz * nz;
-    if (vn < 0) {
-      // małe prędkości = bez odbicia (żeby bryła się uspokajała)
-      const e = -vn > 4 ? b.bounce : 0;
-      b.vx -= (1 + e) * vn * nx;
-      b.vy -= (1 + e) * vn * ny;
-      b.vz -= (1 + e) * vn * nz;
-    }
+  private onTerrain(b: RigidBody) {
+    if (b.handle.isSleeping()) return;
+    const p = b.part, at = b.handle.translation();
+    const m = rotationMatrix(...anglesOf(b.handle.rotation()));
+    const ball = p.shape === "sphere";
+    const radius = ball ? Math.min(p.sx, p.sy, p.sz) / 2 : 0;
+    let worst: { pen: number; n: [number, number, number] } | null = null;
+    for (const sx of ball ? [0] : [-1, 1])
+      for (const sy of ball ? [0] : [-1, 1])
+        for (const sz of ball ? [0] : [-1, 1]) {
+          const x = (sx * p.sx) / 2, y = (sy * p.sy) / 2, z = (sz * p.sz) / 2;
+          const hit = terrainContact(this.world.terrain!, at.x + m[0] * x + m[1] * y + m[2] * z, at.y + m[3] * x + m[4] * y + m[5] * z, at.z + m[6] * x + m[7] * y + m[8] * z);
+          if (hit && hit.d < radius && (!worst || radius - hit.d > worst.pen)) worst = { pen: radius - hit.d, n: hit.n };
+        }
+    if (!worst) return;
+    const [nx, ny, nz] = worst.n;
+    const pen = Math.min(worst.pen, 2);
+    b.handle.setTranslation({ x: at.x + nx * pen, y: at.y + ny * pen, z: at.z + nz * pen }, true);
+    const v = b.handle.linvel();
+    const vn = v.x * nx + v.y * ny + v.z * nz;
+    if (vn >= 0) return;
+    const e = -vn > 4 ? (p.bounce ?? 0.3) : 0;
+    const damp = ball ? 0.995 : 0.92;
+    b.handle.setLinvel({ x: (v.x - (1 + e) * vn * nx) * damp, y: v.y - (1 + e) * vn * ny, z: (v.z - (1 + e) * vn * nz) * damp }, true);
+    const w = b.handle.angvel();
+    b.handle.setAngvel({ x: w.x * damp, y: w.y * damp, z: w.z * damp }, true);
   }
 }
-

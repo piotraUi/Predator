@@ -48,6 +48,7 @@ const LABELS: Record<string, (a: Args) => string> = {
   create_parts: (a) => `Buduję: ${len(a.parts)} klocków` + (a.model_name ? ` (${a.model_name})` : ""),
   update_parts: (a) => `Zmieniam klocki (${len(a.changes)})`,
   delete_parts: () => "Usuwam klocki",
+  union_parts: () => "Łączę klocki (Union)",
   game_settings: () => "Zmieniam ustawienia gry",
   manage_place: (a) => ({ create: "Nowe miejsce", update: "Zmieniam miejsce", delete: "Usuwam miejsce", open_in_editor: "Otwieram miejsce" })[String(a.action)] + " " + q(a.name),
   save_tool: (a) => `Narzędzie ${q(a.name)}`,

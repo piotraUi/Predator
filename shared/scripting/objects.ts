@@ -1,6 +1,7 @@
 // Obiekty w skryptach (jak w Robloxie): Instance.new, GUI jako drzewo, klocki w workspace i require.
 // Działa na serwerze (gry 3D i 2D) i w skryptach gracza (tylko GUI i require).
 import { cleanLuaValue, type LuaEngine, type LuaValue } from "./lua.ts";
+import { ROBLOX_PRELUDE } from "./roblox.ts";
 
 export const UI_CLASSES = ["ScreenGui", "Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "UIListLayout", "UICorner", "UIStroke", "UIGradient", "UIPadding", "UIScale", "UIGridLayout", "UIPageLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "CanvasGroup", "ViewportFrame"] as const;
 export const MAX_UI_NODES = 400;
@@ -82,6 +83,10 @@ export interface PartHost {
   /** true = wstaw do świata, false = wyjmij */
   setParent(id: string, inWorld: boolean): void;
   destroy(id: string): void;
+  /** Union (negate = false) albo wycięcie pozostałych z pierwszego; zwraca id nowego klocka bez rodzica */
+  csg(base: string, others: string[], negate: boolean): string;
+  /** id klocków będących w świecie */
+  list(): string[];
 }
 
 /** elementy GUI z edytora Studia (tylko serwer) */
@@ -360,6 +365,8 @@ function require(name)
   modules[name] = res
   return res
 end
+
+__rbx = { partMethods = partMethods, partMeta = partMeta, playerGet = playerGet, playerSet = playerSet, playerMethods = playerMethods, signal = signal, wrapPart = wrapPart }
 `;
 
 /** dokłada obiekty do silnika Lua; wywołać przed uruchomieniem skryptów gry */
@@ -387,6 +394,8 @@ export function installObjects(engine: LuaEngine, o: ObjectOptions) {
       __partCreate: (copyOf) => parts.create(typeof copyOf === "string" ? copyOf : undefined),
       __partSetParent: (id, inWorld) => parts.setParent(s(id), inWorld === true),
       __partDestroy: (id) => parts.destroy(s(id)),
+      __partList: () => parts.list(),
+      __csg: (base, others, negate) => parts.csg(s(base), Array.isArray(others) ? others.map(s) : [], negate === true),
     });
   const editor = o.editor;
   if (editor) {
@@ -399,5 +408,7 @@ export function installObjects(engine: LuaEngine, o: ObjectOptions) {
     engine.defineFunctions({ __edChildren: (gui, parent) => editor.children?.(s(gui), opt(parent)) ?? [] });
   }
   engine.defineModuleLoader(o.moduleSource);
+  engine.defineFunctions({ __hasModule: (name) => o.moduleSource(s(name)) !== undefined });
   engine.runScript("obiekty", PRELUDE);
+  engine.runScript("roblox", ROBLOX_PRELUDE);
 }

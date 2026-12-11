@@ -272,6 +272,9 @@ export class ApexAvatar {
 
   /** punkt nad głową do nazwy gracza */
   headPoint(): V3 {
+    // w ragdollu nick idzie za leżącą głową
+    const h = this.rag?.pieces.head.p;
+    if (h) return [h[0], h[1] + 1.4 * this.scale, h[2]];
     return [this.x, this.y + 6.1 * this.scale, this.z];
   }
 
@@ -345,7 +348,7 @@ export class ApexAvatar {
 
   update(dt: number) {
     this.t += dt;
-    if (this.anim === "dead" && this.groundAt) {
+    if ((this.anim === "dead" || this.anim === "ragdoll") && this.groundAt) {
       this.rag ??= new Ragdoll([this.x, this.y, this.z], this.ry + this.animator.pose.body.ry, this.scale, this.groundAt);
       this.rag.step(dt);
     } else this.rag = null;

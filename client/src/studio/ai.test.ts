@@ -129,6 +129,10 @@ test("asystent 3D: miejsca, narzędzia, ustawienia i usuwanie", async () => {
   assert.equal(data.light?.brightness, 0.3);
   await assert.rejects(() => s.run("game_settings", { skybox: "xyz" }));
 
+  await s.run("create_parts", { parts: [{ name: "Sciana", x: 0, y: 5, z: 50, sx: 10, sy: 10, sz: 2 }, { name: "Otwor", x: 0, y: 3, z: 50, sx: 4, sy: 6, sz: 4, negate: true }] });
+  await s.run("union_parts", { names: ["Sciana", "Otwor"], name: "Brama" });
+  assert.equal(data.parts.find((p) => p.name === "Brama")?.union?.length, 2);
+  assert.ok(!data.parts.some((p) => p.name === "Otwor"));
   await s.run("delete_parts", { names: ["Ring"] });
   assert.ok(!data.parts.some((p) => p.name === "Ring"));
   await s.run("manage_place", { action: "delete", name: "Arena" });

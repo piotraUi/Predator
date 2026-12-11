@@ -1,6 +1,7 @@
 // Studio gier HTML: kod strony po lewej, podgląd w odizolowanej ramce po prawej. Gra HTML to jeden plik
 // (CSS, JS i obrazki w środku), który Predator pokazuje w ramce zamiast silnika gier - to nie jest gra Predatora.
 // Przed publikacją kod sprawdza moderacja AI (teksty, obrazki, dźwięki i sam kod).
+import { onServerBreak } from "../ui/downScreen.ts";
 import { fileNameFor, GAME_EXT, makeGameFile, parseGameFile, type GameMeta } from "../../../shared/gamefile.ts";
 import { htmlLint, HTML_STARTER } from "../../../shared/htmlGame.ts";
 import type { WorldData, WorldInfo } from "../../../shared/types.ts";
@@ -162,6 +163,9 @@ export function studioHtmlScreen(
     };
 
     // ---------- zapis ----------
+    // aktualizacja serwera: gra z serwera zapisuje się sama, zanim serwer się wyłączy
+    if (src.online) cleanups.push(onServerBreak(async () => !dirty || (await save(true))));
+
     async function save(quiet = false) {
       try {
         await src.save(meta, data, src.published, thumb);

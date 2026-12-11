@@ -168,6 +168,9 @@ const CLIPS: Record<Anim, Clip> = {
     p.body.y = 0.1 * sin(g * 2.4);
     p.head.x = 0.08;
   },
+  ragdoll(p, t, g) {
+    CLIPS.dead(p, t, g);
+  },
   dead(p, t) {
     // zapasowy upadek na plecy (Babylon rozsypuje postać, Apex ma ragdoll, gdy zna ziemię)
     const k = clamp01(t / 0.55) ** 2;
@@ -386,14 +389,14 @@ function sitBase(p: RigPose) {
 }
 
 /** stany, w których ręka nie trzyma narzędzia przed sobą */
-const NO_HOLD = new Set<Anim>(["sit", "seated", "wave", "drive", "skate", "swim", "dead", "flip", "spin", "jumpjacks", "floss", "robotdance", "clap", "cheer", "dance", "bow"]);
+const NO_HOLD = new Set<Anim>(["sit", "seated", "wave", "drive", "skate", "swim", "dead", "ragdoll", "flip", "spin", "jumpjacks", "floss", "robotdance", "clap", "cheer", "dance", "bow"]);
 const AIRBORNE = new Set<Anim>(["jump", "fall"]);
 
 /** czas przejścia (s) między stanami */
 function blendTime(from: string, to: string): number {
   const [fa, fact] = from.split("|"), [ta, tact] = to.split("|");
   if (fa === ta) return fact !== tact ? (tact ? 0.06 : 0.14) : 0.18;
-  if (ta === "dead") return 0.1;
+  if (ta === "dead" || ta === "ragdoll") return 0.1;
   if (ta === "jump") return 0.12;
   if (ta === "fall") return fa === "jump" ? 0.4 : 0.25;
   if (AIRBORNE.has(fa as Anim)) return 0.14;

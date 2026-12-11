@@ -130,7 +130,9 @@ const PART_FIELDS: Record<string, S> = {
     enum: ["brick", "planks", "stone", "cobble", "grass", "sand", "dirt", "checker", "tiles", "metal", "concrete", "hazard"],
   }),
   emitter: str("Particles coming out of the part (fires, smoke, magic...)", { enum: ["fire", "smoke", "sparks", "magic", "dust", "splash"] }),
-  anchored_note: str("ignored - every part is anchored (does not fall)"),
+  dynamic: bool("Physics like Roblox Anchored=false: falls, tumbles, stacks, can be pushed (default false = anchored)"),
+  bounce: num("Bounciness 0-1 of a dynamic part"),
+  negate: bool("Roblox Negate: with union_parts this part cuts a hole instead of adding material"),
 };
 
 const MEDIA_TOOLS = [
@@ -234,6 +236,11 @@ export const TOOLS_3D = [
       },
       ["changes"],
     ),
+  ),
+  fn(
+    "union_parts",
+    "Roblox Union / Negate: merge parts into one solid mesh part; parts with negate=true cut holes (doors, windows, tunnels, arches). The originals are replaced by the new part (one color: the first solid part).",
+    obj({ ids: arr(str("id"), "Part ids"), names: arr(str("name"), "Exact names"), name: str("Name of the new part") }),
   ),
   fn("delete_parts", "Delete parts by id and/or exact name.", obj({ ids: arr(str("id"), "Part ids"), names: arr(str("name"), "Exact names") })),
   fn(

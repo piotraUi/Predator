@@ -69,6 +69,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   rend.setQuality(TIERS[detectTier(rend.gl).start], true);
   const fx = new Particles();
   registerWorldMeshes(rend, o.data().meshes);
+  const known = new Set(Object.keys(o.data().meshes ?? {}));
 
   // ramki zaznaczenia (showBoundingBox) i obrys pod kursorem rysuje Apex
   let outlined: StudioMesh | null = null;
@@ -155,10 +156,17 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     surfaceGuis.end();
     boxes = [];
     const data = o.data();
+    // nowe siatki (Union, wgrany model)
+    for (const id in data.meshes)
+      if (!known.has(id)) {
+        known.add(id);
+        registerWorldMeshes(rend, { [id]: data.meshes[id] });
+      }
     // klocki, które się kręcą (tylko wygląd), obracają się o 2 rad/s
     const spin = ((performance.now() / 1000) * 2 * 180) / Math.PI;
     for (const [id, mesh] of view.meshes) {
-      const p = mesh.part;
+      // klocek „Wycina” pokazujemy jak Negate w Robloxie: czerwony i półprzezroczysty
+      const p = mesh.part.negate ? { ...mesh.part, color: "#ff3b3b", transparency: 0.55 } : mesh.part;
       if (!mesh.isVisible || p.transparency >= 0.999) continue;
       const npc = p.kind === "npc";
       const sx = Math.abs(p.sx), sy = Math.abs(p.sy), sz = Math.abs(p.sz);

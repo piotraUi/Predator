@@ -257,7 +257,7 @@ export function sanitizeWorld(input: unknown): WorldData {
   const places = w.mode === "2d" ? undefined : sanitizePlaces(w.places);
   const placeIds = new Set((places ?? []).map((p) => p.id));
   const rawParts = Array.isArray(w.parts) ? w.parts.slice(0, MAX_PARTS) : [];
-  const parts: Part[] = rawParts.map((raw) => {
+  const sanitizePart = (raw: unknown, depth = 0): Part => {
     const p = (raw ?? {}) as Record<string, unknown>;
     return {
       id: str(p.id, 40, newId()) || newId(),
@@ -289,6 +289,9 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(typeof p.group === "string" && p.group ? { group: p.group.slice(0, 40) } : {}),
       ...(p.spin === true ? { spin: true } : {}),
       ...(meshId(p.mesh) ? { mesh: meshId(p.mesh) } : {}),
+      ...(meshId(p.mesh) && p.exactMesh === true ? { exactMesh: true } : {}),
+      ...(p.negate === true ? { negate: true } : {}),
+      ...(Array.isArray(p.union) && depth < 3 ? { union: p.union.slice(0, 100).map((part) => sanitizePart(part, depth + 1)) } : {}),
       ...(p.click && typeof p.click === "object"
         ? { click: { text: filterChat(str((p.click as Record<string, unknown>).text, 40, "")), distance: num((p.click as Record<string, unknown>).distance, 2, 64, 12) } }
         : {}),
@@ -301,7 +304,8 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(p.locked === true ? { locked: true } : {}),
       ...(typeof p.place === "string" && placeIds.has(p.place) ? { place: p.place } : {}),
     };
-  });
+  };
+  const parts: Part[] = rawParts.map((raw) => sanitizePart(raw));
   const rawScripts = Array.isArray(w.scripts) ? w.scripts.slice(0, MAX_SCRIPTS) : [];
   const scripts: WorldScript[] = rawScripts.map((raw) => {
     const s = (raw ?? {}) as Record<string, unknown>;
@@ -314,6 +318,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       enabled: s.enabled !== false,
       ...(typeof s.place === "string" && (s.place === "*" || placeIds.has(s.place)) ? { place: s.place } : {}),
       ...(s.side === "client" ? { side: "client" as const } : {}),
+      ...(typeof s.parent === "string" && s.parent ? { parent: s.parent.slice(0, 60) } : {}),
     };
   });
   const rawTools = Array.isArray(w.tools) ? w.tools.slice(0, MAX_TOOLS) : [];

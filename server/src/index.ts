@@ -32,7 +32,7 @@ import { config } from "./config.ts";
 import { sourceHash } from "../../shared/sourceHash.ts";
 import { users, worlds } from "./db.ts";
 import { StudioRoom } from "./rooms/StudioRoom.ts";
-import { startBackups } from "./maintenance.ts";
+import { startBackups, updateState } from "./maintenance.ts";
 import { appUpdateRouter } from "./appUpdate.ts";
 import { downloadsRouter } from "./downloads.ts";
 import { WorldRoom } from "./rooms/WorldRoom.ts";
@@ -58,7 +58,8 @@ const SERVER_HASH = sourceHash(config.root);
 app.get("/api/version", (_req, res) => {
   // przerwa techniczna włączona w panelu admina (null = brak)
   const message = settings.get("maintenance");
-  res.json({ name: "Predator", hash: SERVER_HASH, ...(message === undefined ? {} : { maintenance: { message } }) });
+  const maintenance = updateState.restarting ? { message: "", update: true } : message === undefined ? undefined : { message };
+  res.json({ name: "Predator", hash: SERVER_HASH, ...(maintenance ? { maintenance } : {}) });
 });
 // nowa wersja gry dla aplikacji (exe / APK) - pobierana automatycznie
 app.use("/app-update", cors(), appUpdateRouter(SERVER_HASH));

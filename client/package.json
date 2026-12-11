@@ -17,6 +17,7 @@
     "@babylonjs/loaders": "^9.27.1",
     "@capacitor/core": "^8.5.2",
     "@capgo/capacitor-updater": "^8.51.25",
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "blockly": "^13.3.0",
     "colyseus.js": "^0.16.22",
     "fengari": "^0.1.5",

@@ -6,10 +6,12 @@ import { findSkybox, SKYBOXES } from "../skybox.ts";
 import { GameShop } from "./shop.ts";
 import { TerrainGrid } from "../terrain.ts";
 import { PlayerDataStore, type GameStorage } from "./playerData.ts";
-import { CollisionWorld, rayBox, raycastParts, waterAt } from "../physics.ts";
+import { CollisionWorld, rayBox, raycastParts, surfaceNormal, waterAt } from "../physics.ts";
 import { installObjects } from "../scripting/objects.ts";
+import { findPath } from "../scripting/pathfind.ts";
+import { MAX_MESHES } from "../meshes.ts";
 import { partHost } from "../scripting/partHost.ts";
-import { cleanLuaValue, LuaEngine, type ScriptHost } from "../scripting/lua.ts";
+import { cleanLuaValue, LuaEngine, type ScriptHost, type LuaValue } from "../scripting/lua.ts";
 import { findItem } from "../catalog.ts";
 import type { ActionAnim, Anim, Atmosphere, Avatar, ChatMsg, NetPlayer, Part, ToolDef, WeatherId, WorldData } from "../types.ts";
 import { DEFAULT_ATMOSPHERE, EMOTES, MAX_HP, MAX_INVENTORY, SHOP_EMOTES, WEATHERS, type ShopEmote } from "../types.ts";
@@ -18,7 +20,7 @@ import { MAX_LABEL } from "../world.ts";
 import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type RoomInfo } from "../gui.ts";
 import { findPlace, MAIN_PLACE } from "../places.ts";
 import { VoxelGame } from "./voxelSim.ts";
-import { RigidWorld } from "../rigid.ts";
+import { RigidWorld, type JointType } from "../rigid.ts";
 import { heightAboveGround } from "../flight.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -26,7 +28,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** zmiana klocka wysyłana graczom; tw = płynne przejście do nowej pozycji (sekundy) */
 export type PartChange = Partial<Part> & { tw?: number };
 
-const ANIMS: Anim[] =["idle", "walk", "jump", "fall", "dead", "swim", "tread", "seated", "drive", "skate", ...EMOTES];
+const ANIMS: Anim[] =["idle", "walk", "jump", "fall", "dead", "ragdoll", "swim", "tread", "seated", "drive", "skate", ...EMOTES];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const LIMIT = 2000;
 const SPAWN_PROTECTION_MS = 2000;
@@ -170,7 +172,7 @@ export class GameSim {
     // miejsca startowe pojazdów (resetVehicle odstawia model tam, gdzie stał na początku)
     for (const p of data.parts) if (p.kind === "seat" && p.vehicle) for (const q of this.groupParts(p)) this.vehicleHome.set(q.id, { x: q.x, y: q.y, z: q.z, ry: q.ry });
     for (const tool of data.tools) this.toolsById.set(tool.id, tool);
-    this.collisions = new CollisionWorld(data.parts);
+    this.collisions = new CollisionWorld(data.parts, (data.meshes ??= {}));
     this.collisions.terrain = TerrainGrid.decode(data.terrain);
     this.rigid = new RigidWorld(this.collisions, data.gravity);
     for (const p of data.parts) if (p.dynamic) this.rigid.add(p);
@@ -1169,11 +1171,11 @@ export class GameSim {
         const prev = this.lastPos.get(p.sid);
         this.lastPos.set(p.sid, [p.x, p.y, p.z, now]);
         const dt = prev ? Math.max(0.02, (now - prev[3]) / 1000) : 0;
-        return { x: p.x, y: p.y, z: p.z, vx: prev && dt < 0.5 ? (p.x - prev[0]) / dt : 0, vz: prev && dt < 0.5 ? (p.z - prev[2]) / dt : 0 };
+        return { id: p.sid, x: p.x, y: p.y, z: p.z, vx: prev && dt < 0.5 ? (p.x - prev[0]) / dt : 0, vz: prev && dt < 0.5 ? (p.z - prev[2]) / dt : 0 };
       });
     for (const b of this.rigid.step(0.05, pushers)) {
       this.partMovedAt.set(b.id, now);
-      this.dirtyParts.set(b.id, { ...this.dirtyParts.get(b.id), x: round2(b.x), y: round2(b.y), z: round2(b.z), tw: 0.07 });
+      this.dirtyParts.set(b.id, { ...this.dirtyParts.get(b.id), x: round2(b.x), y: round2(b.y), z: round2(b.z), rx: b.rot[0], ry: b.rot[1], rz: b.rot[2], tw: 0.07 });
     }
   }
 
@@ -1325,9 +1327,16 @@ export class GameSim {
         parts: this.partsById,
         change: (part, props) => this.updateParts([part], () => props),
         clean: (props) => this.cleanProps(props),
+        meshes: this.collisions.meshes,
+        addMesh: (id, mesh) => {
+          if (Object.keys(this.collisions.meshes).length >= MAX_MESHES) throw new Error(`za dużo siatek (maks. ${MAX_MESHES})`);
+          this.collisions.meshes[id] = mesh;
+          this.t.broadcast("meshAdd", { id, mesh });
+        },
         add: (part) => {
           this.partsById.set(part.id, part);
           this.collisions.set(part);
+          if (part.dynamic) this.rigid.add(part);
           this.t.broadcast("partAdd", part);
         },
         remove: (part) => {
@@ -1340,6 +1349,7 @@ export class GameSim {
       }),
     });
     this.shop.register(this.lua);
+    this.lua.defineFunctions(this.queryFunctions());
     if (this.vox) this.lua.defineFunctions(this.vox.luaFunctions());
     // cel: id gracza albo pusty tekst / nil = wszyscy
     const to = (target: unknown, type: string, msg: unknown) => {
@@ -1443,7 +1453,7 @@ export class GameSim {
             part.dynamic = true;
             part.bounce = typeof bounce === "number" ? Math.min(1, Math.max(0, bounce)) : (part.bounce ?? 0.3);
             this.rigid.remove(part.id);
-            if (!this.rigid.add(part)) this.log("za dużo brył z fizyką (maks. 100)", true);
+            this.rigid.add(part);
           }
         }
       },
@@ -1549,7 +1559,7 @@ export class GameSim {
           ...(typeof fog === "number" ? { fog: Math.min(2000, Math.max(0, fog)) } : {}),
         }),
     });
-    for (const s of scripts) this.lua.runScript(s.name, s.source);
+    for (const s of scripts) this.lua.runScript(s.name, s.source, s.parent);
   }
 
   /** aktualna godzina (0-24) */
@@ -1579,6 +1589,60 @@ export class GameSim {
     this.updateParts([...this.partsById.values()].filter((p) => p.name === name), change);
   }
 
+  /** workspace:Raycast i PathfindingService */
+  private queryFunctions() {
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-LIMIT, Math.min(LIMIT, v)) : 0);
+    return {
+      __raycast: (ox: LuaValue, oy: LuaValue, oz: LuaValue, dx: LuaValue, dy: LuaValue, dz: LuaValue, skip: LuaValue, only: LuaValue) => {
+        const len = Math.hypot(n(dx), n(dy), n(dz));
+        if (len < 1e-6) return null;
+        const [x, y, z, ux, uy, uz] = [n(ox), n(oy), n(oz), n(dx) / len, n(dy) / len, n(dz) / len];
+        const max = Math.min(len, 2000);
+        // lista z RaycastParams: id klocków / gracze; "only" = trafiaj tylko w nie
+        const list = new Set(Array.isArray(skip) ? skip.map(String) : []);
+        const ignored = (id: string) => list.has(id) !== (only === true);
+        const hit = raycastParts(this.collisions, x, y, z, ux, uy, uz, max, (p) => ignored(p.id));
+        let best = hit ? { id: hit.part.id, dist: hit.dist, player: false } : null;
+        for (const [sid, p] of this.players) {
+          if (ignored(sid)) continue;
+          const t = rayBox(x, y, z, ux, uy, uz, p.x - 1, p.y, p.z - 1, p.x + 1, p.y + 5.2, p.z + 1);
+          // t = 0: promień wychodzi ze środka tej postaci
+          if (t !== null && t > 0 && t <= max && (!best || t < best.dist)) best = { id: sid, dist: t, player: true };
+        }
+        if (!best) return null;
+        const at = [x + ux * best.dist, y + uy * best.dist, z + uz * best.dist];
+        const box = best.player ? undefined : this.collisions.get(best.id);
+        const normal = box ? surfaceNormal(box, at[0], at[1], at[2]) : [-ux, -uy, -uz];
+        return [best.id, best.player, best.dist, at[0], at[1], at[2], normal[0], normal[1], normal[2]];
+      },
+      // spawy, zawiasy, przeguby, liny i sprężyny
+      __joint: (key: LuaValue, type: LuaValue, a: LuaValue, b: LuaValue, o: LuaValue) => {
+        const v = (Array.isArray(o) ? o : []) as unknown[];
+        const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? n(x) : undefined);
+        const vec = (x: unknown): [number, number, number] | undefined => (Array.isArray(x) ? [n(x[0]), n(x[1]), n(x[2])] : undefined);
+        if (!["weld", "hinge", "ball", "rope", "spring"].includes(String(type))) return false;
+        this.rigid.joint(String(key), {
+          type: type as JointType, a: String(a), b: String(b), pa: vec(v[0]), pb: vec(v[1]), axis: vec(v[2]),
+          length: num(v[3]), stiffness: num(v[4]), damping: num(v[5]), speed: num(v[6]),
+        });
+        return true;
+      },
+      __unjoint: (key: LuaValue) => this.rigid.unjoint(String(key)),
+      __motor: (key: LuaValue, speed: LuaValue) => this.rigid.motor(String(key), n(speed)),
+      __physics: (id: LuaValue, what: LuaValue, x: LuaValue, y: LuaValue, z: LuaValue) => {
+        const part = String(id);
+        if (what === "velocity") this.rigid.setVelocity(part, n(x), n(y), n(z));
+        else if (what === "spin") this.rigid.setSpin(part, n(x), n(y), n(z));
+        else if (what === "impulse") this.rigid.impulse(part, n(x), n(y), n(z));
+        const b = this.rigid.bodies.get(part);
+        if (what === "mass") return this.rigid.mass(part);
+        return b ? [b.vx, b.vy, b.vz] : [0, 0, 0];
+      },
+      __path: (ax: LuaValue, ay: LuaValue, az: LuaValue, bx: LuaValue, by: LuaValue, bz: LuaValue) =>
+        findPath(this.collisions, [n(ax), n(ay), n(az)], [n(bx), n(by), n(bz)]),
+    };
+  }
+
   private cleanProps(props: Record<string, unknown>): Partial<Part> {
     const clean: Partial<Part> = {};
     if (typeof props.color === "string" && COLOR_RE.test(props.color)) clean.color = props.color;
@@ -1596,8 +1660,19 @@ export class GameSim {
     if (t !== undefined) clean.transparency = t;
     const ryv = finite(props.ry, -3600, 3600);
     if (ryv !== undefined) clean.ry = ryv;
+    for (const k of ["rx", "rz"] as const) {
+      const v = finite(props[k], -3600, 3600);
+      if (v !== undefined) clean[k] = v;
+    }
     if (typeof props.collide === "boolean") clean.collide = props.collide;
+    if (typeof props.dynamic === "boolean") clean.dynamic = props.dynamic;
+    if (typeof props.mesh === "string" && this.collisions.meshes[props.mesh]) clean.mesh = props.mesh;
+    if (typeof props.exactMesh === "boolean") clean.exactMesh = props.exactMesh;
     if (typeof props.animId === "string") clean.animId = props.animId;
+    // ClickDetector / ProximityPrompt i part.Material ze skryptów
+    const click = props.click as { text?: unknown; distance?: unknown } | undefined;
+    if (click && typeof click === "object") clean.click = { text: filterChat(String(click.text ?? "Kliknij").slice(0, 40)), distance: finite(click.distance, 1, 100) ?? 10 };
+    if (typeof props.material === "string" && ["plastic", "neon", "metal", "glass"].includes(props.material)) clean.material = props.material as Part["material"];
     if (typeof props.label === "string") clean.label = filterChat(props.label.slice(0, MAX_LABEL));
     return clean;
   }
@@ -1610,6 +1685,9 @@ export class GameSim {
       Object.assign(part, clean);
       if (clean.x !== undefined || clean.y !== undefined || clean.z !== undefined) this.partMovedAt.set(part.id, Date.now());
       this.collisions.set(part);
+      if (clean.dynamic === false) this.rigid.remove(part.id);
+      else if (clean.dynamic) this.rigid.add(part);
+      if (["rx", "ry", "rz", "sx", "sy", "sz", "material", "collide", "mesh"].some((k) => k in clean)) this.rigid.reshape(part.id);
       if (part.dynamic && (clean.x !== undefined || clean.y !== undefined || clean.z !== undefined)) this.rigid.teleport(part.id, part.x, part.y, part.z);
       // tw = płynne przejście (sekundy) - klient przesuwa klocek po drodze, serwer od razu zna pozycję końcową
       const tw = finite(props.tw, 0, 600);

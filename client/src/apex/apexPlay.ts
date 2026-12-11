@@ -2,6 +2,7 @@
 // czatu, GUI i sterowania co silnik Babylon - zmienia się tylko warstwa rysowania. Gry, których Apex jeszcze nie
 // umie (narzędzia, siedzenia, światy z blokami), uruchamiają się w Babylonie (patrz apexUnsupported).
 import { registerWorldMeshes } from "./worldMeshes.ts";
+import type { PartMesh } from "../../../shared/meshes.ts";
 import { toolHold } from "../game/toolHold.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Ride, type RideHost } from "../game/vehicles.ts";
@@ -202,7 +203,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
   };
   for (const p of parts.values()) refreshPart(p);
-  const collisions = new CollisionWorld(init.world.parts);
+  const collisions = new CollisionWorld(init.world.parts, (init.world.meshes ??= {}));
   const rideHost: RideHost = {
     begin() {},
     place(p, x, y, z, ryDeg, full) {
@@ -837,7 +838,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (myRide) leaveSeat(true);
       dead = true;
       ragSince = performance.now();
-      anim = "dead";
+      anim = "ragdoll";
       hotbar.select(null);
       ragTimer = window.setTimeout(() => ragSince && getUp(), 9000);
     } else if (performance.now() - ragSince > 900) getUp();
@@ -1022,6 +1023,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (tweens.has(p.id) && !npcs.has(p.id)) rend.updatePart({ ...p, x: from![0], y: from![1], z: from![2] }, rot(p));
       collisions.set(p);
     }
+  });
+  r.onMessage("meshAdd", (m: { id: string; mesh: PartMesh }) => {
+    collisions.meshes[m.id] = m.mesh;
+    registerWorldMeshes(rend, { [m.id]: m.mesh });
   });
   r.onMessage("partAdd", (p: Part) => {
     parts.set(p.id, p);
@@ -1329,6 +1334,13 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const speed = walkSpeed * (performance.now() < boostUntil ? boostMult : 1) * (swimming ? SWIM_SLOW : 1);
     body.vx = mx * speed;
     body.vz = mz * speed;
+    // ragdoll: niewidoczne ciało jedzie za leżącą postacią - spada razem z nią z krawędzi (lawa i przepaść działają)
+    const lying = ragSince ? local.ragFocus() : null;
+    if (lying) {
+      const follow = (d: number) => Math.max(-40, Math.min(40, d * 10));
+      body.vx = follow(lying.torso[0] - body.x);
+      body.vz = follow(lying.torso[2] - body.z);
+    }
     if (!dead && input.jump && body.onGround && !swimming) {
       body.vy = jumpPower;
       body.onGround = false;
@@ -1387,7 +1399,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       swimming = res.swimming;
       for (const p of res.touched) {
         newTouch.add(p.id);
-        if (p.kind === "kill" && !dead) die();
+        if (p.kind === "kill" && (!dead || ragSince)) die();
       }
       if (res.landedOn?.kind === "bounce" && !dead) body.vy = BOUNCE_POWER;
       groundPartId = res.landedOn?.id ?? null;
@@ -1406,7 +1418,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (!dead) {
       const minDist = PLAYER_RADIUS * 2 * 0.9;
       for (const rm of remotes.values()) {
-        if (rm.av.anim === "dead" || Math.abs(rm.av.y - body.y) > 4.5) continue;
+        if (rm.av.anim === "dead" || rm.av.anim === "ragdoll" || Math.abs(rm.av.y - body.y) > 4.5) continue;
         const dx = body.x - rm.av.x, dz = body.z - rm.av.z;
         const d = Math.hypot(dx, dz);
         if (d >= minDist) continue;
@@ -1416,7 +1428,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     for (const id of newTouch) if (!touching.has(id)) r.send("touch", id);
     touching = newTouch;
-    if (body.y < -150 && !dead) die();
+    if (body.y < -150 && (!dead || ragSince)) die();
 
     // kierunek i animacja
     if (fp && !dead && !myRide) {

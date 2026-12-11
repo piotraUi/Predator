@@ -98,6 +98,15 @@ Change parts. Each change targets one part by id, or all parts with an exact nam
 Parametry:
   - `changes` (wymagane): array — Changes
 
+## union_parts
+
+Roblox Union / Negate: merge parts into one solid mesh part; parts with negate=true cut holes (doors, windows, tunnels, arches). The originals are replaced by the new part (one color: the first solid part).
+
+Parametry:
+  - `ids`: array — Part ids
+  - `names`: array — Exact names
+  - `name`: string — Name of the new part
+
 ## delete_parts
 
 Delete parts by id and/or exact name.

@@ -8,6 +8,7 @@ import { exampleOf, listBlueprints } from "../../../shared/blueprints/catalog.ts
 import { placeParts } from "../../../shared/ai/localFormat.ts";
 import { floatingParts, floatingWarning } from "../../../shared/ai/floating.ts";
 import { readSkill } from "../../../shared/ai/skills.ts";
+import { makeUnion } from "../../../shared/csg.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, type AiAttachments, type Args } from "./aiCommon.ts";
 
 /** to, czego narzędzia potrzebują od Studia 3D */
@@ -28,7 +29,7 @@ export interface Studio3DHooks {
   changed(): void;
 }
 
-const PART_KEYS = ["name", "shape", "kind", "x", "y", "z", "sx", "sy", "sz", "rx", "ry", "rz", "color", "material", "transparency", "collide", "spin", "label", "vehicle", "dynamic", "bounce", "texture", "emitter"] as const;
+const PART_KEYS = ["name", "shape", "kind", "x", "y", "z", "sx", "sy", "sz", "rx", "ry", "rz", "color", "material", "transparency", "collide", "spin", "label", "vehicle", "dynamic", "bounce", "negate", "texture", "emitter"] as const;
 
 export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
   const data = () => hk.data;
@@ -206,6 +207,28 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
         const moved = new Set(changed);
         const warning = floatingWarning(floatingParts(changed, changed.length ? inPlace(placeOf(changed[0])).filter((p) => !moved.has(p)) : []));
         return { updated: changed.length, ...(warning ? { warning } : {}) };
+      }
+      case "union_parts": {
+        const ids = new Set(list<string>(a.ids));
+        const names = new Set(list<string>(a.names));
+        const pl = hk.place();
+        const parts = d.parts.filter((p) => ids.has(p.id) || (names.has(p.name) && placeOf(p) === pl));
+        const meshes = (d.meshes ??= {});
+        const id = "u" + newId();
+        let made;
+        try {
+          made = makeUnion(parts.filter((p) => !p.negate), parts.filter((p) => p.negate), meshes, id);
+        } catch (e) {
+          throw new ToolError((e as Error).message);
+        }
+        meshes[id] = made.mesh;
+        if (typeof a.name === "string" && a.name) made.part.name = a.name.slice(0, 60);
+        const del = new Set(parts.map((p) => p.id));
+        d.parts = d.parts.filter((p) => !del.has(p.id));
+        hk.removed([...del]);
+        d.parts.push(made.part);
+        hk.added([made.part]);
+        return { id, name: made.part.name, size: [made.part.sx, made.part.sy, made.part.sz], from: parts.length };
       }
       case "delete_parts": {
         const ids = new Set(list<string>(a.ids));

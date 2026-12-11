@@ -1,4 +1,7 @@
 // Studio - edytor świata: stawianie, przesuwanie i skalowanie klocków, skrypty i ustawienia gry.
+import { onServerBreak } from "../ui/downScreen.ts";
+import { makeUnion, separateUnion } from "../../../shared/csg.ts";
+import { importModel } from "./meshImport.ts";
 import type { IconName } from "../ui/icons.ts";
 import { ic, modelThumb } from "./glyphs.ts";
 import { Vec3 as Vector3 } from "./vec.ts";
@@ -1260,6 +1263,57 @@ export function studioScreen(
       toast(`Połączono w model: ${parts.length} klocków. Rozdzielisz we właściwościach.`, "good");
     }
 
+    /** podmienia klocki na inne (Union / rozłączenie) */
+    function swapParts(old: Part[], next: Part[]) {
+      pushUndo();
+      const ids = new Set(old.map((p) => p.id));
+      data.parts = data.parts.filter((p) => !ids.has(p.id));
+      for (const id of ids) view.remove(id);
+      for (const p of next) {
+        data.parts.push(p);
+        view.add(p);
+      }
+      changed();
+      select(null);
+      if (next.length > 1) selectMany(next);
+      else select(next[0] ?? null);
+      renderExplorer();
+    }
+
+    /** Union jak w Robloxie: łączy zaznaczone, a te z "Wycina" wycina */
+    function unionSel() {
+      const parts = selParts();
+      const meshes = (data.meshes ??= {});
+      const id = "u" + newId();
+      try {
+        const made = makeUnion(parts.filter((p) => !p.negate), parts.filter((p) => p.negate), meshes, id);
+        meshes[id] = made.mesh;
+        swapParts(parts, [tagPlace(made.part)]);
+        toast("Połączono (Union). Rozłączysz we właściwościach.", "good");
+      } catch (e) {
+        toast((e as Error).message, "error");
+      }
+    }
+
+    /** MeshPart: model z pliku .obj / .glb */
+    function pickModel() {
+      const input = h("input", { type: "file", accept: ".obj,.glb,.gltf" });
+      input.addEventListener("change", async () => {
+        const f = input.files?.[0];
+        if (!f) return;
+        try {
+          const model = await importModel(f);
+          const id = "m" + newId();
+          (data.meshes ??= {})[id] = model.mesh;
+          const [sx, sy, sz] = model.size.map((v) => Math.max(0.2, Math.round(v * 80) / 10));
+          addPart({ name: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "MeshPart", mesh: id, exactMesh: true, sx, sy, sz });
+        } catch (e) {
+          toast("Nie udało się wczytać modelu: " + (e as Error).message, "error");
+        }
+      });
+      input.click();
+    }
+
     function lockSel() {
       const parts = selParts();
       if (!parts.length) return;
@@ -1409,6 +1463,9 @@ export function studioScreen(
         return undefined; // bez miniaturki też da się zapisać
       }
     }
+
+    // aktualizacja serwera: gra z serwera zapisuje się sama, zanim serwer się wyłączy
+    if (src.online) cleanups.push(onServerBreak(async () => !dirty || (await save(true))));
 
     async function save(quiet = false) {
       try {
@@ -1587,6 +1644,7 @@ export function studioScreen(
           h("span", null, "Dodaj"),
         ),
       ),
+      h("button", { class: "tb-btn", onClick: () => pickModel(), title: "MeshPart: wgraj model .obj / .glb" }, ic("cube"), h("span", null, "Model 3D")),
       h("button", { class: "tb-btn", onClick: duplicate, title: "Duplikuj (Ctrl+D)" }, ic("copy"), h("span", null, "Duplikuj")),
       h("button", { class: "tb-btn", onClick: remove, title: "Usuń (Delete)" }, ic("trash"), h("span", null, "Usuń")),
       h("button", { class: "tb-btn", onClick: doUndo, title: "Cofnij (Ctrl+Z)" }, ic("undo")),
@@ -1980,6 +2038,7 @@ export function studioScreen(
           "div",
           { class: "prop-actions" },
           h("button", { class: "btn small primary", title: "Ctrl+G", onClick: () => groupSel() }, "Połącz w model"),
+          h("button", { class: "btn small primary", title: "Ctrl+Shift+G - sklej w jedną bryłę; klocki z „Wycina” robią dziury", onClick: () => unionSel() }, "Union"),
           h("button", { class: "btn small", title: "Ctrl+D", onClick: () => duplicate() }, "Duplikuj"),
           h("button", { class: "btn small", onClick: () => arrayDialog() }, ic("repeat", 14), "Powiel"),
           h("button", { class: "btn small", title: "Ctrl+C", onClick: () => copySelection() }, "Kopiuj"),
@@ -2273,13 +2332,20 @@ export function studioScreen(
         ),
         h(
           "label",
+          { class: "prop check", title: "Jak Negate w Robloxie: przy Union ten klocek wycina dziurę w pozostałych" },
+          h("input", { type: "checkbox", checked: !!p.negate, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.negate = true) : delete p.negate)) }),
+          h("span", null, "Wycina (Negate) przy Union"),
+        ),
+        ...(p.union ? [h("button", { class: "btn small", onClick: () => swapParts([p], separateUnion(p, newId).map(tagPlace)) }, "Rozłącz Union")] : []),
+        h(
+          "label",
           { class: "prop check" },
           h("input", { type: "checkbox", checked: !!p.spin, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.spin = true) : delete p.spin)) }),
           h("span", null, "Kręci się (np. moneta)"),
         ),
         h(
           "label",
-          { class: "prop check", title: "Klocek spada, toczy się (kula) albo ślizga (pudło) i da się go popychać. Maks. 100 takich klocków." },
+          { class: "prop check", title: "Klocek spada, toczy się (kula) albo ślizga (pudło) i da się go popychać. " },
           h("input", { type: "checkbox", checked: !!p.dynamic, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? ((p.dynamic = true), (p.bounce ??= 0.3)) : (delete p.dynamic, delete p.bounce))) }),
           h("span", null, "Fizyka (spada, toczy się, da się popychać)"),
         ),
@@ -2449,6 +2515,20 @@ export function studioScreen(
                   h("option", { value: "server", selected: s.side !== "client" }, "Serwer"),
                   h("option", { value: "client", selected: s.side === "client" }, "Gracz"),
                 ),
+                // jak w Robloxie: klocek, w którym "siedzi" skrypt (script.Parent)
+                h("input", {
+                  class: "script-place",
+                  value: s.parent ?? "",
+                  placeholder: "W klocku…",
+                  title: "Nazwa klocka, w którym jest skrypt - wtedy script.Parent to ten klocek",
+                  maxlength: 60,
+                  onChange: (e: Event) => {
+                    const v = (e.target as HTMLInputElement).value.trim();
+                    if (v) s.parent = v;
+                    else delete s.parent;
+                    changed();
+                  },
+                }),
                 // gra z kilkoma miejscami: gdzie działa skrypt
                 data.places?.length
                   ? h(
@@ -2965,7 +3045,7 @@ export function studioScreen(
       else if (ctrl && e.key === "c") (e.preventDefault(), copySelection());
       else if (ctrl && e.key === "v") (e.preventDefault(), paste());
       else if (ctrl && e.key === "a") (e.preventDefault(), selectMany(placeParts().filter((p) => !p.locked && !hiddenIds.has(p.id))));
-      else if (ctrl && e.key === "g") (e.preventDefault(), groupSel());
+      else if (ctrl && e.key.toLowerCase() === "g") (e.preventDefault(), e.shiftKey ? unionSel() : groupSel());
       else if (ctrl && e.key === "f") (e.preventDefault(), showLeftTab("objects"), leftPanel.classList.add("open"), explorerSearch.focus(), explorerSearch.select());
       else if (ctrl) return;
       else if (e.key === "Delete" || e.key === "Backspace") remove();

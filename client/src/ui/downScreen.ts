@@ -6,14 +6,23 @@ import "./downScreen.css";
 
 const CHECK_MS = 5000;
 
-type Status = "ok" | "down" | { message: string };
+type Status = "ok" | "down" | { message: string; update?: boolean };
+
+/** otwarte Studio zgłasza tu swój zapis - przed aktualizacją serwera gra zapisuje się sama */
+let studioSave: (() => Promise<boolean>) | null = null;
+export function onServerBreak(save: () => Promise<boolean>) {
+  studioSave = save;
+  return () => {
+    if (studioSave === save) studioSave = null;
+  };
+}
 
 async function check(): Promise<Status> {
   try {
     const r = await fetch(getServerUrl() + "/api/version", { cache: "no-store", signal: AbortSignal.timeout(4000) });
     if (!r.ok) return "down";
-    const j = (await r.json()) as { maintenance?: { message?: string } };
-    return j.maintenance ? { message: j.maintenance.message ?? "" } : "ok";
+    const j = (await r.json()) as { maintenance?: { message?: string; update?: boolean } };
+    return j.maintenance ? { message: j.maintenance.message ?? "", update: j.maintenance.update } : "ok";
   } catch {
     return "down";
   }
@@ -57,10 +66,11 @@ function build() {
   void play();
 
   return {
-    show(status: Exclude<Status, "ok">) {
+    show(status: Exclude<Status, "ok">, update: boolean, saved: boolean | null) {
       const planned = status !== "down";
-      title.textContent = planned ? "Przerwa techniczna" : "Predator chwilowo nie działa";
-      text.textContent = (planned && status.message) || (planned ? "Ulepszamy Predatora. Zaraz wracamy!" : "Naprawiamy serwer. Zaraz wracamy!");
+      title.textContent = update ? "Predator teraz nie działa" : planned ? "Przerwa techniczna" : "Predator chwilowo nie działa";
+      const note = saved ? " Twoja gra jest zapisana." : saved === false ? " Zapiszemy Twoją grę, gdy serwer wróci." : "";
+      text.textContent = (update ? "Wgrywamy aktualizację. Zaraz wracamy!" : (planned && status.message) || (planned ? "Ulepszamy Predatora. Zaraz wracamy!" : "Naprawiamy serwer. Zaraz wracamy!")) + note;
     },
     close() {
       closed = true;
@@ -76,26 +86,46 @@ export function watchServer() {
   let screen: ReturnType<typeof build> | null = null;
   let fails = 0;
   let busy = false;
+  // co się działo od pojawienia się ekranu: aktualizacja i czy Studio zdążyło zapisać (null = nie było Studia)
+  let update = false;
+  let saved: boolean | null = null;
   const tick = async () => {
     if (busy) return;
     busy = true;
+    try {
+      await step();
+    } finally {
+      busy = false;
+    }
+  };
+  const step = async () => {
     const status = await check();
-    busy = false;
     const where = document.body.dataset.screen ?? "";
-    // w Studiu i offline nie zasłaniamy pracy; admin widzi grę także w czasie przerwy, żeby móc ją wyłączyć
-    const skip = where === "studio" || where === "offline" || (status !== "ok" && status !== "down" && !!session.user?.admin);
+    const studio = where === "studio" && !!studioSave;
+    if (status !== "ok" && status !== "down" && status.update) update = true;
+    // offline nie zasłaniamy pracy; admin widzi grę także w czasie przerwy, żeby móc ją wyłączyć
+    const skip = where === "offline" || (where === "studio" && !studioSave) || (status !== "ok" && status !== "down" && !!session.user?.admin && !(status.update && studio));
     // pojedyncze potknięcie sieci to jeszcze nie awaria
     fails = status === "down" ? fails + 1 : 0;
     if (status === "ok" || skip) {
       if (!screen) return;
+      // serwer wrócił: w Studiu najpierw zapis, a bez zapisu nie przeładowujemy (żeby nie stracić zmian)
+      if (!skip && studio && !saved) saved = await studioSave!();
+      const reload = !skip && (!studio || saved === true);
       screen.close();
       screen = null;
-      // serwer wrócił: wczytujemy grę od nowa (w Studiu nigdy, żeby nie stracić zmian)
-      if (!skip) location.reload();
+      update = false;
+      saved = null;
+      if (reload) location.reload();
       return;
     }
     if (status === "down" && fails < 2 && !screen) return;
-    (screen ??= build()).show(status);
+    (screen ??= build()).show(status, update, saved);
+    // Studio: póki serwer jeszcze żyje, zapisujemy pracę (pod ekranem, żeby nikt już nic nie zmieniał)
+    if (studio && saved !== true && status !== "down") {
+      saved = await studioSave!();
+      screen.show(status, update, saved);
+    }
   };
   setTimeout(preloadScene, 1500);
   void tick();

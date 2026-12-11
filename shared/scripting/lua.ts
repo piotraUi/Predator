@@ -3,6 +3,7 @@
 // a każde wywołanie ma limit instrukcji, więc nieskończona pętla nie zawiesi serwera.
 // Ten sam kod działa na serwerze (Node) i w przeglądarce (testowanie offline w Studio).
 import fengariModule from "fengari";
+import { fromLuau } from "./luau.ts";
 
 // fengari nie ma typów TypeScript
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -685,7 +686,7 @@ export class LuaEngine {
       const name = this.str(L, 1);
       const code = source(name);
       if (code === undefined) return lauxlib.luaL_error(L, to_luastring("require: nie ma skryptu " + name));
-      if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring("=" + name)) !== lua.LUA_OK) return lua.lua_error(L);
+      if (lauxlib.luaL_loadbuffer(L, to_luastring(fromLuau(code)), null, to_luastring("=" + name)) !== lua.LUA_OK) return lua.lua_error(L);
       return 1;
     });
     lua.lua_setglobal(this.L, to_luastring("__loadModule"));
@@ -742,11 +743,14 @@ export class LuaEngine {
   }
 
   /** Ładuje i uruchamia skrypt (jako korutynę, więc można w nim używać wait()). */
-  runScript(name: string, source: string) {
+  runScript(name: string, source: string, parent = "") {
     if (this.closed) return;
     const L = this.L;
     this.hooks = 0;
-    if (lauxlib.luaL_loadbuffer(L, to_luastring(source), null, to_luastring("=" + name)) !== lua.LUA_OK) {
+    // skrypt może być pisany w Luau; "script" jak w Robloxie (ta sama linia, żeby numery w błędach się zgadzały)
+    let code = fromLuau(source);
+    if (/\bscript\b/.test(code)) code = `local script = __script and __script(${luaQuote(name)}, ${luaQuote(parent)}) ${code}`;
+    if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring("=" + name)) !== lua.LUA_OK) {
       this.host.log(this.popString(), true);
       return;
     }
@@ -800,11 +804,13 @@ export class LuaEngine {
   }
 }
 
+const luaQuote = (s: string) => JSON.stringify(s.replace(/[^ -\uffff]/g, " "));
+
 /** błąd składni skryptu Lua (null = w porządku) - np. asystent AI sprawdza kod przed zapisem */
 export function luaSyntaxError(source: string, name = "skrypt"): string | null {
   const L = lauxlib.luaL_newstate();
   try {
-    if (lauxlib.luaL_loadbuffer(L, to_luastring(source), null, to_luastring("=" + name)) === lua.LUA_OK) return null;
+    if (lauxlib.luaL_loadbuffer(L, to_luastring(fromLuau(source)), null, to_luastring("=" + name)) === lua.LUA_OK) return null;
     return to_jsstring(lua.lua_tostring(L, -1)) as string;
   } finally {
     lua.lua_close(L);

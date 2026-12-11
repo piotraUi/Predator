@@ -176,7 +176,7 @@ export function playScreen(
       m.freezeWorldMatrix();
       m.doNotSyncBoundingInfo = true;
     }
-    const collisions = new CollisionWorld(init.world.parts);
+    const collisions = new CollisionWorld(init.world.parts, (init.world.meshes ??= {}));
     // teren z Studia: rysowanie i kolizje
     const terrain = TerrainGrid.decode(init.world.terrain);
     collisions.terrain = terrain;

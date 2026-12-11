@@ -73,8 +73,12 @@ interface UpdateState {
   log: string[];
   error: string | null;
   done: boolean;
+  /** nowa wersja pobrana, zaraz restart: gry w przeglądarkach pokazują przerwę, a Studio zapisuje pracę */
+  restarting: boolean;
 }
-export const updateState: UpdateState = { running: false, log: [], error: null, done: false };
+export const updateState: UpdateState = { running: false, log: [], error: null, done: false, restarting: false };
+/** tyle mają otwarte Studia na zapisanie gry (sprawdzają serwer co 5 s) */
+const SAVE_TIME = 20_000;
 
 function run(cmd: string, args: string[]): Promise<{ code: number; out: string }> {
   return new Promise((resolve) => {
@@ -121,8 +125,12 @@ export async function runUpdate(onRestart: () => void) {
     }
     say("🔁 Uruchamiam serwer ponownie (instalacja i budowanie gry potrwają chwilę)…");
     updateState.done = true;
-    fs.writeFileSync(RESTART_FLAG, String(Date.now()));
-    setTimeout(onRestart, 1500);
+    updateState.restarting = true;
+    say(`⏳ Restart za ${SAVE_TIME / 1000} s - otwarte Studia zapisują gry…`);
+    setTimeout(() => {
+      fs.writeFileSync(RESTART_FLAG, String(Date.now()));
+      onRestart();
+    }, SAVE_TIME);
   } catch (e) {
     updateState.error = (e as Error).message;
     say("❌ " + updateState.error);

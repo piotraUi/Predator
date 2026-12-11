@@ -5,7 +5,7 @@ description: How to build beautiful, correct 3D structures in Predator from part
 
 # Building well in Predator 3D
 
-Everything is made of **parts**: `shape` box | sphere | cylinder | wedge, with center position `x,y,z`, size `sx,sy,sz`, rotation `rx,ry,rz` (degrees), `color #rrggbb`, `material` plastic | neon | glass | metal, `transparency` 0-1, `texture` (brick, planks, stone, cobble, grass, sand, dirt, checker, tiles, metal, concrete, hazard), `emitter` (fire, smoke, sparks, magic, dust, splash), `kind` (normal, spawn, kill, bounce, water, seat, npc, pickup), `collide`, `spin`, `label`, `vehicle` (car | boat | skate on seats). All parts are anchored (they never fall).
+Everything is made of **parts**: `shape` box | sphere | cylinder | wedge, with center position `x,y,z`, size `sx,sy,sz`, rotation `rx,ry,rz` (degrees), `color #rrggbb`, `material` plastic | neon | glass | metal, `transparency` 0-1, `texture` (brick, planks, stone, cobble, grass, sand, dirt, checker, tiles, metal, concrete, hazard), `emitter` (fire, smoke, sparks, magic, dust, splash), `kind` (normal, spawn, kill, bounce, water, seat, npc, pickup), `collide`, `spin`, `label`, `vehicle` (car | boat | skate on seats). Parts are anchored (they never fall) unless `dynamic: true` (physics: falls, tumbles, can be pushed).
 
 ## Scale & physics (memorize)
 
@@ -27,6 +27,10 @@ Everything is made of **parts**: `shape` box | sphere | cylinder | wedge, with c
 **Small decorations are what floats most** - compute them from what they sit on: flower head `y = stem.y + stem.sy/2 + head.sy/2`; wall lamp touching the wall `z = wall.z - wall.sz/2 - lamp.sz/2`; leaves around the top of a trunk must overlap it; a sign needs a post that reaches the ground.
 
 Catalog of verified examples: [examples-catalog.md](examples-catalog.md).
+
+## Union and Negate (CSG, like Roblox)
+
+For round holes, arches, tunnels, hollow objects or one-piece shapes: create the parts, mark the cutting ones `negate: true`, then call `union_parts` with their ids or names. Rules: at least one part must not be negate; the cutting part should stick out on both sides of the wall (bigger `sz` than the wall) so no thin skin remains; the result is one part with one color (the first solid part) and exact collisions - players walk through the holes. Union only things that share a color; keep each union small (a few parts - spheres and cylinders cost the most). A moving (`dynamic`) union collides as its outline (holes are filled), so use unions for static scenery. Plain doorways and windows are still cheapest as several boxes.
 
 ## Techniques from the verified examples
 

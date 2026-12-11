@@ -9,6 +9,7 @@
 // "w środku" klocka. Do tego: wchodzenie na stopnie, trzymanie się ziemi przy schodzeniu z ramp
 // i dzielenie szybkiego ruchu na małe kroki (brak przelatywania przez cienkie klocki).
 import type { Part } from "./types.ts";
+import { decodeMesh, type PartMesh } from "./meshes.ts";
 import type { TerrainGrid } from "./terrain.ts";
 import { AIR, BARRIER, block, LAVA, WATER, type VoxelWorld } from "./voxel.ts";
 
@@ -43,6 +44,8 @@ export interface Box {
   m: number[];
   /** klocek jest obrócony (nie tylko o wielokrotność 90° wokół osi Y) */
   rotated: boolean;
+  /** trójkąty siatki w układzie klocka (9 liczb na trójkąt) - dokładne kolizje */
+  tris?: Float32Array;
 }
 
 /**
@@ -63,7 +66,77 @@ export function rotationMatrix(rxDeg: number, ryDeg: number, rzDeg: number): num
   ];
 }
 
-function partBox(p: Part): Box {
+/** powyżej tylu trójkątów siatka koliduje jak prostopadłościan */
+export const MAX_COLLISION_TRIS = 1500;
+
+function meshTris(p: Part, def: PartMesh): Float32Array | undefined {
+  const { points, tris } = decodeMesh(def);
+  if (tris.length === 0 || tris.length / 3 > MAX_COLLISION_TRIS) return undefined;
+  const size = [p.sx, p.sy, p.sz];
+  return Float32Array.from({ length: tris.length * 3 }, (_, i) => points[tris[Math.floor(i / 3)] * 3 + (i % 3)] * size[i % 3]);
+}
+
+/** kwadrat odległości punktu od trójkąta (Ericson, Real-Time Collision Detection) */
+function triDist2(t: Float32Array, o: number, px: number, py: number, pz: number): number {
+  const ax = t[o], ay = t[o + 1], az = t[o + 2];
+  const abx = t[o + 3] - ax, aby = t[o + 4] - ay, abz = t[o + 5] - az;
+  const acx = t[o + 6] - ax, acy = t[o + 7] - ay, acz = t[o + 8] - az;
+  const apx = px - ax, apy = py - ay, apz = pz - az;
+  const d = (x: number, y: number, z: number) => (apx - x) ** 2 + (apy - y) ** 2 + (apz - z) ** 2;
+  const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) return d(0, 0, 0);
+  const bpx = apx - abx, bpy = apy - aby, bpz = apz - abz;
+  const d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) return d(abx, aby, abz);
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    return d(abx * v, aby * v, abz * v);
+  }
+  const cpx = apx - acx, cpy = apy - acy, cpz = apz - acz;
+  const d5 = abx * cpx + aby * cpy + abz * cpz, d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) return d(acx, acy, acz);
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    return d(acx * w, acy * w, acz * w);
+  }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    return d(abx + (acx - abx) * w, aby + (acy - aby) * w, abz + (acz - abz) * w);
+  }
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom, w = vc * denom;
+  return d(abx * v + acx * w, aby * v + acy * w, abz * v + acz * w);
+}
+
+/** czy promień z punktu w skośnym kierunku przecina trójkąt (do liczenia "w środku / na zewnątrz") */
+function crosses(t: Float32Array, o: number, px: number, py: number, pz: number): boolean {
+  const dx = 0.5773, dy = 0.5821, dz = 0.5726;
+  const e1x = t[o + 3] - t[o], e1y = t[o + 4] - t[o + 1], e1z = t[o + 5] - t[o + 2];
+  const e2x = t[o + 6] - t[o], e2y = t[o + 7] - t[o + 1], e2z = t[o + 8] - t[o + 2];
+  const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+  const a = e1x * hx + e1y * hy + e1z * hz;
+  if (Math.abs(a) < 1e-9) return false;
+  const sx = px - t[o], sy = py - t[o + 1], sz = pz - t[o + 2];
+  const u = (sx * hx + sy * hy + sz * hz) / a;
+  if (u < 0 || u > 1) return false;
+  const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+  const v = (dx * qx + dy * qy + dz * qz) / a;
+  return v >= 0 && u + v <= 1 && (e2x * qx + e2y * qy + e2z * qz) / a > 0;
+}
+
+function meshSdf(t: Float32Array, x: number, y: number, z: number): number {
+  let best = Infinity, hits = 0;
+  for (let o = 0; o < t.length; o += 9) {
+    best = Math.min(best, triDist2(t, o, x, y, z));
+    if (crosses(t, o, x, y, z)) hits++;
+  }
+  return hits % 2 ? -Math.sqrt(best) : Math.sqrt(best);
+}
+
+function partBox(p: Part, meshes?: Record<string, PartMesh>): Box {
   const m = rotationMatrix(p.rx ?? 0, p.ry, p.rz ?? 0);
   const hx = p.sx / 2;
   const hy = p.sy / 2;
@@ -73,13 +146,18 @@ function partBox(p: Part): Box {
   const ey = Math.abs(m[3]) * hx + Math.abs(m[4]) * hy + Math.abs(m[5]) * hz;
   const ez = Math.abs(m[6]) * hx + Math.abs(m[7]) * hy + Math.abs(m[8]) * hz;
   const rotated = !!(p.rx || p.rz) || Math.abs(Math.sin(((p.ry % 90) * Math.PI) / 180)) > 1e-6;
-  return {
+  const box: Box = {
     part: p,
     minX: p.x - ex, maxX: p.x + ex,
     minY: p.y - ey, maxY: p.y + ey,
     minZ: p.z - ez, maxZ: p.z + ez,
     hx, hy, hz, m, rotated,
   };
+  const def = p.exactMesh && p.mesh ? meshes?.[p.mesh] : undefined;
+  const tris = def && meshTris(p, def);
+  // rotated = promienie muszą sprawdzać kształt, a nie samą obwiednię
+  if (tris) Object.assign(box, { tris, rotated: true });
+  return box;
 }
 
 // ---------- funkcje odległości ----------
@@ -89,6 +167,11 @@ const len3 = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * 
 /** Odległość punktu (w układzie klocka) od powierzchni kształtu */
 function sdfLocal(b: Box, x: number, y: number, z: number): number {
   const { hx, hy, hz } = b;
+  if (b.tris) {
+    // daleko od obwiedni wystarczy odległość od niej (bez przeglądania trójkątów)
+    const outside = boxSdf(x, y, z, hx, hy, hz);
+    return outside > 3 ? outside : meshSdf(b.tris, x, y, z);
+  }
   switch (b.part.shape) {
     case "sphere": {
       if (hx === hy && hy === hz) return len3(x, y, z) - hx;
@@ -164,7 +247,11 @@ export class CollisionWorld {
   private grid = new Map<string, Set<Box>>();
   private big: Set<Box> = new Set(); // bardzo duże klocki (np. podłoże) poza siatką
 
-  constructor(parts: Part[] = []) {
+  constructor(
+    parts: Part[] = [],
+    /** siatki z gry (WorldData.meshes) - dla klocków z dokładnymi kolizjami */
+    readonly meshes: Record<string, PartMesh> = {},
+  ) {
     for (const p of parts) this.set(p);
   }
 
@@ -175,7 +262,7 @@ export class CollisionWorld {
 
   set(p: Part) {
     this.remove(p.id);
-    const b = partBox(p);
+    const b = partBox(p, this.meshes);
     this.boxes.set(p.id, b);
     if ((b.maxX - b.minX) * (b.maxZ - b.minZ) > CELL * CELL * 64) {
       this.big.add(b);
@@ -639,6 +726,7 @@ export function raycastParts(
   ox: number, oy: number, oz: number,
   dx: number, dy: number, dz: number,
   maxDist: number,
+  skip?: (part: Part) => boolean,
 ): { dist: number; part: Part } | null {
   const ex = ox + dx * maxDist;
   const ez = oz + dz * maxDist;
@@ -655,7 +743,7 @@ export function raycastParts(
     }
   }
   for (const b of candidates) {
-    if (!b.part.collide || b.part.transparency >= 0.999) continue;
+    if (!b.part.collide || b.part.transparency >= 0.999 || skip?.(b.part)) continue;
     // klocek, w którym promień się zaczyna, pomijamy (np. kamera w środku NPC)
     if (sdf(b, ox, oy, oz) < 0) continue;
     const t0 = rayBox(ox, oy, oz, dx, dy, dz, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
