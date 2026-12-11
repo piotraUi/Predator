@@ -13,7 +13,7 @@ import { loadWear, wearReady } from "../engine/wearMesh.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { rgb, type Renderer } from "./renderer.ts";
 import { cachedToolShape, drawTool } from "./toolModel.ts";
-import { Ragdoll, type Piece } from "./ragdoll.ts";
+import { blendPose, posePieces, type Piece, type RagPiece } from "../../../shared/ragdollPose.ts";
 import { GlbAnimator, pickClip } from "./glbAnim.ts";
 
 
@@ -273,7 +273,7 @@ export class ApexAvatar {
   /** punkt nad głową do nazwy gracza */
   headPoint(): V3 {
     // w ragdollu nick idzie za leżącą głową
-    const h = this.rag?.pieces.head.p;
+    const h = this.rag?.head.p;
     if (h) return [h[0], h[1] + 1.4 * this.scale, h[2]];
     return [this.x, this.y + 6.1 * this.scale, this.z];
   }
@@ -336,22 +336,26 @@ export class ApexAvatar {
     return best;
   }
 
-  /** wysokość ziemi pod punktem (do ragdolla); brak = ragdoll wyłączony */
-  groundAt: ((x: number, z: number) => number) | null = null;
-  private rag: Ragdoll | null = null;
+  /** ostatnia poza ragdolla z serwera */
+  ragTarget: number[] | null = null;
+  private ragShown: number[] | null = null;
+  private rag: Record<Piece, RagPiece> | null = null;
   /** gdzie leży ragdoll (głowa i tułów) - kamera idzie za nim; null = brak ragdolla */
   ragFocus(): { head: V3; torso: V3 } | null {
-    return this.rag ? { head: this.rag.pieces.head.p, torso: this.rag.pieces.torso.p } : null;
+    return this.rag ? { head: this.rag.head.p, torso: this.rag.torso.p } : null;
   }
   /** animacje szkieletowe modelu .glb tej postaci (null = model bez szkieletu) */
   private glbAnim: GlbAnimator | null = null;
 
   update(dt: number) {
     this.t += dt;
-    if ((this.anim === "dead" || this.anim === "ragdoll") && this.groundAt) {
-      this.rag ??= new Ragdoll([this.x, this.y, this.z], this.ry + this.animator.pose.body.ry, this.scale, this.groundAt);
-      this.rag.step(dt);
-    } else this.rag = null;
+    if (this.anim !== "dead" && this.anim !== "ragdoll") {
+      this.ragTarget = this.ragShown = this.rag = null;
+    } else if (this.ragTarget) {
+      if (this.ragShown) blendPose(this.ragShown, this.ragTarget, 1 - Math.exp(-dt * 30));
+      else this.ragShown = [...this.ragTarget];
+      this.rag = posePieces(this.ragShown);
+    }
     if (this.glbAnim) {
       this.glbAnim.play(pickClip(this.glbAnim.rig, this.anim));
       this.glbAnim.update(dt, this.anim === "walk" ? 1.15 : 1);
@@ -388,9 +392,9 @@ export class ApexAvatar {
     };
     const rag = this.rag;
     if (rag) {
-      frames.torso = { rot: rag.pieces.torso.R, pos: rag.pieces.torso.p };
-      frames.head = { rot: rag.pieces.head.R, pos: rag.pieces.head.p };
-      for (const [k, j] of [["la", "leftArm"], ["ra", "rightArm"], ["ll", "leftLeg"], ["rl", "rightLeg"]] as const) frames[j] = { rot: rag.pieces[k as Piece].R, pos: rag.pieces[k as Piece].p };
+      frames.torso = { rot: rag.torso.R, pos: rag.torso.p };
+      frames.head = { rot: rag.head.R, pos: rag.head.p };
+      for (const [k, j] of [["la", "leftArm"], ["ra", "rightArm"], ["ll", "leftLeg"], ["rl", "rightLeg"]] as const) frames[j] = { rot: rag[k].R, pos: rag[k].p };
     }
     const hr = frames.head.rot;
     if (!hidden) {

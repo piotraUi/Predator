@@ -21,6 +21,7 @@ import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type Ro
 import { findPlace, MAIN_PLACE } from "../places.ts";
 import { VoxelGame } from "./voxelSim.ts";
 import { RigidWorld, type JointType } from "../rigid.ts";
+import { Ragdoll } from "../ragdoll.ts";
 import { heightAboveGround } from "../flight.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -293,12 +294,14 @@ export class GameSim {
     this.shop.detach(sid);
     this.gui.leave(sid);
     this.players.delete(sid);
+    this.dropRagdoll(sid);
     this.t.broadcast("leave", sid);
     this.chat({ from: "", text: `${p.username} wyszedł z gry`, system: true });
     this.scoresDirty = true;
   }
 
   dispose() {
+    for (const sid of [...this.ragdolls.keys()]) this.dropRagdoll(sid);
     this.vox?.dispose();
     this.lua?.close();
     this.lua = null;
@@ -1021,6 +1024,33 @@ export class GameSim {
 
   // ---------- Pętla gry ----------
 
+  /** leżące postacie (ragdoll i śmierć) - liczy je serwer, klienci tylko rysują */
+  private ragdolls = new Map<string, Ragdoll>();
+
+  private stepRagdolls() {
+    const poses: [string, number[]][] = [];
+    for (const p of this.players.values()) {
+      if (p.anim !== "ragdoll" && p.anim !== "dead") {
+        this.dropRagdoll(p.sid);
+        continue;
+      }
+      let rag = this.ragdolls.get(p.sid);
+      if (!rag) {
+        const chars = this.data.characters;
+        const char = chars.find((c) => c.id === p.character) ?? chars.find((c) => c.id === this.data.playerCharacter);
+        this.ragdolls.set(p.sid, (rag = new Ragdoll([p.x, p.y, p.z], p.ry, char?.scale ?? 1, this.collisions)));
+      }
+      rag.step(0.05);
+      poses.push([p.sid, rag.pose()]);
+    }
+    if (poses.length) this.t.broadcast("rag", poses);
+  }
+
+  private dropRagdoll(sid: string) {
+    this.ragdolls.get(sid)?.free();
+    this.ragdolls.delete(sid);
+  }
+
   tick() {
     this.lua?.tick();
     this.gui.flush();
@@ -1028,6 +1058,7 @@ export class GameSim {
     this.stepRigid();
     this.stepChaos();
     this.stepNpcs();
+    this.stepRagdolls();
     if (this.players.size > 0) {
       const snap = [...this.players.values()].map((p) => [
         p.sid,

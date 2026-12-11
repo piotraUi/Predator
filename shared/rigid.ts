@@ -5,6 +5,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { rotationMatrix, terrainContact, voxelBoxes, type Box, type CollisionWorld } from "./physics.ts";
 import type { Part } from "./types.ts";
 
+export { RAPIER };
+
 await RAPIER.init();
 
 const SUBSTEP = 1 / 60;
@@ -116,6 +118,15 @@ function colliderFor(shape: Part["shape"], hx: number, hy: number, hz: number): 
 function pieces(tris: Float32Array): RAPIER.ColliderDesc | null {
   const index = Uint32Array.from({ length: tris.length / 3 }, (_, i) => i);
   return RAPIER.ColliderDesc.convexDecomposition(tris.slice(), index) ?? RAPIER.ColliderDesc.convexHull(tris.slice());
+}
+
+/** nieruchoma kolizja klocka (siatki - dokładna, z dziurami) w jego miejscu */
+export function staticCollider(box: Box): RAPIER.ColliderDesc {
+  const mesh = box.tris && RAPIER.ColliderDesc.trimesh(box.tris.slice(), Uint32Array.from({ length: box.tris.length / 3 }, (_, i) => i));
+  return (mesh || colliderFor(box.part.shape, box.hx, box.hy, box.hz))
+    .setTranslation(box.part.x, box.part.y, box.part.z)
+    .setRotation(quatOf(box.part))
+    .setFriction(0.5);
 }
 
 interface Joint {
@@ -427,11 +438,7 @@ export class RigidWorld {
         const id = box.part.id;
         if (!box.part.collide || this.bodies.has(id) || this.statics.has(id) || jointed.has(id)) continue;
         if (box.minY > b.y + r || box.maxY < b.y - r) continue;
-        const mesh = box.tris && RAPIER.ColliderDesc.trimesh(box.tris.slice(), Uint32Array.from({ length: box.tris.length / 3 }, (_, i) => i));
-        const desc = (mesh || colliderFor(box.part.shape, box.hx, box.hy, box.hz))
-          .setTranslation(box.part.x, box.part.y, box.part.z)
-          .setRotation(quatOf(box.part))
-          .setFriction(0.5);
+        const desc = staticCollider(box);
         this.statics.set(id, { box, collider: engine.createCollider(desc) });
       }
       if (this.world.voxels) {

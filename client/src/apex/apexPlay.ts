@@ -285,11 +285,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const body: Body = { ...init.spawn, vx: 0, vy: 0, vz: 0, onGround: false };
   const mePlayer = init.players.find((p) => p.sid === init.you);
   const local = new ApexAvatar(rend, me.avatar);
-  const groundAt = (x: number, z: number) => {
-    const g = raycastParts(collisions, x, local.y + 8, z, 0, -1, 0, 120);
-    return g ? local.y + 8 - g.dist : local.y - 6;
-  };
-  local.groundAt = groundAt;
   const toolsById = new Map<string, ToolDef>(init.world.tools.map((t) => [t.id, t]));
   const toolDefs = (ids: string[]) => ids.map((id) => toolsById.get(id)).filter((t): t is ToolDef => !!t);
   const charFor = (id: string | null) => charsById.get(id ?? "") ?? charsById.get(init.world.playerCharacter ?? "") ?? null;
@@ -429,10 +424,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const addRemote = (p: NetPlayer) => {
     if (p.sid === init.you || remotes.has(p.sid)) return;
     const av = new ApexAvatar(rend, p.avatar as Avatar);
-    av.groundAt = (x, z) => {
-      const g = raycastParts(collisions, x, av.y + 8, z, 0, -1, 0, 120);
-      return g ? av.y + 8 - g.dist : av.y - 6;
-    };
     applyLook(av, p.avatar as Avatar, p.character);
     av.x = p.x; av.y = p.y; av.z = p.z; av.ry = p.ry;
     av.setTool(p.tool ? (toolsById.get(p.tool) ?? null) : null);
@@ -994,6 +985,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("join", (p: NetPlayer) => addRemote(p));
   r.onMessage("leave", (sid: string) => removeRemote(sid));
   r.onMessage("chat", (m: ChatMsg) => addChat(m));
+  r.onMessage("rag", (poses: [string, number[]][]) => {
+    for (const [sid, pose] of poses) {
+      const av = sid === init.you ? local : remotes.get(sid)?.av;
+      if (av) av.ragTarget = pose;
+    }
+  });
   r.onMessage("s", (snap: [string, number, number, number, number, Anim, number?, number?][]) => {
     for (const [sid, x, y, z, rot, a, pitch, roll] of snap) {
       const rm = remotes.get(sid);

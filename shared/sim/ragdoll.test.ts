@@ -15,6 +15,18 @@ test("ragdoll: inni gracze go widzą, a „dead” nadal ustawia tylko serwer", 
     return snap.find((s) => s[0] === "a")![5];
   };
   assert.equal(send("ragdoll"), "ragdoll");
+  // pozę liczy serwer i wysyła ją wszystkim
+  const poses = () => r.sent.filter((m) => m.type === "rag").map((m) => (m.msg as [string, number[]][])[0]);
+  r.sent.length = 0;
+  r.advance(2);
+  const [sid, pose] = poses().at(-1)!;
+  assert.equal(sid, "a");
+  assert.equal(pose.length, 42);
+  assert.ok(pose[1] < 2.5, `tułów leży na ziemi, y=${pose[1]}`);
+  send("idle");
+  r.sent.length = 0;
+  r.advance(0.2);
+  assert.equal(poses().length, 0);
   assert.equal(send("dead"), "idle");
   r.done();
 });
