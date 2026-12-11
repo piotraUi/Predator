@@ -150,6 +150,50 @@ const raceGate = (): MP[] => [
   ...Array.from({ length: 10 }, (_, i) => bx(-9 + i * 2, 0, 0, 2, 0.1, 2, i % 2 ? "#fafafa" : "#212121", { collide: false })),
 ];
 
+// ---------- Niszczarki (shred = rozrywa pojazdy) ----------
+const zone = (x: number, y0: number, z: number, sx: number, sy: number, sz: number, o: MP = {}): MP => bx(x, y0, z, sx, sy, sz, "#ff1744", { material: "neon", transparency: 0.8, collide: false, shred: true, ...o });
+const stripes = (x: number, y0: number, z: number, n: number): MP[] => Array.from({ length: n }, (_, i) => bx(x, y0, z - n + 1 + i * 2, 1.7, 0.6, 2, i % 2 ? "#212121" : "#fdd835"));
+const shredder = (): MP[] => [
+  ...[-8, 8].flatMap((x) => [bx(x, 0, 0, 1.5, 5, 10, "#455a64", steel), ...stripes(x, 5, 0, 5)]),
+  ...[-2, 2].flatMap((z) => [
+    cyH(0, 1, z, 2, 14.5, "#78909c", "x", { ...steel, collide: false }),
+    ...Array.from({ length: 11 }, (_, i) => bx(-6.5 + i * 1.3, 1.6, z + (i % 2 ? 0.4 : -0.4), 0.5, 0.9, 0.5, "#cfd8dc", { rz: 45, collide: false, ...steel })),
+  ]),
+  zone(0, 0, 0, 14, 3, 6),
+];
+const press = (): MP[] => [
+  ...[-8.5, 8.5].flatMap((x) => [bx(x, 0, 0, 2, 15, 3, "#fdd835", steel), bx(x, 0, 0, 3, 1, 9, "#37474f")]),
+  bx(0, 15, 0, 19, 2, 4, "#fdd835", steel),
+  bx(0, 9.5, 0, 14, 2.5, 8, "#546e7a", { ...steel, collide: false, shred: true, piston: [0, -9, 0] }),
+  cy(0, 12, 0, 2, 3.5, "#cfd8dc", { ...steel, collide: false, piston: [0, -9, 0] }),
+];
+const crusher = (): MP[] => [
+  ...[-1, 1].flatMap((s) => [
+    bx(s * 10, 0, 0, 2, 7, 12, "#b71c1c", { ...steel, collide: false, shred: true, piston: [-s * 7, 0, 0] }),
+    bx(s * 14, 0, 0, 4, 3, 6, "#37474f", steel),
+  ]),
+];
+const saws = (): MP[] => [-6, 0, 6].flatMap((x, i) => [
+  cy(x, 0, 0, 1.2, 0.8, "#263238"),
+  ...[0, 45, 90, 135].map((ry) => bx(x, 0.8, 0, 5.4, 0.3, 0.7, i % 2 ? "#cfd8dc" : "#eceff1", { ry, spin: true, collide: false, ...steel })),
+  zone(x, 0, 0, 5, 2, 5, { transparency: 1 }),
+]);
+const spikes = (): MP[] => [
+  bx(0, 0, 0, 14, 0.4, 8, "#37474f"),
+  ...[-5.5, -3.3, -1.1, 1.1, 3.3, 5.5].flatMap((x) => [-2.5, 0, 2.5].map((z) => bx(x, 0.1, z, 0.7, 1.2, 0.7, "#cfd8dc", { rz: 45, collide: false, ...steel }))),
+  zone(0, 0, 0, 13, 1.8, 7, { transparency: 1 }),
+];
+const laserGate = (): MP[] => [
+  ...[-17, 17].flatMap((x) => [bx(x, 0, 0, 2, 24, 2, "#263238", steel), neonP(x, 24, 0, 1.4, 1, 1.4, "#ff1744")]),
+  ...[1.6, 7, 12.5, 18].map((y) => zone(0, y, 0, 32, 0.5, 0.5, { transparency: 0.1 })),
+];
+const rotor = (): MP[] => [
+  cy(0, 0, 0, 3, 9, "#455a64", steel),
+  ...[0, 60, 120].map((ry) => bx(0, 9, 0, 34, 0.8, 1.4, "#eceff1", { ry, spin: true, collide: false, ...steel })),
+  zone(0, 8.4, 0, 32, 2, 32, { transparency: 1 }),
+  ...[0, 90].map((ry) => bx(0, 9.8, 0, 4, 0.6, 4, "#d32f2f", { ry })),
+];
+
 /** [kategoria, id, nazwa, ikona, klocki] */
 export const CAR_MODELS: [string, string, string, string, () => MP[]][] = [
   ["Auta", "hatchback", "Hatchback", "🚙", hatchback],
@@ -168,6 +212,13 @@ export const CAR_MODELS: [string, string, string, string, () => MP[]][] = [
   ["Rozwałka", "monster", "Monster truck (rozwala się)", "🚜", monster],
   ["Rozwałka", "derby", "Auto do derby (rozwala się)", "💥", derby],
   ["Rozwałka", "plane", "Samolot (rozwala się)", "✈️", blockPlane],
+  ["Niszczarki", "shredder", "Shredder", "🦷", shredder],
+  ["Niszczarki", "press", "Prasa hydrauliczna", "🔨", press],
+  ["Niszczarki", "crusher", "Zgniatarka", "🗜️", crusher],
+  ["Niszczarki", "saws", "Piły tarczowe", "🪚", saws],
+  ["Niszczarki", "spikes", "Kolce", "🔺", spikes],
+  ["Niszczarki", "lasers", "Laserowa brama (samoloty)", "🔴", laserGate],
+  ["Niszczarki", "rotor", "Wielki wirnik (samoloty)", "🌀", rotor],
   ["Tor wyścigowy", "ramp", "Rampa", "📐", ramp],
   ["Tor wyścigowy", "crashwall", "Ściana do rozbicia", "🧱", crashWall],
   ["Tor wyścigowy", "tyres", "Opony", "🛞", tyres],

@@ -106,6 +106,10 @@ export interface Part {
   vehicle?: VehicleType;
   /** siedzenie pojazdu: auto / łódka / samolot gubi części przy zderzeniach i można je zniszczyć */
   breakable?: boolean;
+  /** niszczarka: rozrywa części pojazdów, które w to wjadą albo wlecą */
+  shred?: boolean;
+  /** tłok: klocek wciąż uderza o tyle [x, y, z] (według własnego obrotu) i wraca */
+  piston?: [number, number, number];
   /** oderwana część rozbitego pojazdu (tylko w trakcie gry): gracze przez nią przechodzą */
   debris?: boolean;
   /** napis unoszący się nad klockiem (np. cena przycisku w tycoonie) */

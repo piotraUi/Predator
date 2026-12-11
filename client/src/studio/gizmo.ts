@@ -118,7 +118,7 @@ export function modelBounds(parts: Part[]) {
   return { x: mid(0), y: mid(1), z: mid(2), sx: size(0), sy: size(1), sz: size(2) };
 }
 
-type Placed = Pick<Part, "x" | "y" | "z" | "sx" | "sy" | "sz">;
+type Placed = Pick<Part, "x" | "y" | "z" | "sx" | "sy" | "sz" | "piston">;
 /** skalowanie całego modelu we wszystkie strony (jak Model:ScaleTo w Robloxie); `anchor` zostaje w miejscu */
 export function scaleModel(parts: { p: Part; from: Placed }[], k: number, anchor: V3) {
   // żadna część nie może zniknąć
@@ -129,6 +129,7 @@ export function scaleModel(parts: { p: Part; from: Placed }[], k: number, anchor
     p.y = round3(anchor[1] + (from.y - anchor[1]) * k);
     p.z = round3(anchor[2] + (from.z - anchor[2]) * k);
     for (const key of KEYS) p[key] = round3(from[key] * k);
+    if (from.piston) p.piston = from.piston.map((n) => round3(n * k)) as Part["piston"];
   }
   return k;
 }
@@ -418,7 +419,7 @@ export class StudioGizmo {
       s0,
       a0,
       size0: [g.p.sx, g.p.sy, g.p.sz],
-      members: this.o.members().map((m) => ({ p: m, from: { x: m.x, y: m.y, z: m.z, sx: m.sx, sy: m.sy, sz: m.sz }, q: partRot(m) })),
+      members: this.o.members().map((m) => ({ p: m, from: { x: m.x, y: m.y, z: m.z, sx: m.sx, sy: m.sy, sz: m.sz, piston: m.piston }, q: partRot(m) })),
       model: this.o.members().length > 1,
       k: 1,
     };

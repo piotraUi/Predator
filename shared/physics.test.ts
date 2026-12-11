@@ -261,3 +261,28 @@ test("obrót o dowolny kąt: pochylona deska (obrót wokół X) działa jak ramp
   const side = (c.x - 0) * Math.SQRT1_2 + (c.z + 10) * Math.SQRT1_2;
   assert.ok(side > 0.5, "gracz po swojej stronie ukośnej ściany: " + side.toFixed(2));
 });
+
+test("powiększona postać ma większą kapsułę kolizji", () => {
+  // ściana 2 jednostki od środka: zwykła postać (promień 0.9) dojeżdża bliżej niż dwa razy większa (1.8)
+  const stop = (scale: number) => {
+    const w = new CollisionWorld([baseplate(), makePart({ x: 10, y: 20, z: 0, sx: 2, sy: 40, sz: 10 })]);
+    const b = { ...body(0, 0.01), scale };
+    for (let i = 0; i < 120; i++) {
+      b.vx = 16;
+      stepBody(w, b, 1 / 60, G);
+    }
+    return b.x;
+  };
+  assert.ok(stop(2) < stop(1) - 0.7, `${stop(1)} ${stop(2)}`);
+  // niski sufit: zwykła postać przechodzi pod nim, trzy razy wyższa nie
+  const ceiling = (scale: number) => {
+    const w = new CollisionWorld([baseplate(), makePart({ x: 10, y: 8.5, z: 0, sx: 4, sy: 2, sz: 10 })]);
+    const b = { ...body(0, 0.01), scale };
+    for (let i = 0; i < 160; i++) {
+      b.vx = 16;
+      stepBody(w, b, 1 / 60, G);
+    }
+    return b.x;
+  };
+  assert.ok(ceiling(1) > 12 && ceiling(2) < 9, `${ceiling(1)} ${ceiling(2)}`);
+});

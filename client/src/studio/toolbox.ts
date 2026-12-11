@@ -22,7 +22,7 @@ export interface ToolboxModel {
   parts: () => ModelPart[];
 }
 
-const EXTRA_CATS = ["Auta", "Rozwałka", "Służby", "Tor wyścigowy", "Samoloty", "Statki", "Wille i domy", "Meble", "Pojazdy 2", "Miasto 2", "Fantasy"];
+const EXTRA_CATS = ["Auta", "Rozwałka", "Służby", "Tor wyścigowy", "Niszczarki", "Samoloty", "Statki", "Wille i domy", "Meble", "Pojazdy 2", "Miasto 2", "Fantasy"];
 export const TOOLBOX_CATS = ["Podstawowe", "Tor przeszkód", "Natura", "Budynki", "Miasto", "Pojazdy", "Zabawa", ...EXTRA_CATS];
 
 /** proste bryły i wypełnienia (jedna część): reszta modeli jest w toolboxModels.ts; klucz "kategoria/id" albo "kategoria/id/ikona" */

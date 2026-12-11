@@ -132,6 +132,7 @@ const PART_FIELDS: Record<string, S> = {
   emitter: str("Particles coming out of the part (fires, smoke, magic...)", { enum: ["fire", "smoke", "sparks", "magic", "dust", "splash"] }),
   dynamic: bool("Physics like Roblox Anchored=false: falls, tumbles, stacks, can be pushed (default false = anchored)"),
   breakable: bool("Vehicle seat only: the car / plane loses parts in crashes and throws the driver out at high speed"),
+  shred: bool("Shredder zone: tears apart vehicles that drive or fly into it (usually with collide=false)"),
   bounce: num("Bounciness 0-1 of a dynamic part"),
   negate: bool("Roblox Negate: with union_parts this part cuts a hole instead of adding material"),
 };

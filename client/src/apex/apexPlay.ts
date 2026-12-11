@@ -680,8 +680,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     shakeAmt = Math.max(shakeAmt, 3);
     toast("💥 " + crashMessage(reason), "error");
     r.send("crash", reason);
-    // samolot, który się rozbija, rozpada się, a pilot wylatuje; zwykły - jak dawniej: koniec pilota
-    if (myRide?.seat.breakable) return void r.send("bump", { v: Math.max(80, Math.abs(drv?.speed ?? 0)) });
     die();
   }
   /** auto rozbite przy dużej prędkości: kierowca wylatuje jako ragdoll z prędkością jazdy */
@@ -946,7 +944,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       let hitPlayer = false;
       for (const rm of remotes.values()) {
         if (rm.av.anim === "dead") continue;
-        const t = rayBox(from[0], from[1], from[2], dir[0], dir[1], dir[2], rm.av.x - PLAYER_RADIUS, rm.av.y, rm.av.z - PLAYER_RADIUS, rm.av.x + PLAYER_RADIUS, rm.av.y + PLAYER_HEIGHT, rm.av.z + PLAYER_RADIUS);
+        const t = rayBox(from[0], from[1], from[2], dir[0], dir[1], dir[2], rm.av.x - PLAYER_RADIUS * rm.av.scale, rm.av.y, rm.av.z - PLAYER_RADIUS * rm.av.scale, rm.av.x + PLAYER_RADIUS * rm.av.scale, rm.av.y + PLAYER_HEIGHT * rm.av.scale, rm.av.z + PLAYER_RADIUS * rm.av.scale);
         if (t !== null && Math.abs(t - len) < 1.2) {
           hitPlayer = true;
           bleed(rm.av.x, rm.av.y, rm.av.z, 7);
@@ -973,7 +971,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (w && w.dist < best) best = w.dist;
     for (const rm of remotes.values()) {
       if (rm.av.anim === "dead") continue;
-      const t = rayBox(o[0], o[1], o[2], dir[0], dir[1], dir[2], rm.av.x - PLAYER_RADIUS, rm.av.y, rm.av.z - PLAYER_RADIUS, rm.av.x + PLAYER_RADIUS, rm.av.y + PLAYER_HEIGHT, rm.av.z + PLAYER_RADIUS);
+      const t = rayBox(o[0], o[1], o[2], dir[0], dir[1], dir[2], rm.av.x - PLAYER_RADIUS * rm.av.scale, rm.av.y, rm.av.z - PLAYER_RADIUS * rm.av.scale, rm.av.x + PLAYER_RADIUS * rm.av.scale, rm.av.y + PLAYER_HEIGHT * rm.av.scale, rm.av.z + PLAYER_RADIUS * rm.av.scale);
       if (t !== null && t < best) best = t;
     }
     return [o[0] + dir[0] * best, o[1] + dir[1] * best, o[2] + dir[2] * best];
@@ -1462,6 +1460,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       }
     }
     for (let i = 0; i < (myRide ? 0 : steps); i++) {
+      body.scale = local.scale;
       const res = stepBody(collisions, body, dt / steps, gravity, swimIn);
       swimming = res.swimming;
       for (const p of res.touched) {

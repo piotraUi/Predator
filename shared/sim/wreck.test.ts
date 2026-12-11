@@ -39,3 +39,77 @@ test("rozbijane auto gubi części, wyrzuca kierowcę, a zniszczone wraca na mie
   assert.deepEqual(r.errors, []);
   r.done();
 });
+
+test("niszczarka mieli pojazd po kawałku, a przy fotelu wyrzuca kierowcę; tłok się rusza", () => {
+  const w = emptyWorld();
+  const car = [part({ id: "seat", name: "Auto", group: "g", kind: "seat", vehicle: "car", x: 0, y: 2, z: 0 })];
+  for (let i = 1; i <= 8; i++) car.push(part({ id: "c" + i, name: "Auto", group: "g", x: 0, y: 2, z: -i * 2, sz: 1 }));
+  w.parts.push(...car, part({ id: "shred", name: "N", x: 0, y: 2, z: -40, sx: 12, sy: 4, sz: 2, shred: true, collide: false }));
+  w.parts.push(part({ id: "press", name: "P", x: 50, y: 10, z: 0, piston: [0, -8, 0] }));
+  const r = run(w);
+  const live = () => (r.sim as unknown as { partsById: Map<string, Part> }).partsById;
+  r.join("a");
+  r.sim.handle("a", "sit", "seat");
+  r.advance(0.2);
+  const drive = (z: number) => {
+    r.sim.handle("a", "m", { x: 0, y: 2.5, z, ry: 0, a: "sit" });
+    r.advance(0.2);
+  };
+  r.sent.length = 0;
+  for (let z = -4; z >= -28; z -= 4) drive(z);
+  const left = car.filter((c) => live().has(c.id)).length;
+  assert.ok(left < 9 && left > 0 && live().has("seat"), `zostało ${left}`);
+  assert.ok(r.sent.some((m) => m.type === "partAdd"), "lecą strzępy");
+  for (let z = -32; z >= -44; z -= 4) drive(z);
+  assert.ok(r.sent.some((m) => m.type === "eject"));
+  assert.equal(car.filter((c) => live().has(c.id)).length, 0);
+  const heights = new Set<number>();
+  for (let i = 0; i < 20; i++) (r.advance(0.15), heights.add(live().get("press")!.y));
+  assert.ok(heights.size > 4);
+  r.advance(15);
+  assert.equal(car.filter((c) => live().has(c.id)).length, 9, "auto wróciło");
+  assert.deepEqual(r.errors, []);
+  r.done();
+});
+
+test("rozbity samolot spada na części, a auto odrzuca przechodnia", () => {
+  const w = emptyWorld();
+  const plane = [part({ id: "seat", name: "Plane", group: "p", kind: "seat", vehicle: "plane", x: 0, y: 3, z: 0 })];
+  for (let i = 1; i <= 5; i++) plane.push(part({ id: "w" + i, name: "Plane", group: "p", x: i * 2, y: 3, z: 0 }));
+    w.parts.push(...plane);
+  const r = run(w);
+  const live = () => (r.sim as unknown as { partsById: Map<string, Part> }).partsById;
+  r.join("a");
+  r.sim.handle("a", "sit", "seat");
+  r.advance(0.2);
+  r.sim.handle("a", "m", { x: 0, y: 4, z: 0, ry: 0, a: "sit" });
+  r.sim.handle("a", "crash", "wall");
+  r.advance(0.2);
+  assert.ok(![...live().values()].some((q) => q.group === "p"), "samolot nie wisi w powietrzu");
+  assert.ok([...live().values()].filter((q) => q.debris).length >= 5, "spada jako szczątki");
+  r.advance(16);
+  assert.equal(plane.filter((q) => live().has(q.id)).length, 6, "samolot wrócił");
+  assert.deepEqual(r.errors, []);
+  r.done();
+});
+
+test("auto odrzuca przechodnia", () => {
+  const car = [part({ id: "cs", name: "Car", group: "c", kind: "seat", vehicle: "car", x: 0, y: 2, z: 0 }), part({ id: "cb", name: "Car", group: "c", x: 0, y: 2, z: -3 })];
+  const w2 = emptyWorld();
+  w2.parts.push(...car);
+  const r = run(w2);
+  r.join("b");
+  r.join("c");
+  r.sim.handle("b", "m", { x: 0, y: 3.2, z: 0, ry: 0, a: "idle" });
+  r.sim.handle("c", "m", { x: 0, y: 1.5, z: -14, ry: 0, a: "idle" });
+  r.sim.handle("b", "sit", "cs");
+  r.advance(0.2);
+  r.sent.length = 0;
+  for (let z = 0; z >= -24; z -= 3) {
+    r.sim.handle("b", "m", { x: 0, y: 3.2, z, ry: 0, a: "sit" });
+    r.advance(0.05);
+  }
+  assert.ok(r.sent.some((m) => m.type === "eject" && m.sid === "c"), "przechodzień odrzucony");
+  assert.deepEqual(r.errors, []);
+  r.done();
+});

@@ -2296,6 +2296,14 @@ export function studioScreen(
               h("span", null, "Rozbija się przy zderzeniu"),
             )
           : "",
+        p.kind === "normal"
+          ? h(
+              "label",
+              { class: "prop check", title: "Rozrywa na części pojazdy, które w to wjadą albo wlecą" },
+              h("input", { type: "checkbox", checked: !!p.shred, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.shred = true) : delete p.shred)) }),
+              h("span", null, "Niszczy pojazdy"),
+            )
+          : "",
         p.kind === "npc"
           ? h(
               "div",

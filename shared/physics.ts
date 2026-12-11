@@ -24,8 +24,18 @@ export const PLAYER_HEIGHT = 5.2;
 /** @deprecated używaj PLAYER_RADIUS */
 export const PLAYER_HALF = PLAYER_RADIUS;
 /** wysokości środków kul kapsuły nad stopami */
-const SPHERES = [PLAYER_RADIUS, PLAYER_HEIGHT / 2, PLAYER_HEIGHT - PLAYER_RADIUS];
 const STEP_HEIGHT = 1.1;
+/** wymiary kapsuły w trwającym kroku fizyki (zależą od skali postaci: Body.scale) */
+let R = PLAYER_RADIUS;
+let H = PLAYER_HEIGHT;
+let STEP = STEP_HEIGHT;
+let SPH = [R, H / 2, H - R];
+function useScale(k: number) {
+  R = PLAYER_RADIUS * k;
+  H = PLAYER_HEIGHT * k;
+  STEP = STEP_HEIGHT * k;
+  SPH = [R, H / 2, H - R];
+}
 /** powierzchnia jest "podłogą", gdy jej normalna jest bardziej pionowa niż ~53° */
 const GROUND_NY = 0.6;
 /** maks. przesunięcie w jednym kroku fizyki - mniejsze niż promień, żeby nie przelatywać przez klocki */
@@ -351,6 +361,8 @@ export interface Body {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   onGround: boolean;
+  /** skala postaci (kapsuła kolizji rośnie razem z nią), domyślnie 1 */
+  scale?: number;
 }
 
 export interface StepResult {
@@ -415,10 +427,10 @@ function resolve(solids: Box[], body: Body, c: Contacts, terrain: TerrainGrid | 
   for (let iter = 0; iter < 4; iter++) {
     let moved = false;
     if (terrain)
-      for (const h of SPHERES) {
+      for (const h of SPH) {
         const td = terrainDist(terrain, body.x, body.y + h, body.z);
-        if (!td || td.d >= PLAYER_RADIUS - 1e-4) continue;
-        const pen = Math.min(PLAYER_RADIUS - td.d, PLAYER_RADIUS * 3);
+        if (!td || td.d >= R - 1e-4) continue;
+        const pen = Math.min(R - td.d, R * 3);
         const [nx, ny, nz] = td.n;
         if (ny > GROUND_NY) {
           // zbocze, po którym da się chodzić - tylko w górę
@@ -433,20 +445,20 @@ function resolve(solids: Box[], body: Body, c: Contacts, terrain: TerrainGrid | 
         }
         moved = true;
       }
-    for (const h of SPHERES) {
+    for (const h of SPH) {
       for (const b of solids) {
         const cx = body.x;
         const cy = body.y + h;
         const cz = body.z;
         // szybkie odrzucenie po obwiedni
-        if (cx < b.minX - PLAYER_RADIUS || cx > b.maxX + PLAYER_RADIUS) continue;
-        if (cy < b.minY - PLAYER_RADIUS || cy > b.maxY + PLAYER_RADIUS) continue;
-        if (cz < b.minZ - PLAYER_RADIUS || cz > b.maxZ + PLAYER_RADIUS) continue;
+        if (cx < b.minX - R || cx > b.maxX + R) continue;
+        if (cy < b.minY - R || cy > b.maxY + R) continue;
+        if (cz < b.minZ - R || cz > b.maxZ + R) continue;
         const d = sdf(b, cx, cy, cz);
-        if (d >= PLAYER_RADIUS - 1e-4) continue;
-        const pen = Math.min(PLAYER_RADIUS - d, PLAYER_RADIUS * 2);
+        if (d >= R - 1e-4) continue;
+        const pen = Math.min(R - d, R * 2);
         const [nx, ny, nz] = normal(b, cx, cy, cz);
-        if (ny > GROUND_NY && h === SPHERES[0]) {
+        if (ny > GROUND_NY && h === SPH[0]) {
           // podłoga pod stopami - tylko w górę
           body.y += pen / ny;
           c.ground = b.part;
@@ -467,17 +479,17 @@ function resolve(solids: Box[], body: Body, c: Contacts, terrain: TerrainGrid | 
 
 function penetrates(solids: Box[], x: number, y: number, z: number, terrain: TerrainGrid | null = null): boolean {
   if (terrain)
-    for (const h of SPHERES) {
+    for (const h of SPH) {
       const td = terrainDist(terrain, x, y + h, z);
-      if (td && td.d < PLAYER_RADIUS - EPS) return true;
+      if (td && td.d < R - EPS) return true;
     }
-  for (const h of SPHERES)
+  for (const h of SPH)
     for (const b of solids) {
       const cy = y + h;
-      if (x < b.minX - PLAYER_RADIUS || x > b.maxX + PLAYER_RADIUS) continue;
-      if (cy < b.minY - PLAYER_RADIUS || cy > b.maxY + PLAYER_RADIUS) continue;
-      if (z < b.minZ - PLAYER_RADIUS || z > b.maxZ + PLAYER_RADIUS) continue;
-      if (sdf(b, x, cy, z) < PLAYER_RADIUS - EPS) return true;
+      if (x < b.minX - R || x > b.maxX + R) continue;
+      if (cy < b.minY - R || cy > b.maxY + R) continue;
+      if (z < b.minZ - R || z > b.maxZ + R) continue;
+      if (sdf(b, x, cy, z) < R - EPS) return true;
     }
   return false;
 }
@@ -500,14 +512,14 @@ function groundUnder(solids: Box[], body: Body, terrain: TerrainGrid | null = nu
   let best: Part | null = null;
   let bestD = 0.15;
   if (terrain) {
-    const td = terrainDist(terrain, body.x, body.y + PLAYER_RADIUS, body.z);
-    if (td && td.d - PLAYER_RADIUS < bestD) {
-      bestD = td.d - PLAYER_RADIUS;
+    const td = terrainDist(terrain, body.x, body.y + R, body.z);
+    if (td && td.d - R < bestD) {
+      bestD = td.d - R;
       best = TERRAIN_PART;
     }
   }
   for (const b of solids) {
-    const d = sdf(b, body.x, body.y + PLAYER_RADIUS, body.z) - PLAYER_RADIUS;
+    const d = sdf(b, body.x, body.y + R, body.z) - R;
     if (d < bestD) {
       bestD = d;
       best = b.part;
@@ -546,7 +558,7 @@ export const CLIMB_SPEED = 14;
 export function touchesTruss(boxes: Iterable<Box>, body: { x: number; y: number; z: number }, dx: number, dz: number) {
   for (const b of boxes) {
     if (b.part.shape !== "truss") continue;
-    for (const h of SPHERES) if (sdf(b, body.x + dx * 0.3, body.y + h, body.z + dz * 0.3) < PLAYER_RADIUS + 0.1) return true;
+    for (const h of SPH) if (sdf(b, body.x + dx * 0.3, body.y + h, body.z + dz * 0.3) < R + 0.1) return true;
   }
   return false;
 }
@@ -554,6 +566,15 @@ export function touchesTruss(boxes: Iterable<Box>, body: { x: number; y: number;
 /** Przesuwa postać o jeden krok czasu z kolizjami. */
 /** swim = null: bez pływania (np. pojazdy) */
 export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity: number, swim?: SwimInput | null): StepResult {
+  useScale(Math.min(3, Math.max(0.3, body.scale ?? 1)));
+  try {
+    return stepBodyScaled(world, body, dt, gravity, swim);
+  } finally {
+    useScale(1);
+  }
+}
+
+function stepBodyScaled(world: CollisionWorld, body: Body, dt: number, gravity: number, swim?: SwimInput | null): StepResult {
   const swimming = swimPhysics(world, body, dt, gravity, swim);
   if (!swimming) body.vy -= gravity * dt;
   body.vy = Math.max(body.vy, -300);
@@ -561,7 +582,7 @@ export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity:
   const ty = body.vy * dt;
   const tz = body.vz * dt;
 
-  const pad = PLAYER_RADIUS + STEP_HEIGHT + 1;
+  const pad = R + STEP + 1;
   const near = world.query(
     body.x - pad + Math.min(0, tx), body.x + pad + Math.max(0, tx),
     body.z - pad + Math.min(0, tz), body.z + pad + Math.max(0, tz),
@@ -570,7 +591,7 @@ export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity:
     ? voxelBoxes(
         world.voxels,
         body.x - pad + Math.min(0, tx), body.x + pad + Math.max(0, tx),
-        body.y - pad + Math.min(0, ty), body.y + PLAYER_HEIGHT + pad + Math.max(0, ty),
+        body.y - pad + Math.min(0, ty), body.y + H + pad + Math.max(0, ty),
         body.z - pad + Math.min(0, tz), body.z + pad + Math.max(0, tz),
       )
     : [];
@@ -609,20 +630,20 @@ export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity:
       if (got < want * 0.6) {
         const sx = px + wx;
         const sz = pz + wz;
-        const up = body.y + STEP_HEIGHT;
+        const up = body.y + STEP;
         if (!penetrates(solids, sx, up, sz, terr)) {
           const saved = { x: body.x, y: body.y, z: body.z };
           body.x = sx;
           body.z = sz;
           body.y = up;
-          const drop = freeDrop(solids, body, STEP_HEIGHT + 0.05, terr);
+          const drop = freeDrop(solids, body, STEP + 0.05, terr);
           // na stromy teren nie wchodzi się "po stopniach" (skała to ściana)
           const steep = (() => {
-            if (!terr || drop > STEP_HEIGHT) return false;
-            const td = terrainDist(terr, body.x, body.y - drop + PLAYER_RADIUS, body.z);
-            return !!td && td.d - PLAYER_RADIUS < 0.25 && td.n[1] < GROUND_NY;
+            if (!terr || drop > STEP) return false;
+            const td = terrainDist(terr, body.x, body.y - drop + R, body.z);
+            return !!td && td.d - R < 0.25 && td.n[1] < GROUND_NY;
           })();
-          if (drop <= STEP_HEIGHT && !steep) {
+          if (drop <= STEP && !steep) {
             body.y -= drop;
             body.onGround = true;
             if (body.vy < 0) body.vy = 0;
@@ -646,9 +667,9 @@ export function stepBody(world: CollisionWorld, body: Body, dt: number, gravity:
 
   // czego dotyka gracz (także klocki bez kolizji - strefy, lawa, pola z narzędziami)
   const touched: Part[] = [];
-  const reach = PLAYER_RADIUS + 0.15;
+  const reach = R + 0.15;
   for (const b of near) {
-    for (const h of SPHERES) {
+    for (const h of SPH) {
       const cy = body.y + h;
       if (body.x < b.minX - reach || body.x > b.maxX + reach) break;
       if (body.z < b.minZ - reach || body.z > b.maxZ + reach) break;

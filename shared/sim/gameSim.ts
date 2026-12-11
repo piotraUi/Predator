@@ -390,6 +390,8 @@ export class GameSim {
         if (!p || p.dead || seat?.vehicle !== "plane") return;
         const reason = ["ground", "wall", "water", "roll"].includes(String(msg)) ? String(msg) : "ground";
         this.lua?.fire("crash", sid, reason);
+        const ride = this.rides.get(sid);
+        if (ride) this.wreckVehicle(p, seat, ride);
         return;
       }
       case "cev": {
@@ -763,25 +765,13 @@ export class GameSim {
     if (!p || p.dead || !seat?.breakable || !seat.vehicle || seat.vehicle === "skate" || impact < 18) return;
     const ride = this.rides.get(p.sid);
     if (!ride) return;
-    const key = seat.group ?? seat.id;
     const now = Date.now();
-    let w = this.wrecks.get(key);
-    if (!w) {
-      const originals = this.groupParts(seat).map((q) => ({ ...q, ...this.vehicleHome.get(q.id) }));
-      this.wrecks.set(key, (w = { hp: 100, originals, debris: new Map(), at: 0, repairAt: 0 }));
-    }
+    const w = this.wreckOf(seat);
     if (now - w.at < 600) return;
     w.at = now;
     w.hp = Math.max(0, w.hp - (impact - 12) * 1.1);
 
-    // gdzie teraz jest każda część (tak samo liczy standUp)
-    const turn = ((p.ry * 180) / Math.PI - ride.seat.ry) * (Math.PI / 180);
-    const cos = Math.cos(turn), sin = Math.sin(turn), base = p.y - seat.sy / 2;
-    const poseOf = (id: string) => {
-      const o = ride.parts.get(id)!;
-      const dx = o.x - ride.seat.x, dz = o.z - ride.seat.z;
-      return { x: p.x + dx * cos + dz * sin, y: base + (o.y - ride.seat.y), z: p.z - dx * sin + dz * cos, ry: (((o.ry + (turn * 180) / Math.PI) % 360) + 360) % 360 };
-    };
+    const poseOf = (id: string) => this.ridePose(p, seat, ride, id, p);
     const fx = -Math.sin(p.ry), fz = -Math.cos(p.ry);
     const body = [...ride.parts.keys()].filter((id) => id !== seat.id && this.partsById.has(id));
     const total = w.originals.length - 1;
@@ -796,19 +786,8 @@ export class GameSim {
     const wrecked = w.hp <= 0;
     const group = new Set(ride.parts.keys());
     const fly = (id: string, at: { x: number; y: number; z: number; ry: number }) => {
-      const part = this.partsById.get(id);
-      if (!part) return;
-      ride.parts.delete(id);
-      this.dropRuntimePart(id);
-      const piece: Part = { ...part, ...at, id: `${id}~${++this.debrisSeq}`.slice(-40), kind: "normal", dynamic: true, debris: true, bounce: 0.2, collide: true };
-      delete piece.group;
-      delete piece.vehicle;
-      delete piece.breakable;
-      this.addRuntimePart(piece);
-      this.rigid.add(piece);
       const side = () => (Math.random() - 0.5) * 30;
-      this.rigid.setVelocity(piece.id, fx * impact * 0.35 + side(), 12 + Math.random() * 22, fz * impact * 0.35 + side());
-      w!.debris.set(piece.id, now + 20_000);
+      this.breakOff(w!, ride, id, at, [fx * impact * 0.35 + side(), 12 + Math.random() * 22, fz * impact * 0.35 + side()]);
     };
     for (const q of front) fly(q.id, q.at);
 
@@ -830,6 +809,208 @@ export class GameSim {
     fly(seat.id, { ...at, x: seat.x, y: seat.y, z: seat.z, ry: seat.ry });
     this.t.broadcast("fx", { kind: "fire", x: at.x, y: at.y, z: at.z, n: 40 });
     w.repairAt = now + 15_000;
+  }
+
+  private wreckOf(seat: Part) {
+    const key = seat.group ?? seat.id;
+    let w = this.wrecks.get(key);
+    if (!w) {
+      const originals = this.groupParts(seat).map((q) => ({ ...q, ...this.vehicleHome.get(q.id) }));
+      this.wrecks.set(key, (w = { hp: 100, originals, debris: new Map(), at: 0, repairAt: 0 }));
+    }
+    return w;
+  }
+
+  /** gdzie jest część jadącego pojazdu, gdy kierowca stoi w `at` (tak samo liczy standUp) */
+  private ridePose(p: PlayerState, seat: Part, ride: { seat: { x: number; y: number; z: number; ry: number }; parts: Map<string, { x: number; y: number; z: number; ry: number }> }, id: string, at: { x: number; y: number; z: number }) {
+    const turn = ((p.ry * 180) / Math.PI - ride.seat.ry) * (Math.PI / 180);
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const o = ride.parts.get(id)!;
+    const dx = o.x - ride.seat.x, dz = o.z - ride.seat.z;
+    return { x: at.x + dx * cos + dz * sin, y: at.y - seat.sy / 2 + (o.y - ride.seat.y), z: at.z - dx * sin + dz * cos, ry: (((o.ry + (turn * 180) / Math.PI) % 360) + 360) % 360 };
+  }
+
+  /** część odrywa się od pojazdu i leci jako osobny klocek z fizyką */
+  private breakOff(w: { debris: Map<string, number> }, ride: { parts: Map<string, unknown> }, id: string, at: { x: number; y: number; z: number; ry: number }, v: [number, number, number]) {
+    const part = this.partsById.get(id);
+    if (!part) return;
+    ride.parts.delete(id);
+    this.dropRuntimePart(id);
+    this.throwPiece(w, { ...part, ...at, id: `${id}~${++this.debrisSeq}`.slice(-40), kind: "normal", dynamic: true, debris: true, bounce: 0.2, collide: true }, v, 20_000);
+  }
+
+  private throwPiece(w: { debris: Map<string, number> }, piece: Part, v: [number, number, number], ms: number) {
+    delete piece.group;
+    delete piece.vehicle;
+    delete piece.breakable;
+    this.addRuntimePart(piece);
+    this.rigid.add(piece);
+    this.rigid.setVelocity(piece.id, ...v);
+    w.debris.set(piece.id, Date.now() + ms);
+  }
+
+  /** rozbity samolot rozpada się na części i spada (zamiast wisieć w powietrzu), po chwili wraca na start */
+  private wreckVehicle(p: PlayerState, seat: Part, ride: { seat: { x: number; y: number; z: number; ry: number }; parts: Map<string, { x: number; y: number; z: number; ry: number }> }) {
+    const w = this.wreckOf(seat);
+    const speed = this.runRec.get(p.sid)?.v ?? 0;
+    const fx = -Math.sin(p.ry), fz = -Math.cos(p.ry);
+    const ids = [...ride.parts.keys()].filter((id) => this.partsById.has(id));
+    this.standUp(p);
+    // największe części zostają jako lecące szczątki (reszta znika - za dużo ciał naraz zwalnia grę)
+    const vol = (id: string) => { const q = this.partsById.get(id)!; return q.sx * q.sy * q.sz; };
+    ids.sort((a, b) => vol(b) - vol(a));
+    ids.forEach((id, i) => {
+      const q = this.partsById.get(id);
+      if (!q) return;
+      if (i >= 100) return void (ride.parts.delete(id), this.dropRuntimePart(id));
+      const r = () => (Math.random() - 0.5) * 12;
+      this.breakOff(w, ride, id, q, [fx * speed * 0.25 + r(), 4 + Math.random() * 8, fz * speed * 0.25 + r()]);
+    });
+    this.t.broadcast("fx", { kind: "fire", x: p.x, y: p.y + 1, z: p.z, n: 40 });
+    w.hp = 0;
+    w.repairAt = Date.now() + 15_000;
+  }
+
+  // ---------- pojazd uderza gracza ----------
+
+  private runRec = new Map<string, { x: number; z: number; t: number; v: number }>();
+  private runHit = new Map<string, number>();
+
+  /** pędzący pojazd odrzuca przechodniów: dostają ragdolla i lecą daleko do przodu */
+  private stepRunOver() {
+    const now = Date.now();
+    for (const [sid, ride] of this.rides) {
+      const p = this.players.get(sid);
+      const seat = p?.seat ? this.partsById.get(p.seat) : undefined;
+      if (!p || !seat?.vehicle || seat.vehicle === "skate") continue;
+      const rec = this.runRec.get(sid);
+      if (!rec) this.runRec.set(sid, { x: p.x, z: p.z, t: now, v: 0 });
+      else if (rec.x !== p.x || rec.z !== p.z) {
+        const dt = (now - rec.t) / 1000;
+        if (dt > 0.01) rec.v = Math.min(200, Math.hypot(p.x - rec.x, p.z - rec.z) / dt);
+        Object.assign(rec, { x: p.x, z: p.z, t: now });
+      } else if (now - rec.t > 400) rec.v = 0;
+      const v = this.runRec.get(sid)!.v;
+      if (v < 14) continue;
+      const parts = [...ride.parts.keys()].map((id) => ({ id, q: this.partsById.get(id)! })).filter((x) => x.q);
+      for (const o of this.players.values()) {
+        if (o === p || o.dead || o.seat || o.anim === "ragdoll" || now - (this.runHit.get(o.sid) ?? 0) < 1500) continue;
+        const s = this.charScale(o);
+        const struck = parts.some(({ id, q }) => {
+          const at = this.ridePose(p, seat, ride, id, p);
+          const r = Math.max(q.sx, q.sz) / 2 + 0.9 * s;
+          return Math.abs(o.x - at.x) < r && Math.abs(o.z - at.z) < r && o.y < at.y + q.sy / 2 && o.y + 5.2 * s > at.y - q.sy / 2;
+        });
+        if (!struck) continue;
+        this.runHit.set(o.sid, now);
+        const dx = -Math.sin(p.ry), dz = -Math.cos(p.ry);
+        const side = (Math.random() - 0.5) * 0.4;
+        const k = Math.min(120, v * 1.1);
+        const vel: [number, number, number] = [dx * k - dz * side * k, 22 + v * 0.3, dz * k + dx * side * k];
+        this.moveGrace(o, 3000);
+        this.ragKicks.set(o.sid, { v: vel, skip: new Set(), until: now + 2000 });
+        this.t.send(o.sid, "eject", { v: vel });
+        this.t.broadcast("fx", { kind: "sparks", x: o.x, y: o.y + 2, z: o.z, n: 14 });
+      }
+    }
+    for (const sid of this.runRec.keys()) if (!this.rides.has(sid)) this.runRec.delete(sid);
+  }
+
+  // ---------- niszczarki (shred) i tłoki (piston) ----------
+
+  private pistonHome = new Map<string, { x: number; y: number; z: number }>();
+  private shredPrev = new Map<string, { x: number; y: number; z: number }>();
+
+  /** tłoki: szybkie uderzenie, chwila na dole, powolny powrót */
+  private stepPistons() {
+    const t = (Date.now() / 2600) % 1;
+    const f = t < 0.12 ? t / 0.12 : t < 0.3 ? 1 : t < 0.8 ? 1 - (t - 0.3) / 0.5 : 0;
+    const moved: Part[] = [];
+    for (const q of this.partsById.values()) {
+      if (!q.piston) continue;
+      let home = this.pistonHome.get(q.id);
+      if (!home) this.pistonHome.set(q.id, (home = { x: q.x, y: q.y, z: q.z }));
+      const a = (q.ry * Math.PI) / 180, [dx, dy, dz] = q.piston;
+      const x = round2(home.x + (dx * Math.cos(a) + dz * Math.sin(a)) * f), y = round2(home.y + dy * f), z = round2(home.z + (dz * Math.cos(a) - dx * Math.sin(a)) * f);
+      if (x === q.x && y === q.y && z === q.z) continue;
+      Object.assign(q, { x, y, z });
+      this.collisions.set(q);
+      moved.push(q);
+    }
+    if (moved.length) this.t.broadcast("part", moved);
+  }
+
+  private stepShredders() {
+    const zones = [...this.partsById.values()].filter((q) => q.shred);
+    if (!zones.length) return;
+    const hit = (at: { x: number; y: number; z: number }, part: Part) =>
+      zones.some((s) => {
+        const a = (s.ry * Math.PI) / 180, dx = at.x - s.x, dz = at.z - s.z;
+        const r = Math.min(1.5, Math.min(part.sx, part.sz) / 2);
+        return Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) <= s.sx / 2 + r && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) <= s.sz / 2 + r && Math.abs(at.y - s.y) <= s.sy / 2 + Math.min(1, part.sy / 2);
+      });
+    // szczątki, które wpadły w niszczarkę, znikają
+    for (const w of this.wrecks.values())
+      for (const id of w.debris.keys()) {
+        const q = this.partsById.get(id);
+        if (q && !id.includes("~k") && hit(q, q)) {
+          this.dropRuntimePart(id);
+          w.debris.delete(id);
+        }
+      }
+    for (const [sid, ride] of this.rides) {
+      const p = this.players.get(sid);
+      const seat = p?.seat ? this.partsById.get(p.seat) : undefined;
+      if (!p || p.dead || !seat?.vehicle || seat.vehicle === "skate") continue;
+      const prev = this.shredPrev.get(sid) ?? p;
+      this.shredPrev.set(sid, { x: p.x, y: p.y, z: p.z });
+      // kilka punktów po drodze od poprzedniej pozycji, żeby szybki samolot nie przeskoczył lasera
+      const path = [1, 2 / 3, 1 / 3].map((k) => ({ x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k, z: prev.z + (p.z - prev.z) * k }));
+      const caught = [...ride.parts.keys()].filter((id) => {
+        const part = this.partsById.get(id);
+        return part && path.some((at) => hit(this.ridePose(p, seat, ride, id, at), part));
+      });
+      if (!caught.length) continue;
+      const w = this.wreckOf(seat);
+      const total = w.originals.length;
+      /** zmielona część: zamiast niej wylatują dwa małe klocki w jej kolorze */
+      const chew = (id: string) => {
+        const part = this.partsById.get(id);
+        if (!part) return;
+        const at = this.ridePose(p, seat, ride, id, p);
+        ride.parts.delete(id);
+        this.dropRuntimePart(id);
+        for (let i = 0; i < 2 && w.debris.size < 60; i++)
+          this.throwPiece(w, { ...part, ...at, id: `${id}~k${++this.debrisSeq}`.slice(-40), shape: "box", kind: "normal", sx: 0.7, sy: 0.7, sz: 0.7, mesh: undefined, union: undefined, dynamic: true, debris: true, bounce: 0.4, collide: true }, [(Math.random() - 0.5) * 40, 20 + Math.random() * 25, (Math.random() - 0.5) * 40], 4000);
+      };
+      const first = this.ridePose(p, seat, ride, caught[0], p);
+      this.t.broadcast("fx", { kind: "sparks", x: first.x, y: first.y, z: first.z, n: 20 });
+      if (!caught.includes(seat.id)) {
+        for (const id of caught) chew(id);
+        w.hp = Math.max(1, (100 * ride.parts.size) / total);
+        continue;
+      }
+      // niszczarka dosięgła fotela: kierowca wylatuje w górę, z pojazdu zostają strzępy
+      const group = new Set(ride.parts.keys());
+      const at = this.ridePose(p, seat, ride, seat.id, p);
+      this.moveGrace(p, 3000);
+      this.standUp(p);
+      const v: [number, number, number] = [(Math.random() - 0.5) * 30, 55, (Math.random() - 0.5) * 30];
+      this.ragKicks.set(p.sid, { v, skip: group, until: Date.now() + 2000 });
+      this.t.send(p.sid, "eject", { v });
+      this.lua?.fire("crash", p.sid, "wall");
+      this.shredPrev.delete(sid);
+      for (const id of group) {
+        const q = this.partsById.get(id);
+        if (q) {
+          ride.parts.set(id, { x: q.x, y: q.y, z: q.z, ry: q.ry });
+          chew(id);
+        }
+      }
+      this.t.broadcast("fx", { kind: "fire", x: at.x, y: at.y, z: at.z, n: 30 });
+      w.hp = 0;
+      w.repairAt = Date.now() + 15_000;
+    }
   }
 
   private repair(key: string) {
@@ -896,6 +1077,12 @@ export class GameSim {
   }
 
   /** gracz wstaje (skok, śmierć, wyjście z gry) - pojazd zostaje tam, gdzie dojechał */
+  /** skala postaci gracza (Studio: Postacie) */
+  private charScale(p: PlayerState) {
+    const chars = this.data.characters;
+    return (chars.find((c) => c.id === p.character) ?? chars.find((c) => c.id === this.data.playerCharacter))?.scale ?? 1;
+  }
+
   private standUp(p: PlayerState) {
     if (!p.seat) return;
     const part = this.partsById.get(p.seat);
@@ -1124,8 +1311,8 @@ export class GameSim {
       if (other === p || other.dead) continue;
       const t = rayBox(
         ox, oy, oz, dx, dy, dz,
-        other.x - PLAYER_HALF, other.y, other.z - PLAYER_HALF,
-        other.x + PLAYER_HALF, other.y + PLAYER_HEIGHT, other.z + PLAYER_HALF,
+        other.x - PLAYER_HALF * this.charScale(other), other.y, other.z - PLAYER_HALF * this.charScale(other),
+        other.x + PLAYER_HALF * this.charScale(other), other.y + PLAYER_HEIGHT * this.charScale(other), other.z + PLAYER_HALF * this.charScale(other),
       );
       if (t !== null && t < maxDist) {
         maxDist = t;
@@ -1189,6 +1376,9 @@ export class GameSim {
     this.stepChaos();
     this.stepNpcs();
     this.stepRagdolls();
+    this.stepPistons();
+    this.stepShredders();
+    this.stepRunOver();
     this.stepWrecks();
     if (this.players.size > 0) {
       const snap = [...this.players.values()].map((p) => [
@@ -1642,6 +1832,8 @@ export class GameSim {
       },
       resetVehicle: (name) => {
         let n = 0;
+        // rozbity pojazd (jego części to szczątki) wraca cały na miejsce
+        for (const [key, w] of [...this.wrecks]) if (w.originals.some((q) => q.kind === "seat" && q.vehicle && q.name === String(name ?? ""))) (this.repair(key), n++);
         for (const part of this.partsById.values()) if (part.name === String(name ?? "") && part.kind === "seat" && part.vehicle && this.resetVehicle(part)) n++;
         return n > 0;
       },
