@@ -822,7 +822,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   topbar.insertBefore(shop.button, topbar.querySelector(".hud-title"));
   cleanups.push(() => shop.dispose());
   if (localStorage.getItem("predator.debug"))
-    (window as unknown as { __play: unknown }).__play = { body, parts, rides, get nearSeat() { return nearSeat; }, get myRide() { return myRide; }, trySit, get vox() { return vox; } };
+    (window as unknown as { __play: unknown }).__play = { body, parts, rides, local, setRy: (v: number) => { ry = v; }, get nearSeat() { return nearSeat; }, get myRide() { return myRide; }, trySit, get vox() { return vox; } };
   const audio = new GameAudio(init.world.sounds, init.world.music);
   cleanups.push(() => audio.dispose());
   const showPrompt = promptBox(wrap, (id, text) => r.send("answer", { id, text }), (t, l) => audio.speak(t, l));
@@ -921,7 +921,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const tracers: { from: V3; to: V3; color: string; until: number }[] = [];
   /** błyski strzałów: krótkie światło w lufie i w miejscu trafienia */
   const flashes: { pos: V3; until: number; color: [number, number, number] }[] = [];
-  const gore = new Gore(rend);
+  const goreReal = init.world.goreStyle === "realistic";
+  const gore = new Gore(rend, goreReal);
   /** miejsce pod punktem: wysokość ziemi (raycast w dół) do plam krwi */
   const groundUnder = (x: number, y: number, z: number): V3 | null => {
     const g = raycastParts(collisions, x, y + 1, z, 0, -1, 0, 40);
@@ -930,9 +931,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const goreOn = !!init.world.gore;
   const bleed = (x: number, y: number, z: number, n = 8) => {
     if (!goreOn) return;
-    fx.burst("blood", [x, y + 3, z], n);
+    fx.burst("blood", [x, y + 3, z], goreReal ? n * 3 : n);
     const g = groundUnder(x, y, z);
-    if (g) gore.splat([g[0] + (Math.random() - 0.5) * 2.5, g[1], g[2] + (Math.random() - 0.5) * 2.5]);
+    if (g) {
+      const k = goreReal ? 4 : 1;
+      for (let i = 0; i < (goreReal ? 3 : 1); i++) gore.splat([g[0] + (Math.random() - 0.5) * 2.5 * k, g[1], g[2] + (Math.random() - 0.5) * 2.5 * k], [0, 1, 0], goreReal ? 2.6 + Math.random() * 2.2 : 2.2);
+    }
   };
   const addTracer = (from: V3, to: V3, color = "#ffe066") => {
     tracers.push({ from, to, color, until: performance.now() + 110 });
@@ -1439,7 +1443,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
           if (res.landedOn?.kind === "bounce" && !dead) d.vb.vy = BOUNCE_POWER;
           // zderzenie: rozbijalne auto traci części
           // utracona prędkość rozkłada się na kilka kroków fizyki, więc ją zbieramy
-          if (res.impact && ride.seat.breakable) (bumpSum += res.impact), (bumpAt ||= performance.now());
+          if (res.impact && ride.type !== "plane" && ride.type !== "skate") (bumpSum += res.impact), (bumpAt ||= performance.now());
         }
         if (bumpAt && performance.now() - bumpAt > 90) {
           if (bumpSum > 18 && !dead) r.send("bump", { v: Math.round(bumpSum) });

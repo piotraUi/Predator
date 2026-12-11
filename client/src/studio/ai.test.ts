@@ -233,3 +233,76 @@ test("asystent 3D: przykłady do nauki (list_examples / get_example) i origin w 
   assert.equal(Math.round(p.z), 46);
   assert.ok(TOOLS_3D.some((t) => t.name === "get_example"));
 });
+
+test("asystent 3D: postacie, animacje, dźwięki, sklep, teren, pogoda, kopie i modele", async () => {
+  const data = sanitizeWorld(emptyWorld());
+  const s = studio3d(data);
+  const run = (name: string, a: Record<string, unknown>) => s.run(name, a) as Promise<Record<string, unknown>>;
+
+  await run("save_character", {
+    name: "Smok",
+    scale: 2.5,
+    look: { head: "#2e7d32", torso: "#1b5e20", hair: "hair-mohawk" },
+    accessories: [{ joint: "head", shape: "wedge", color: "#ffeb3b", sx: 0.3, sy: 0.8, sz: 0.3, y: 0.9, x: 0.5 }, { joint: "torso", shape: "box", color: "#8d6e63", sx: 2, sy: 0.2, sz: 1, z: 0.8 }],
+  });
+  const c = data.characters.find((x) => x.name === "Smok")!;
+  assert.equal(c.scale, 2.5);
+  assert.equal(c.look.head, "#2e7d32");
+  assert.equal(c.accessories.length, 2);
+  await run("save_character", { name: "smok", scale: 5 });
+  assert.equal(data.characters.length, 1, "ta sama nazwa = aktualizacja");
+  assert.equal(c.scale, 3, "skala w granicach");
+  assert.equal(c.accessories.length, 2, "dodatki zostają, gdy ich nie podano");
+
+  await run("save_animation", { name: "Taniec", duration: 1.2, loop: true, emote: true, keyframes: [{ t: 0, rightArm: [170, 0, -20], y: 0.2 }, { t: 0.6, leftArm: [170, 0, 20], torso: [0, 20, 0] }] });
+  const an = data.animations[0];
+  assert.equal(an.keyframes.length, 2);
+  assert.deepEqual(an.keyframes[0].pose.joints.rightArm, [170, 0, -20]);
+  assert.ok(an.loop && an.emote);
+  await assert.rejects(run("save_animation", { name: "Pusta", keyframes: [] }));
+
+  const lib = (await run("list_sound_library", { search: "retro" })) as { sounds: { id: string }[] };
+  assert.ok(lib.sounds.length > 0);
+  await run("save_sound", { name: "Muzyka", library: lib.sounds[0].id });
+  assert.equal(data.sounds?.[0].name, "Muzyka");
+  await assert.rejects(run("save_sound", { name: "Zły", url: "http://zly.pl/a.mp3" }));
+
+  await run("save_product", { name: "VIP", price: 99999, kind: "pass", icon: "👑" });
+  assert.equal(data.products?.[0].price, 1000, "cena w granicach");
+
+  await run("game_settings", { hour: 22, cycle: 120, weather: "storm", wind: 2, trees: 0.4, flicker: true });
+  assert.equal(data.atmosphere?.hour, 22);
+  assert.equal(data.atmosphere?.weather, "storm");
+  assert.equal(data.atmosphere?.wind, 1);
+  assert.equal(data.nature?.trees, 0.4);
+  assert.equal(data.light?.flicker, true);
+
+  const terr = await run("generate_terrain", { style: "island", size: 32, cell: 4, height: 30 });
+  assert.ok(data.terrain && terr.spawn_moved === 1);
+  assert.ok(!data.parts.some((p) => p.name === "Podłoże"), "płaskie podłoże zastąpione terenem");
+  assert.ok(data.parts.find((p) => p.kind === "spawn")!.y > 1, "start na wyspie");
+  await run("clear_terrain", {});
+  assert.ok(!data.terrain && data.parts.some((p) => p.name === "Podłoże"));
+
+  await run("create_parts", { model_name: "Słup", parts: [{ name: "Słup", x: 0, y: 2, z: -10, sx: 1, sy: 4, sz: 1 }, { name: "Słup", x: 0, y: 4.5, z: -10, sx: 2, sy: 1, sz: 2 }] });
+  const cl = await run("clone_parts", { names: ["Słup"], count: 3, dx: 6 });
+  assert.equal(cl.created, 6);
+  const slupy = data.parts.filter((p) => p.name === "Słup");
+  assert.equal(slupy.length, 8);
+  assert.equal(new Set(slupy.map((p) => p.group)).size, 4, "każda kopia to osobny model");
+  const ring = await run("clone_parts", { names: ["Słup"], count: 3, yaw_step: 90, pivot: { x: 0, z: 0 } });
+  assert.equal(ring.created, 24, "wszystkie 8 słupów razy 3");
+  const first = data.parts.find((p) => p.name === "Słup")!;
+  await run("move_model", { names: ["Słup"], dx: 100 });
+  assert.ok(first.x > 99);
+  const h0 = first.sy;
+  await run("move_model", { ids: [first.id], scale: 2 });
+  assert.ok(Math.abs(first.sy - h0 * 2) < 1e-6, "cały model powiększony");
+  const g = await run("group_parts", { ids: data.parts.slice(0, 2).map((p) => p.id) });
+  assert.equal(g.grouped, 2);
+
+  await run("delete_character", { name: "Smok" });
+  await run("delete_animation", { name: "Taniec" });
+  await run("delete_product", { name: "VIP" });
+  assert.ok(!data.characters.length && !data.animations.length && !data.products?.length);
+});

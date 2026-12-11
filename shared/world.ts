@@ -302,6 +302,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(p.kind === "seat" && VEHICLE_TYPES.includes(p.vehicle as VehicleType) ? { vehicle: p.vehicle as VehicleType } : {}),
       ...(p.kind === "seat" && p.breakable === true ? { breakable: true } : {}),
       ...(p.shred === true ? { shred: true } : {}),
+      ...(p.destructible === true ? { destructible: true } : {}),
       ...(Array.isArray(p.piston) && p.piston.length === 3 ? { piston: p.piston.map((n) => num(n, -60, 60, 0)) as [number, number, number] } : {}),
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
       ...(p.gui && typeof p.gui === "object" ? sanitizePartGui(p.gui as Record<string, unknown>) : {}),
@@ -543,8 +544,8 @@ export const MAX_SOUND_LINK = 600;
 export const isSoundLink = (u: string) => u.length <= MAX_SOUND_LINK && /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/.test(u);
 
 /** dźwięki, muzyka i światło gry 3D */
-export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore"> {
-  const out: Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore"> = {};
+export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore" | "goreStyle"> {
+  const out: Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore" | "goreStyle"> = {};
   const sounds: WorldSound[] = [];
   let total = 0;
   for (const raw of Array.isArray(w.sounds) ? w.sounds.slice(0, MAX_SOUNDS) : []) {
@@ -583,6 +584,7 @@ export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, 
   const atm = sanitizeAtmosphere(w.atmosphere);
   if (atm) out.atmosphere = atm;
   if (w.gore === true) out.gore = true;
+  if (w.gore === true && w.goreStyle === "realistic") out.goreStyle = "realistic";
   const nat = sanitizeNature(w.nature);
   if (nat) out.nature = nat;
   return out;

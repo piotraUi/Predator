@@ -43,13 +43,54 @@ function blob(g: CanvasRenderingContext2D, s: number, seed: number, color: strin
   g.fill();
 }
 
+/** realistyczna plama: ciemna, z rozbryzgami-smugami i kroplami, wilgotny połysk */
+function realSplat(g: CanvasRenderingContext2D, s: number, seed: number) {
+  let r = seed;
+  const R = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 4294967296);
+  g.translate(s / 2, s / 2);
+  const layer = (col: string, k: number) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.arc(0, 0, s * 0.17 * k, 0, 7);
+    g.fill();
+    // smugi rozbryzgu
+    for (let i = 0; i < 14; i++) {
+      const a = R() * Math.PI * 2, len = s * (0.18 + R() * 0.26) * k, w = s * (0.012 + R() * 0.03) * k;
+      g.save();
+      g.rotate(a);
+      g.beginPath();
+      g.moveTo(0, -w * 2);
+      g.quadraticCurveTo(len * 0.5, -w, len, 0);
+      g.quadraticCurveTo(len * 0.5, w, 0, w * 2);
+      g.fill();
+      g.beginPath();
+      g.arc(len + w * 1.5, 0, w * 1.4, 0, 7);
+      g.fill();
+      g.restore();
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = R() * Math.PI * 2, d = s * (0.15 + R() * 0.33) * k;
+      g.beginPath();
+      g.arc(Math.cos(a) * d, Math.sin(a) * d, s * (0.004 + R() * 0.016) * k, 0, 7);
+      g.fill();
+    }
+  };
+  layer("#3b0509", 1);
+  layer("#6e0a10", 0.8);
+  layer("#9a1119", 0.5);
+  g.fillStyle = "rgba(255,255,255,0.28)";
+  g.beginPath();
+  g.ellipse(-s * 0.05, -s * 0.06, s * 0.05, s * 0.02, -0.6, 0, 7);
+  g.fill();
+}
+
 export class Gore {
   private holes: HTMLCanvasElement[];
   private splats: HTMLCanvasElement[];
   private puddle: HTMLCanvasElement;
   private cache = new Map<HTMLCanvasElement, WebGLTexture>();
 
-  constructor(private r: Renderer) {
+  constructor(private r: Renderer, realistic = false) {
     this.holes = [0, 1].map((v) =>
       canvas((g, s) => {
         g.translate(s / 2, s / 2);
@@ -78,8 +119,25 @@ export class Gore {
         g.fill();
       }),
     );
-    this.splats = [11, 22, 33].map((seed) => canvas((g, s) => blob(g, s, seed, "#d3202a", "#8f1018")));
+    this.splats = [11, 22, 33].map((seed) => canvas((g, s) => (realistic ? realSplat(g, s, seed) : blob(g, s, seed, "#d3202a", "#8f1018")), realistic ? 256 : 128));
     this.puddle = canvas((g, s) => {
+      if (realistic) {
+        g.translate(s / 2, s / 2);
+        for (const [col, k] of [["#2a0306", 1], ["#4d070b", 0.86], ["#720c12", 0.66]] as const) {
+          g.fillStyle = col;
+          g.beginPath();
+          for (let i = 0; i <= 28; i++) {
+            const a = (i / 28) * Math.PI * 2, rr = s * 0.4 * k * (0.82 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5));
+            g[i ? "lineTo" : "moveTo"](Math.cos(a) * rr, Math.sin(a) * rr * 0.9);
+          }
+          g.fill();
+        }
+        g.fillStyle = "rgba(255,255,255,0.3)";
+        g.beginPath();
+        g.ellipse(-s * 0.1, -s * 0.1, s * 0.13, s * 0.045, -0.5, 0, 7);
+        g.fill();
+        return;
+      }
       g.translate(s / 2, s / 2);
       g.fillStyle = "#8f1018";
       g.beginPath();

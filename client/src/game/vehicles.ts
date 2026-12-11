@@ -224,16 +224,41 @@ export function startDrive(ride: Ride): DriveState {
   };
 }
 
-/** czy przód pojazdu (najdalsza od fotela część) wjechał w coś twardego */
-function noseHit(ride: Ride, vb: Body, fx: number, fz: number, world: CollisionWorld): boolean {
-  const [sx, sz] = forward(ride.start.ry * DEG);
-  const nose = Math.max(...ride.parts.map((o) => (o.x - ride.start.x) * sx + (o.z - ride.start.z) * sz));
-  // trzy punkty na zderzaku; dość wysoko, żeby wjazd na rampę nie był zderzeniem
-  for (const side of [-2, 0, 2]) {
-    const x = vb.x + fx * nose - fz * side, z = vb.z + fz * nose + fx * side, y = vb.y + 2.8;
-    for (const box of world.query(x, x, z, z)) if (box.part.collide && !box.part.debris && box.part.kind !== "water" && sdf(box, x, y, z) < 0) return true;
+/** obrys pojazdu w jego własnym układzie: do przodu (a) i na boki (b) od fotela kierowcy */
+const footOf = (ride: Ride) => {
+  const sr = ride.start.ry * DEG;
+  const [fx, fz] = forward(sr);
+  let a0 = 0, a1 = 0, b0 = 0, b1 = 0;
+  for (const o of ride.parts) {
+    if (o.part.collide === false || o.part.sy < 0.4) continue;
+    const dx = o.x - ride.start.x, dz = o.z - ride.start.z;
+    const a = dx * fx + dz * fz, b = dx * Math.cos(sr) - dz * Math.sin(sr);
+    const r = Math.max(o.part.sx, o.part.sz) / 2;
+    a0 = Math.min(a0, a - r); a1 = Math.max(a1, a + r);
+    b0 = Math.min(b0, b - r); b1 = Math.max(b1, b + r);
   }
-  return false;
+  return { a0: a0 + 0.3, a1: a1 - 0.3, b0: b0 + 0.3, b1: b1 - 0.3 };
+};
+const footCache = new WeakMap<Ride, ReturnType<typeof footOf>>();
+
+/** czy obrys pojazdu (przód, tył i boki, nie tylko kierowca) w danym miejscu i z danym kierunkiem siedzi w czymś twardym */
+function bodyHit(ride: Ride, x: number, z: number, y: number, heading: number, world: CollisionWorld): Part | null {
+  let f = footCache.get(ride);
+  if (!f) footCache.set(ride, (f = footOf(ride)));
+  const [fx, fz] = forward(heading);
+  const rx = Math.cos(heading), rz = -Math.sin(heading);
+  const pts: [number, number][] = [];
+  const lat = [f.b0, f.b0 * 0.5, 0, f.b1 * 0.5, f.b1];
+  const len = [f.a0, f.a0 * 0.5, 0, f.a1 * 0.5, f.a1];
+  for (const b of lat) pts.push([f.a1, b], [f.a0, b]);
+  for (const a of len) pts.push([a, f.b0], [a, f.b1]);
+  // dość wysoko, żeby wjazd na rampę nie był zderzeniem
+  const py = y + 2.8;
+  for (const [a, b] of pts) {
+    const px = x + fx * a + rx * b, pz = z + fz * a + rz * b;
+    for (const box of world.query(px, px, pz, pz)) if (box.part.collide && !box.part.debris && box.part.shape !== "wedge" && box.part.kind !== "water" && sdf(box, px, py, pz) < 0) return box.part;
+  }
+  return null;
 }
 
 /** jeden krok jazdy; zwraca wynik fizyki (dotknięte klocki - np. lawa) */
@@ -278,6 +303,7 @@ export function drive(ride: Ride, st: DriveState, input: DriveInput, dt: number,
   const surface = ride.type === "boat" ? (waterAt(world, vb.x, vb.y + DRAFT - 0.05, vb.z) ?? waterAt(world, vb.x, vb.y - 1.5, vb.z)) : null;
   const floating = surface !== null;
   const canDrive = ride.type === "boat" ? floating : vb.onGround;
+  const heading0 = st.heading;
   if (canDrive) {
     const t = input.moveY;
     if (t > 0.05) st.speed = st.speed < 0 ? st.speed + c.brake * dt : Math.min(c.max, st.speed + c.acc * t * dt);
@@ -300,10 +326,14 @@ export function drive(ride: Ride, st: DriveState, input: DriveInput, dt: number,
     const target = surface! - DRAFT;
     vb.y += (target - vb.y) * Math.min(1, dt * 6);
   } else res = stepBody(world, vb, dt, gravity, null);
-  // rozbijalne auto uderza maską, a nie dopiero kierowcą
-  if (ride.seat.breakable && st.speed > 0 && noseHit(ride, vb, fx, fz, world)) {
-    vb.x = px;
-    vb.z = pz;
+  // rozbijalne auto uderza całym obrysem (maska, tył, boki), a nie dopiero kierowcą
+  if (ride.seat.breakable && ride.type !== "plane") {
+    // skręt w ścianę nie obraca auta przez nią
+    if (st.heading !== heading0 && bodyHit(ride, px, pz, vb.y, st.heading, world) && !bodyHit(ride, px, pz, vb.y, heading0, world)) st.heading = heading0;
+    if (bodyHit(ride, vb.x, vb.z, vb.y, st.heading, world) && !bodyHit(ride, px, pz, vb.y, st.heading, world)) {
+      vb.x = px;
+      vb.z = pz;
+    }
   }
   // uderzenie w ścianę wytraca prędkość
   const moved = ((vb.x - px) * fx + (vb.z - pz) * fz) / Math.max(dt, 1e-4);

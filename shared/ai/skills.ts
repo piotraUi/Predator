@@ -8,6 +8,7 @@ export const ASSISTANT_SKILLS: [string, string][] = [
   ["predator-3d-building", "building anything from parts"],
   ["predator-map-design", "maps, areas, sky and atmosphere"],
   ["predator-gui-design", "menus, HUD, shops, windows: themed styles and layouts"],
+  ["predator-characters-animations", "custom characters, animations and emotes, music and sounds, shop products, terrain, weather"],
   ["predator-lua-scripting", "writing or fixing Lua scripts, NPCs and bots"],
   ["predator-game-templates", "ready, tested scripts for common mechanics (obby, tycoon, rounds...)"],
   ["predator-testing-debugging", "testing with run_test and fixing errors"],

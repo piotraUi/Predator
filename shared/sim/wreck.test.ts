@@ -113,3 +113,45 @@ test("auto odrzuca przechodnia", () => {
   assert.deepEqual(r.errors, []);
   r.done();
 });
+
+test("zderzenie dwóch rozbijalnych aut psuje oba, a burzy się tylko to, co jest burzliwe", () => {
+  const w = emptyWorld();
+  const mk = (g: string, x: number, breakable: boolean) => {
+    const out = [part({ id: g + "s", name: g, group: g, kind: "seat", vehicle: "car", breakable, x, y: 2, z: 0 })];
+    for (let i = 1; i <= 10; i++) out.push(part({ id: g + i, name: g, group: g, x, y: 2, z: -i / 2, sz: 1 }));
+    return out;
+  };
+  const A = mk("A", 0, true), B = mk("B", 0, true);
+  B.forEach((p) => (p.z -= 14));
+  const wallOk = part({ id: "wall1", name: "Mur", x: 40, y: 3, z: -10, sx: 10, sy: 6, sz: 2, destructible: true });
+  const wallNo = part({ id: "wall2", name: "Skała", x: -40, y: 3, z: -10, sx: 10, sy: 6, sz: 2 });
+  w.parts.push(...A, ...B, wallOk, wallNo);
+  const r = run(w);
+  const live = () => (r.sim as unknown as { partsById: Map<string, Part> }).partsById;
+  r.join("a");
+  r.sim.handle("a", "sit", "As");
+  r.advance(0.2);
+  for (let z = 0; z >= -14; z -= 3) {
+    r.sim.handle("a", "m", { x: 0, y: 2.5, z, ry: 0, a: "sit" });
+    r.advance(0.1);
+  }
+  r.advance(0.3);
+  const left = (g: Part[]) => g.filter((c) => live().has(c.id)).length;
+  assert.ok(left(A) < 11, `A zostało ${left(A)}`);
+  assert.ok(left(B) < 11, `B zostało ${left(B)}`);
+
+  // zwykłe auto w burzliwy mur
+  r.advance(20);
+  r.sim.handle("a", "m", { x: 40, y: 2.5, z: 0, ry: 0, a: "sit" });
+  r.advance(0.2);
+  r.sim.handle("a", "bump", { v: 40 });
+  assert.ok(!live().has("wall1"), "mur się zburzył");
+  r.sim.handle("a", "m", { x: -40, y: 2.5, z: 0, ry: 0, a: "sit" });
+  r.advance(1);
+  r.sim.handle("a", "bump", { v: 40 });
+  assert.ok(live().has("wall2"), "zwykły mur stoi");
+  r.advance(30);
+  assert.ok(live().has("wall1"), "mur wrócił");
+  assert.deepEqual(r.errors, []);
+  r.done();
+});

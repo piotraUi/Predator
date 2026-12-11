@@ -1,7 +1,12 @@
 // Narzędzia asystenta AI dla Studia 3D - wykonywane na otwartej grze (klocki, miejsca, skrypty, GUI, test).
-import type { BadgeDef, Part, ToolDef, WorldData } from "../../../shared/types.ts";
-import { DEFAULT_LIGHT } from "../../../shared/types.ts";
-import { baseplate, MAX_PARTS, newId, sanitizeWorld, spawnPart } from "../../../shared/world.ts";
+import type { BadgeDef, Part, ProductDef, ToolDef, WorldData } from "../../../shared/types.ts";
+import { DEFAULT_LIGHT, WEATHERS } from "../../../shared/types.ts";
+import { baseplate, MAX_ANIMATIONS, MAX_CHARACTERS, MAX_PARTS, MAX_PRODUCTS, MAX_SOUNDS, newId, sanitizeAnimation, sanitizeAudioLight, sanitizeCharacter, sanitizeProducts, sanitizeWorld, spawnPart } from "../../../shared/world.ts";
+import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
+import { SOUND_LIBRARY } from "../../../shared/soundLibrary.ts";
+import { TerrainGrid } from "../../../shared/terrain.ts";
+import { generateTerrain, TERRAIN_STYLES, type TerrainStyle } from "../../../shared/terrainGen.ts";
+import { JOINTS } from "../../../shared/types.ts";
 import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../shared/places.ts";
 import { SKYBOXES } from "../../../shared/skybox.ts";
 import { exampleOf, listBlueprints } from "../../../shared/blueprints/catalog.ts";
@@ -10,7 +15,7 @@ import { floatingParts, floatingWarning } from "../../../shared/ai/floating.ts";
 import { readSkill } from "../../../shared/ai/skills.ts";
 import { makeUnion } from "../../../shared/csg.ts";
 import { behaviorScript, BEHAVIORS, MODEL_BEHAVIOR, TOOLBOX } from "./toolbox.ts";
-import { modelBounds } from "./gizmo.ts";
+import { modelBounds, scaleModel } from "./gizmo.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, type AiAttachments, type Args } from "./aiCommon.ts";
 
 /** to, czego narzędzia potrzebują od Studia 3D */
@@ -28,13 +33,16 @@ export interface Studio3DHooks {
   removed(ids: string[]): void;
   /** panele: skrypty, narzędzia, miejsca, niebo, eksplorator */
   refresh(): void;
+  /** teren w danych się zmienił (null = usunięty): odśwież widok i panel terenu */
+  terrain?(grid: TerrainGrid | null): void;
   changed(): void;
 }
 
-const PART_KEYS = ["name", "shape", "kind", "x", "y", "z", "sx", "sy", "sz", "rx", "ry", "rz", "color", "material", "transparency", "collide", "spin", "label", "vehicle", "breakable", "shred", "dynamic", "bounce", "negate", "texture", "emitter"] as const;
+const PART_KEYS = ["name", "shape", "kind", "x", "y", "z", "sx", "sy", "sz", "rx", "ry", "rz", "color", "material", "transparency", "collide", "spin", "label", "vehicle", "breakable", "shred", "destructible", "piston", "npcHp", "respawn", "locked", "light", "click", "dynamic", "bounce", "negate", "texture", "emitter"] as const;
 
 export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
   const data = () => hk.data;
+  const d0 = data;
   const placeName = (id: string | undefined) => (id === "*" ? "*" : (findPlace(data(), id || MAIN_PLACE)?.name ?? id ?? ""));
   const resolvePlace = (v: string) => (v === "*" ? "*" : findPlace(data(), v)?.id);
   const placeArg = (v: unknown) => {
@@ -90,6 +98,17 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
       return list;
     }
     throw new ToolError("Give id or name");
+  }
+
+  /** klocki wskazane przez ids / names / model (nazwa lub id grupy); wskazany klocek ciągnie za sobą cały swój model */
+  function pick(c: Args): Part[] {
+    const ids = new Set(list<string>(c.ids));
+    const names = new Set(list<string>(c.names));
+    const pl = hk.place();
+    const model = typeof c.model === "string" && c.model ? c.model : undefined;
+    const hit = d0().parts.filter((p) => ids.has(p.id) || (placeOf(p) === pl && (names.has(p.name) || (model !== undefined && (p.name === model || p.group === model)))));
+    const groups = new Set(hit.map((p) => p.group).filter(Boolean));
+    return d0().parts.filter((p) => hit.includes(p) || (p.group && groups.has(p.group)));
   }
 
   function overview() {
@@ -303,6 +322,29 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
           if (typeof a.flashlight === "boolean") l.flashlight = a.flashlight;
           d.light = l;
         }
+        if (n(a.hour) !== undefined || n(a.cycle) !== undefined || typeof a.weather === "string" || n(a.wind) !== undefined) {
+          const at = { ...d.atmosphere };
+          if (n(a.hour) !== undefined) at.hour = Math.min(24, Math.max(0, n(a.hour)!));
+          if (n(a.cycle) !== undefined) at.cycle = Math.min(3600, Math.max(0, n(a.cycle)!));
+          if (typeof a.weather === "string") {
+            if (!(WEATHERS as readonly string[]).includes(a.weather)) throw new ToolError(`Weather: ${WEATHERS.join(", ")}`);
+            at.weather = a.weather as (typeof WEATHERS)[number];
+          }
+          if (n(a.wind) !== undefined) at.wind = Math.min(1, Math.max(0, n(a.wind)!));
+          d.atmosphere = at;
+        }
+        if (n(a.trees) !== undefined || typeof a.grass === "boolean") {
+          const nat = { ...d.nature };
+          if (n(a.trees) !== undefined) nat.trees = Math.min(1, Math.max(0, n(a.trees)!));
+          if (typeof a.grass === "boolean") nat.grass = a.grass;
+          d.nature = nat;
+        }
+        if (typeof a.flicker === "boolean") d.light = { ...DEFAULT_LIGHT, ...d.light, flicker: a.flicker };
+        if (typeof a.gore === "boolean") a.gore ? (d.gore = true) : (delete d.gore, delete d.goreStyle);
+        if (a.gore_style === "realistic" || a.gore_style === "cartoon") {
+          if (a.gore_style === "realistic") (d.gore = true, (d.goreStyle = "realistic"));
+          else delete d.goreStyle;
+        }
         if (typeof a.player_character === "string") {
           if (!a.player_character) delete d.playerCharacter;
           else {
@@ -378,6 +420,235 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
         else badges.push(b);
         return { saved: b.name };
       }
+      case "save_character": {
+        const nm = (s(a.name, 30) ?? "").trim();
+        if (!nm) throw new ToolError("Give a name");
+        const old = d.characters.find((c) => same(c.name, nm));
+        if (!old && d.characters.length >= MAX_CHARACTERS) throw new ToolError(`Max ${MAX_CHARACTERS} characters`);
+        const base = old ?? { id: newId(), name: nm, look: { ...DEFAULT_AVATAR }, scale: 1, accessories: [] };
+        const c = sanitizeCharacter({
+          ...base,
+          name: nm,
+          scale: n(a.scale) ?? base.scale,
+          look: { ...base.look, ...((a.look ?? {}) as object) },
+          accessories: Array.isArray(a.accessories) ? a.accessories.map((x) => ({ ...(x as object), id: newId() })) : base.accessories,
+        });
+        if (old) Object.assign(old, c, { id: old.id });
+        else d.characters.push(c);
+        hk.refresh();
+        return { saved: c.name, scale: c.scale, accessories: c.accessories.length, note: old ? "updated" : "created - put it on an NPC part (kind=npc, character=name), game_settings player_character, or setCharacter in a script" };
+      }
+      case "delete_character": {
+        const c = d.characters.find((x) => same(x.name, s(a.name) ?? ""));
+        if (!c) throw new ToolError(`No character "${a.name}". Characters: ${d.characters.map((x) => x.name).join(", ") || "none"}`);
+        d.characters = d.characters.filter((x) => x !== c);
+        if (d.playerCharacter === c.id) delete d.playerCharacter;
+        for (const p of d.parts) if (p.characterId === c.id) delete p.characterId;
+        hk.refresh();
+        return { deleted: c.name };
+      }
+      case "save_animation": {
+        const nm = (s(a.name, 30) ?? "").trim();
+        if (!nm) throw new ToolError("Give a name");
+        const old = d.animations.find((x) => same(x.name, nm));
+        if (!old && d.animations.length >= MAX_ANIMATIONS) throw new ToolError(`Max ${MAX_ANIMATIONS} animations`);
+        const keyframes = list(a.keyframes).map((k) => ({
+          t: n(k.t) ?? 0,
+          pose: { y: n(k.y) ?? 0, joints: Object.fromEntries(JOINTS.filter((j) => Array.isArray(k[j])).map((j) => [j, k[j]])) },
+        }));
+        if (!keyframes.length) throw new ToolError("Give at least one keyframe");
+        const merged = { ...(old ?? { id: newId(), duration: 1, loop: false, smooth: true, emote: false }), name: nm, keyframes } as Record<string, unknown>;
+        for (const key of ["duration", "loop", "smooth", "emote"]) if (a[key] !== undefined) merged[key] = a[key];
+        const an = sanitizeAnimation(merged);
+        if (old) Object.assign(old, an, { id: old.id });
+        else d.animations.push(an);
+        hk.refresh();
+        return { saved: an.name, duration: an.duration, keyframes: an.keyframes.length, play: `playAnimation(player, "${an.name}")`, ...(an.emote ? { emote: "appears in the emote menu" } : {}) };
+      }
+      case "delete_animation": {
+        const an = d.animations.find((x) => same(x.name, s(a.name) ?? ""));
+        if (!an) throw new ToolError(`No animation "${a.name}". Animations: ${d.animations.map((x) => x.name).join(", ") || "none"}`);
+        d.animations = d.animations.filter((x) => x !== an);
+        hk.refresh();
+        return { deleted: an.name };
+      }
+      case "list_sound_library": {
+        const q = (s(a.search, 40) ?? "").toLowerCase();
+        const found = SOUND_LIBRARY.filter((x) => !q || `${x.name} ${x.mood} ${x.id}`.toLowerCase().includes(q));
+        return { count: found.length, sounds: found.slice(0, 60).map((x) => ({ id: x.id, name: x.name, mood: x.mood, music: x.music, ...(x.credit ? { credit: x.credit } : {}) })) };
+      }
+      case "save_sound": {
+        const nm = (s(a.name, 40) ?? "").trim();
+        if (!nm) throw new ToolError("Give a name");
+        const lib = typeof a.library === "string" ? SOUND_LIBRARY.find((x) => x.id === a.library) : undefined;
+        if (typeof a.library === "string" && !lib) throw new ToolError("Unknown library id - use list_sound_library");
+        const sounds = (d.sounds ??= []);
+        const old = sounds.find((x) => same(x.name, nm));
+        if (!old && sounds.length >= MAX_SOUNDS) throw new ToolError(`Max ${MAX_SOUNDS} sounds`);
+        const url = lib?.url ?? s(a.url, 700) ?? old?.url;
+        if (!url) throw new ToolError("Give library (from list_sound_library) or an https url");
+        const merged: Record<string, unknown> = { ...(old ?? { id: newId(), volume: 0.8 }), name: nm, url };
+        if (lib?.credit && !old?.credit) merged.credit = lib.credit;
+        if (lib?.music && !old) Object.assign(merged, { playing: a.playing ?? true, looping: a.looping ?? true });
+        for (const key of ["volume", "playing", "looping", "speed", "credit"]) if (a[key] !== undefined) merged[key] = a[key];
+        const clean = sanitizeAudioLight({ sounds: [merged] }).sounds?.[0];
+        if (!clean) throw new ToolError("That sound link is not allowed (https links to audio files only)");
+        if (old) Object.assign(old, clean, { id: old.id });
+        else sounds.push(clean);
+        hk.refresh();
+        return { saved: clean.name, ...(clean.playing ? { plays_from_start: true } : {}), ...(clean.credit ? { credit: clean.credit } : {}) };
+      }
+      case "delete_sound": {
+        const x = (d.sounds ?? []).find((q) => same(q.name, s(a.name) ?? ""));
+        if (!x) throw new ToolError(`No sound "${a.name}"`);
+        d.sounds = (d.sounds ?? []).filter((q) => q !== x);
+        if (!d.sounds.length) delete d.sounds;
+        hk.refresh();
+        return { deleted: x.name };
+      }
+      case "save_product": {
+        const nm = (s(a.name, 40) ?? "").trim();
+        if (!nm) throw new ToolError("Give a name");
+        const products = (d.products ??= []);
+        const old = products.find((x) => same(x.name, nm));
+        if (!old && products.length >= MAX_PRODUCTS) throw new ToolError(`Max ${MAX_PRODUCTS} products`);
+        const merged = { ...(old ?? { id: newId(), description: "", icon: "🛍️", price: 10, kind: "pass" }), ...a, name: nm };
+        const [pr] = sanitizeProducts([merged]) as ProductDef[];
+        if (old) Object.assign(old, pr, { id: old.id });
+        else products.push(pr);
+        hk.refresh();
+        return { saved: pr.name, price: pr.price, kind: pr.kind, note: `sell it with promptPurchase(player, "${pr.name}")` };
+      }
+      case "delete_product": {
+        const x = (d.products ?? []).find((q) => same(q.name, s(a.name) ?? ""));
+        if (!x) throw new ToolError(`No product "${a.name}"`);
+        d.products = (d.products ?? []).filter((q) => q !== x);
+        if (!d.products.length) delete d.products;
+        hk.refresh();
+        return { deleted: x.name };
+      }
+      case "delete_tool": {
+        const x = d.tools.find((q) => same(q.name, s(a.name) ?? ""));
+        if (!x) throw new ToolError(`No tool "${a.name}". Tools: ${d.tools.map((q) => q.name).join(", ") || "none"}`);
+        d.tools = d.tools.filter((q) => q !== x);
+        for (const p of d.parts) if (p.toolId === x.id) delete p.toolId;
+        hk.refresh();
+        return { deleted: x.name };
+      }
+      case "delete_badge": {
+        const x = (d.badges ?? []).find((q) => same(q.name, s(a.name) ?? ""));
+        if (!x) throw new ToolError(`No badge "${a.name}"`);
+        d.badges = (d.badges ?? []).filter((q) => q !== x);
+        hk.refresh();
+        return { deleted: x.name };
+      }
+      case "generate_terrain": {
+        if (hk.place() !== MAIN_PLACE) throw new ToolError("Terrain exists only in the main place - open it with manage_place open_in_editor");
+        const style = String(a.style ?? "hills") as TerrainStyle;
+        if (!TERRAIN_STYLES.includes(style)) throw new ToolError(`style: ${TERRAIN_STYLES.join(", ")}`);
+        const t = generateTerrain({ style, n: n(a.size), cell: n(a.cell), height: n(a.height), seed: n(a.seed), water: n(a.water), cx: n(a.center_x), cz: n(a.center_z) });
+        const grid = TerrainGrid.decode(t)!;
+        d.terrain = t;
+        // płaskie podłoże pod terenem tylko by migotało
+        const base = d.parts.find((p) => !p.place && p.name === "Podłoże" && p.sx >= 200 && p.sz >= 200 && Math.abs(p.y + p.sy / 2) < 0.01);
+        if (base) {
+          d.parts = d.parts.filter((p) => p !== base);
+          hk.removed([base.id]);
+        }
+        // start gracza na ziemi (nie pod terenem i nie w wodzie)
+        const moved: Part[] = [];
+        for (const sp of d.parts.filter((p) => p.kind === "spawn" && !p.place)) {
+          let h = grid.heightAt(sp.x, sp.z);
+          if (!Number.isFinite(h) || grid.waterAt(sp.x, h + 0.1, sp.z) !== null) {
+            sp.x = grid.cx;
+            sp.z = grid.cz;
+            h = grid.heightAt(sp.x, sp.z);
+          }
+          if (Number.isFinite(h)) sp.y = Math.round((h + sp.sy / 2) * 100) / 100;
+          moved.push(sp);
+        }
+        hk.updated(moved);
+        hk.terrain?.(grid);
+        hk.refresh();
+        return { style, width: grid.size, center: [grid.cx, grid.cz], height_at_center: r2(grid.heightAt(grid.cx, grid.cz)), ...(base ? { note: "The flat floor was replaced by the terrain" } : {}), spawn_moved: moved.length };
+      }
+      case "clear_terrain": {
+        if (!d.terrain) throw new ToolError("There is no terrain");
+        delete d.terrain;
+        hk.terrain?.(null);
+        const floor = { ...baseplate(), id: newId() };
+        d.parts.push(floor);
+        hk.added([floor]);
+        hk.refresh();
+        return { cleared: true, note: "A flat floor was added back" };
+      }
+      case "clone_parts": {
+        const src = pick(a);
+        const count = Math.min(100, Math.max(1, Math.round(n(a.count) ?? 1)));
+        if (!src.length) throw new ToolError("Nothing matched - give ids, names or model");
+        if (d.parts.length + src.length * count > MAX_PARTS) throw new ToolError(`Too many parts: ${d.parts.length} + ${src.length * count} > ${MAX_PARTS}`);
+        const cx = n((a.pivot as Args | undefined)?.x) ?? src.reduce((q, p) => q + p.x, 0) / src.length;
+        const cz = n((a.pivot as Args | undefined)?.z) ?? src.reduce((q, p) => q + p.z, 0) / src.length;
+        const made: Part[] = [];
+        for (let k = 1; k <= count; k++) {
+          const turn = ((n(a.yaw_step) ?? 0) * k * Math.PI) / 180;
+          const cos = Math.cos(turn), sin = Math.sin(turn);
+          const groups = new Map<string, string>();
+          for (const p of src) {
+            const dx = p.x - cx, dz = p.z - cz;
+            const copy = clean({
+              ...p,
+              id: newId(),
+              x: cx + dx * cos + dz * sin + (n(a.dx) ?? 0) * k,
+              y: p.y + (n(a.dy) ?? 0) * k,
+              z: cz - dx * sin + dz * cos + (n(a.dz) ?? 0) * k,
+              ry: (((p.ry + (turn * 180) / Math.PI) % 360) + 360) % 360,
+              ...(p.group ? { group: groups.get(p.group) ?? (groups.set(p.group, newId()), groups.get(p.group)!) } : {}),
+            });
+            made.push(copy);
+          }
+        }
+        d.parts.push(...made);
+        hk.added(made.filter((p) => placeOf(p) === hk.place()));
+        return { created: made.length, copies: count };
+      }
+      case "group_parts": {
+        if (a.ungroup === true) {
+          const src = pick(a);
+          for (const p of src) delete p.group;
+          hk.updated(src);
+          return { ungrouped: src.length };
+        }
+        const ids = new Set(list<string>(a.ids));
+        const names = new Set(list<string>(a.names));
+        const pl = hk.place();
+        const src = d.parts.filter((p) => ids.has(p.id) || (names.has(p.name) && placeOf(p) === pl));
+        if (src.length < 2) throw new ToolError("Give at least two parts");
+        const g = newId();
+        for (const p of src) p.group = g;
+        hk.updated(src);
+        return { grouped: src.length };
+      }
+      case "move_model": {
+        const src = pick(a);
+        if (!src.length) throw new ToolError("Nothing matched - give ids, names or model");
+        const b = modelBounds(src);
+        const cx = b.x, cz = b.z, bottom = b.y - b.sy / 2;
+        const k = n(a.scale);
+        if (k !== undefined && k > 0 && k !== 1)
+          scaleModel(src.map((p) => ({ p, from: { x: p.x, y: p.y, z: p.z, sx: p.sx, sy: p.sy, sz: p.sz, piston: p.piston } })), Math.min(20, k), [cx, bottom, cz]);
+        const turn = ((n(a.yaw) ?? 0) * Math.PI) / 180;
+        const cos = Math.cos(turn), sin = Math.sin(turn);
+        for (const p of src) {
+          const dx = p.x - cx, dz = p.z - cz;
+          p.x = Math.round((cx + dx * cos + dz * sin + (n(a.dx) ?? 0)) * 1000) / 1000;
+          p.z = Math.round((cz - dx * sin + dz * cos + (n(a.dz) ?? 0)) * 1000) / 1000;
+          p.y = Math.round((p.y + (n(a.dy) ?? 0)) * 1000) / 1000;
+          if (turn) p.ry = (((p.ry + (turn * 180) / Math.PI) % 360) + 360) % 360;
+        }
+        hk.updated(src);
+        return { moved: src.length, size: modelBounds(src) };
+      }
       case "read_script":
       case "write_script":
       case "delete_script": {
@@ -420,7 +691,6 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
     const sel = hk.selection();
     return `[Studio 3D] editing place: ${placeName(hk.place())}; camera focus: (${r2(f.x)}, ${r2(f.y)}, ${r2(f.z)}); selected: ${sel.length ? sel.slice(0, 8).map((p) => `${p.name} (${p.id})`).join(", ") + (sel.length > 8 ? ` +${sel.length - 8}` : "") : "nothing"}; parts: ${d0().parts.length}; scripts: ${d0().scripts.length}`;
   };
-  const d0 = data;
   /** dostęp do surowych danych gry (MCP: world_get / world_patch) */
   const raw = { data: (): unknown => hk.data, refresh: () => hk.refresh(), validate: (clone: unknown) => void sanitizeWorld(clone as WorldData) };
   return { run, context, raw };

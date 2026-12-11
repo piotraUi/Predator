@@ -108,6 +108,8 @@ export interface Part {
   breakable?: boolean;
   /** niszczarka: rozrywa części pojazdów, które w to wjadą albo wlecą */
   shred?: boolean;
+  /** burzy się, gdy uderzy w to pojazd (cały model naraz); po chwili wraca */
+  destructible?: boolean;
   /** tłok: klocek wciąż uderza o tyle [x, y, z] (według własnego obrotu) i wraca */
   piston?: [number, number, number];
   /** oderwana część rozbitego pojazdu (tylko w trakcie gry): gracze przez nią przechodzą */
@@ -292,6 +294,8 @@ export interface WorldData {
   nature?: Nature;
   /** krew (plamy, kałuże, cząsteczki) po trafieniu i śmierci - domyślnie wyłączona */
   gore?: boolean;
+  /** styl krwi (gdy gore): brak = kreskówkowa, "realistic" = bardzo realistyczna */
+  goreStyle?: "realistic";
   /** "2d" = gra 2D (platformówka) - wtedy świat jest w world2d, a parts są puste;
    *  "html" = gra HTML (strona w ramce, nie gra Predatora) - kod w polu html */
   mode?: "3d" | "2d" | "html";

@@ -43,10 +43,10 @@ Bez parametrów.
 
 ## read_skill
 
-Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: themed styles and layouts); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games).
+Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: themed styles and layouts); predator-characters-animations (custom characters, animations and emotes, music and sounds, shop products, terrain, weather); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games).
 
 Parametry:
-  - `name` (wymagane): string [predator-game-design|predator-3d-building|predator-map-design|predator-gui-design|predator-lua-scripting|predator-game-templates|predator-testing-debugging|predator-2d-games] — Skill name
+  - `name` (wymagane): string [predator-game-design|predator-3d-building|predator-map-design|predator-gui-design|predator-characters-animations|predator-lua-scripting|predator-game-templates|predator-testing-debugging|predator-2d-games] — Skill name
 
 ## get_overview
 
@@ -150,6 +150,14 @@ Parametry:
   - `fog`: number — Fog distance (0 = none)
   - `flashlight`: boolean — Players have a flashlight
   - `player_character`: string — All players look like this character (name); empty = own avatar
+  - `hour`: number — Time of day 0-24 (12 = noon, 0 = midnight)
+  - `cycle`: number — Seconds for a full day (0 = time stands still)
+  - `weather`: string [clear|rain|snow|storm] — Weather
+  - `wind`: number — Wind 0-1 (sways trees and grass, pushes rain)
+  - `trees`: number — Tree density on the terrain 0-1
+  - `grass`: boolean — Grass on grassy terrain
+  - `flicker`: boolean — The player's flashlight flickers (horror)
+  - `gore`: boolean — Blood splatters after hits
 
 ## manage_place
 
@@ -189,6 +197,161 @@ Parametry:
   - `icon`: string — One emoji
   - `trigger`: string [join|script] — When
   - `reward`: integer — Coins 0-25
+
+## save_character
+
+Create or update a custom character (by name): colors, scale and accessories (hats, horns, wings, tails, armor, backpacks...). Use it for NPCs, monsters, pets, heroes and for the look of all players (game_settings player_character). Read the skill predator-characters-animations first.
+
+Parametry:
+  - `name` (wymagane): string — Character name
+  - `scale`: number — Whole character size 0.3-3 (the hitbox scales too). Default 1
+  - `look`: object — Colors and clothing; give only what you want to change
+  - `accessories`: array — Accessories (max 40). When given they REPLACE the existing ones; omit to keep them
+
+## delete_character
+
+Delete a character (NPCs using it fall back to the default look).
+
+Parametry:
+  - `name` (wymagane): string — Character name
+
+## save_animation
+
+Create or update a body animation (by name) from keyframe poses. Play it with playAnimation(player, name), npcAnimation(part, name) or as an emote players pick from the emote menu. Read the skill predator-characters-animations for rotation directions and ready recipes.
+
+Parametry:
+  - `name` (wymagane): string — Animation name
+  - `duration`: number — Length in seconds 0.1-60
+  - `loop`: boolean — Repeats (idle, dance). Default false
+  - `smooth`: boolean — Eased transitions between keyframes (default true)
+  - `emote`: boolean — Show in the in-game emote menu
+  - `keyframes` (wymagane): array — Poses in time order (max 120). A joint left out stays at rest [0,0,0]
+
+## delete_animation
+
+Delete an animation.
+
+Parametry:
+  - `name` (wymagane): string — Animation name
+
+## list_sound_library
+
+List ready music and sounds you can add with save_sound (id, name, mood, author).
+
+Parametry:
+  - `search`: string — Filter by name or mood, e.g. "horror", "wesoło"
+
+## save_sound
+
+Add or update a game sound / music (by name). Use library (id from list_sound_library) for ready tracks - the author credit is filled in. Play it with playSound / setMusic in scripts; playing + looping makes background music.
+
+Parametry:
+  - `name` (wymagane): string — Sound name used by scripts
+  - `library`: string — Id from list_sound_library
+  - `url`: string — Or: your own https link to an audio file
+  - `volume`: number — 0-1 (default 0.8)
+  - `playing`: boolean — Plays from the start of the game (background music)
+  - `looping`: boolean — Repeats
+  - `speed`: number — Playback speed 0.25-4
+  - `credit`: string — Author / source line (shown in the game credits)
+
+## delete_sound
+
+Delete a sound.
+
+Parametry:
+  - `name` (wymagane): string — Sound name
+
+## save_product
+
+Create or update a shop product (by name) bought with Predator coins: a pass (bought once, e.g. VIP) or a repeatable item. Sell it from a script: promptPurchase(player, name), reward in onPurchase.
+
+Parametry:
+  - `name` (wymagane): string — Product name
+  - `description`: string — Short description
+  - `icon`: string — One emoji
+  - `price`: integer — Price in coins 1-1000
+  - `kind`: string [pass|item] — pass = once, item = repeatable
+
+## delete_product
+
+Delete a shop product.
+
+Parametry:
+  - `name` (wymagane): string — Product name
+
+## delete_tool
+
+Delete a tool / weapon.
+
+Parametry:
+  - `name` (wymagane): string — Tool name
+
+## delete_badge
+
+Delete a badge.
+
+Parametry:
+  - `name` (wymagane): string — Badge name
+
+## generate_terrain
+
+Generate a landscape (hills, mountains, island, canyon...) painted with grass, sand, rock and snow by height, with water. It replaces the existing terrain. Players walk on it; parts can stand on it. Then put the spawn on the ground (y of the terrain).
+
+Parametry:
+  - `style`: string [hills|mountains|island|canyon|lava|flat] — Landscape type
+  - `size`: integer — Width in cells (8-256, default 128)
+  - `cell`: number — Cell size in units 1-16 (default 4): world width = size * cell
+  - `height`: number — Maximum height in units (default 40)
+  - `seed`: integer — Different number = different landscape
+  - `water`: number — Water level (a lake / sea); omit for none. Islands default to 2
+  - `center_x`: number — World X of the middle (default 0)
+  - `center_z`: number — World Z of the middle (default 0)
+
+## clear_terrain
+
+Remove the terrain completely.
+
+Bez parametrów.
+
+## clone_parts
+
+Copy parts (or a whole model) one or many times with an offset each time: fences, rows of lamps, stairs, rings of pillars, streets of houses. The copies keep their group (a copied model becomes new separate models).
+
+Parametry:
+  - `ids`: array — Part ids to copy
+  - `names`: array — Or exact part names
+  - `model`: string — Or: a model (group) name given with model_name / insert_model
+  - `count` (wymagane): integer — How many copies (1-100)
+  - `dx`: number — Offset of each copy along X
+  - `dy`: number — Offset along Y
+  - `dz`: number — Offset along Z
+  - `yaw_step`: number — Rotate each next copy around the original center by this many degrees (rings: 360 / count)
+  - `pivot`: object — Point to rotate around for yaw_step (default: center of the copied parts)
+
+## group_parts
+
+Group parts into one model so they select, move, scale and copy together (Ctrl+G). With ungroup=true the model is split again.
+
+Parametry:
+  - `ids`: array — Part ids
+  - `names`: array — Exact part names
+  - `model`: string — Model (group) name to ungroup
+  - `ungroup`: boolean — Split instead of group
+
+## move_model
+
+Move, rotate and scale a whole model / set of parts as one (like the Studio gizmo).
+
+Parametry:
+  - `ids`: array — Part ids
+  - `names`: array — Exact part names
+  - `model`: string — Model (group) name
+  - `dx`: number — Move X
+  - `dy`: number — Move Y
+  - `dz`: number — Move Z
+  - `yaw`: number — Rotate around Y (degrees) around the center of the set
+  - `scale`: number — Scale the whole set around its center, every direction
 
 ## read_script
 

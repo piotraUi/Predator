@@ -38,7 +38,7 @@ export const chatFor = (key: string): Chat => {
   return c;
 };
 
-const READ_ONLY = new Set(["read_skill", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
+const READ_ONLY = new Set(["read_skill", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const q = (v: unknown) => `„${String(v ?? "")}”`;
 const LABELS: Record<string, (a: Args) => string> = {
@@ -53,6 +53,22 @@ const LABELS: Record<string, (a: Args) => string> = {
   manage_place: (a) => ({ create: "Nowe miejsce", update: "Zmieniam miejsce", delete: "Usuwam miejsce", open_in_editor: "Otwieram miejsce" })[String(a.action)] + " " + q(a.name),
   save_tool: (a) => `Narzędzie ${q(a.name)}`,
   save_badge: (a) => `Odznaka ${q(a.name)}`,
+  save_character: (a) => `Postać ${q(a.name)}`,
+  delete_character: (a) => `Usuwam postać ${q(a.name)}`,
+  save_animation: (a) => `Animacja ${q(a.name)} (${len(a.keyframes)} klatek)`,
+  delete_animation: (a) => `Usuwam animację ${q(a.name)}`,
+  list_sound_library: () => "Przeglądam bibliotekę dźwięków",
+  save_sound: (a) => `Dźwięk ${q(a.name)}`,
+  delete_sound: (a) => `Usuwam dźwięk ${q(a.name)}`,
+  save_product: (a) => `Produkt w sklepie ${q(a.name)}`,
+  delete_product: (a) => `Usuwam produkt ${q(a.name)}`,
+  delete_tool: (a) => `Usuwam narzędzie ${q(a.name)}`,
+  delete_badge: (a) => `Usuwam odznakę ${q(a.name)}`,
+  generate_terrain: (a) => `Tworzę teren: ${String(a.style ?? "wzgórza")}`,
+  clear_terrain: () => "Usuwam teren",
+  clone_parts: (a) => `Kopiuję klocki (×${a.count ?? 1})`,
+  group_parts: (a) => (a.ungroup ? "Rozdzielam model" : "Łączę klocki w model"),
+  move_model: () => "Przesuwam / skaluję model",
   read_script: (a) => `Czytam skrypt ${q(a.name)}`,
   write_script: (a) => `Piszę skrypt ${q(a.name)}`,
   delete_script: (a) => `Usuwam skrypt ${q(a.name)}`,

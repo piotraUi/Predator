@@ -140,7 +140,7 @@ const blockPlane = () => breakable([
 ]);
 
 // ---------- Tor wyścigowy ----------
-const ramp = (): MP[] => [wg(0, 0, 0, 12, 4, 14, "#ffb300", 0), bx(0, 0, 8, 12, 4, 2, "#455a64")];
+const ramp = (): MP[] => [wg(0, 0, 0, 12, 4, 14, "#ffb300", 180), ...[-5.7, 5.7].map((x) => bx(x, 0, 0, 0.6, 0.6, 14, "#455a64", { collide: false }))];
 const crashWall = (): MP[] => [0, 1, 2].flatMap((row) => [-6, -2, 2, 6].map((x) => bx(x + (row % 2) * 0.5, row * 2, 0, 4, 2, 2, (x / 4 + row) % 2 ? "#e53935" : "#fafafa", { dynamic: true })));
 const tyres = (): MP[] => [-3, 0, 3].flatMap((x) => [0, 1, 2].map((i) => cy(x, i * 1.1, 0, 2.8, 1.1, i === 1 ? "#d32f2f" : "#212121", { dynamic: true })));
 const cones = (): MP[] => [-6, -2, 2, 6].flatMap((x) => [bx(x, 0, 0, 1.6, 0.3, 1.6, "#212121", { dynamic: true }), cy(x, 0.3, 0, 0.9, 1.8, "#ff6d00", { dynamic: true })]);

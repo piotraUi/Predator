@@ -25,7 +25,7 @@ Full tool list with parameters: [tools.md](tools.md). Companion skills: `predato
 ## Rules that save you from wasted calls
 
 - Names are the API. Give parts clear unique names (`Lawa`, `Meta`, `Przycisk_Start`); several parts may share a name on purpose (all `Moneta` parts react to `onTouch("Moneta", ...)`).
-- Prefer **dedicated tools** (create_parts, write_script, save_gui, save_tool, save_badge, manage_place, game_settings, 2D: save_objects/place_instances/manage_level/physics) over `world_patch`. Use `world_get`/`world_patch` only for data that has no tool (sounds, products, characters, animations, terrain settings, advanced 2D physics...). Editing `parts` directly through `world_patch` does not redraw the 3D view.
+- Prefer **dedicated tools** (create_parts, write_script, save_gui, save_tool, save_badge, save_character, save_animation, save_sound, save_product, generate_terrain, clone_parts, manage_place, game_settings, 2D: save_objects/place_instances/manage_level/physics) over `world_patch`. Use `world_get`/`world_patch` only for data that has no tool (advanced 2D physics, meshes, painting terrain by hand...). Editing `parts` directly through `world_patch` does not redraw the 3D view.
 - Before writing any Lua call `lua_api_reference` (or read [../predator-lua-scripting/reference-3d.md](../predator-lua-scripting/reference-3d.md)). **If a function is not listed, it does not exist** - there is no `game.Workspace`, no `Instance.new`.
 - Before building a structure call `list_examples` once, then `get_example` for the 1-3 closest ones and study them (see `predator-3d-building`).
 - Keep what the user already made. Never delete big parts of the game unless asked.

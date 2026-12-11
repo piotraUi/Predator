@@ -520,7 +520,7 @@ export function studioScreen(
 
     // ---------- zmiany i cofanie ----------
     // cofanie obejmuje klocki, teren i to, co zmienia asystent AI (skrypty, GUI, miejsca, narzędzia, ustawienia)
-    const UNDO_KEYS = ["sounds", "scripts", "guis", "places", "startPlace", "tools", "badges", "skyColor", "skybox", "light", "atmosphere", "nature", "gore", "gravity", "pvp", "genre", "playerCharacter"] as const;
+    const UNDO_KEYS = ["sounds", "scripts", "guis", "places", "startPlace", "tools", "badges", "skyColor", "skybox", "light", "atmosphere", "nature", "gore", "goreStyle", "gravity", "pvp", "genre", "playerCharacter"] as const;
     const snapshot = () => JSON.stringify({ parts: data.parts, terrain: data.terrain ?? null, extra: Object.fromEntries(UNDO_KEYS.map((k) => [k, data[k] ?? null])) });
     function pushUndo() {
       undo.push(snapshot());
@@ -2304,6 +2304,22 @@ export function studioScreen(
               h("span", null, "Niszczy pojazdy"),
             )
           : "",
+        p.kind === "normal"
+          ? h(
+              "label",
+              { class: "prop check", title: "Pojazd, który w to uderzy, burzy cały model na lecące części (po chwili wraca)" },
+              h("input", {
+                type: "checkbox",
+                checked: !!p.destructible,
+                onChange: (e: Event) =>
+                  upd(() => {
+                    const on = (e.target as HTMLInputElement).checked;
+                    for (const m of groupOf(p)) on ? (m.destructible = true) : delete m.destructible;
+                  }),
+              }),
+              h("span", null, "Burzy się, gdy uderzy pojazd"),
+            )
+          : "",
         p.kind === "npc"
           ? h(
               "div",
@@ -2854,6 +2870,11 @@ export function studioScreen(
             renderPlaces();
             applyPlaceSky();
           },
+          terrain: (g) => {
+            view.setTerrain(g);
+            terrainPanel.reload();
+            apexView?.terrainChanged();
+          },
           changed: () => changed(),
         },
         chatFor(key).att,
@@ -2976,6 +2997,14 @@ export function studioScreen(
       );
       const goreBox = h("input", { type: "checkbox", checked: !!data.gore });
       const goreEl = h("label", { class: "check" }, goreBox, h("span", null, "Krew (gore): plamy, kałuże i krwawe cząsteczki po trafieniu i śmierci (Apex)"));
+      const goreStyle = h(
+        "select",
+        { disabled: !data.gore },
+        h("option", { value: "" }, "Krew kreskówkowa (jak dotąd)"),
+        h("option", { value: "realistic", selected: data.goreStyle === "realistic" }, "Bardzo realistyczna krew (rozbryzgi, kałuże, ściany)"),
+      );
+      goreBox.addEventListener("change", () => (goreStyle.disabled = !goreBox.checked));
+      const goreStyleEl = h("label", { class: "prop" }, "Styl krwi", goreStyle);
       const grav = h("input", { type: "number", min: "10", max: "500", step: "1", value: String(data.gravity) });
       const pub = h("input", { type: "checkbox", checked: src.published });
       const pvp = h("input", { type: "checkbox", checked: data.pvp });
@@ -3004,6 +3033,7 @@ export function studioScreen(
           atEl,
           natEl,
           goreEl,
+          goreStyleEl,
           h("label", null, "Grawitacja (normalnie 196)", grav),
           h("label", null, "Wygląd graczy", playerChar),
           h("label", { class: "check" }, pvp, h("span", null, "PvP - gracze mogą się ranić broniami")),
@@ -3033,6 +3063,8 @@ export function studioScreen(
               } else delete data.atmosphere;
               if (goreBox.checked) data.gore = true;
               else delete data.gore;
+              if (goreBox.checked && (goreStyle as HTMLSelectElement).value === "realistic") data.goreStyle = "realistic";
+              else delete data.goreStyle;
               {
                 const nat: Nature = {};
                 if (!natGrass.checked) nat.grass = false;
@@ -3206,7 +3238,7 @@ export function studioScreen(
           // ktoś edytował wcześniej - stan z serwera jest aktualny
           const keep = new Set(srv.parts.map((p) => p.id));
           const del = data.parts.filter((p) => !keep.has(p.id)).map((p) => p.id);
-          const fields = (["scripts", "tools", "characters", "animations", "skyColor", "skybox", "gravity", "pvp", "playerCharacter", "badges", "products", "sounds", "music", "light", "atmosphere", "nature", "gore", "genre", "terrain", "guis", "places", "startPlace", "blocks"] as const).filter(
+          const fields = (["scripts", "tools", "characters", "animations", "skyColor", "skybox", "gravity", "pvp", "playerCharacter", "badges", "products", "sounds", "music", "light", "atmosphere", "nature", "gore", "goreStyle", "genre", "terrain", "guis", "places", "startPlace", "blocks"] as const).filter(
             (k) => JSON.stringify(srv[k] ?? null) !== JSON.stringify(data[k] ?? null),
           );
           for (const k of fields) {
