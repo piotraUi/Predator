@@ -1,11 +1,13 @@
 ---
 name: predator-lua-scripting
-description: Writing correct server-side Lua scripts for Predator 3D and 2D games (events, per-player state, timers, GUI, data saving, teams, shops, badges, client scripts). Includes patterns, anti-patterns, and the complete function reference. Use whenever a script must be written, read, fixed, or reviewed for a Predator game.
+description: Writing correct server-side Luau (Roblox-style) scripts for Predator 3D and 2D games (events, per-player state, timers, GUI, data saving, teams, shops, badges, client scripts). Includes patterns, anti-patterns, and the complete function reference. Use whenever a script must be written, read, fixed, or reviewed for a Predator game.
 ---
 
-# Lua in Predator
+# Luau scripts in Predator
 
-Scripts are **Lua 5.3, sandboxed, run on the server**. Roblox-style Luau works too (see "Roblox-style scripts" below); there is **no** `ColorSequence`. You only have the functions and objects in [reference-3d.md](reference-3d.md) (3D) or [../predator-2d-games/reference-lua-2d.md](../predator-2d-games/reference-lua-2d.md) (2D). **If a function is not there, it does not exist - do not invent one.** When something is impossible say so and offer the closest thing possible. (In Studio MCP you can fetch the list with `lua_api_reference`.)
+**Write Luau, the way it is written in Roblox**, unless the game already uses plain Predator functions or the user asks otherwise. Plain Lua also runs, so never rewrite a working script just to change its style. Scripts are sandboxed and run on the server. Use `game:GetService`, `workspace`, `Instance.new`, `task`, `TweenService`, `+=`, `continue` and `` `text {x}` `` (see "What of Roblox exists" below). Predator functions (`setGuiText`, `saveData`, `awardBadge`, `promptPurchase`, ...) are listed in [reference-3d.md](reference-3d.md) (3D) or [../predator-2d-games/reference-lua-2d.md](../predator-2d-games/reference-lua-2d.md) (2D) and mix freely with the Roblox API. **If something is not listed, it does not exist - do not invent it.** When something is impossible say so and offer the closest thing possible. (In Studio MCP you can fetch the function list with `lua_api_reference`.)
+
+**2D games** understand the Luau syntax, but have no `game`, `workspace` or `Instance` - use only the 2D functions there.
 
 ## Rules of the sandbox
 
@@ -21,55 +23,76 @@ Scripts are **Lua 5.3, sandboxed, run on the server**. Roblox-style Luau works t
 
 ## Canonical patterns
 
-**Per-player state**
+**Players, leaderstats, per-player state, saving**
 ```lua
-local stan = {}               -- stan[nick] = {...}
-local function get(player)
-  local n = playerName(player)
-  stan[n] = stan[n] or { monety = 0, checkpoint = 1 }
-  return stan[n]
-end
-onPlayerJoin(function(player)
-  local s = get(player)
-  s.monety = loadData(player, "monety", 0)
-  setGuiText(player, "HUD", "Monety", "🪙 " .. s.monety)
+local Players = game:GetService("Players")
+local store = game:GetService("DataStoreService"):GetDataStore("Monety")
+
+Players.PlayerAdded:Connect(function(player)
+  local leaderstats = Instance.new("Folder")
+  leaderstats.Name = "leaderstats"
+  leaderstats.Parent = player
+  local coins = Instance.new("IntValue")
+  coins.Name = "Monety"            -- the first value is shown on the leaderboard
+  coins.Value = store:GetAsync("p_" .. player.UserId) or 0
+  coins.Parent = leaderstats
 end)
-onPlayerLeave(function(player)
-  saveData(player, "monety", get(player).monety)
-  stan[playerName(player)] = nil
+
+Players.PlayerRemoving:Connect(function(player)
+  store:SetAsync("p_" .. player.UserId, player.leaderstats.Monety.Value)
 end)
 ```
 
-**Collectible touched once per player** (hide only for that player)
+**Touched with a debounce** (`hit.Parent` is the character)
 ```lua
-onTouch("Moneta", function(player)
-  if not cooldown("moneta_" .. playerName(player), 0.2) then return end
-  local s = get(player)
-  s.monety = s.monety + 1
-  addScore(player, 1)
-  setVisibleFor(player, "Moneta", false)   -- hides ALL parts named Moneta for this player; use unique names (Moneta_1..n) for single coins
-  setGuiText(player, "HUD", "Monety", "🪙 " .. s.monety)
-  playSound(player, "moneta")
-end)
-```
-Note: `setVisibleFor` works by part name - give each coin a unique name (`Moneta_1`, `Moneta_2`) and register per-coin handlers in a loop, otherwise one pickup hides all.
-```lua
-for i = 1, 20 do
-  local name = "Moneta_" .. i
-  onTouch(name, function(player)
-    setVisibleFor(player, name, false)
-    -- ...score...
+local busy = {}
+for i = 1, 10 do
+  local coin = workspace:FindFirstChild("Moneta_" .. i)
+  if not coin then continue end
+  coin.Touched:Connect(function(hit)
+    local player = game.Players:GetPlayerFromCharacter(hit.Parent)
+    if not player or busy[player.Name .. i] then return end
+    busy[player.Name .. i] = true
+    player.leaderstats.Monety.Value += 1
+    setVisibleFor(player, coin.Name, false)   -- hidden only for this player
   end)
 end
 ```
 
+**Kill brick and doors**
+```lua
+local TweenService = game:GetService("TweenService")
+workspace.Lawa.Touched:Connect(function(hit)
+  local humanoid = hit.Parent:FindFirstChild("Humanoid")
+  if humanoid then humanoid.Health = 0 end
+end)
+
+local door = workspace.Drzwi
+local open = TweenService:Create(door, TweenInfo.new(0.5), { Position = door.Position + Vector3.new(0, 8, 0) })
+local close = TweenService:Create(door, TweenInfo.new(0.5), { Position = door.Position })
+local opened = false
+door.Touched:Connect(function()
+  if opened then return end
+  opened = true
+  open:Play()
+  task.delay(3, function()
+    close:Play()
+    opened = false
+  end)
+end)
+```
+
 **Timers and rounds**
 ```lua
-local zostalo = 60
-local t = every(1, function()
-  zostalo = zostalo - 1
-  for _, p in ipairs(getPlayers()) do setGuiText(p, "HUD", "Czas", formatTime(zostalo)) end
-  if zostalo <= 0 then cancel(t); say("Koniec rundy!") end
+task.spawn(function()
+  while true do
+    for left = 60, 1, -1 do
+      for _, player in ipairs(game.Players:GetPlayers()) do setGuiText(player, "HUD", "Czas", `⏱ {left}`) end
+      task.wait(1)
+    end
+    say("Koniec rundy!")
+    task.wait(5)
+  end
 end)
 ```
 
@@ -99,9 +122,9 @@ end)
 
 **Randomness** - `math.random`, `choice(list)`, `shuffle(list)`.
 
-## Roblox-style scripts work too
+## What of Roblox exists
 
-You may write Luau like in Roblox: `+=`, `continue`, type annotations, `` `text {x}` ``, `game:GetService` (Players, ReplicatedStorage, TweenService, RunService, Debris, UserInputService), `Enum`, `task.wait/spawn/delay`, `Vector3`, `CFrame` (position and horizontal rotation), `Color3`, `BrickColor`, `Instance.new` (Part, GUI, Folder, IntValue, StringValue, BoolValue, RemoteEvent, BindableEvent, ClickDetector, ProximityPrompt), `leaderstats` (the first value is the score), `Humanoid` (Health, WalkSpeed, JumpPower, TakeDamage, Died), `Touched` + `GetPlayerFromCharacter(hit.Parent)`. `script.Parent` is the part set on the script (`parent`).
+`+=`, `continue`, type annotations, `` `text {x}` ``, `game:GetService` (Players, ReplicatedStorage, TweenService, RunService, Debris, UserInputService), `Enum`, `task.wait/spawn/delay`, `Vector3`, `CFrame` (position and horizontal rotation), `Color3`, `BrickColor`, `Instance.new` (Part, GUI, Folder, IntValue, StringValue, BoolValue, RemoteEvent, BindableEvent, ClickDetector, ProximityPrompt), `leaderstats` (the first value is the score), `Humanoid` (Health, WalkSpeed, JumpPower, TakeDamage, Died), `Touched` + `GetPlayerFromCharacter(hit.Parent)`. `script.Parent` is the part set on the script (`parent`).
 
 Also: `workspace:Raycast(origin, direction, RaycastParams)`, `PathfindingService:CreatePath()` + `ComputeAsync` / `GetWaypoints`, `Humanoid:MoveTo` on NPC parts, `DataStoreService:GetDataStore(name)` (put `player.UserId` in the key for per-player data), `part.Orientation` / `CFrame.Angles` on all three axes.
 

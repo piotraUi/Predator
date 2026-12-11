@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import fengariModule from "fengari";
+import { luaSyntaxError } from "./lua.ts";
 import { fromLuau } from "./luau.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,12 +76,12 @@ test("zwykłe Lua i błędy składni zostają bez zmian", () => {
   assert.equal(fromLuau(bad), bad);
 });
 
-test("wszystkie skrypty z wbudowanych gier i skilli przechodzą bez zmian", () => {
+test("wszystkie przykłady ze skilli są poprawne (Luau tłumaczy się na Lua, które się kompiluje)", () => {
   const root = [path.resolve("skills"), path.resolve("..", "skills")].find((d) => fs.existsSync(d))!;
   let n = 0;
   for (const f of fs.readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith(".md")))
     for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/```lua\r?\n([\s\S]*?)```/g)) {
-      assert.equal(fromLuau(m[1]), m[1], f);
+      assert.equal(luaSyntaxError(m[1], f), null, f + "\n" + m[1]);
       n++;
     }
   assert.ok(n > 20);

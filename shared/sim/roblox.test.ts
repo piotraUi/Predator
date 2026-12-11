@@ -1,5 +1,6 @@
 // Skrypty pisane jak w Robloxie działają w prawdziwej symulacji gry.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { test } from "node:test";
 import { LuaEngine, type ScriptHost } from "../scripting/lua.ts";
 import { installObjects, UiTree } from "../scripting/objects.ts";
@@ -19,6 +20,26 @@ function game(source: string, extra: { parent?: string } = {}) {
   const part = (name: string) => w.parts.find((p) => p.name === name)!;
   return { ...r, w, find: part };
 }
+
+test("przykłady Luau ze skilla asystenta działają w grze", () => {
+  const skill = ["skills", "../skills"].map((d) => d + "/predator-lua-scripting/SKILL.md").find((f) => fs.existsSync(f))!;
+  const blocks = [...fs.readFileSync(skill, "utf8").split("## Canonical patterns")[1].split("**Death")[0].matchAll(/```lua\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+  assert.equal(blocks.length, 5);
+  const w = emptyWorld();
+  w.parts.push(makePart({ name: "Moneta_1", x: 10, y: 2 }), makePart({ name: "Lawa", x: -10, y: 1 }), makePart({ name: "Drzwi", x: 0, y: 5, z: 20 }));
+  w.scripts = blocks.map((source, i) => ({ id: "s" + i, name: "S" + i, type: "lua" as const, enabled: true, source }));
+  const r = run(w);
+  r.join("a", true);
+  r.advance(0.5);
+  r.touch("a", "Moneta_1");
+  r.touch("a", "Drzwi");
+  r.advance(1);
+  // brak GUI "HUD" w tym świecie to jedyny spodziewany komunikat
+  assert.deepEqual(r.errors.filter((e) => !/HUD|Menu/.test(e)), []);
+  assert.equal(r.score("a"), 1);
+  assert.equal(Math.round(w.parts.find((p) => p.name === "Drzwi")!.y), 13);
+  r.done();
+});
 
 test("Roblox: leaderstats, Touched + Humanoid, debounce i +=", () => {
   const g = game(`
