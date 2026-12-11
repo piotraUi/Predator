@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Part } from "../types.ts";
+import { emptyWorld } from "../world.ts";
+import { run } from "./simHarness.ts";
+
+const part = (p: Partial<Part>) => ({ shape: "box", kind: "normal", ry: 0, transparency: 0, collide: true, color: "#c00", sx: 4, sy: 1, sz: 4, ...p }) as Part;
+
+test("rozbijane auto gubi części, wyrzuca kierowcę, a zniszczone wraca na miejsce", () => {
+  const w = emptyWorld();
+  const car = [part({ id: "seat", name: "Auto", group: "g", kind: "seat", vehicle: "car", breakable: true, x: 0, y: 2, z: 0 })];
+  for (let i = 0; i < 20; i++) car.push(part({ id: "c" + i, name: "Auto", group: "g", x: 0, y: 2, z: -i / 2 }));
+  w.parts.push(...car);
+  const r = run(w);
+  r.join("a");
+  const parts = () => car.filter((c) => ([...(r.sim as unknown as { partsById: Map<string, Part> }).partsById.values()]).some((p) => p.id === c.id)).length;
+  r.sim.handle("a", "sit", "seat");
+  r.advance(0.2);
+  r.sent.length = 0;
+  r.sim.handle("a", "bump", { v: 30 });
+  r.advance(0.2);
+  const left = parts();
+  assert.ok(left < 21 && left > 12, `lekkie uderzenie: zostało ${left}`);
+  assert.ok(!r.sent.some((m) => m.type === "eject"), "przy małej prędkości kierowca zostaje");
+  r.advance(1);
+  r.sim.handle("a", "bump", { v: 70 });
+  assert.ok(r.sent.some((m) => m.type === "eject"), "szybkie uderzenie wyrzuca");
+  assert.ok(parts() < left);
+  r.sim.handle("a", "m", { x: 0, y: 4, z: 0, ry: 0, a: "ragdoll" });
+  r.advance(0.5);
+  r.advance(1);
+  r.sim.handle("a", "sit", "seat");
+  r.advance(0.2);
+  r.sim.handle("a", "bump", { v: 120 });
+  assert.equal(parts(), 0, "zniszczone całkiem");
+  r.advance(16);
+  assert.equal(parts(), 21, "auto wróciło");
+  assert.deepEqual(([...(r.sim as unknown as { partsById: Map<string, Part> }).partsById.values()]).filter((p) => p.debris), []);
+  assert.deepEqual(r.errors, []);
+  r.done();
+});

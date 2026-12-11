@@ -3,7 +3,7 @@
 // W trakcie jazdy model jedzie za kierowcą u wszystkich graczy (tylko wygląd), a serwer przestawia
 // prawdziwe klocki dopiero, gdy kierowca wstanie - dlatego jazda nie obciąża sieci.
 import type { Part, VehicleType } from "../../../shared/types.ts";
-import { CollisionWorld, rotationMatrix, stepBody, waterAt, type Body, type StepResult } from "../../../shared/physics.ts";
+import { CollisionWorld, rotationMatrix, sdf, stepBody, waterAt, type Body, type StepResult } from "../../../shared/physics.ts";
 import { startFlight, stepFlight, type CrashReason, type FlightState } from "../../../shared/flight.ts";
 import { apply3, mul3 } from "../apex/math.ts";
 import type { WorldView } from "../engine/world.ts";
@@ -111,6 +111,11 @@ export class Rides {
     return ride;
   }
 
+  /** część odpadła od pojazdu (albo zniknęła) */
+  detach(id: string) {
+    for (const r of this.bySid.values()) r.parts = r.parts.filter((o) => o.part.id !== id);
+  }
+
   /** wysiadanie: pojazd zostaje tam, gdzie dojechał (to samo liczy serwer) */
   end(sid: string, pose: Pose | null) {
     const ride = this.bySid.get(sid);
@@ -199,7 +204,7 @@ export interface DriveInput {
   throttle?: number;
 }
 
-export type DriveResult = StepResult & { crashed?: CrashReason | null; landed?: boolean; tookOff?: boolean };
+export type DriveResult = StepResult & { crashed?: CrashReason | null; landed?: boolean; tookOff?: boolean; /** nagle utracona prędkość (zderzenie) */ impact?: number };
 
 const CAR = { max: 75, reverse: 25, acc: 42, brake: 95, roll: 30, turn: 1.9 };
 const BOAT = { max: 55, reverse: 18, acc: 26, brake: 50, roll: 14, turn: 1.4 };
@@ -217,6 +222,18 @@ export function startDrive(ride: Ride): DriveState {
     speed: 0,
     heading: ride.seat.ry * DEG,
   };
+}
+
+/** czy przód pojazdu (najdalsza od fotela część) wjechał w coś twardego */
+function noseHit(ride: Ride, vb: Body, fx: number, fz: number, world: CollisionWorld): boolean {
+  const [sx, sz] = forward(ride.start.ry * DEG);
+  const nose = Math.max(...ride.parts.map((o) => (o.x - ride.start.x) * sx + (o.z - ride.start.z) * sz));
+  // trzy punkty na zderzaku; dość wysoko, żeby wjazd na rampę nie był zderzeniem
+  for (const side of [-2, 0, 2]) {
+    const x = vb.x + fx * nose - fz * side, z = vb.z + fz * nose + fx * side, y = vb.y + 2.8;
+    for (const box of world.query(x, x, z, z)) if (box.part.collide && !box.part.debris && box.part.kind !== "water" && sdf(box, x, y, z) < 0) return true;
+  }
+  return false;
 }
 
 /** jeden krok jazdy; zwraca wynik fizyki (dotknięte klocki - np. lawa) */
@@ -276,15 +293,23 @@ export function drive(ride: Ride, st: DriveState, input: DriveInput, dt: number,
   vb.vx = fx * st.speed;
   vb.vz = fz * st.speed;
   const px = vb.x, pz = vb.z;
-  let res: StepResult;
+  let res: DriveResult;
   if (floating) {
     vb.vy = 0;
     res = stepBody(world, vb, dt, 0, null);
     const target = surface! - DRAFT;
     vb.y += (target - vb.y) * Math.min(1, dt * 6);
   } else res = stepBody(world, vb, dt, gravity, null);
+  // rozbijalne auto uderza maską, a nie dopiero kierowcą
+  if (ride.seat.breakable && st.speed > 0 && noseHit(ride, vb, fx, fz, world)) {
+    vb.x = px;
+    vb.z = pz;
+  }
   // uderzenie w ścianę wytraca prędkość
   const moved = ((vb.x - px) * fx + (vb.z - pz) * fz) / Math.max(dt, 1e-4);
-  if (Math.abs(moved) < Math.abs(st.speed) * 0.6) st.speed = moved;
+  if (Math.abs(moved) < Math.abs(st.speed) * 0.6) {
+    res.impact = Math.abs(st.speed) - Math.abs(moved);
+    st.speed = moved;
+  }
   return res;
 }

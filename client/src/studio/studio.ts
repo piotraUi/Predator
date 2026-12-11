@@ -2289,6 +2289,14 @@ export function studioScreen(
               ),
             )
           : "",
+        p.kind === "seat" && p.vehicle && p.vehicle !== "skate"
+          ? h(
+              "label",
+              { class: "prop check", title: "Przy zderzeniu odpadają części, przy dużej prędkości kierowca wylatuje" },
+              h("input", { type: "checkbox", checked: !!p.breakable, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.breakable = true) : delete p.breakable)) }),
+              h("span", null, "Rozbija się przy zderzeniu"),
+            )
+          : "",
         p.kind === "npc"
           ? h(
               "div",

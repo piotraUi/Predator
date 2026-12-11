@@ -205,7 +205,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
   };
   for (const p of parts.values()) refreshPart(p);
-  const collisions = new CollisionWorld(init.world.parts, (init.world.meshes ??= {}));
+  const collisions = new CollisionWorld(init.world.parts.filter((p) => !p.debris), (init.world.meshes ??= {}));
   const rideHost: RideHost = {
     begin() {},
     place(p, x, y, z, ryDeg, full) {
@@ -670,6 +670,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       radiusBeforeFlight = null;
     }
   };
+  let bumpSum = 0, bumpAt = 0;
   function crash(reason: CrashReason) {
     if (dead) return;
     const at: V3 = [body.x, body.y + 1, body.z];
@@ -679,8 +680,25 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     shakeAmt = Math.max(shakeAmt, 3);
     toast("💥 " + crashMessage(reason), "error");
     r.send("crash", reason);
+    // samolot, który się rozbija, rozpada się, a pilot wylatuje; zwykły - jak dawniej: koniec pilota
+    if (myRide?.seat.breakable) return void r.send("bump", { v: Math.max(80, Math.abs(drv?.speed ?? 0)) });
     die();
   }
+  /** auto rozbite przy dużej prędkości: kierowca wylatuje jako ragdoll z prędkością jazdy */
+  r.onMessage("eject", (m: { v: [number, number, number] }) => {
+    if (dead) return;
+    leaveSeat(false);
+    body.y += 2;
+    [body.vx, body.vy, body.vz] = m.v;
+    body.onGround = false;
+    dead = true;
+    ragSince = performance.now();
+    anim = "ragdoll";
+    hotbar.select(null);
+    shakeAmt = Math.max(shakeAmt, 3);
+    clearTimeout(ragTimer);
+    ragTimer = window.setTimeout(() => ragSince && getUp(), 4000);
+  });
   const exitBtn = h("button", { class: "exit-seat hidden", onClick: () => leaveSeat(true) }, "Wysiądź");
   const enterBtn = h("button", { class: "exit-seat enter hidden", onClick: () => trySit() }, "");
   function trySit() {
@@ -1061,7 +1079,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       else if (c.x !== undefined || c.y !== undefined || c.z !== undefined) tweens.delete(p.id);
       refreshPart(p);
       if (tweens.has(p.id) && !npcs.has(p.id)) rend.updatePart({ ...p, x: from![0], y: from![1], z: from![2] }, rot(p));
-      collisions.set(p);
+      if (!p.debris) collisions.set(p);
     }
   });
   r.onMessage("meshAdd", (m: { id: string; mesh: PartMesh }) => {
@@ -1071,13 +1089,15 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   r.onMessage("partAdd", (p: Part) => {
     parts.set(p.id, p);
     refreshPart(p);
-    collisions.set(p);
+    if (!p.debris) collisions.set(p);
   });
   r.onMessage("partRemove", (id: string) => {
     const p = parts.get(id);
     if (!p) return;
     // najpierw sprzątamy napis, cząsteczki i NPC jak przy ukryciu klocka
     refreshPart({ ...p, transparency: 1, emitter: undefined, spin: false });
+    // oderwana część przestaje jechać z pojazdem
+    rides.detach(id);
     rend.removePart(id);
     tweens.delete(id);
     parts.delete(id);
@@ -1377,7 +1397,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     // ragdoll: niewidoczne ciało jedzie za leżącą postacią - spada razem z nią z krawędzi (lawa i przepaść działają)
     const lying = ragSince ? local.ragFocus() : null;
     if (lying) {
-      const follow = (d: number) => Math.max(-40, Math.min(40, d * 10));
+      const follow = (d: number) => Math.max(-90, Math.min(90, d * 10));
       body.vx = follow(lying.torso[0] - body.x);
       body.vz = follow(lying.torso[2] - body.z);
     }
@@ -1419,6 +1439,13 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
             if (p.kind === "kill" && !dead) die();
           }
           if (res.landedOn?.kind === "bounce" && !dead) d.vb.vy = BOUNCE_POWER;
+          // zderzenie: rozbijalne auto traci części
+          // utracona prędkość rozkłada się na kilka kroków fizyki, więc ją zbieramy
+          if (res.impact && ride.seat.breakable) (bumpSum += res.impact), (bumpAt ||= performance.now());
+        }
+        if (bumpAt && performance.now() - bumpAt > 90) {
+          if (bumpSum > 18 && !dead) r.send("bump", { v: Math.round(bumpSum) });
+          bumpSum = bumpAt = 0;
         }
         // kurz spod kół i plusk za łódką
         if (Math.abs(d.speed) > 12 && (ride.type === "car" || ride.type === "boat") && (ride.type === "boat" || d.vb.onGround) && Math.random() < dt * 40) {

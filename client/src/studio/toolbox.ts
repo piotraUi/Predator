@@ -5,6 +5,7 @@ import { newId } from "../../../shared/world.ts";
 import { h, modal } from "../ui/dom.ts";
 import { icon, type IconName } from "../ui/icons.ts";
 import { MODELS_V2 } from "./toolboxModels.ts";
+import { CAR_MODELS } from "./carModels.ts";
 
 // =====================================================================
 // Zestaw - gotowe modele
@@ -21,7 +22,7 @@ export interface ToolboxModel {
   parts: () => ModelPart[];
 }
 
-const EXTRA_CATS = ["Samoloty", "Statki", "Wille i domy", "Meble", "Pojazdy 2", "Miasto 2", "Fantasy"];
+const EXTRA_CATS = ["Auta", "Rozwałka", "Służby", "Tor wyścigowy", "Samoloty", "Statki", "Wille i domy", "Meble", "Pojazdy 2", "Miasto 2", "Fantasy"];
 export const TOOLBOX_CATS = ["Podstawowe", "Tor przeszkód", "Natura", "Budynki", "Miasto", "Pojazdy", "Zabawa", ...EXTRA_CATS];
 
 /** proste bryły i wypełnienia (jedna część): reszta modeli jest w toolboxModels.ts; klucz "kategoria/id" albo "kategoria/id/ikona" */
@@ -125,6 +126,8 @@ export const TOOLBOX: ToolboxModel[] = META.map(([id, name, icon, cat]) => ({
   id, name, icon, cat,
   parts: BASIC[`${cat}/${id}/${icon}`] ?? BASIC[`${cat}/${id}`] ?? MODELS_V2[`${cat}/${id}`] ?? (() => [{ name, sx: 4, sy: 4, sz: 4 }]),
 }));
+// auta i tor wyścigowy: kategorie przed samolotami
+TOOLBOX.push(...CAR_MODELS.map(([cat, id, name, icon, parts]) => ({ id, name, icon, cat, parts })));
 
 /** modele, które od razu dostają zachowanie (np. moneta daje punkt) */
 export const MODEL_BEHAVIOR: Record<string, string> = {

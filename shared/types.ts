@@ -104,6 +104,10 @@ export interface Part {
   spin?: boolean;
   /** kind = "seat": siedzenie pojazdu (brak = zwykłe krzesło / ławka) */
   vehicle?: VehicleType;
+  /** siedzenie pojazdu: auto / łódka / samolot gubi części przy zderzeniach i można je zniszczyć */
+  breakable?: boolean;
+  /** oderwana część rozbitego pojazdu (tylko w trakcie gry): gracze przez nią przechodzą */
+  debris?: boolean;
   /** napis unoszący się nad klockiem (np. cena przycisku w tycoonie) */
   label?: string;
   /** zablokowany w Studio (nie da się go kliknąć na planszy - np. podłoga, tło) */

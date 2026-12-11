@@ -300,6 +300,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(p.kind === "npc" && typeof p.npcHp === "number" && p.npcHp > 0 ? { npcHp: num(p.npcHp, 1, 100000, 100), respawn: num(p.respawn, 0, 600, 5) } : {}),
       ...(p.dynamic === true && p.kind !== "water" && p.kind !== "seat" ? { dynamic: true, bounce: num(p.bounce, 0, 1, 0.3) } : {}),
       ...(p.kind === "seat" && VEHICLE_TYPES.includes(p.vehicle as VehicleType) ? { vehicle: p.vehicle as VehicleType } : {}),
+      ...(p.kind === "seat" && p.breakable === true ? { breakable: true } : {}),
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
       ...(p.gui && typeof p.gui === "object" ? sanitizePartGui(p.gui as Record<string, unknown>) : {}),
       ...(p.locked === true ? { locked: true } : {}),

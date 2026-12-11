@@ -7,6 +7,22 @@ description: Designing on-screen GUIs for Predator games (menus, HUD, shops, dia
 
 A GUI is a named screen layer with **elements** (`frame`, `text`, `button`, `image`). Positions and sizes are **percent of the screen** (0-100) so the same GUI works on phones and PCs. Max 40 GUIs per game, 60 elements each. Elements draw in order (first = bottom).
 
+
+## Miejsce zajęte przez Predatora (OBOWIĄZKOWE)
+
+Interfejs Predatora rysuje się **zawsze nad** GUI gry, więc to, co tam postawisz, będzie zasłonięte. Nie stawiaj elementów w tych polach (procenty ekranu):
+
+| Co tam jest | x | y |
+|---|---|---|
+| górny pasek (menu, tytuł, monety) | 0-100 | 0-10 |
+| czat | 0-34 | 8-26 |
+| tablica wyników | 78-100 | 8-32 |
+| pasek narzędzi i życia | 25-75 | 84-100 |
+| joystick (telefon) | 0-25 | 65-100 |
+| przycisk skoku (telefon) | 80-100 | 70-100 |
+
+Liczniki HUD: na środku pod paskiem (y 11-20) albo przy bocznych krawędziach (y 34-62). Okna i menu: w polu x 15-85, y 12-82.
+
 ## Element fields (save_gui)
 
 `name` (unique inside the GUI; scripts use it), `type`, `x y w h` (%, top-left origin), `text`, `color` (text), `bg`, `bg2` (second color: top-to-bottom gradient), `bgOpacity` 0-1, `radius` (px at 1280×720), `border` color, `borderWidth` 1-12, `font` default|cartoon|fantasy|impact|mono, `fontSize` (px at 1280×720, default 24), `bold`, `align` left|center|right, `image_attachment`, `action {type, target}`.

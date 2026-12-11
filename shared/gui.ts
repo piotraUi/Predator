@@ -254,8 +254,8 @@ export function guiTemplate(kind: "empty" | "menu" | "window" | "counter" | "adv
   } else if (kind === "counter") {
     g.open = true;
     g.elements = [
-      el({ type: "frame", name: "Tło", x: 1.5, y: 2.5, w: 18, h: 8, bg: "#000000", bgOpacity: 0.45, radius: 12 }),
-      el({ type: "text", name: "Licznik", x: 2.5, y: 3, w: 16, h: 7, text: "⭐ 0", fontSize: 30, bold: true, color: "#ffd24a", align: "left" }),
+      el({ type: "frame", name: "Tło", x: 41, y: 11, w: 18, h: 8, bg: "#000000", bgOpacity: 0.45, radius: 12 }),
+      el({ type: "text", name: "Licznik", x: 42, y: 11.5, w: 16, h: 7, text: "⭐ 0", fontSize: 30, bold: true, color: "#ffd24a", align: "center" }),
     ];
   }
   return g;

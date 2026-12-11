@@ -1353,7 +1353,9 @@ table.shortcuts kbd { background: var(--bg3); border: 1px solid var(--line); bor
 .array-dlg { display: flex; flex-direction: column; gap: 6px; min-width: 280px; }
 
 /* ---------- GUI gier (2D i 3D) - też podgląd w edytorze GUI ---------- */
-.gui-layer { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+.gui-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+/* przyciski i okna Predatora są zawsze nad GUI gry (GUI gry ma własną warstwę z-index 4) */
+.play-screen :is(.chat, .leaderboard, .touch-ui, .crosshair, .flight-hud, .apex-debug) { z-index: 8; }
 .play-screen .hud-top { z-index: 9; }
 .gui-root { position: absolute; inset: 0; pointer-events: none; }
 .click-prompt { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 9; }

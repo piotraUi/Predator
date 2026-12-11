@@ -43,14 +43,15 @@ export class Ragdoll {
   private bodies = {} as Record<Piece, RAPIER.RigidBody>;
   private statics = new Map<string, { box: Box | null; collider: RAPIER.Collider }>();
 
-  constructor(origin: V3, ry: number, private s: number, private world: CollisionWorld) {
+  /** `kick` = prędkość wyrzutu (z rozbitego auta), `skip` = klocki, przez które ciało przelatuje */
+  constructor(origin: V3, ry: number, private s: number, private world: CollisionWorld, kick?: V3, private skip?: Set<string>) {
     this.engine = new RAPIER.World({ x: 0, y: -GRAV, z: 0 });
     this.engine.integrationParameters.lengthUnit = 2;
     const rot = { x: 0, y: Math.sin(ry / 2), z: 0, w: Math.cos(ry / 2) };
     const R = matrix(rot);
     const center: V3 = [origin[0], origin[1] + 3 * s, origin[2]];
     // impuls: wyrzut w górę i w bok, obrót tułowia
-    const vel = { x: (Math.random() - 0.5) * 12, y: 10 + Math.random() * 5, z: (Math.random() - 0.5) * 12 };
+    const vel = kick ? { x: kick[0], y: kick[1], z: kick[2] } : { x: (Math.random() - 0.5) * 12, y: 10 + Math.random() * 5, z: (Math.random() - 0.5) * 12 };
     const make = (name: Piece, at: V3, half: V3) => {
       const body = this.engine.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
@@ -144,7 +145,7 @@ export class Ragdoll {
     }
     for (const box of this.world.query(at.x - r, at.x + r, at.z - r, at.z + r)) {
       const id = box.part.id;
-      if (!box.part.collide || this.statics.has(id) || box.minY > at.y + r || box.maxY < at.y - r) continue;
+      if (!box.part.collide || box.part.debris || this.skip?.has(id) || this.statics.has(id) || box.minY > at.y + r || box.maxY < at.y - r) continue;
       this.statics.set(id, { box, collider: this.engine.createCollider(staticCollider(box)) });
     }
     if (!this.world.voxels) return;
