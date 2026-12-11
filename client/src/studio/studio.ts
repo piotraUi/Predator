@@ -2336,6 +2336,14 @@ export function studioScreen(
           h("input", { type: "checkbox", checked: !!p.negate, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.negate = true) : delete p.negate)) }),
           h("span", null, "Wycina (Negate) przy Union"),
         ),
+        ...(p.mesh && data.meshes?.[p.mesh]?.c
+          ? [h(
+              "label",
+              { class: "prop check", title: "Jak UsePartColor w Robloxie: cały Union w kolorze wybranym wyżej" },
+              h("input", { type: "checkbox", checked: !!p.usePartColor, onChange: (e: Event) => upd(() => ((e.target as HTMLInputElement).checked ? (p.usePartColor = true) : delete p.usePartColor)) }),
+              h("span", null, "Jeden kolor (UsePartColor)"),
+            )]
+          : []),
         ...(p.union ? [h("button", { class: "btn small", onClick: () => swapParts([p], separateUnion(p, newId).map(tagPlace)) }, "Rozłącz Union")] : []),
         h(
           "label",

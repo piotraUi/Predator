@@ -1668,6 +1668,7 @@ export class GameSim {
     if (typeof props.dynamic === "boolean") clean.dynamic = props.dynamic;
     if (typeof props.mesh === "string" && this.collisions.meshes[props.mesh]) clean.mesh = props.mesh;
     if (typeof props.exactMesh === "boolean") clean.exactMesh = props.exactMesh;
+    if (typeof props.usePartColor === "boolean") clean.usePartColor = props.usePartColor;
     if (typeof props.animId === "string") clean.animId = props.animId;
     // ClickDetector / ProximityPrompt i part.Material ze skryptów
     const click = props.click as { text?: unknown; distance?: unknown } | undefined;

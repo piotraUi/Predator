@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { makeUnion } from "./csg.ts";
 import { CollisionWorld } from "./physics.ts";
 import { RigidWorld } from "./rigid.ts";
 import type { Part } from "./types.ts";
@@ -123,4 +124,24 @@ test("spaw, lina i zawias trzymają klocki", () => {
   rw.unjoint("spaw");
   run(rw, 3);
   assert.ok(stuck.y < 3, `po usunięciu spawu spada, y=${stuck.y}`);
+});
+
+test("ruchomy Union ma prawdziwe dziury, a kolory części zostają", () => {
+  const meshes: Record<string, import("./meshes.ts").PartMesh> = {};
+  const made = makeUnion(
+    [part({ id: "a", sx: 12, sy: 2, sz: 12, y: 8, color: "#ff0000" }), part({ id: "g", sx: 2, sy: 2, sz: 12, x: 7, y: 8, color: "#00ff00" })],
+    [part({ id: "h", sx: 6, sy: 6, sz: 6, y: 8, color: "#0000ff" })],
+    meshes,
+    "u1",
+  );
+  meshes.u1 = made.mesh;
+  assert.deepEqual(made.mesh.c!.map((g) => g[0]).sort(), ["#0000ff", "#00ff00", "#ff0000"]);
+  const ring = { ...made.part, dynamic: true, bounce: 0 };
+  // słupek pod dziurą: obręcz ma na niego opaść i przejść nim przez środek
+  const peg = part({ id: "peg", x: -1, y: 3, sx: 2, sy: 6, sz: 2 });
+  const cw = new CollisionWorld([floor, peg, ring], meshes);
+  const rw = new RigidWorld(cw, 196.2);
+  const b = rw.add(ring);
+  run(rw, 4);
+  assert.ok(b.y < 2, `obręcz spadła przez słupek na podłogę, y=${b.y}`);
 });

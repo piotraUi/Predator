@@ -45,6 +45,7 @@ export function partHost(w: PartWorld): PartHost {
         case "Transparency": return p.transparency;
         case "CanCollide": return p.collide;
         case "Rotation": return p.ry;
+        case "UsePartColor": return !!p.usePartColor;
         case "MeshId": return p.mesh ?? "";
         case "InWorld": return w.parts.has(id);
         case "Anchored": return !p.dynamic;
@@ -66,6 +67,7 @@ export function partHost(w: PartWorld): PartHost {
         Angles: () => ({ rx: v[0], ry: v[1], rz: v[2] }),
         Anchored: () => ({ dynamic: !value }),
         Click: () => ({ click: value }),
+        UsePartColor: () => ({ usePartColor: !!value }),
         MeshId: () => {
           const mesh = String(value);
           if (!w.meshes[mesh]) throw new Error("MeshId: nie ma takiej siatki w tej grze (modele z Robloxa się nie pobiorą - wgraj .obj / .glb w Studio)");

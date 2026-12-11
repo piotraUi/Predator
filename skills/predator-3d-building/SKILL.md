@@ -30,7 +30,7 @@ Catalog of verified examples: [examples-catalog.md](examples-catalog.md).
 
 ## Union and Negate (CSG, like Roblox)
 
-For round holes, arches, tunnels, hollow objects or one-piece shapes: create the parts, mark the cutting ones `negate: true`, then call `union_parts` with their ids or names. Rules: at least one part must not be negate; the cutting part should stick out on both sides of the wall (bigger `sz` than the wall) so no thin skin remains; the result is one part with one color (the first solid part) and exact collisions - players walk through the holes. Union only things that share a color; keep each union small (a few parts - spheres and cylinders cost the most). A moving (`dynamic`) union collides as its outline (holes are filled), so use unions for static scenery. Plain doorways and windows are still cheapest as several boxes.
+For round holes, arches, tunnels, hollow objects or one-piece shapes: create the parts, mark the cutting ones `negate: true`, then call `union_parts` with their ids or names. Rules: at least one part must not be negate; the cutting part should stick out on both sides of the wall (bigger `sz` than the wall) so no thin skin remains; the result is one part that keeps the colors of its pieces (cut surfaces take the color of the cutting part; `UsePartColor = true` paints it all in the part color) and has exact collisions - players walk through the holes. Keep each union small (a few parts - spheres and cylinders cost the most). A moving (`dynamic`) union keeps its holes too (convex decomposition), but costs more than plain boxes. Plain doorways and windows are still cheapest as several boxes.
 
 ## Techniques from the verified examples
 

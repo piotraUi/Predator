@@ -1138,9 +1138,44 @@ export class GpuRenderer {
     return p.mesh && this.meshes.has("mesh:" + p.mesh) ? { ...p, shape: ("mesh:" + p.mesh) as Part["shape"] } : p;
   }
 
+  /** kolory ścian siatek (Union): klucz siatki -> kolory */
+  private colored = new Map<string, string[]>();
+  /** klocki rysowane jako kilka siatek: id -> ile */
+  private split = new Map<string, number>();
+
+  registerColors(key: string, colors: string[]) {
+    this.colored.set(key, colors);
+  }
+
+  /** wielokolorowy Union = po jednym "klocku" na kolor */
+  private pieces(part: Part): Part[] | null {
+    const colors = part.mesh && !part.usePartColor ? this.colored.get("mesh:" + part.mesh) : undefined;
+    return colors ? colors.map((color, k) => ({ ...part, id: part.id + "~" + k, mesh: part.mesh + "#" + k, color })) : null;
+  }
+
   addPart(part: Part, rot: number[]) {
+    this.removePart(part.id);
+    const pieces = this.pieces(part);
+    if (!pieces) return this.addOne(part, rot);
+    this.split.set(part.id, pieces.length);
+    for (const p of pieces) this.addOne(p, rot);
+  }
+
+  updatePart(part: Part, rot: number[]) {
+    const pieces = this.pieces(part);
+    if ((pieces?.length ?? 0) !== (this.split.get(part.id) ?? 0)) return this.addPart(part, rot);
+    for (const p of pieces ?? [part]) this.updateOne(p, rot);
+  }
+
+  removePart(id: string) {
+    for (let k = this.split.get(id) ?? 0; k > 0; k--) this.removeOne(id + "~" + (k - 1));
+    this.split.delete(id);
+    this.removeOne(id);
+  }
+
+  private addOne(part: Part, rot: number[]) {
     const p = this.shaped(part);
-    this.removePart(p.id);
+    this.removeOne(p.id);
     if (p.transparency >= 0.999) return;
     const t = this.isTransparent(p);
     const tex = p.texture ? (this.texFor(p.texture) as unknown as GTex | null) : null;
@@ -1149,16 +1184,16 @@ export class GpuRenderer {
     this.writePart(batch.data, index * STRIDE, p, rot);
     this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") });
   }
-  updatePart(part: Part, rot: number[]) {
+  private updateOne(part: Part, rot: number[]) {
     const p = this.shaped(part);
     const s = this.statics.get(p.id);
     const t = this.isTransparent(p);
     const tex = p.texture ? (this.texFor(p.texture) as unknown as GTex | null) : null;
-    if (!s || s.key !== p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addPart(part, rot);
+    if (!s || s.key !== p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addOne(part, rot);
     this.writePart(s.batch.data, s.index * STRIDE, p, rot);
     s.batch.dirty = true;
   }
-  removePart(id: string) {
+  private removeOne(id: string) {
     const s = this.statics.get(id);
     if (!s) return;
     const b = s.batch;
@@ -1172,6 +1207,7 @@ export class GpuRenderer {
     this.statics.delete(id);
   }
   clearParts() {
+    this.split.clear();
     for (const b of this.staticBatches.values()) {
       b.count = 0;
       b.dirty = true;

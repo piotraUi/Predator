@@ -6,7 +6,7 @@ import type { Part } from "./types.ts";
 
 type V = [number, number, number];
 interface Plane { n: V; w: number }
-interface Poly { v: V[]; plane: Plane }
+interface Poly { v: V[]; plane: Plane; color?: string }
 
 const EPS = 1e-4;
 /** więcej ścian w jednej operacji policzyłoby się za długo */
@@ -23,7 +23,7 @@ function poly(v: V[]): Poly | null {
   const unit: V = [n[0] / len, n[1] / len, n[2] / len];
   return { v, plane: { n: unit, w: dot(unit, v[0]) } };
 }
-const flip = (p: Poly): Poly => ({ v: [...p.v].reverse(), plane: { n: [-p.plane.n[0], -p.plane.n[1], -p.plane.n[2]], w: -p.plane.w } });
+const flip = (p: Poly): Poly => ({ color: p.color, v: [...p.v].reverse(), plane: { n: [-p.plane.n[0], -p.plane.n[1], -p.plane.n[2]], w: -p.plane.w } });
 
 /** dzieli wielokąt płaszczyzną na kawałki przed i za nią */
 function split(plane: Plane, p: Poly, coFront: Poly[], coBack: Poly[], front: Poly[], back: Poly[]) {
@@ -51,8 +51,8 @@ function split(plane: Plane, p: Poly, coFront: Poly[], coBack: Poly[], front: Po
         b.push(m);
       }
     }
-    if (f.length >= 3) front.push({ v: f, plane: p.plane });
-    if (b.length >= 3) back.push({ v: b, plane: p.plane });
+    if (f.length >= 3) front.push({ v: f, plane: p.plane, color: p.color });
+    if (b.length >= 3) back.push({ v: b, plane: p.plane, color: p.color });
   }
 }
 
@@ -157,12 +157,15 @@ function unitFaces(shape: Part["shape"]): V[][] {
 
 function partPolys(p: Part, meshes: Record<string, PartMesh>): Poly[] {
   let faces: V[][];
+  // kolor każdej ściany: klocka, a przy łączeniu gotowego Uniona - jego własne
+  const colors: string[] = [];
   const custom = p.mesh ? meshes[p.mesh] : undefined;
   if (custom) {
     const { points, tris } = decodeMesh(custom);
     const at = (i: number): V => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
     faces = [];
     for (let t = 0; t < tris.length; t += 3) faces.push([at(tris[t]), at(tris[t + 1]), at(tris[t + 2])]);
+    if (custom.c && !p.usePartColor) for (const [color, count] of custom.c) for (let i = 0; i < count; i++) colors.push(color);
   } else faces = unitFaces(p.shape);
   const m = rotationMatrix(p.rx ?? 0, p.ry, p.rz ?? 0);
   const world = ([x, y, z]: V): V => {
@@ -170,10 +173,10 @@ function partPolys(p: Part, meshes: Record<string, PartMesh>): Poly[] {
     return [p.x + m[0] * lx + m[1] * ly + m[2] * lz, p.y + m[3] * lx + m[4] * ly + m[5] * lz, p.z + m[6] * lx + m[7] * ly + m[8] * lz];
   };
   const out: Poly[] = [];
-  for (const f of faces) {
+  faces.forEach((f, i) => {
     const made = poly(f.map(world));
-    if (made) out.push(made);
-  }
+    if (made) out.push({ ...made, color: colors[i] ?? p.color });
+  });
   return out;
 }
 
@@ -214,11 +217,16 @@ export function makeUnion(add: Part[], negate: Part[], meshes: Record<string, Pa
     return i;
   };
   const tris: number[] = [];
-  for (const p of polys) {
+  const groups: [string, number][] = [];
+  // trójkąty jednego koloru obok siebie
+  for (const p of [...polys].sort((a, b) => a.color!.localeCompare(b.color!))) {
     const ids = p.v.map(vertex);
     for (let k = 1; k + 1 < ids.length; k++) {
       const [a, b, c] = [ids[0], ids[k], ids[k + 1]];
-      if (a !== b && b !== c && a !== c) tris.push(a, b, c);
+      if (a === b || b === c || a === c) continue;
+      tris.push(a, b, c);
+      if (groups.at(-1)?.[0] === p.color) groups.at(-1)![1]++;
+      else groups.push([p.color!, 1]);
     }
   }
   if (points.length > 65000 || tris.length > 100_000) throw new Error("za skomplikowany kształt - połącz mniej klocków naraz");
@@ -242,7 +250,11 @@ export function makeUnion(add: Part[], negate: Part[], meshes: Record<string, Pa
   delete part.rz;
   delete part.negate;
   delete part.group;
-  return { part, mesh: encodeMesh(points, tris) };
+  delete part.usePartColor;
+  const mesh = encodeMesh(points, tris);
+  if (groups.length > 1 && groups.length <= 64) mesh.c = groups;
+  else if (groups.length === 1) part.color = groups[0][0];
+  return { part, mesh };
 }
 
 /** rozłącza union: oddaje części źródłowe w miejscu (i obrocie w poziomie), w którym teraz stoi */

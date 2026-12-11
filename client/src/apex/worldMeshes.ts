@@ -2,8 +2,10 @@
 import { decodeMesh, type PartMesh } from "../../../shared/meshes.ts";
 import type { Mesh } from "./geometry.ts";
 
-export function partMesh(def: PartMesh): Mesh {
-  const { points, tris } = decodeMesh(def);
+export function partMesh(def: PartMesh, from = 0, count = Infinity): Mesh {
+  const decoded = decodeMesh(def);
+  const points = decoded.points;
+  const tris = decoded.tris.subarray(from * 3, count === Infinity ? undefined : (from + count) * 3);
   const verts = new Float32Array(tris.length * 8);
   const index = tris.length > 65535 ? new Uint32Array(tris.length) : new Uint16Array(tris.length);
   const at = (i: number) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]];
@@ -22,6 +24,16 @@ export function partMesh(def: PartMesh): Mesh {
   return { verts, index };
 }
 
-export function registerWorldMeshes(r: { registerMesh(key: string, m: Mesh): void }, meshes: Record<string, PartMesh> | undefined) {
-  for (const [id, def] of Object.entries(meshes ?? {})) r.registerMesh("mesh:" + id, partMesh(def));
+export function registerWorldMeshes(r: { registerMesh(key: string, m: Mesh): void; registerColors(key: string, colors: string[]): void }, meshes: Record<string, PartMesh> | undefined) {
+  for (const [id, def] of Object.entries(meshes ?? {})) {
+    r.registerMesh("mesh:" + id, partMesh(def));
+    if (!def.c) continue;
+    // kolorowy Union: osobna siatka na każdy kolor
+    let from = 0;
+    def.c.forEach(([, count], k) => {
+      r.registerMesh(`mesh:${id}#${k}`, partMesh(def, from, count));
+      from += count;
+    });
+    r.registerColors("mesh:" + id, def.c.map(([color]) => color));
+  }
 }

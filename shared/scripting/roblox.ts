@@ -419,7 +419,7 @@ partMeta.__index = function(self, k)
   if k == "CFrame" then local r = __partGet(rawget(self, "__part"), "Angles") return cf(get(self, "Position"), math.rad(r[2]), math.rad(r[1]), math.rad(r[3])) end
   if k == "Orientation" or k == "Rotation" then local r = __partGet(rawget(self, "__part"), "Angles") return V(r[1], r[2], r[3]) end
   if k == "ClassName" then return "Part" end
-  if k == "MeshId" then return get(self, "MeshId") end
+  if k == "MeshId" or k == "UsePartColor" then return get(self, k) end
   if k == "Anchored" then return get(self, "Anchored") end
   if k == "Velocity" or k == "AssemblyLinearVelocity" then
     local v = __physics and __physics(rawget(self, "__part"), "read") or { 0, 0, 0 }

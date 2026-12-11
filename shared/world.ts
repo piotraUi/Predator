@@ -291,6 +291,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(meshId(p.mesh) ? { mesh: meshId(p.mesh) } : {}),
       ...(meshId(p.mesh) && p.exactMesh === true ? { exactMesh: true } : {}),
       ...(p.negate === true ? { negate: true } : {}),
+      ...(p.usePartColor === true ? { usePartColor: true } : {}),
       ...(Array.isArray(p.union) && depth < 3 ? { union: p.union.slice(0, 100).map((part) => sanitizePart(part, depth + 1)) } : {}),
       ...(p.click && typeof p.click === "object"
         ? { click: { text: filterChat(str((p.click as Record<string, unknown>).text, 40, "")), distance: num((p.click as Record<string, unknown>).distance, 2, 64, 12) } }

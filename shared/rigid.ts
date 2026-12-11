@@ -113,6 +113,11 @@ function colliderFor(shape: Part["shape"], hx: number, hy: number, hz: number): 
   return RAPIER.ColliderDesc.cuboid(hx, hy, hz);
 }
 
+function pieces(tris: Float32Array): RAPIER.ColliderDesc | null {
+  const index = Uint32Array.from({ length: tris.length / 3 }, (_, i) => i);
+  return RAPIER.ColliderDesc.convexDecomposition(tris.slice(), index) ?? RAPIER.ColliderDesc.convexHull(tris.slice());
+}
+
 interface Joint {
   spec: JointSpec;
   joint: RAPIER.ImpulseJoint | null;
@@ -164,10 +169,9 @@ export class RigidWorld {
     const engine = this.rapier();
     while (b.handle.numColliders() > 0) engine.removeCollider(b.handle.collider(0), false);
     const p = b.part;
-    // ruchoma siatka koliduje swoją otoczką wypukłą (bez dziur)
+    // ruchoma siatka: podział na wypukłe kawałki (V-HACD), więc dziury zostają dziurami
     const tris = this.world.get(b.id)?.tris;
-    const hull = tris && RAPIER.ColliderDesc.convexHull(tris.slice());
-    const desc = (hull || colliderFor(p.shape, p.sx / 2, p.sy / 2, p.sz / 2))
+    const desc = ((tris && pieces(tris)) || colliderFor(p.shape, p.sx / 2, p.sy / 2, p.sz / 2))
       .setRestitution(p.bounce ?? 0.3)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max)
       .setFriction(0.5)

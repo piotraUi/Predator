@@ -5,6 +5,8 @@
 export interface PartMesh {
   p: string;
   t: string;
+  /** kolory ścian jak w Union z Robloxa: kolejne trójkąty [kolor, ile] (brak = kolor klocka) */
+  c?: [string, number][];
 }
 
 export const MAX_MESHES = 2000;
@@ -48,7 +50,9 @@ export function sanitizeMeshes(raw: unknown): Record<string, PartMesh> | undefin
   const b64 = (v: unknown): v is string => typeof v === "string" && v.length <= MAX_MESH_CHARS && /^[A-Za-z0-9+/]*={0,2}$/.test(v) && v.length % 4 === 0;
   for (const [id, v] of Object.entries(raw).slice(0, MAX_MESHES)) {
     const m = v as Partial<PartMesh> | null;
-    if (meshId(id) && m && b64(m.p) && b64(m.t)) out[id] = { p: m.p, t: m.t };
+    if (!meshId(id) || !m || !b64(m.p) || !b64(m.t)) continue;
+    const colors = Array.isArray(m.c) && m.c.length <= 64 && m.c.every((g) => Array.isArray(g) && /^#[0-9a-fA-F]{6}$/.test(String(g[0])) && Number.isInteger(g[1]) && g[1] > 0);
+    out[id] = { p: m.p, t: m.t, ...(colors ? { c: m.c!.map((g): [string, number] => [g[0], g[1]]) } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
 }

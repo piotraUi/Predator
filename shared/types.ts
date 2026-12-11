@@ -114,6 +114,8 @@ export interface Part {
   dynamic?: boolean;
   /** kolizje dokładnie według siatki (Union, MeshPart) zamiast prostopadłościanu */
   exactMesh?: boolean;
+  /** Union: cały w kolorze klocka zamiast kolorów części (jak UsePartColor w Robloxie) */
+  usePartColor?: boolean;
   /** w Studio: ten klocek wycina przy łączeniu (Negate) */
   negate?: boolean;
   /** części, z których powstał Union (pozycje względem jego środka) */
