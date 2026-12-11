@@ -1,6 +1,7 @@
 // Czat głosowy w grze: rozmawiasz z graczami w pobliżu (albo tylko ze znajomymi). Połączenia WebRTC
 // bezpośrednio między graczami, serwer gry wybiera rozmówców i tylko przekazuje sygnały.
 // Każdą osobę (albo wszystkich) można wyciszyć; w grach 3D głos cichnie z odległością.
+import { volume } from "../volume.ts";
 import { h, toast } from "../ui/dom.ts";
 import type { GameConnection } from "./connection.ts";
 import { icon } from "../ui/icons.ts";
@@ -246,7 +247,7 @@ export class VoiceChat {
         this.onSpeaking?.(p.sid, speaking);
       }
       // głos cichnie z odległością (gry 3D)
-      if (this.volumeFor) p.audio.volume = Math.max(0, Math.min(1, this.volumeFor(p.sid)));
+      if (this.volumeFor) p.audio.volume = Math.max(0, Math.min(1, this.volumeFor(p.sid))) * volume;
     }
     if (changed) this.render();
   }

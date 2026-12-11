@@ -5,10 +5,12 @@ import { baseplate, MAX_PARTS, newId, sanitizeWorld, spawnPart } from "../../../
 import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../shared/places.ts";
 import { SKYBOXES } from "../../../shared/skybox.ts";
 import { exampleOf, listBlueprints } from "../../../shared/blueprints/catalog.ts";
-import { placeParts } from "../../../shared/ai/localFormat.ts";
+import { placeParts, type PartLike } from "../../../shared/ai/localFormat.ts";
 import { floatingParts, floatingWarning } from "../../../shared/ai/floating.ts";
 import { readSkill } from "../../../shared/ai/skills.ts";
 import { makeUnion } from "../../../shared/csg.ts";
+import { behaviorScript, BEHAVIORS, MODEL_BEHAVIOR, TOOLBOX } from "./toolbox.ts";
+import { modelBounds } from "./gizmo.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, type AiAttachments, type Args } from "./aiCommon.ts";
 
 /** to, czego narzędzia potrzebują od Studia 3D */
@@ -169,6 +171,47 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
         const bad = ids.filter((_, i) => !out[i]);
         if (bad.length) throw new ToolError(`Unknown example id: ${bad.join(", ")}. Use list_examples.`);
         return { format: "Each parts line: shape|name|x|y|z|sx|sy|sz|#color|options (shape letters: b box, s sphere, c cylinder, w wedge; omitted options mean defaults). x,y,z = part CENTER. Local coordinates: building center x=0,z=0, ground y=0, front faces -Z.", examples: out };
+      }
+      case "list_toolbox": {
+        const q = s(a.search)?.toLowerCase();
+        const found = TOOLBOX.map((m) => ({ id: `${m.cat}/${m.id}`, name: m.name, category: m.cat })).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i && (!q || `${m.id} ${m.name}`.toLowerCase().includes(q)));
+        return { count: found.length, models: found };
+      }
+      case "insert_model": {
+        const wanted = String(a.model ?? "").trim().toLowerCase();
+        const m = TOOLBOX.find((x) => `${x.cat}/${x.id}`.toLowerCase() === wanted) ?? TOOLBOX.find((x) => x.name.toLowerCase() === wanted || x.id.toLowerCase() === wanted);
+        if (!m) throw new ToolError(`No Toolbox model "${a.model}". Use list_toolbox.`);
+        const x = n(a.x), z = n(a.z);
+        if (x === undefined || z === undefined) throw new ToolError("Give x and z");
+        const defs = m.parts().map((p) => ({ ...p, x: p.x ?? 0, y: p.y ?? (p.sy ?? 1) / 2, z: p.z ?? 0 }));
+        if (d.parts.length + defs.length > MAX_PARTS) throw new ToolError(`Too many parts: the game has ${d.parts.length}, max ${MAX_PARTS}`);
+        const pl = placeArg(a.place);
+        const k = Math.min(20, Math.max(0.1, n(a.scale) ?? 1));
+        const base = defs.length > 1 ? m.name : (defs[0].name ?? m.name);
+        // wolna nazwa - zachowania działają po nazwie
+        const root = (s(a.name) || base).slice(0, 36);
+        let name = root;
+        for (let i = 2; d.parts.some((p) => p.name === name); i++) name = `${root} ${i}`;
+        const group = defs.length > 1 ? newId() : undefined;
+        const made = placeParts(
+          defs.map((p) => ({ ...p, x: p.x * k, y: p.y * k, z: p.z * k, sx: (p.sx ?? 4) * k, sy: (p.sy ?? 1) * k, sz: (p.sz ?? 2) * k })) as PartLike[],
+          { at: [x, z], yaw: n(a.yaw) ?? 0, y: n(a.y) ?? 0 },
+        ).map((p) => clean({ ...(p as unknown as Partial<Part>), name, id: newId(), ...(group ? { group } : {}), ...(pl !== MAIN_PLACE ? { place: pl } : {}) }));
+        const behavior = BEHAVIORS.find((b) => b.id === MODEL_BEHAVIOR[m.id]);
+        if (behavior?.kind) for (const p of made) p.kind = behavior.kind;
+        d.parts.push(...made);
+        hk.added(made.filter((p) => placeOf(p) === hk.place()));
+        if (behavior?.lua) {
+          const target = behavior.id === "teleport" ? `${name} cel` : undefined;
+          if (target) {
+            const goal = clean({ ...made[0], id: newId(), group: undefined, name: target, x: made[0].x + 20, color: "#b388ff", material: "neon" });
+            d.parts.push(goal);
+            hk.added(placeOf(goal) === hk.place() ? [goal] : []);
+          }
+          d.scripts.push(behaviorScript(behavior, name, target));
+          hk.refresh();
+        }
+        return { inserted: name, parts: made.length, ...(behavior ? { behavior: behavior.id } : {}), size: modelBounds(made) };
       }
       case "create_parts": {
         const origin = a.origin as Args | undefined;

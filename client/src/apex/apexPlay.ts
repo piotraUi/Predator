@@ -24,7 +24,7 @@ import { GameAudio } from "../game/audio3d.ts";
 import type { GameConnection } from "../game/connection.ts";
 import { promptBox, type PromptMsg } from "../game/promptBox.ts";
 import type { InitMsg } from "../game/play.ts";
-import { onSettingsChange, openSettings, settings, updateSettings } from "../settings.ts";
+import { onSettingsChange, settings, updateSettings } from "../settings.ts";
 import { detectTier, isMobile, QualityGovernor, TIERS } from "./quality.ts";
 import { safety } from "../safety.ts";
 import { session } from "../state.ts";
@@ -32,6 +32,7 @@ import { GuiOverlay } from "../ui/guiOverlay.ts";
 import { WorldGuiLayer } from "../ui/worldGui.ts";
 import { h, toast } from "../ui/dom.ts";
 import { soundCreditsButton } from "../game/soundCredits.ts";
+import { createEscMenu } from "../game/escMenu.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
 import { Hotbar } from "../game/hotbar.ts";
@@ -81,6 +82,7 @@ interface Remote {
   /** samolot: pochylenie i przechył z serwera (radiany) i pokazywane (wygładzone) */
   tp?: number; tl?: number; sp?: number; sl?: number;
   username: string;
+  avatar: Avatar;
 }
 
 export interface ApexParams {
@@ -432,7 +434,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const hpBar = h("div", { class: "apex-hp hidden" }, hpFill);
     const tag = h("div", { class: "apex-tag" }, h("span", null, p.username), hpBar);
     tagLayer.append(tag);
-    const rm: Remote = { slot: remotes.size, av, tag, hpFill, hpBar, tx: p.x, ty: p.y, tz: p.z, tr: p.ry, username: p.username };
+    const rm: Remote = { slot: remotes.size, avatar: p.avatar as Avatar, av, tag, hpFill, hpBar, tx: p.x, ty: p.y, tz: p.z, tr: p.ry, username: p.username };
     remotes.set(p.sid, rm);
     setRemoteHp(rm, p.hp, p.maxHp);
   };
@@ -517,19 +519,58 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let showDebug = false;
   debug.style.display = "none";
   const vrMenuBtn = h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), void enterVr()) }, "Włącz VR");
-  const menu = h(
-    "div",
-    { class: "game-menu hidden" },
-    h("h3", null, init.info.name),
-    h("p", { class: "muted" }, "Twórca: " + init.info.ownerName + " · silnik Apex (eksperymentalny)"),
-    h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), die()) }, "Zresetuj postać (R)"),
-    h("button", { class: "btn", onClick: () => openSettings() }, "Ustawienia (silnik, kamera)"),
-    vrMenuBtn,
-    h("button", { class: "btn", onClick: () => (showDebug = !showDebug, (debug.style.display = showDebug ? "block" : "none")) }, "Statystyki silnika (F3)"),
-    soundCreditsButton(init.world.sounds),
-    h("button", { class: "btn", onClick: () => menu.classList.add("hidden") }, "Wróć do gry"),
-    h("button", { class: "btn danger", onClick: () => leave() }, "Wyjdź z gry"),
-  );
+  // menu pod Esc (jak w Robloxie); zrzuty i filmy zostają w Galerii do wyjścia z gry
+  const captures: { url: string; name: string; video: boolean }[] = [];
+  const captureName = (ext: string) => `${init.info.name || "predator"}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${ext}`;
+  let recorder: MediaRecorder | null = null;
+  const stopRec = h("button", { class: "rec-stop hidden", onClick: () => recorder?.stop() }, "● Zatrzymaj nagrywanie");
+  const record = () => {
+    if (recorder || typeof MediaRecorder === "undefined" || !canvas.captureStream) return false;
+    const chunks: Blob[] = [];
+    try {
+      recorder = new MediaRecorder(canvas.captureStream(30));
+    } catch {
+      return false;
+    }
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.onstop = () => {
+      recorder = null;
+      clearTimeout(limit);
+      stopRec.classList.add("hidden");
+      const blob = new Blob(chunks, { type: chunks[0]?.type || "video/webm" });
+      captures.unshift({ url: URL.createObjectURL(blob), name: captureName(blob.type.includes("mp4") ? "mp4" : "webm"), video: true });
+      toast("Film jest w Galerii (menu Esc)", "good");
+    };
+    recorder.start(1000);
+    // dłuższy film zająłby za dużo pamięci
+    const limit = window.setTimeout(() => recorder?.stop(), 5 * 60_000);
+    stopRec.classList.remove("hidden");
+    return true;
+  };
+  const esc = createEscMenu({
+    conn: r,
+    offline: !!params.offline,
+    privateCode: params.privateCode,
+    worldId: params.worldId,
+    me: { username: mePlayer?.username ?? "Ty", avatar: me.avatar },
+    players: () => [...remotes.entries()].map(([sid, rm]) => ({ sid, username: rm.username, avatar: rm.avatar })),
+    leave: () => leave(),
+    respawn: () => die(),
+    screenshot: () => (shotPending = true),
+    record,
+    recording: () => !!recorder,
+    captures: () => captures,
+    extras: [
+      vrMenuBtn,
+      h("button", { class: "btn", onClick: () => (showDebug = !showDebug, (debug.style.display = showDebug ? "block" : "none")) }, "Statystyki silnika (F3)"),
+      soundCreditsButton(init.world.sounds),
+    ],
+  });
+  const menu = esc.el;
+  cleanups.push(() => {
+    recorder?.stop();
+    for (const c of captures) URL.revokeObjectURL(c.url);
+  });
   const topbar = h(
     "div",
     { class: "hud-top" },
@@ -736,7 +777,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     body.vy = jumpPower * 0.5;
     body.onGround = false;
   }
-  wrap.append(topbar, chat.box, board, consoleBox, menu, hpBox, hurt, emoteMenu, debug, crosshair, actionBtn, exitBtn, enterBtn);
+  wrap.append(stopRec, topbar, chat.box, board, consoleBox, menu, hpBox, hurt, emoteMenu, debug, crosshair, actionBtn, exitBtn, enterBtn);
   // czat głosowy ze znajomymi, lista graczy (znajomi / zablokuj / zgłoś) i sklep gry;
   // poziom głosu porusza ustami twarzy animowanych (moja postać i osoby, które słyszę)
   let voiceChat: VoiceChat | null = null;
@@ -960,6 +1001,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let shotPending = false;
   const onKey = (e: KeyboardEvent) => {
     if (chat.typing()) return;
+    // w otwartym menu: L - opuść, R - odrodzenie, Esc - wznów
+    if (esc.key(e)) return;
     if (e.key === "Enter" || e.key === "/") {
       e.preventDefault();
       chat.focus();
@@ -1657,10 +1700,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     rend.render({ eye, target, fov: ROBLOX_FOV, near: fp ? 0.05 : 0.2, far: 2000, ...(vr && vrf ? { xr: { fbo: vr.fbo, views: vrf.views } } : {}) });
     if (shotPending) {
       shotPending = false;
-      const a = document.createElement("a");
-      a.href = canvas.toDataURL("image/png");
-      a.download = `${init.info.name || "predator"}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.png`;
-      a.click();
+      const url = canvas.toDataURL("image/png"), name = captureName("png");
+      captures.unshift({ url, name, video: false });
+      if (captures.length > 20) captures.pop();
+      h("a", { href: url, download: name }).click();
       toast("Zapisano zrzut ekranu", "good");
     }
     if (!vr) placeTags();

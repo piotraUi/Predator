@@ -102,6 +102,37 @@ export function scaleResult(size: [number, number, number], axis: 0 | 1 | 2, sig
   return { size: next, shift: both ? 0 : ((next[axis] - size[axis]) / 2) * sign };
 }
 
+/** pudełko (równo z osiami świata) obejmujące wszystkie części modelu, razem z obróconymi */
+export function modelBounds(parts: Part[]) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of parts) {
+    const m = partRot(p);
+    const c = [p.x, p.y, p.z];
+    for (let i = 0; i < 3; i++) {
+      const half = (Math.abs(m[i * 3] * p.sx) + Math.abs(m[i * 3 + 1] * p.sy) + Math.abs(m[i * 3 + 2] * p.sz)) / 2;
+      lo[i] = Math.min(lo[i], c[i] - half);
+      hi[i] = Math.max(hi[i], c[i] + half);
+    }
+  }
+  const mid = (i: number) => round3((lo[i] + hi[i]) / 2), size = (i: number) => round3(hi[i] - lo[i]);
+  return { x: mid(0), y: mid(1), z: mid(2), sx: size(0), sy: size(1), sz: size(2) };
+}
+
+type Placed = Pick<Part, "x" | "y" | "z" | "sx" | "sy" | "sz">;
+/** skalowanie całego modelu we wszystkie strony (jak Model:ScaleTo w Robloxie); `anchor` zostaje w miejscu */
+export function scaleModel(parts: { p: Part; from: Placed }[], k: number, anchor: V3) {
+  // żadna część nie może zniknąć
+  const smallest = Math.min(...parts.flatMap(({ from }) => [from.sx, from.sy, from.sz]));
+  k = Math.max(k, Math.min(1, 0.05 / smallest));
+  for (const { p, from } of parts) {
+    p.x = round3(anchor[0] + (from.x - anchor[0]) * k);
+    p.y = round3(anchor[1] + (from.y - anchor[1]) * k);
+    p.z = round3(anchor[2] + (from.z - anchor[2]) * k);
+    for (const key of KEYS) p[key] = round3(from[key] * k);
+  }
+  return k;
+}
+
 export class StudioGizmo {
   hidden = false;
   private hover: Handle | null = null;
@@ -114,7 +145,10 @@ export class StudioGizmo {
     s0: number;
     a0: number;
     size0: [number, number, number];
-    members: { p: Part; x: number; y: number; z: number; q: number[] }[];
+    members: { p: Part; from: Placed; q: number[] }[];
+    /** zaznaczony model (kilka części): strzałki i skalowanie liczą się od całości */
+    model: boolean;
+    k: number;
   } | null = null;
   private off: (() => void)[] = [];
   /** dymek przy kursorze: wymiary, przesunięcie albo kąt podczas przeciągania */
@@ -151,12 +185,17 @@ export class StudioGizmo {
   get hovered() {
     return !!this.hover || !!this.drag;
   }
+  /** to, wokół czego są strzałki: klocek albo pudełko całego modelu */
+  private target(sel: Part): Part {
+    const members = this.o.members();
+    return members.length > 1 ? { ...sel, ...modelBounds(members), rx: 0, ry: 0, rz: 0 } : sel;
+  }
   /** aktualne strzałki do narysowania/klikania: tylko gdy jest zaznaczenie i narzędzie je ma */
   private live() {
     const p = this.o.selected();
     const tool = this.o.tool();
     if (this.hidden || !p || (tool !== "move" && tool !== "scale" && tool !== "rotate")) return null;
-    return { p, tool };
+    return { p: this.target(p), tool };
   }
 
   // ---------- geometria ----------
@@ -243,8 +282,9 @@ export class StudioGizmo {
 
   /** gdzie na płótnie (px) jest uchwyt - do testów i podpowiedzi */
   handleScreen(kind: "move" | "scale" | "rotate", axis: number, sign = 1, k = 0): { x: number; y: number } | null {
-    const p = this.o.selected();
-    if (!p) return null;
+    const sel = this.o.selected();
+    if (!sel) return null;
+    const p = this.target(sel);
     const v = this.view();
     const center: V3 = [p.x, p.y, p.z];
     const L = this.unit(center);
@@ -378,7 +418,9 @@ export class StudioGizmo {
       s0,
       a0,
       size0: [g.p.sx, g.p.sy, g.p.sz],
-      members: this.o.members().map((m) => ({ p: m, x: m.x, y: m.y, z: m.z, q: partRot(m) })),
+      members: this.o.members().map((m) => ({ p: m, from: { x: m.x, y: m.y, z: m.z, sx: m.sx, sy: m.sy, sz: m.sz }, q: partRot(m) })),
+      model: this.o.members().length > 1,
+      k: 1,
     };
     this.hover = h;
   };
@@ -406,15 +448,27 @@ export class StudioGizmo {
       change();
       this.showLabel(e, (delta > 0 ? "+" : "") + cleanSize(delta));
       for (const m of d.members) {
-        m.p.x = round3(m.x + d.axis[0] * delta);
-        m.p.y = round3(m.y + d.axis[1] * delta);
-        m.p.z = round3(m.z + d.axis[2] * delta);
+        m.p.x = round3(m.from.x + d.axis[0] * delta);
+        m.p.y = round3(m.from.y + d.axis[1] * delta);
+        m.p.z = round3(m.from.z + d.axis[2] * delta);
         touched.push(m.p);
       }
     } else if (d.h.kind === "scale") {
       const s = this.axisParam(ray, d.center, d.axis);
       if (s === null) return;
       const r = scaleResult(d.size0, d.h.axis, d.h.sign, (s - d.s0) * d.h.sign, step, e.ctrlKey || e.metaKey, e.shiftKey);
+      if (d.model) {
+        const i = d.h.axis, k = r.size[i] / d.size0[i];
+        if (k === d.k && !d.started) return;
+        change();
+        d.k = k;
+        // przeciwna ściana modelu stoi w miejscu (Ctrl: środek)
+        const anchor = add(d.center, d.axis, e.ctrlKey || e.metaKey ? 0 : (-d.h.sign * d.size0[i]) / 2);
+        const done = scaleModel(d.members, k, anchor);
+        this.showLabel(e, d.size0.map((v) => cleanSize(v * done)).join(" × "));
+        for (const m of d.members) this.o.apply(m.p);
+        return;
+      }
       const same = KEYS.every((key, i) => r.size[i] === sel[key]);
       if (same && !d.started) return;
       change();
@@ -438,7 +492,7 @@ export class StudioGizmo {
       const dq = axisRot(d.h.axis, da);
       const pivot = d.center;
       for (const m of d.members) {
-        const rel = sub([m.x, m.y, m.z], pivot);
+        const rel = sub([m.from.x, m.from.y, m.from.z], pivot);
         const pos = add(pivot, [dot([dq[0], dq[1], dq[2]], rel), dot([dq[3], dq[4], dq[5]], rel), dot([dq[6], dq[7], dq[8]], rel)]);
         Object.assign(m.p, { x: round3(pos[0]), y: round3(pos[1]), z: round3(pos[2]) }, eulerDeg(mulRot(dq, m.q)));
         if (!m.p.rx) delete m.p.rx;

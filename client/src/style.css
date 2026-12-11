@@ -1806,3 +1806,62 @@ body[data-screen="play"] .dl-banner, body[data-screen="studio"] .dl-banner { dis
 .tbx-snd-play { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
 .tbx-snd-play:hover { filter: brightness(1.15); }
 .tbx-snd-tag { font-size: 10px; color: var(--muted); }
+
+/* menu gry pod Esc - układ jak w Robloxie */
+.game-menu.esc-menu {
+  inset: 0; top: 0; left: 0; transform: none; width: auto; max-height: none; padding: 12px; border: 0; border-radius: 0;
+  background: #0006; box-shadow: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.game-menu.esc-menu.hidden { display: none; }
+.esc-panel { width: min(1000px, 100%); height: min(780px, 100%); display: flex; flex-direction: column; background: #121316ee; color: #fff; border-radius: 12px; overflow: hidden; }
+.esc-tabs { display: flex; margin: 0 24px; border-bottom: 1px solid #ffffff26; }
+.esc-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 22px 4px 18px; background: none; border: 0; border-bottom: 3px solid transparent; color: #ffffff8c; font-weight: 700; }
+.esc-tabs button.active { color: #fff; border-bottom-color: #fff; }
+.esc-page { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 28px; display: flex; flex-direction: column; gap: 10px; }
+.esc-page > * { flex-shrink: 0; }
+.esc-page h3 { margin: 10px 0 0; font-size: 21px; }
+.esc-page h4 { margin: 6px 0; font-size: 18px; }
+.esc-page small { display: block; color: #ffffffa6; font-size: 13px; }
+.esc-foot { display: flex; gap: 10px; padding: 12px 24px; }
+.esc-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 12px; height: 60px; border-radius: 8px; border: 2px solid transparent; background: #ffffff14; color: #fff; font-weight: 700; font-size: 17px; }
+.esc-btn:hover { background: #ffffff24; }
+.esc-btn.primary { background: #27358f; border-color: #fff; }
+.esc-btn kbd { min-width: 28px; height: 28px; padding: 0 4px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #ffffffcc; border-radius: 4px; font: 700 12px var(--font-head); background: none; color: #fff; }
+.esc-wide { display: flex; align-items: center; gap: 12px; padding: 18px; border: 0; border-radius: 8px; background: #ffffff0f; color: #fff; text-align: left; }
+.esc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.esc-grid.wide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.esc-card { display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 10px; border-radius: 8px; background: #ffffff0f; min-width: 0; }
+.esc-card img, .esc-card video { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.esc-grid.wide .esc-card img, .esc-grid.wide .esc-card video { aspect-ratio: 16 / 9; }
+.esc-card b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.esc-card-actions { display: flex; gap: 4px; min-height: 30px; align-items: center; }
+.esc-mini { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: #ffffff1a; color: #fff; }
+.esc-row { display: grid; grid-template-columns: 1fr 1.2fr; gap: 16px; align-items: center; min-height: 48px; }
+.esc-stepper, .esc-level { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.esc-stepper button { width: 44px; height: 40px; background: none; border: 0; color: #fff; font-size: 34px; line-height: 1; }
+.esc-round { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; border: 2px solid #fff; background: none; color: #fff; font-size: 22px; line-height: 1; }
+.esc-bars { flex: 1; display: flex; gap: 4px; }
+.esc-bars button { flex: 1; height: 30px; padding: 0; border: 0; border-radius: 2px; background: #ffffff26; }
+.esc-bars button.on { background: #fff; }
+.esc-extras { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.esc-box { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px; border-radius: 8px; background: #ffffff0f; }
+.esc-capture > div { flex: 1; min-width: 200px; }
+.esc-empty { margin: 40px auto; max-width: 420px; text-align: center; color: #ffffffa6; }
+.esc-choice { display: flex; align-items: center; gap: 18px; padding: 14px; border: 0; border-bottom: 1px solid #ffffff1f; background: none; color: #fff; text-align: left; }
+.esc-choice:hover { background: #ffffff0f; }
+.esc-choice > div { flex: 1; }
+.esc-choice img { width: 40px; height: 40px; border-radius: 50%; }
+.esc-arrow { font-size: 28px; }
+.esc-help { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.esc-help section > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; padding: 12px 10px; margin-bottom: 2px; background: #ffffff1a; font-size: 13px; }
+.rec-stop { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 25; border: 0; border-radius: 20px; padding: 8px 14px; background: #c62828; color: #fff; font-weight: 700; }
+.rec-stop.hidden { display: none; }
+@media (max-width: 640px) {
+  .esc-tabs { margin: 0 6px; }
+  .esc-tabs button { flex-direction: column; gap: 2px; padding: 10px 2px; font-size: 11px; }
+  .esc-page { padding: 10px; }
+  .esc-foot { padding: 8px; gap: 6px; }
+  .esc-btn { height: 48px; font-size: 13px; gap: 6px; }
+  .esc-btn kbd { display: none; }
+  .esc-row { grid-template-columns: 1fr; gap: 4px; }
+}

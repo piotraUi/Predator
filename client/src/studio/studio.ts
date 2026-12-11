@@ -33,7 +33,7 @@ import { CHAR_EXT, parseCharacterFile } from "../../../shared/gamefile.ts";
 import { MAX_ANIMATIONS, MAX_CHARACTERS, MAX_MODEL_CHARS } from "../../../shared/world.ts";
 import { lookRadPerPx } from "../engine/camera.ts";
 import { StudioCamera } from "./studioCamera.ts";
-import { StudioGizmo } from "./gizmo.ts";
+import { StudioGizmo, modelBounds, scaleModel } from "./gizmo.ts";
 import type { ApexRenderer } from "../apex/renderer.ts";
 import { openSettings, settings } from "../settings.ts";
 import { docTab, themeButton, useStudioTheme } from "../studioTheme.ts";
@@ -399,17 +399,18 @@ export function studioScreen(
     });
 
     // obrys klocka pod kursorem (rysuje go Apex)
-    let hovered: StudioMesh | null = null;
+    let hovered: Part | null = null;
     const onHoverMove = (ev: PointerEvent) => {
-      let next: StudioMesh | null = null;
+      let next: Part | null = null;
       if (ev.pointerType === "mouse" && ev.buttons === 0 && !box) {
         const r = canvas.getBoundingClientRect();
         const p = partAt(ev.clientX - r.left, ev.clientY - r.top);
-        if (p && !selParts().includes(p)) next = view.meshes.get(p.id) ?? null;
+        if (p && !selParts().includes(p)) next = p;
       }
       if (next === hovered) return;
       hovered = next;
-      apexView?.outline(hovered);
+      // najechanie na część modelu obrysowuje cały model
+      apexView?.outline(next ? meshesOf(groupOf(next)) : null);
     };
     canvas.addEventListener("pointermove", onHoverMove);
     cleanups.push(() => canvas.removeEventListener("pointermove", onHoverMove));
@@ -454,10 +455,17 @@ export function studioScreen(
     /** ramki zaznaczonych klocków i gizmo na głównym */
     function showSelection() {
       for (const m of view.meshes.values()) m.showBoundingBox = false;
-      for (const o of selParts()) {
-        const m = view.meshes.get(o.id);
-        if (m) m.showBoundingBox = true;
+      // model dostaje jedną ramkę wokół całości, pojedynczy klocek - swoją
+      const models: StudioMesh[][] = [];
+      for (const r of selRoots()) {
+        const meshes = meshesOf(groupOf(r));
+        if (meshes.length > 1) models.push(meshes);
+        else for (const m of meshes) m.showBoundingBox = true;
       }
+      apexView?.frameModels(models);
+    }
+    function meshesOf(list: Part[]) {
+      return list.map((p) => view.meshes.get(p.id)).filter((m): m is StudioMesh => !!m);
     }
     /** zaznacza listę klocków (np. po ramce albo wklejeniu) */
     function selectMany(list: Part[]) {
@@ -496,7 +504,9 @@ export function studioScreen(
         : tool === "move"
           ? [[multi.length > 1 ? `Zaznaczono ${multi.length} - ciągnij strzałki, przesuwają się wszystkie` : selected.group ? "Model - ciągnij strzałki, przesuwa się cały" : "Ciągnij kolorowe strzałki, żeby przesunąć"], k("R", "obróć"), k("Ctrl+D", "kopia"), k("Shift+klik", "więcej"), k("?", "skróty")]
           : tool === "scale"
-            ? [["Ciągnij kulkę - rośnie tylko w tę stronę"], k("Ctrl", "obie strony"), k("Shift", "proporcje"), k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
+            ? selParts().length > 1
+              ? [["Ciągnij kulkę - rośnie cały model"], k("Ctrl", "od środka"), k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
+              : [["Ciągnij kulkę - rośnie tylko w tę stronę"], k("Ctrl", "obie strony"), k("Shift", "proporcje"), k("2", "przesuwanie"), k("Ctrl+Z", "cofnij")]
             : [["Wybrano: ", h("b", null, selected.name)], k("2", "przesuń"), k("3", "skaluj"), k("R", "obróć")];
       hintBar.replaceChildren(...parts.map((x) => h("span", null, ...x)));
       updateFab();
@@ -2141,14 +2151,23 @@ export function studioScreen(
         view.apply(p);
         changed();
       };
+      // przy modelu pozycja i rozmiar dotyczą całości
+      const whole = groupOf(p).length > 1 ? modelBounds(groupOf(p)) : null;
       const numInput = (key: "x" | "y" | "z" | "sx" | "sy" | "sz", min = -5000) =>
         h("input", {
           type: "number",
           step: "0.5",
-          value: String(p[key]),
+          value: String(whole ? whole[key] : p[key]),
           onChange: (e: Event) => {
             const v = Number((e.target as HTMLInputElement).value);
-            if (Number.isFinite(v)) upd(() => (p[key] = Math.max(min, v)));
+            if (!Number.isFinite(v)) return;
+            if (!whole) return upd(() => (p[key] = Math.max(min, v)));
+            const list = groupOf(p);
+            upd(() => {
+              if (key === "x" || key === "y" || key === "z") for (const m of list) m[key] += Math.max(min, v) - whole[key];
+              else scaleModel(list.map((m) => ({ p: m, from: { ...m } })), Math.max(min, v) / whole[key], [whole.x, whole.y, whole.z]);
+              for (const m of list) view.apply(m);
+            });
           },
         });
       /** kąt w stopniach (dowolny) - pole puste / 0 usuwa obrót */
@@ -2311,8 +2330,9 @@ export function studioScreen(
         h("div", { class: "xyz" }, field("X", numInput("x")), field("Y", numInput("y")), field("Z", numInput("z"))),
         h("div", { class: "prop-group" }, "Rozmiar"),
         h("div", { class: "xyz" }, field("X", numInput("sx", 0.2)), field("Y", numInput("sy", 0.2)), field("Z", numInput("sz", 0.2))),
-        h("div", { class: "prop-group" }, "Obrót (stopnie)"),
-        h("div", { class: "xyz" }, field("X", angleInput("rx")), field("Y", angleInput("ry")), field("Z", angleInput("rz"))),
+        ...(whole
+          ? [h("p", { class: "hint" }, "Zmiana rozmiaru skaluje cały model. Obracasz go narzędziem „Obróć” albo klawiszem R.")]
+          : [h("div", { class: "prop-group" }, "Obrót (stopnie)"), h("div", { class: "xyz" }, field("X", angleInput("rx")), field("Y", angleInput("ry")), field("Z", angleInput("rz")))]),
         field(
           "Przezroczystość",
           h("input", {

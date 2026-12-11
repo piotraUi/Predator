@@ -201,6 +201,28 @@ export const TOOLS_3D = [
     }),
   ),
   fn(
+    "list_toolbox",
+    "List the ready-made models of the Studio Toolbox (cars, boats, planes, houses, villas, trees, furniture, city and fantasy objects, obby pieces...). Names are in Polish. Use before insert_model.",
+    obj({ search: str("Filter by name or category, e.g. \"drzewo\", \"Pojazdy\"") }),
+  ),
+  fn(
+    "insert_model",
+    "Insert a ready Toolbox model into the 3D game - the same as clicking it in the Toolbox: one grouped model, with its behavior (driving, coin, finish...). Prefer this over building the same thing from parts by hand.",
+    obj(
+      {
+        model: str("Model id from list_toolbox, e.g. \"Natura/tree\""),
+        x: num("World X of the model center"),
+        z: num("World Z of the model center"),
+        y: num("Ground height under it (default 0 = the top of the floor)"),
+        yaw: num("Rotation around Y in degrees"),
+        scale: num("Size multiplier, whole model in every direction (default 1)"),
+        name: str("Name for the model (default: its Toolbox name)"),
+        place: str("Place name (default: the place open in the editor)"),
+      },
+      ["model", "x", "z"],
+    ),
+  ),
+  fn(
     "create_parts",
     "Create parts (blocks). Coordinates: Y is up, 1 unit ≈ 1 stud; a player is 5.2 tall and 2 wide, walks 16 units/s, jumps ~6 units high and ~8 units far. The floor (Podłoże) top is usually at y=0. Build near the camera focus point from get_overview unless asked otherwise. Give related parts the same model_name to make one movable model.",
     obj(

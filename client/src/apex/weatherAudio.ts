@@ -1,4 +1,5 @@
 // Apex: dźwięki pogody (szum deszczu, wiatr, grzmoty) syntezowane w przeglądarce - bez plików dźwiękowych.
+import { onVolume, volume } from "../volume.ts";
 import type { WeatherId } from "../../../shared/types.ts";
 
 export class WeatherAudio {
@@ -31,8 +32,9 @@ export class WeatherAudio {
         d[i] = w * 0.6 + b * 6;
       }
       this.noise = buf;
-      this.master = ctx.createGain();
-      this.master.gain.value = 1;
+      const master = (this.master = ctx.createGain());
+      master.gain.value = volume;
+      onVolume(() => (master.gain.value = volume));
       this.master.connect(ctx.destination);
       const loop = (hp: number, lp: number) => {
         const src = ctx.createBufferSource();

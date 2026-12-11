@@ -1,4 +1,5 @@
 // Dźwięki świata z bloków: szum i tony (bez plików) - wspólne dla silników Babylon i Apex.
+import { volume } from "../volume.ts";
 import { block } from "../../../shared/voxel.ts";
 
 export class Sfx {
@@ -28,7 +29,7 @@ export class Sfx {
     f.frequency.value = freq;
     f.Q.value = q;
     const g = ac.createGain();
-    g.gain.value = vol;
+    g.gain.value = vol * volume;
     src.connect(f).connect(g).connect(ac.destination);
     src.start();
   }
@@ -39,7 +40,7 @@ export class Sfx {
     o.type = type;
     o.frequency.value = freq;
     const g = ac.createGain();
-    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.setValueAtTime(Math.max(0.001, vol * volume), ac.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
     o.connect(g).connect(ac.destination);
     o.start();

@@ -1,4 +1,5 @@
 // Dźwięki, muzyka i mowa w grach 3D (skrypty: playSound, setMusic, speak).
+import { onVolume, volume } from "../volume.ts";
 import type { WorldSound } from "../../../shared/types.ts";
 import { getServerUrl } from "../api.ts";
 
@@ -30,6 +31,10 @@ export class GameAudio {
   constructor(sounds: WorldSound[] = [], music?: string) {
     for (const s of sounds) this.sounds.set(s.name, s);
     window.addEventListener("pointerdown", this.unlock);
+    this.offVolume = onVolume(() => {
+      for (const a of this.ambient) a.volume = (this.base.get(a) ?? 1) * volume;
+      if (this.music) this.music.volume = (this.base.get(this.music) ?? 1) * volume;
+    });
     window.addEventListener("keydown", this.unlock);
     // stare gry: pole „music” = dźwięk grający od razu w pętli
     for (const s of sounds) {
@@ -42,11 +47,14 @@ export class GameAudio {
   }
 
   private pendingAmbient = false;
+  /** głośność dźwięku z gry, przed suwakiem gracza */
+  private base = new WeakMap<HTMLAudioElement, number>();
+  private offVolume: () => void;
 
   private make(s: WorldSound, loop: boolean) {
     const a = new Audio(assetUrl(s.url));
     a.loop = loop;
-    a.volume = Math.min(1, Math.max(0, s.volume));
+    this.setBase(a, s.volume);
     if (s.speed) a.playbackRate = s.speed;
     return a;
   }
@@ -69,7 +77,7 @@ export class GameAudio {
     if (!s) return;
     const a = new Audio(assetUrl(s.url));
     a.loop = true;
-    a.volume = s.volume * 0.6;
+    this.setBase(a, s.volume * 0.6);
     this.music = a;
     // przeglądarki grają muzykę dopiero po pierwszym kliknięciu / klawiszu
     a.play().catch(() => (this.pendingMusic = true));
@@ -80,13 +88,21 @@ export class GameAudio {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
+    u.volume = volume;
     u.rate = 0.8;
     const voice = speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang.toLowerCase().slice(0, 2)));
     if (voice) u.voice = voice;
     speechSynthesis.speak(u);
   }
 
+  private setBase(a: HTMLAudioElement, v: number) {
+    const base = Math.min(1, Math.max(0, v));
+    this.base.set(a, base);
+    a.volume = base * volume;
+  }
+
   dispose() {
+    this.offVolume();
     window.removeEventListener("pointerdown", this.unlock);
     window.removeEventListener("keydown", this.unlock);
     this.music?.pause();

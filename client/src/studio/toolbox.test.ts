@@ -1,7 +1,7 @@
 // Modele Zestawu: każdy ma klocki, mieści się w limicie, a pojazdy i meble mają miejsca do siedzenia.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_PARTS, sanitizeWorld } from "../../../shared/world.ts";
+import { emptyWorld, MAX_PARTS, sanitizeWorld } from "../../../shared/world.ts";
 import { TOOLBOX, TOOLBOX_CATS } from "./toolbox.ts";
 
 test("Zestaw: modele mają klocki w poprawnych granicach", () => {
@@ -32,4 +32,20 @@ test("Zestaw: pojazdy i meble mają siedzenia, a przeszkody swoje rodzaje", () =
   assert.equal(kinds("table").filter((k) => k === "seat").length, 4);
   assert.ok(kinds("lava").includes("kill") && kinds("tramp").includes("bounce") && kinds("spawn").includes("spawn"));
   assert.ok(kinds("pool").includes("water") && kinds("beam").includes("kill"));
+});
+
+test("asystent wstawia modele z Zestawu jako jeden model", async () => {
+  const { tools3d } = await import("./aiTools3d.ts");
+  const data = emptyWorld();
+  const noop = () => {};
+  const t = tools3d({ data, place: () => "main", switchPlace: noop, focusPoint: () => ({ x: 0, y: 0, z: 0 }), selection: () => [], showParts: noop, lookAt: noop, added: noop, updated: noop, removed: noop, refresh: noop, changed: noop }, { images: [] } as never);
+  const call = (name: string, args: object) => t.run(name, args as never) as Promise<Record<string, unknown>>;
+  const list = await call("list_toolbox", { search: "drzewo" });
+  assert.ok((list.count as number) > 0);
+  const before = data.parts.length;
+  const r = await call("insert_model", { model: "Natura/tree", x: 30, z: 40, scale: 2 });
+  const made = data.parts.slice(before);
+  assert.equal(made.length, r.parts);
+  assert.equal(new Set(made.map((p) => p.group)).size, 1);
+  assert.ok(made.every((p) => Math.abs(p.x - 30) < 20 && Math.abs(p.z - 40) < 20));
 });

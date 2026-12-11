@@ -1,4 +1,5 @@
-// Efekty "chaosu" (włącza go administracja gry): wstrząsy ekranu i czerwona poświata, a gdy fala dojdzie do gracza -
+// Efekty "chaosu" (włącza go administracja gry): wstrząsy ekranu i czerwona poświata, a gdy fala dojdzie do gracza -import { volume } from "../volume.ts";
+
 // glitch ekranu (paski, szum, zmiana kolorów, trzaski), po którym serwer wyrzuca go z gry.
 type Conn = { onMessage(type: string, cb: (m: any) => void): unknown; onLeave?(cb: (code: number) => void): unknown };
 
@@ -10,7 +11,7 @@ function glitchSound(ms: number) {
     const ctx = new AudioContext();
     const end = ctx.currentTime + ms / 1000;
     const master = ctx.createGain();
-    master.gain.value = 0.25;
+    master.gain.value = 0.25 * volume;
     master.connect(ctx.destination);
     for (let t = ctx.currentTime; t < end; t += rnd(0.04, 0.16)) {
       const osc = ctx.createOscillator();

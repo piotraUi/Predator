@@ -1,6 +1,7 @@
 // Apex: dźwięk 3D. Dźwięki z pozycją (playSoundAt) są ściszane z odległością, panoramowane (HRTF) i przycinane filtrem,
 // gdy między źródłem a słuchaczem stoi ściana; pogłos zależy od wielkości pomieszczenia, w którym stoi gracz (promienie
 // we wszystkie strony: małe zamknięte pokoje = krótki pogłos, hale i tunele = długi, otwarty teren = prawie bez).
+import { onVolume, volume } from "../volume.ts";
 import type { WorldSound } from "../../../shared/types.ts";
 import { assetUrl } from "../game/audio3d.ts";
 import type { V3 } from "./math.ts";
@@ -33,12 +34,14 @@ export class SpatialAudio {
     if (!AC) return null;
     try {
       const ctx = (this.ctx = new AC());
-      this.master = ctx.createGain();
+      const master = (this.master = ctx.createGain());
+      master.gain.value = volume;
+      onVolume(() => (master.gain.value = volume));
       this.master.connect(ctx.destination);
       this.reverb = ctx.createConvolver();
       this.reverbGain = ctx.createGain();
       this.reverbGain.gain.value = 0;
-      this.reverb.connect(this.reverbGain).connect(ctx.destination);
+      this.reverb.connect(this.reverbGain).connect(this.master);
       this.rebuildReverb(0.6);
       return ctx;
     } catch {

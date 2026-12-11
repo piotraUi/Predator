@@ -2,6 +2,7 @@
 // do podniesienia, siatka, ramki i obrys) rysuje Apex na płótnie pod spodem. Płótno nad nim jest przezroczyste i służy
 // tylko do klikania (zdarzeń myszy i dotyku). Klocki bierzemy wprost z danych gry (StudioWorld) - bez żadnego silnika siatek.
 import { registerWorldMeshes } from "../apex/worldMeshes.ts";
+import { modelBounds } from "./gizmo.ts";
 import { rotationMatrix } from "../../../shared/physics.ts";
 import type { VoxelWorld } from "../../../shared/voxel.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
@@ -41,7 +42,10 @@ export interface ApexViewport {
   /** chowa narzędzia na wierzchu sceny (ramki, strzałki, pierścień pędzla, kulki innych twórców) */
   overlayHidden: boolean;
   /** biały obrys klocka pod kursorem (null = brak) */
-  outline(mesh: StudioMesh | null): void;
+  /** obrys pod kursorem (cały model - kilka siatek) */
+  outline(meshes: StudioMesh[] | null): void;
+  /** zaznaczone modele: jedna ramka wokół całości */
+  frameModels(models: StudioMesh[][]): void;
   /** jedna klatka: synchronizacja z danymi gry i rysowanie (dt w sekundach) */
   frame(dt: number): void;
   /** świat z bloków pod klockami (null = bez) */
@@ -72,9 +76,17 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   const known = new Set(Object.keys(o.data().meshes ?? {}));
 
   // ramki zaznaczenia (showBoundingBox) i obrys pod kursorem rysuje Apex
-  let outlined: StudioMesh | null = null;
-  const outline = (mesh: StudioMesh | null) => {
-    outlined = mesh;
+  let outlined: StudioMesh[] | null = null;
+  const outline = (meshes: StudioMesh[] | null) => {
+    outlined = meshes;
+  };
+  let models: StudioMesh[][] = [];
+  const frameModels = (list: StudioMesh[][]) => {
+    models = list;
+  };
+  const modelBox = (meshes: StudioMesh[]) => {
+    const b = modelBounds(meshes.map((m) => m.part));
+    return { rot: rotationMatrix(0, 0, 0), pos: [b.x, b.y, b.z] as V3, size: [b.sx, b.sy, b.sz] as V3 };
   };
 
   // ---------- świat z bloków ----------
@@ -173,7 +185,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
       const rx = p.rx ?? 0, rz = p.rz ?? 0, ry = p.spin ? p.ry + spin : p.ry;
       const rot = rotationMatrix(rx, ry, rz);
       const pos: V3 = [p.x, p.y, p.z];
-      if (mesh.showBoundingBox || mesh === outlined) boxes.push({ rot, pos, size: [sx, sy, sz] });
+      if (mesh.showBoundingBox || (outlined?.length === 1 && mesh === outlined[0])) boxes.push({ rot, pos, size: [sx, sy, sz] });
       if (p.kind === "pickup" && p.toolId) tools.push({ id: p.toolId, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
       if (p.gui && !npc) surfaceGuis.draw(p, rot, pos);
       if (p.label && !npc) labels.push({ text: p.label, pos: [pos[0], pos[1] + sy / 2 + 1.6, pos[2]] });
@@ -296,6 +308,8 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     drawGrid(target);
     if (overlayHidden) return;
     for (const b of boxes) drawBoxEdges(rend, b, eye);
+    for (const m of models) drawBoxEdges(rend, modelBox(m), eye);
+    if (outlined && outlined.length > 1) drawBoxEdges(rend, modelBox(outlined), eye);
     o.overlay?.(rend);
   };
 
@@ -341,6 +355,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
 
   return {
     outline,
+    frameModels,
     frame,
     setVoxels,
     terrainChanged() {

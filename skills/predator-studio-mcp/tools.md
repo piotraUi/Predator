@@ -81,6 +81,27 @@ Parametry:
   - `place`: string — Place name (default: the place open in the editor)
   - `limit`: integer — Max results (default 80, max 300)
 
+## list_toolbox
+
+List the ready-made models of the Studio Toolbox (cars, boats, planes, houses, villas, trees, furniture, city and fantasy objects, obby pieces...). Names are in Polish. Use before insert_model.
+
+Parametry:
+  - `search`: string — Filter by name or category, e.g. "drzewo", "Pojazdy"
+
+## insert_model
+
+Insert a ready Toolbox model into the 3D game - the same as clicking it in the Toolbox: one grouped model, with its behavior (driving, coin, finish...). Prefer this over building the same thing from parts by hand.
+
+Parametry:
+  - `model` (wymagane): string — Model id from list_toolbox, e.g. "Natura/tree"
+  - `x` (wymagane): number — World X of the model center
+  - `z` (wymagane): number — World Z of the model center
+  - `y`: number — Ground height under it (default 0 = the top of the floor)
+  - `yaw`: number — Rotation around Y in degrees
+  - `scale`: number — Size multiplier, whole model in every direction (default 1)
+  - `name`: string — Name for the model (default: its Toolbox name)
+  - `place`: string — Place name (default: the place open in the editor)
+
 ## create_parts
 
 Create parts (blocks). Coordinates: Y is up, 1 unit ≈ 1 stud; a player is 5.2 tall and 2 wide, walks 16 units/s, jumps ~6 units high and ~8 units far. The floor (Podłoże) top is usually at y=0. Build near the camera focus point from get_overview unless asked otherwise. Give related parts the same model_name to make one movable model.

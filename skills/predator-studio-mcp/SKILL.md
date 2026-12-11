@@ -9,6 +9,8 @@ Predator is a Roblox-like platform (3D games, 2D games, voxel worlds). The deskt
 
 Full tool list with parameters: [tools.md](tools.md). Companion skills: `predator-3d-building`, `predator-lua-scripting`, `predator-gui-design`, `predator-2d-games`, `predator-map-design`, `predator-game-design`, `predator-game-templates`, `predator-testing-debugging`.
 
+**Gotowe modele:** `list_toolbox` + `insert_model` wstawiają rzeczy z Zestawu (samochody, domy, drzewa, meble...) jako jeden model - używaj ich zamiast budować to samo ręcznie. Przy `create_parts` zawsze podawaj `model_name` dla rzeczy z kilku części.
+
 ## The loop (follow it every time)
 
 1. `studio_info` → is a game open, 3D or 2D? If nothing is open, tell the user to open/create a game in Studio and stop.
