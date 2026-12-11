@@ -2187,7 +2187,7 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
       if (!list.length) return;
       remember();
       const maxZ = level.instances.reduce((m, i) => Math.max(m, i.z), 0);
-      const copies = list.map((i, k): Inst2D => ({ ...structuredClone(i), id: newId2d(), x: i.x + Math.max(grid, 16), y: i.y, z: maxZ + 1 + k }));
+      const copies = list.map((i, k): Inst2D => ({ ...structuredClone(i), id: newId2d(), z: maxZ + 1 + k }));
       level.instances.push(...copies);
       setSelection(copies);
       afterEdit();

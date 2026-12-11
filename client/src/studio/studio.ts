@@ -787,8 +787,8 @@ export function studioScreen(
       if (multi.length > 1) {
         if (data.parts.length + selParts().length > MAX_PARTS) return toast(`Maksymalnie ${MAX_PARTS} klocków`, "error");
         pushUndo();
-        const b = bounds(selParts());
-        const made = cloneRoots(multi, round(b.x1 - b.x0 + 2), 0, 0);
+        // kopia stoi dokładnie tam, gdzie oryginał (jak w Roblox Studio)
+        const made = cloneRoots(multi, 0, 0, 0);
         renderScripts();
         changed();
         return selectMany(made);
@@ -797,14 +797,13 @@ export function studioScreen(
       const old = selected;
       const members = groupOf(old);
       const name = uniqueName(old.name);
-      // model kopiujemy obok, pojedynczy klocek - nad oryginałem
-      const width = Math.max(...members.map((m) => m.x + m.sx / 2)) - Math.min(...members.map((m) => m.x - m.sx / 2));
+      // kopia stoi dokładnie tam, gdzie oryginał (jak w Roblox Studio)
       const group = old.group ? newId() : undefined;
       const copies = members.map((m) => ({
         ...m,
         id: newId(),
         name,
-        ...(group ? { group, x: round(m.x + width + 2) } : { y: round(m.y + m.sy) }),
+        ...(group ? { group } : {}),
       }));
       for (const c of copies) {
         data.parts.push(c);
