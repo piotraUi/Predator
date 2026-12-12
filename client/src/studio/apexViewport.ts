@@ -2,6 +2,7 @@
 // do podniesienia, siatka, ramki i obrys) rysuje Apex na płótnie pod spodem. Płótno nad nim jest przezroczyste i służy
 // tylko do klikania (zdarzeń myszy i dotyku). Klocki bierzemy wprost z danych gry (StudioWorld) - bez żadnego silnika siatek.
 import { registerWorldMeshes } from "../apex/worldMeshes.ts";
+import { registerCustomTextures } from "../engine/partTextures.ts";
 import { modelBounds } from "./gizmo.ts";
 import { rotationMatrix } from "../../../shared/physics.ts";
 import type { VoxelWorld } from "../../../shared/voxel.ts";
@@ -73,6 +74,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
   rend.setQuality(TIERS[detectTier(rend.gl).start], true);
   const fx = new Particles();
   registerWorldMeshes(rend, o.data().meshes);
+  registerCustomTextures(o.data().textures, () => {});
   const known = new Set(Object.keys(o.data().meshes ?? {}));
 
   // ramki zaznaczenia (showBoundingBox) i obrys pod kursorem rysuje Apex
@@ -168,6 +170,7 @@ export function attachApexViewport(o: ApexViewportOptions): ApexViewport | null 
     surfaceGuis.end();
     boxes = [];
     const data = o.data();
+    registerCustomTextures(data.textures, () => {});
     // nowe siatki (Union, wgrany model)
     for (const id in data.meshes)
       if (!known.has(id)) {

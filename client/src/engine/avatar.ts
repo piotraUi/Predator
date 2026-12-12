@@ -20,7 +20,7 @@ import { hexColor } from "./color.ts";
 import { drawFace } from "./face.ts";
 import { faceAnimatorFor, type FaceAnimator } from "./faceAnim.ts";
 import { clothCanvas } from "./clothes.ts";
-import { buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
+import { buildAcc, buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
 import { buildHair, hairFit } from "./hair.ts";
 import { loadWear, wearReady } from "./wearMesh.ts";
 import { babylonHair, babylonHat, babylonItem } from "./wearBabylon.ts";
@@ -67,6 +67,7 @@ export class AvatarModel {
   private hairNode: TransformNode | null = null;
   private backNode: TransformNode | null = null;
   private neckNode: TransformNode | null = null;
+  private accNode: TransformNode | null = null;
   private spinning: Mesh[] = [];
   private look: Avatar | null = null;
   private clothTex: DynamicTexture[] = [];
@@ -218,6 +219,7 @@ export class AvatarModel {
     this.hairNode?.dispose();
     this.backNode?.dispose();
     this.neckNode?.dispose();
+    this.accNode?.dispose();
     this.spinning = [];
     // najpierw włosy (czapka ścina je albo dopasowuje się do ich wymiarów)
     if (wearReady()) {
@@ -226,6 +228,7 @@ export class AvatarModel {
       const hat = babylonHat(s, a.hat, this.head, style, hair.fit);
       const back = babylonItem(s, "back", a.back ?? "none", this.torso);
       const neck = babylonItem(s, "neck", a.neck ?? "none", this.torso);
+      this.accNode = babylonItem(s, "acc", a.acc ?? "none", this.head).node;
       this.hairNode = hair.node;
       this.hatNode = hat.node;
       this.backNode = back.node;
@@ -238,10 +241,11 @@ export class AvatarModel {
       this.hatNode = hat.node;
       this.backNode = back.node;
       this.neckNode = buildNeck(s, a.neck ?? "none", this.torso, mat);
+      this.accNode = buildAcc(s, a.acc ?? "none", this.head, mat);
       if (hat.spin) this.spinning.push(hat.spin);
       if (back.spin) this.spinning.push(back.spin);
     }
-    for (const n of [this.hatNode, this.backNode, this.neckNode, this.hairNode])
+    for (const n of [this.hatNode, this.backNode, this.neckNode, this.accNode, this.hairNode])
       for (const m of n.getChildMeshes()) {
         m.isPickable = false;
         this.shadows?.addShadowCaster(m);
@@ -349,7 +353,7 @@ export class AvatarModel {
   private setBodyHidden(hidden: boolean) {
     this.bodyHidden = hidden;
     for (const m of this.allMeshes) m.isVisible = !hidden;
-    for (const n of [this.hatNode, this.backNode, this.neckNode, this.hairNode]) for (const m of n?.getChildMeshes() ?? []) m.isVisible = !hidden;
+    for (const n of [this.hatNode, this.backNode, this.neckNode, this.accNode, this.hairNode]) for (const m of n?.getChildMeshes() ?? []) m.isVisible = !hidden;
     for (const m of this.accessories) (m as Mesh).isVisible = !hidden;
   }
 

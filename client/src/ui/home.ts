@@ -2,7 +2,7 @@
 // Na telefonie dolny pasek zakładek, na komputerze boczne menu. Bez silnika 3D (awatar wczytuje się osobno).
 import { DEFAULT_MAX_PLAYERS, findGenre, GENRES, worldRating, type ChatMessage, type FriendInfo, type WorldInfo } from "../../../shared/types.ts";
 import { GAME_EXT, parseGameFile } from "../../../shared/gamefile.ts";
-import { api, setToken, thumbnailUrl } from "../api.ts";
+import { api, serversApi, setToken, thumbnailUrl } from "../api.ts";
 import { session } from "../state.ts";
 import { openSettings } from "../settings.ts";
 import { pickFile } from "../files.ts";
@@ -39,6 +39,47 @@ const genreIcon = (id: string): IconName | "coin" => GENRE_ICONS[id] ?? "grid";
 
 const MAIN_TABS = ["home", "charts", "avatar", "chat", "friends", "create", "admin", "groups", "trades"] as const;
 export const isHomeTab = (t: string) => (MAIN_TABS as readonly string[]).includes(t);
+
+/** lista serwerów gry: dołącz do wybranego (np. do znajomych) zamiast do automatycznie wybranego */
+function serversDialog(ctx: Ctx, w: { id: number; name: string; maxPlayers: number }) {
+  const list = h("div", { class: "srv-list" }, h("p", { class: "muted" }, "Wczytywanie…"));
+  const refresh = async () => {
+    try {
+      const rows = await serversApi.list(w.id);
+      list.replaceChildren(
+        ...(rows.length
+          ? rows.map((s, i) =>
+              h(
+                "div",
+                { class: "srv-row", style: "display:flex;gap:10px;align-items:center;padding:6px 0" },
+                h("b", null, `Serwer ${i + 1}`),
+                h("span", { class: "muted small" }, `${s.players}/${s.max} graczy${s.place ? " · " + s.place : ""}`),
+                h("span", { style: "flex:1" }),
+                h("button", { class: "btn small green", disabled: s.full, onClick: () => (close(), ctx.go("play", { worldId: w.id, roomId: s.roomId, back: { screen: "home", params: { tab: "game", worldId: w.id } } })) }, s.full ? "Pełny" : "Dołącz"),
+              ),
+            )
+          : [h("p", { class: "muted" }, "Nikt teraz nie gra. Kliknij „Nowy serwer”, żeby założyć własny.")]),
+      );
+    } catch (e) {
+      list.replaceChildren(h("p", { class: "muted" }, (e as Error).message));
+    }
+  };
+  const close = modal(
+    `Serwery: ${w.name}`,
+    h(
+      "div",
+      null,
+      list,
+      h(
+        "div",
+        { style: "display:flex;gap:8px;margin-top:10px" },
+        h("button", { class: "btn small", onClick: refresh }, "Odśwież"),
+        h("button", { class: "btn small primary", onClick: () => (close(), ctx.go("play", { worldId: w.id, newServer: true, back: { screen: "home", params: { tab: "game", worldId: w.id } } })) }, "Nowy serwer"),
+      ),
+    ),
+  );
+  void refresh();
+}
 
 export function homeScreen(root: HTMLElement, params: { tab?: string; worldId?: number }, go: Go) {
   const main = h("main", { class: "pv-main" });
@@ -650,7 +691,7 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
           icon("play", 34),
         ),
         h("div", { class: "pv-votes" }, likeBtn, bar, dislikeBtn),
-        h("div", { class: "pv-game-extra" }, favBtn, mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, icon("flag", 16), "Zgłoś")),
+        h("div", { class: "pv-game-extra" }, favBtn, w.kind === "html" ? null : h("button", { class: "btn small ghost", onClick: () => serversDialog(ctx, w) }, "Serwery"), mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, icon("flag", 16), "Zgłoś")),
         mine
           ? h("button", { class: "btn", onClick: () => ctx.go("studio", { worldId: w.id }) }, icon("edit", 18), "Edytuj w Studio")
           : null,

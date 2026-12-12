@@ -115,7 +115,7 @@ test("spaw, lina i zawias trzymają klocki", () => {
   rw.add(door);
   rw.joint("lina", { type: "rope", a: "h", b: "w", length: 8 });
   rw.joint("spaw", { type: "weld", a: "m", b: "k" });
-  rw.joint("zawias", { type: "hinge", a: "p", b: "d", pa: [0.5, 0, 0], speed: 2 });
+  rw.joint("zawias", { type: "hinge", a: "p", b: "d", pa: [0.5, 0, 0], speed: 0.5 });
   run(rw, 3);
   assert.ok(Math.abs(weight.y - 22) < 0.5, `ciężar wisi na linie, y=${weight.y}`);
   assert.ok(Math.abs(stuck.y - 29) < 0.3, `przyspawany nie spada, y=${stuck.y}`);

@@ -42,6 +42,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `resetVehicle("Fotel pilota")` — odstaw pusty pojazd (cały model) na miejsce, w którym stał na starcie gry
 - `getFlight(player)` — samolot: tabela speed (km/h), throttle (gaz 0-100), altitude (m nad ziemią), height (y), pitch i roll (stopnie), onGround, stall - albo nil, gdy gracz nie leci
 - `teleportToPlace(player, "Arena")` — przenieś gracza do innego miejsca gry (Studio → Miejsca)
+- `teleportToGame(player, 1234)` — przenosi gracza do innej gry (po jej numerze; gracz dostaje nowy serwer tej gry)
 - `exitGame(player)` — wyjście gracza z gry (do strony głównej)
 - `kill(player)` — zabij gracza
 - `teleport(player, x, y, z)` — teleportuj gracza
@@ -62,7 +63,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `stopAnimation(player)` — zatrzymaj animację
 - `getPlayerLook(player)` — kierunek patrzenia gracza: tabela {x, z}
 - `tryOn(player, "hardhat")` — przymierz rzecz z katalogu (id przedmiotu) - tylko w tej grze, bez zmiany konta; zwraca true/false
-- `takeOff(player, "hat")` — zdejmij rzecz: hair, hat, face, shirt, pants, back, neck
+- `takeOff(player, "hat")` — zdejmij rzecz: hair, hat, face, shirt, pants, back, neck, acc (okulary, kolczyki)
 - `setAvatarColor(player, "torso", "#ff8800")` — kolor części ciała (head, torso, arms, legs) albo włosów (hairColor)
 - `resetAvatar(player)` — przywróć wygląd z konta gracza
 - `isOwner(player) / isAdmin(player)` — czy gracz jest właścicielem gry / administracją gry (właściciel, współtwórca, moderator Predatora)
@@ -145,6 +146,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `setTime(0.25) / getTime() / isNight()` — pora dnia: 0 wschód, 0.25 południe, 0.5 zachód, 0.75 północ
 - `spawnMob("zombie", x, y, z)` — stwórz moba: zombie, creeper, pig, sheep, cow
 - `explode(x, y, z, 3)` — wybuch jak TNT (promień w blokach)
+- `explode(x, y, z, 12, 80)` — wybuch w grze z klocków: burzy klocki z „Burzy się”, rzuca ruchome klocki i graczy, rani i psuje pojazdy (promień, siła)
 
 ## Miejsca i pokoje
 

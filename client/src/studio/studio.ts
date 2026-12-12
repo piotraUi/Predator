@@ -12,7 +12,7 @@ import { attachApexViewport } from "./apexViewport.ts";
 import { groundBelow, partUnderRay, projectPoint, screenRay } from "./picker.ts";
 import type { GuiFace, PartGui, AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript, WorldSound } from "../../../shared/types.ts";
 import { MAX_PLAYERS_LIMIT, PART_EMITTERS, PART_TEXTURES, WEATHERS } from "../../../shared/types.ts";
-import { isImageLink, baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
+import { MAX_TEXTURES, isImageLink, baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
 import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../shared/places.ts";
 import { openGuiEditor } from "./guiEditor.ts";
 import { chatFor, openAssistant, type AiHost } from "./aiAssistant.ts";
@@ -481,6 +481,64 @@ export function studioScreen(
     }
 
     /** podpowiedź na dole widoku - co teraz można zrobić */
+    /** własny obraz na ścianach klocka (zmniejszony do 128×128, zapisany w grze) */
+    async function uploadTexture(p: Part, upd: (fn: () => void) => void) {
+      const f = await pickDataUrl([".png", ".jpg", ".jpeg", ".webp"]);
+      if (!f) return;
+      try {
+        const img = new Image();
+        await new Promise<void>((ok, bad) => ((img.onload = () => ok()), (img.onerror = () => bad(new Error("nie da się odczytać obrazu"))), (img.src = f.dataUrl)));
+        const c = document.createElement("canvas");
+        c.width = c.height = 128;
+        c.getContext("2d")!.drawImage(img, 0, 0, 128, 128);
+        const url = c.toDataURL("image/webp", 0.85);
+        const dataUrl = url.startsWith("data:image/webp") ? url : c.toDataURL("image/png");
+        const store = (data.textures ??= {});
+        if (Object.keys(store).length >= MAX_TEXTURES) return toast(`Najwyżej ${MAX_TEXTURES} własnych obrazów w grze`, "error");
+        const id = newId().replace(/[^a-z0-9]/gi, "").slice(0, 8) || "t" + Date.now().toString(36);
+        store[id] = dataUrl;
+        upd(() => (p.texture = "img:" + id));
+        renderProps();
+      } catch (e) {
+        toast("Nie udało się wczytać obrazu: " + (e as Error).message, "error");
+      }
+    }
+
+    /** połączenie klocka z innym (zawias, spaw, lina, sprężyna, przegub) - bez skryptu */
+    function linkEditor(p: Part, upd: (fn: () => void) => void) {
+      const l = p.link;
+      const typeSel = h(
+        "select",
+        { onChange: (e: Event) => upd(() => ((v) => (v ? (p.link = { ...(p.link ?? { to: "" }), type: v as NonNullable<Part["link"]>["type"] }) : delete p.link))((e.target as HTMLSelectElement).value)) },
+        h("option", { value: "" }, "Brak połączenia"),
+        ...([["hinge", "Zawias (drzwi, kółko)"], ["weld", "Spaw (przyklejony)"], ["ball", "Przegub kulowy"], ["rope", "Lina"], ["spring", "Sprężyna"]] as const).map(([v, n]) => h("option", { value: v, selected: l?.type === v }, n)),
+      );
+      if (!l) return h("label", { class: "prop", title: "Łączy ten klocek z innym. Ruchomy musi być przynajmniej jeden (zaznacz „Fizyka”)." }, "Połączenie", typeSel);
+      const field = (label: string, key: "length" | "stiffness" | "damping" | "speed", hint: string) =>
+        h("label", { class: "prop", title: hint }, label, h("input", { type: "number", step: "1", value: l[key] === undefined ? "" : String(l[key]), onChange: (e: Event) => upd(() => ((v) => (v === "" ? delete l[key] : (l[key] = Number(v))))((e.target as HTMLInputElement).value)) }));
+      const pivot = (i: 0 | 1 | 2, name: string) =>
+        h("input", { type: "number", step: "0.5", placeholder: name, value: l.pivot ? String(l.pivot[i]) : "", onChange: (e: Event) => upd(() => ((l.pivot ??= [p.x, p.y, p.z])[i] = Number((e.target as HTMLInputElement).value) || 0)) });
+      const axisSel = h(
+        "select",
+        { onChange: (e: Event) => upd(() => ((v) => (v === "y" ? delete l.axis : (l.axis = v === "x" ? [1, 0, 0] : [0, 0, 1])))((e.target as HTMLSelectElement).value)) },
+        ...([["y", "Pionowa (drzwi)"], ["x", "Pozioma wzdłuż X"], ["z", "Pozioma wzdłuż Z (kółko)"]] as const).map(([v, n]) =>
+          h("option", { value: v, selected: v === "y" ? !l.axis || (l.axis[1] !== 0) : v === "x" ? l.axis?.[0] !== 0 && l.axis?.[1] === 0 : l.axis?.[2] !== 0 && l.axis?.[1] === 0 }, n),
+        ),
+      );
+      return h(
+        "div",
+        { class: "prop" },
+        h("label", { class: "prop" }, "Połączenie", typeSel),
+        h("label", { class: "prop", title: "Nazwa (albo id) klocka, do którego to jest przyczepione" }, "Do klocka", h("input", { type: "text", value: l.to, placeholder: "nazwa klocka", onChange: (e: Event) => upd(() => (l.to = (e.target as HTMLInputElement).value.trim().slice(0, 60))) })),
+        l.type === "hinge" || l.type === "ball" ? h("div", { class: "prop" }, h("span", null, "Punkt obrotu (x, y, z)"), pivot(0, "x"), pivot(1, "y"), pivot(2, "z")) : "",
+        l.type === "hinge" ? h("label", { class: "prop" }, "Oś zawiasu", axisSel) : "",
+        l.type === "hinge" ? field("Silnik (stopnie/s)", "speed", "0 = swobodny zawias; dodatnie i ujemne kręcą w różne strony") : "",
+        l.type === "rope" || l.type === "spring" ? field(l.type === "rope" ? "Długość liny" : "Długość sprężyny", "length", "puste = obecna odległość") : "",
+        l.type === "spring" ? field("Sztywność", "stiffness", "domyślnie 100") : "",
+        l.type === "spring" ? field("Tłumienie", "damping", "domyślnie 5") : "",
+      );
+    }
+
     function updateHint() {
       const k = (key: string, text: string) => [h("kbd", null, key), " " + text];
       const touch = isTouch();
@@ -520,7 +578,7 @@ export function studioScreen(
 
     // ---------- zmiany i cofanie ----------
     // cofanie obejmuje klocki, teren i to, co zmienia asystent AI (skrypty, GUI, miejsca, narzędzia, ustawienia)
-    const UNDO_KEYS = ["sounds", "scripts", "guis", "places", "startPlace", "tools", "badges", "skyColor", "skybox", "light", "atmosphere", "nature", "gore", "goreStyle", "gravity", "pvp", "genre", "playerCharacter"] as const;
+    const UNDO_KEYS = ["sounds", "scripts", "guis", "places", "startPlace", "tools", "badges", "skyColor", "skybox", "light", "atmosphere", "nature", "gore", "goreStyle", "textures", "gravity", "pvp", "genre", "playerCharacter"] as const;
     const snapshot = () => JSON.stringify({ parts: data.parts, terrain: data.terrain ?? null, extra: Object.fromEntries(UNDO_KEYS.map((k) => [k, data[k] ?? null])) });
     function pushUndo() {
       undo.push(snapshot());
@@ -2320,6 +2378,7 @@ export function studioScreen(
               h("span", null, "Burzy się, gdy uderzy pojazd"),
             )
           : "",
+        p.kind === "normal" ? linkEditor(p, upd) : "",
         p.kind === "npc"
           ? h(
               "div",
@@ -2349,6 +2408,15 @@ export function studioScreen(
           "Wzór (Apex)",
           select_(p.texture ?? "", [["", "Brak"], ...PART_TEXTURES.map((t): [string, string] => [t.id, t.name])], (v) =>
             upd(() => (v ? (p.texture = v) : delete p.texture)),
+          ),
+        ),
+        field(
+          "Własny obraz na klocku",
+          h(
+            "span",
+            { class: "row" },
+            h("button", { class: "btn small", title: "Wgraj obrazek (png, jpg, webp): zostanie zmniejszony do 128×128 i powtórzony na ścianach klocka", onClick: () => void uploadTexture(p, upd) }, "Wgraj obraz…"),
+            p.texture?.startsWith("img:") ? h("button", { class: "btn small", onClick: () => (upd(() => delete p.texture), renderProps()) }, "Usuń") : "",
           ),
         ),
         field(
@@ -3238,7 +3306,7 @@ export function studioScreen(
           // ktoś edytował wcześniej - stan z serwera jest aktualny
           const keep = new Set(srv.parts.map((p) => p.id));
           const del = data.parts.filter((p) => !keep.has(p.id)).map((p) => p.id);
-          const fields = (["scripts", "tools", "characters", "animations", "skyColor", "skybox", "gravity", "pvp", "playerCharacter", "badges", "products", "sounds", "music", "light", "atmosphere", "nature", "gore", "goreStyle", "genre", "terrain", "guis", "places", "startPlace", "blocks"] as const).filter(
+          const fields = (["scripts", "tools", "characters", "animations", "skyColor", "skybox", "gravity", "pvp", "playerCharacter", "badges", "products", "sounds", "music", "light", "atmosphere", "nature", "gore", "goreStyle", "textures", "genre", "terrain", "guis", "places", "startPlace", "blocks"] as const).filter(
             (k) => JSON.stringify(srv[k] ?? null) !== JSON.stringify(data[k] ?? null),
           );
           for (const k of fields) {

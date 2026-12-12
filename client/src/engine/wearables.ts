@@ -48,6 +48,8 @@ const HAT_STYLE: Record<string, HatStyle> = {
   "ltd-galaxyhalo": "perch",
   catears: "band", bunny: "band", bear: "band", headphones: "band", flower: "band", tiara: "band", bee: "band", antlers: "band",
   horns: "band", unicorn: "band", dino: "band", ninja: "band", "ltd-goldhorns": "band",
+  "cap-back": "cover", snapback: "cover", "beanie-slouch": "cover", "beanie-stripe": "cover", "bucket-black": "cover",
+  sweatband: "band", "tennis-visor": "band", "bow-band": "band", hairclips: "band", goggles: "band", "cat-headphones": "band",
 };
 /** jak czapka obchodzi się z włosami (dla buildHair) */
 export function hatHairCut(hat: string | undefined | null): HairCut {
@@ -125,7 +127,9 @@ export function buildHat(scene: Scene, hat: string, parent: TransformNode, mat: 
   };
 
   switch (hat) {
-    case "cap": {
+    case "cap":
+    case "cap-back":
+    case "snapback": {
       slab(CW, HL, 0.08, "#d62828");
       slab(1.24, 0.08, 0.15, "#d62828");
       dome(1.12, 0.2, "#d62828", 0.15);
@@ -137,6 +141,8 @@ export function buildHat(scene: Scene, hat: string, parent: TransformNode, mat: 
       break;
     }
     case "beanie":
+    case "beanie-slouch":
+    case "beanie-stripe":
       slab(1.42, HL - 0.02, -0.08, "#21867a");
       for (let i = 0; i < 7; i++) for (const zz of [-1, 1]) slab(0.06, HL - 0.02, -0.08, "#1b6f65", 0.02, -0.6 + i * 0.2, zz * 0.715);
       slab(1.36, -0.08, 0.2, "#2a9d8f");
@@ -342,6 +348,7 @@ export function buildHat(scene: Scene, hat: string, parent: TransformNode, mat: 
       dome(1.1, 0.16, "#f1f1f1", 0.14);
       break;
     case "bucket":
+    case "bucket-black":
       slab(CW, HL, 0.18, "#7a8450");
       slab(1.4, -0.22, -0.08, "#4a5230");
       slab(1.24, 0.18, 0.26, "#7a8450");
@@ -534,7 +541,8 @@ export function buildHat(scene: Scene, hat: string, parent: TransformNode, mat: 
         badge(0.28, "#d4a373", x, L + 0.14, -0.13);
       }
       break;
-    case "headphones": {
+    case "headphones":
+    case "cat-headphones": {
       const R = SIDE + 0.06;
       const H = Math.max(0.12, L + 0.12);
       const n = 9;
@@ -712,6 +720,9 @@ export function buildBack(scene: Scene, id: string, torso: TransformNode, mat: M
   let spin: Mesh | undefined;
   switch (id) {
     case "backpack":
+    case "backpack-mini":
+    case "backpack-studs":
+    case "ballnet":
       k.box(1.3, 1.4, 0.5, "#e76f51", 0, -0.1, 0.25);
       k.box(1.0, 0.5, 0.15, "#f4a261", 0, -0.35, 0.55);
       break;
@@ -721,7 +732,8 @@ export function buildBack(scene: Scene, id: string, torso: TransformNode, mat: M
       for (const s of [-1, 1]) k.sphere(0.25, "#b5835a", s * 0.25, 0.75, 0.45);
       k.sphere(0.2, "#e9c46a", 0, 0.38, 0.75);
       break;
-    case "guitar": {
+    case "guitar":
+    case "guitar-case": {
       const g = k.cyl(0.9, 0.9, 0.2, "#d62828", 0.2, -0.3, 0.2);
       g.rotation.x = Math.PI / 2;
       g.rotation.z = 0.5;
@@ -771,7 +783,8 @@ export function buildBack(scene: Scene, id: string, torso: TransformNode, mat: M
     case "ltd-diamondwings":
       wings("#b9f2ff", "#ffffff", "angel");
       break;
-    case "surfboard": {
+    case "surfboard":
+    case "skateboard": {
       const b = k.sphere(1.2, "#00b4d8", 0, 0.1, 0.2);
       b.scaling.set(0.45, 1.9, 0.12);
       k.box(0.12, 1.8, 0.04, "#ffffff", 0, 0.1, 0.34);
@@ -844,10 +857,14 @@ export function buildNeck(scene: Scene, id: string, torso: TransformNode, mat: M
       k.box(0.26, 0.9, 0.06, "#1d3557", 0, -0.62, -0.53);
       break;
     case "scarf":
+    case "scarf-stripe":
       k.box(1.4, 0.3, 1.1, "#e76f51", 0, -0.02, 0);
       k.box(0.3, 0.9, 0.12, "#e76f51", 0.35, -0.5, -0.56);
       break;
-    case "necklace": {
+    case "necklace":
+    case "chain-silver":
+    case "star-necklace":
+    case "lock-chain": {
       const t = k.torus(1.0, 0.07, "#ffc300", 0, -0.05, -0.1, true);
       t.scaling.z = 1.2;
       k.box(0.2, 0.28, 0.08, "#ffc300", 0, -0.45, -0.55, true);
@@ -895,6 +912,35 @@ export function buildNeck(scene: Scene, id: string, torso: TransformNode, mat: M
       break;
     default:
       break;
+  }
+  return node;
+}
+
+/**
+ * Dodatek przy twarzy (okulary, kolczyki) - prosta wersja z klocków, zanim wczytają się gładkie modele.
+ * Węzeł w środku głowy (głowa ±0.6, przód -z).
+ */
+export function buildAcc(scene: Scene, id: string, head: TransformNode, mat: Mat): TransformNode {
+  const node = new TransformNode("acc", scene);
+  node.parent = head;
+  const k = kit(scene, node, mat);
+  if (/glasses|shades/.test(id)) {
+    const frame = id === "glasses-round" ? "#c9a227" : id === "shades-heart" ? "#ff4d8d" : id === "glasses-sport" ? "#ff7b00" : "#1b1b1b";
+    const lens = id === "glasses-round" || id === "glasses-thick" ? "#cfe8ff" : "#111111";
+    for (const s of [-1, 1]) {
+      k.box(0.3, 0.22, 0.04, frame, s * 0.2, 0.12, -0.64);
+      k.box(0.24, 0.16, 0.02, lens, s * 0.2, 0.12, -0.665);
+      k.box(0.04, 0.05, 0.6, frame, s * 0.62, 0.15, -0.34);
+    }
+    k.box(0.12, 0.04, 0.04, frame, 0, 0.16, -0.64);
+  } else if (id === "bandaid") {
+    k.box(0.32, 0.08, 0.02, "#f2c79b", 0, 0.0, -0.61);
+  } else {
+    const color = id === "hoops" ? "#ffc300" : id === "earrings-star" ? "#ffd60a" : id === "earbuds" ? "#f5f5f5" : "#d9dee4";
+    for (const s of [-1, 1]) {
+      if (id === "hoops") k.torus(0.22, 0.04, color, s * 0.63, -0.2, 0.05).rotation.z = Math.PI / 2;
+      else k.sphere(id === "earbuds" ? 0.14 : 0.08, color, s * 0.62, -0.05, 0.05, id !== "earbuds");
+    }
   }
   return node;
 }

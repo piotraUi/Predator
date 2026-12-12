@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { makeAnim, samplePose } from "./anim.ts";
 import { makeGameFile, parseGameFile } from "./gamefile.ts";
 import type { AnimDef } from "./types.ts";
-import { demoArena, sanitizeAnimation } from "./world.ts";
+import { sanitizeAnimation } from "./world.ts";
+import { demoArena } from "./demos/arena.ts";
 
 const anim = (loop: boolean): AnimDef => ({
   id: "a", name: "t", duration: 2, loop, smooth: false, emote: false,
@@ -46,4 +47,29 @@ test("plik .pgame: zapis i odczyt", () => {
   assert.equal(back.data.tools.length, data.tools.length);
   assert.throws(() => parseGameFile("{}"), /Predator/);
   assert.throws(() => parseGameFile("nie json"), /JSON/);
+});
+
+test("animacja: priorytet, tempo, siła i maska stawów są zachowane, wartości domyślne znikają", async () => {
+  const { sanitizeAnimation } = await import("./world.ts");
+  const a = sanitizeAnimation({ name: "Machanie", duration: 1, keyframes: [{ t: 0, pose: { joints: { rightArm: [0, 0, -90] } } }], priority: 1, speed: 2, weight: 0.5, mask: ["rightArm", "bzdura"] });
+  assert.equal(a.priority, 1);
+  assert.equal(a.speed, 2);
+  assert.equal(a.weight, 0.5);
+  assert.deepEqual(a.mask, ["rightArm"]);
+  const b = sanitizeAnimation({ name: "x", duration: 1, keyframes: [], priority: 2, speed: 1, weight: 1 });
+  assert.equal(b.priority, undefined);
+  assert.equal(b.speed, undefined);
+  assert.equal(b.weight, undefined);
+});
+
+test("własne obrazy klocków: tylko małe data URL-e, klocek może ich użyć", async () => {
+  const { sanitizeWorld, emptyWorld, makePart } = await import("./world.ts");
+  const w = emptyWorld() as unknown as Record<string, unknown>;
+  const ok = "data:image/png;base64,iVBORw0KGgo=";
+  w.textures = { abc: ok, zly: "http://x/y.png", html: "data:text/html;base64,AAAA" };
+  (w.parts as unknown[]).push(makePart({ id: "p1", name: "Obraz", texture: "img:abc" }), makePart({ id: "p2", name: "Zły", texture: "img:../x" }));
+  const s = sanitizeWorld(JSON.parse(JSON.stringify(w)));
+  assert.deepEqual(Object.keys(s.textures ?? {}), ["abc"]);
+  assert.equal(s.parts.find((p) => p.id === "p1")!.texture, "img:abc");
+  assert.equal(s.parts.find((p) => p.id === "p2")!.texture, undefined);
 });

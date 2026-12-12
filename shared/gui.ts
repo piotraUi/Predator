@@ -519,6 +519,10 @@ export function roomLuaFunctions(send: (sid: string, type: string, msg: unknown)
     openRooms: (p: LuaArg, target: LuaArg, max: LuaArg) => {
       if (typeof p === "string") send(p, "rooms", { target: typeof target === "string" ? target.slice(0, 40) : "", ...(typeof max === "number" ? { max: Math.min(30, Math.max(2, Math.round(max))) } : {}) });
     },
+    /** przeniesienie gracza do innej gry (id gry widać w jej adresie / na stronie gry) */
+    teleportToGame: (p: LuaArg, worldId: LuaArg) => {
+      if (typeof p === "string" && typeof worldId === "number" && Number.isInteger(worldId) && worldId > 0) send(p, "travel", { worldId });
+    },
     exitGame: (p: LuaArg) => {
       if (typeof p === "string") send(p, "exit", {});
     },

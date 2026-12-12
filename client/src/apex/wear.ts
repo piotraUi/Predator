@@ -2,7 +2,7 @@
 import type { Avatar } from "../../../shared/types.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { MAT, rgb, type Renderer } from "./renderer.ts";
-import { buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
+import { buildAcc, buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
 import { buildHair, hairFit } from "./hair.ts";
 import { Mesh, Scene, StandardMaterial, TransformNode } from "./sceneShim.ts";
 import { BALD_WEAR, hatPlace, partColor, shadeRamp, wearCut, wearModel, wearReady, type WearPart } from "../engine/wearMesh.ts";
@@ -42,7 +42,7 @@ export class Wear {
   private nodes: { node: TransformNode; at: "head" | "torso" }[] = [];
   private spins: Mesh[] = [];
 
-  constructor(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor">) {
+  constructor(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor" | "acc">) {
     if (wearReady()) {
       this.buildSmooth(a);
       return;
@@ -64,9 +64,10 @@ export class Wear {
       if (b.spin) this.spins.push(b.spin as Mesh);
     }
     if (a.neck && a.neck !== "none") this.nodes.push({ node: buildNeck(scene, a.neck, torso as never, mat as never) as TransformNode, at: "torso" });
+    if (a.acc && a.acc !== "none") this.nodes.push({ node: buildAcc(scene, a.acc, head as never, mat as never) as TransformNode, at: "head" });
   }
 
-  private buildSmooth(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor">) {
+  private buildSmooth(a: Pick<Avatar, "hat" | "back" | "neck" | "hair" | "hairColor" | "acc">) {
     const style = hatHairCut(a.hat);
     const cut = wearCut(a.hat, style);
     const add = (parts: WearPart[], at: "head" | "torso", sx = 1, sy = 1, dy = 0) => {
@@ -80,6 +81,8 @@ export class Wear {
     }
     if (a.back && a.back !== "none") add(wearModel(`back:${a.back}`)?.parts ?? [], "torso");
     if (a.neck && a.neck !== "none") add(wearModel(`neck:${a.neck}`)?.parts ?? [], "torso");
+    // okulary i kolczyki: przy głowie, niezależnie od czapki i fryzury
+    if (a.acc && a.acc !== "none") add(wearModel(`acc:${a.acc}`)?.parts ?? [], "head");
   }
 
   private drawSmooth(r: Renderer, f: WearFrame) {

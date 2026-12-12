@@ -188,6 +188,8 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
 
   switch (hair) {
     case "hair-short":
+    case "hair-curtains":
+    case "hair-crop":
       basic();
       streaks(l, 3);
       break;
@@ -214,6 +216,7 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       }
       break;
     case "hair-spiky":
+    case "hair-punkspikes":
       basic();
       for (let i = 0; i < 9; i++) {
         const a = (i / 9) * Math.PI * 2;
@@ -282,6 +285,7 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       break;
     }
     case "hair-curly":
+    case "hair-fluffy":
       cap(0.7);
       back(-0.05);
       sides(0.1);
@@ -325,6 +329,10 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       streaks(l, 2);
       break;
     case "hair-long":
+    case "hair-grunge":
+    case "hair-halfup":
+    case "hair-ombre":
+    case "hair-splitdye":
     case "hair-wolf":
     case "hair-wolfcut":
     case "hair-elf":
@@ -356,6 +364,10 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       longHair(-1.1);
       break;
     case "hair-emo":
+    case "hair-emostreak":
+    case "hair-scene":
+    case "hair-sidecut":
+    case "hair-skater":
       cap();
       vb(-S, S, 0.42, 0.74, -S - 0.01, -0.56, c);
       {
@@ -379,6 +391,7 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       vb(-0.12, 0.12, -0.95, -0.75, 0.74, 0.96, d);
       break;
     case "hair-highponytail":
+    case "hair-bubble":
       basic();
       band(0, 0.84, 0.5, 0.32);
       sph(0.42, c, 0, 0.84, 0.72);
@@ -431,6 +444,7 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       sph(0.36, l, 0, 1.12, 0.04);
       break;
     case "hair-doublebuns":
+    case "hair-afropuffs":
       basic();
       for (const s of [-1, 1]) {
         sph(0.55, c, s * 0.42, 0.95, 0.12);
@@ -446,6 +460,7 @@ export function buildHair(scene: Scene, hair: string, color: string, parent: Tra
       }
       break;
     case "hair-dreads":
+    case "hair-boxbraids":
       cap(0.74);
       fringe(0.4, c, false);
       for (let i = 0; i < 16; i++) {

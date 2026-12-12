@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { demoCity } from "../shared/demos/city.ts";
 import { makeGameFile } from "../shared/gamefile.ts";
-import { demoArena, demoObby } from "../shared/world.ts";
+import { demoArena } from "../shared/demos/arena.ts";
+import { demoObby } from "../shared/demos/obby.ts";
 import { MINIGAMES } from "../shared/demos/minigames.ts";
 
 const out = path.join(import.meta.dirname, "..", "games");

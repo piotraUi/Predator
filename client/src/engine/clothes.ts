@@ -251,6 +251,97 @@ function fillPattern2(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h
         for (let i = 0; x + i * q < x + w + q; i++) cloud(ctx, x + (i + (j % 2) * 0.5) * q + (rnd() - 0.5) * 8 * s, y + j * q + 10 * s, (0.8 + rnd() * 0.4) * s);
       break;
     }
+    case "denim":
+    case "ripped":
+      denim(ctx, c, x, y, w, h, s, rnd);
+      break;
+    case "tartan": {
+      // szkocka krata: szerokie pasy w obie strony (na skrzyżowaniu ciemniej) i cienkie jasne linie
+      const q = 44 * s;
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = c.accent;
+      for (let xx = x + 6 * s; xx < x + w; xx += q) ctx.fillRect(xx, y, 16 * s, h);
+      for (let yy = y + 6 * s; yy < y + h; yy += q) ctx.fillRect(x, yy, w, 16 * s);
+      ctx.globalAlpha = 0.35;
+      for (let xx = x + 30 * s; xx < x + w; xx += q) ctx.fillRect(xx, y, 5 * s, h);
+      for (let yy = y + 30 * s; yy < y + h; yy += q) ctx.fillRect(x, yy, w, 5 * s);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = a2;
+      for (let xx = x + 38 * s; xx < x + w; xx += q) ctx.fillRect(xx, y, 2 * s, h);
+      for (let yy = y + 38 * s; yy < y + h; yy += q) ctx.fillRect(x, yy, w, 2 * s);
+      break;
+    }
+    case "flames": {
+      // płomienie od dołu: zewnętrzne języki w kolorze dodatków, w środku jaśniejsze
+      for (const [col, k] of [[c.accent, 1], [a2, 0.62]] as const) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x - 4 * s, y + h + 2);
+        const step = 22 * s;
+        for (let xx = x - 4 * s; xx < x + w + step; xx += step) {
+          const tip = y + h - (h * 0.32 + rnd() * h * 0.3) * k;
+          ctx.quadraticCurveTo(xx + step * 0.1, y + h - h * 0.12 * k, xx + step * 0.45 + (rnd() - 0.5) * 6 * s, tip);
+          ctx.quadraticCurveTo(xx + step * 0.55, y + h - h * 0.16 * k, xx + step, y + h - h * 0.1 * k);
+        }
+        ctx.lineTo(x + w + 4 * s, y + h + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+    case "leather": {
+      // skóra: miękkie odblaski po skosie i kilka zagnieceń
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      g.addColorStop(0, "rgba(255,255,255,0.0)");
+      g.addColorStop(0.35, "rgba(255,255,255,0.13)");
+      g.addColorStop(0.5, "rgba(255,255,255,0.0)");
+      g.addColorStop(0.75, "rgba(255,255,255,0.09)");
+      g.addColorStop(1, "rgba(255,255,255,0.0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.5 * s;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 7; i++) {
+        const px = x + rnd() * w, py = y + rnd() * h;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.quadraticCurveTo(px + 8 * s, py + (rnd() - 0.5) * 6 * s, px + (10 + rnd() * 14) * s, py + (rnd() - 0.5) * 8 * s);
+        ctx.stroke();
+      }
+      break;
+    }
+    case "cargo": {
+      // gruby materiał w drobny prążek (kieszenie dorysowuje nogawka)
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = c.accent;
+      for (let xx = x; xx < x + w; xx += 4 * s) ctx.fillRect(xx, y, 1.5 * s, h);
+      ctx.globalAlpha = 1;
+      break;
+    }
+  }
+}
+
+/** dżins: ukośny splot, przetarcia i ciemniejsze brzegi */
+function denim(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h: number, s: number, rnd: () => number) {
+  ctx.strokeStyle = c.accent;
+  ctx.globalAlpha = 0.35;
+  ctx.lineWidth = 1.2 * s;
+  ctx.beginPath();
+  for (let k = -h; k < w; k += 4 * s) {
+    ctx.moveTo(x + k, y + h);
+    ctx.lineTo(x + k + h, y);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  // miękkie przetarcia (jaśniejsze plamy)
+  for (let i = 0; i < 2; i++) {
+    const px = x + (0.25 + rnd() * 0.5) * w, py = y + (0.2 + rnd() * 0.6) * h, r = (30 + rnd() * 20) * s;
+    const g = ctx.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, "rgba(255,255,255,0.16)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
   }
 }
 
@@ -685,8 +776,197 @@ export function drawPrint(ctx: Ctx, c: ClothSpec, cx: number, cy: number, u: num
       ctx.arc(0, 2 * u, 15 * u, 0.35, Math.PI - 0.35);
       ctx.stroke();
       break;
+    default:
+      drawPrint2(ctx, c, u);
   }
   ctx.restore();
+}
+
+/** Nadruki dla nastolatków (deskorolka, gitara, kaseta...) - układ jak w drawPrint, środek w (0, 0) */
+function drawPrint2(ctx: Ctx, c: ClothSpec, u: number) {
+  const a2 = c.accent2;
+  const dark = "#1b1b1b";
+  switch (c.print) {
+    case "skate": {
+      // deskorolka z boku: deska z podgiętymi końcami, osie i kółka, kreski ruchu
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.4 * u;
+      ctx.beginPath();
+      for (const yy of [-16, -8]) {
+        ctx.moveTo(-36 * u, yy * u);
+        ctx.lineTo(-22 * u, yy * u);
+      }
+      ctx.stroke();
+      ctx.rotate(-0.28);
+      ctx.fillStyle = a2 ?? dark;
+      ctx.beginPath();
+      ctx.moveTo(-34 * u, -10 * u);
+      ctx.quadraticCurveTo(-30 * u, -2 * u, -24 * u, -2 * u);
+      ctx.lineTo(24 * u, -2 * u);
+      ctx.quadraticCurveTo(30 * u, -2 * u, 34 * u, -10 * u);
+      ctx.lineTo(36 * u, -8 * u);
+      ctx.quadraticCurveTo(32 * u, 4 * u, 24 * u, 4 * u);
+      ctx.lineTo(-24 * u, 4 * u);
+      ctx.quadraticCurveTo(-32 * u, 4 * u, -36 * u, -8 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-22 * u, 0, 44 * u, 2.4 * u);
+      ctx.fillStyle = "#9aa3ad";
+      for (const tx of [-18, 18]) ctx.fillRect((tx - 5) * u, 4 * u, 10 * u, 4 * u);
+      for (const tx of [-18, 18]) {
+        ctx.fillStyle = c.accent;
+        circle(ctx, tx * u, 12 * u, 6 * u);
+        ctx.fillStyle = "#ffffff";
+        circle(ctx, tx * u, 12 * u, 2.4 * u);
+      }
+      break;
+    }
+    case "guitar": {
+      // gitara elektryczna po skosie
+      ctx.fillStyle = c.accent;
+      star(ctx, -24 * u, -24 * u, 4 * u);
+      star(ctx, 26 * u, 22 * u, 3.5 * u);
+      ctx.rotate(0.6);
+      ctx.fillStyle = "#6b4430";
+      ctx.fillRect(-3 * u, -40 * u, 6 * u, 36 * u);
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.roundRect(-5 * u, -46 * u, 10 * u, 9 * u, 2 * u);
+      ctx.fill();
+      ctx.fillStyle = a2 ?? "#c1121f";
+      circle(ctx, 0, 6 * u, 15 * u);
+      circle(ctx, 0, 22 * u, 18 * u);
+      ctx.fillStyle = "#f5f0e6";
+      oval(ctx, 4 * u, 16 * u, 8 * u, 12 * u, 0.3);
+      ctx.fillStyle = dark;
+      ctx.fillRect(-7 * u, 8 * u, 14 * u, 3 * u);
+      ctx.fillRect(-7 * u, 18 * u, 14 * u, 3 * u);
+      ctx.fillStyle = "#9aa3ad";
+      ctx.fillRect(-6 * u, 28 * u, 12 * u, 3 * u);
+      ctx.strokeStyle = "#e8eef5";
+      ctx.lineWidth = 0.7 * u;
+      ctx.beginPath();
+      for (const sx of [-1.5, 0, 1.5]) {
+        ctx.moveTo(sx * u, -38 * u);
+        ctx.lineTo(sx * u, 29 * u);
+      }
+      ctx.stroke();
+      break;
+    }
+    case "cassette": {
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.roundRect(-34 * u, -22 * u, 68 * u, 44 * u, 5 * u);
+      ctx.fill();
+      ctx.fillStyle = a2 ?? "#ff70a6";
+      ctx.beginPath();
+      ctx.roundRect(-28 * u, -17 * u, 56 * u, 24 * u, 3 * u);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ctx.fillRect(-24 * u, -13 * u, 30 * u, 2 * u);
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.roundRect(-17 * u, -9 * u, 34 * u, 11 * u, 5 * u);
+      ctx.fill();
+      for (const rx of [-10, 10]) {
+        ctx.fillStyle = "#ffffff";
+        circle(ctx, rx * u, -3.5 * u, 4 * u);
+        ctx.fillStyle = dark;
+        circle(ctx, rx * u, -3.5 * u, 1.6 * u);
+      }
+      ctx.fillStyle = "#9aa3ad";
+      poly(ctx, [-20, 22, -15, 12, 15, 12, 20, 22], u);
+      ctx.fillStyle = dark;
+      for (const hx of [-8, 8]) circle(ctx, hx * u, 17 * u, 1.6 * u);
+      break;
+    }
+    case "stitchheart": {
+      // serce zszyte grubym ściegiem
+      ctx.fillStyle = c.accent;
+      heart(ctx, 0, -2 * u, 25 * u);
+      ctx.strokeStyle = a2 ?? "#ffffff";
+      ctx.lineWidth = 2.6 * u;
+      ctx.beginPath();
+      const pts = [[-12, -22], [-4, -10], [-10, 2], [0, 12], [-4, 24]];
+      ctx.moveTo(pts[0][0] * u, pts[0][1] * u);
+      for (const [px, py] of pts.slice(1)) ctx.lineTo(px * u, py * u);
+      ctx.stroke();
+      ctx.lineWidth = 2 * u;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length - 1; i++) {
+        const mx = ((pts[i][0] + pts[i + 1][0]) / 2) * u, my = ((pts[i][1] + pts[i + 1][1]) / 2) * u;
+        ctx.moveTo(mx - 5 * u, my - 2 * u);
+        ctx.lineTo(mx + 5 * u, my + 2 * u);
+      }
+      ctx.stroke();
+      break;
+    }
+    case "spray": {
+      // kleks farby z zaciekami i drugi kolor w środku (graffiti)
+      for (const [col, r] of [[c.accent, 26], [a2 ?? "#3a86ff", 15]] as const) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        for (let i = 0; i <= 18; i++) {
+          const a = (i / 18) * Math.PI * 2;
+          const rr = r * (i % 2 ? 0.78 : 1) * (1 + 0.12 * Math.sin(i * 2.3));
+          ctx.lineTo(Math.cos(a) * rr * u, Math.sin(a) * rr * 0.85 * u - 4 * u);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = c.accent;
+      for (const [dx, len] of [[-14, 18], [-2, 26], [11, 14]]) {
+        ctx.fillRect((dx - 2) * u, 12 * u, 4 * u, len * u);
+        circle(ctx, dx * u, (12 + len) * u, 3 * u);
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      oval(ctx, -8 * u, -12 * u, 5 * u, 2.5 * u, -0.5);
+      for (const [sx, sy] of [[-32, -20], [30, -18], [33, 8], [-31, 14]]) circle(ctx, sx * u, sy * u, 2 * u);
+      break;
+    }
+    case "basketball": {
+      ctx.fillStyle = "#ff8c1a";
+      circle(ctx, 0, 0, 26 * u);
+      ctx.strokeStyle = dark;
+      ctx.lineWidth = 2.4 * u;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26 * u, 0, Math.PI * 2);
+      ctx.moveTo(0, -26 * u);
+      ctx.lineTo(0, 26 * u);
+      ctx.moveTo(-26 * u, 0);
+      ctx.lineTo(26 * u, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-34 * u, 0, 22 * u, -0.86, 0.86);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(34 * u, 0, 22 * u, Math.PI - 0.86, Math.PI + 0.86);
+      ctx.stroke();
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.4 * u;
+      ctx.beginPath();
+      for (const [lx, ly] of [[-36, -18], [-34, -8], [-36, 2]]) {
+        ctx.moveTo(lx * u, ly * u);
+        ctx.lineTo((lx + 6) * u, ly * u);
+      }
+      ctx.stroke();
+      break;
+    }
+    case "moon": {
+      // sierp księżyca i gwiazdki
+      ctx.fillStyle = c.accent;
+      circle(ctx, -4 * u, 0, 24 * u);
+      ctx.fillStyle = c.color;
+      circle(ctx, 8 * u, -7 * u, 21 * u);
+      ctx.fillStyle = a2 ?? "#ffffff";
+      star(ctx, 22 * u, 14 * u, 6 * u);
+      star(ctx, 14 * u, -26 * u, 4 * u);
+      star(ctx, 30 * u, -6 * u, 3 * u);
+      for (const [px, py] of [[-30, -24], [-26, 26], [4, 28]]) circle(ctx, px * u, py * u, 1.6 * u);
+      break;
+    }
+  }
 }
 
 function daisy(ctx: Ctx, x: number, y: number, r: number, petal: string, middle: string) {
@@ -923,10 +1203,67 @@ export function drawShirtFront(ctx: Ctx, c: ClothSpec, x: number, y: number, w: 
       ctx.stroke();
       break;
   }
-  torsoTrim(ctx, c, x, y, w, h, true);
+  torsoTrim(ctx, c, x, y, w, h, !c.under && !c.zip);
+  if (c.under) openFront(ctx, c, x, y, w, h);
+  else if (c.zip) zipper(ctx, c.zip, cx, y + 6 * s, y + h, s);
   // na bluzie z kapturem nadruk jest mniejszy i wyżej, nad kieszenią
+  if (c.under) return;
   if (c.pattern === "hoodie") drawPrint(ctx, c, cx, cy - 6 * s, 0.68 * s);
   else drawPrint(ctx, c, cx, cy + (c.trim ? 3 * s : 0), s);
+}
+
+/** zamek błyskawiczny: taśma z ząbkami i suwak u góry */
+function zipper(ctx: Ctx, color: string, x: number, y0: number, y1: number, s: number) {
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.fillRect(x - 3 * s, y0, 6 * s, y1 - y0);
+  ctx.fillStyle = color;
+  ctx.fillRect(x - 1 * s, y0, 2 * s, y1 - y0);
+  for (let yy = y0 + 2 * s; yy < y1; yy += 4 * s) ctx.fillRect(x - 2.5 * s, yy, 5 * s, 1.5 * s);
+  ctx.beginPath();
+  ctx.roundRect(x - 3 * s, y0 + 4 * s, 6 * s, 11 * s, 2 * s);
+  ctx.fill();
+}
+
+/** rozpięta kurtka / koszula: pod spodem koszulka (z nadrukiem), po bokach poły z wyłożonym kołnierzem */
+function openFront(ctx: Ctx, c: ClothSpec, x: number, y: number, w: number, h: number) {
+  const s = w / 128;
+  const cx = x + w / 2;
+  const half = 24 * s;
+  const tee: ClothSpec = { color: c.under!, accent: c.accent, accent2: c.accent2, pattern: "plain", print: c.print };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cx - half, y, half * 2, h);
+  ctx.clip();
+  ctx.fillStyle = c.under!;
+  ctx.fillRect(cx - half, y, half * 2, h);
+  drawPrint(ctx, tee, cx, y + h * 0.56, 0.62 * s);
+  ctx.restore();
+  // cień pół na koszulce
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillRect(cx - half, y, 4 * s, h);
+  ctx.fillRect(cx + half - 4 * s, y, 4 * s, h);
+  // kołnierz / klapy wyłożone na boki
+  ctx.fillStyle = c.trim ?? c.accent;
+  poly(ctx, [(cx - half) / s, y / s, (cx - half - 16 * s) / s, y / s, (cx - half) / s, (y + 46 * s) / s], s);
+  poly(ctx, [(cx + half) / s, y / s, (cx + half + 16 * s) / s, y / s, (cx + half) / s, (y + 46 * s) / s], s);
+  if (c.zip) {
+    for (const ex of [cx - half - 1 * s, cx + half - 2 * s]) {
+      ctx.fillStyle = c.zip;
+      for (let yy = y + 48 * s; yy < y + h; yy += 4 * s) ctx.fillRect(ex, yy, 3 * s, 1.5 * s);
+    }
+    ctx.beginPath();
+    ctx.roundRect(cx - half - 2 * s, y + h * 0.7, 5 * s, 10 * s, 2 * s);
+    ctx.fill();
+  } else {
+    // guziki na poli
+    ctx.fillStyle = "#e8e1d3";
+    for (let yy = y + 56 * s; yy < y + h - 8 * s; yy += 20 * s) circle(ctx, cx - half - 6 * s, yy, 2.4 * s);
+  }
+  if (c.trim) {
+    ctx.fillStyle = c.trim;
+    ctx.fillRect(x, y + h - 7 * s, cx - half - x, 7 * s);
+    ctx.fillRect(cx + half, y + h - 7 * s, x + w - cx - half, 7 * s);
+  }
 }
 
 /** materiał rękawa: wzór koszulki albo jednolity kolor rękawów */
@@ -961,14 +1298,45 @@ export function drawLeg(ctx: Ctx, c: ClothSpec, skin: string, x: number, y: numb
     ctx.fillStyle = c.accent;
     ctx.fillRect(x + w * 0.2, y + h * 0.12, w * 0.6, h * 0.12);
   }
-  if (c.pattern === "plain" && !c.short) {
+  if ((c.pattern === "plain" || c.pattern === "denim" || c.pattern === "ripped") && !c.short && !c.skirt) {
     // szew dżinsów
     ctx.fillStyle = c.accent;
     ctx.globalAlpha = 0.6;
     ctx.fillRect(x + w / 2 - 1, y, 2, h);
     ctx.globalAlpha = 1;
   }
-  if (c.short) {
+  if (c.pattern === "cargo") {
+    // kieszeń bojówek z klapką i guzikiem
+    const top = y + h * (c.short ? 0.12 : 0.3);
+    ctx.fillStyle = c.accent;
+    ctx.fillRect(x + w * 0.18, top, w * 0.64, h * 0.17);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.fillRect(x + w * 0.18, top + h * 0.045, w * 0.64, h * 0.012);
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    circle(ctx, x + w / 2, top + h * 0.028, Math.max(1, w * 0.035));
+  }
+  if (c.pattern === "ripped" && !c.short) {
+    // dziury na kolanie i udzie: skóra i białe nitki
+    for (const [fy, fw] of [[0.58, 0.5], [0.3, 0.32]]) {
+      const cyy = y + h * fy;
+      ctx.fillStyle = "rgba(255,255,255,0.3)";
+      oval(ctx, x + w / 2, cyy, w * fw * 0.62, h * 0.05);
+      ctx.fillStyle = skin;
+      oval(ctx, x + w / 2, cyy, w * fw * 0.45, h * 0.028);
+      ctx.fillStyle = "#eeeeee";
+      for (let k = -1; k <= 1; k++) ctx.fillRect(x + w / 2 - w * fw * 0.45, cyy + k * h * 0.012, w * fw * 0.9, Math.max(0.6, h * 0.004));
+    }
+  }
+  if (c.skirt) {
+    // spódniczka: materiał do połowy uda, niżej rajstopy albo nogi; ciemniejsze zakładki plis i obszycie
+    const hem = y + h * 0.44;
+    ctx.fillStyle = c.tights ?? skin;
+    ctx.fillRect(x, hem, w, y + h - hem);
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    for (let i = 1; i < 4; i++) ctx.fillRect(x + (w * i) / 4 - Math.max(0.5, w * 0.015), y + h * 0.08, Math.max(1, w * 0.03), hem - y - h * 0.08);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fillRect(x, hem - h * 0.02, w, h * 0.02);
+  } else if (c.short) {
     ctx.fillStyle = skin;
     ctx.fillRect(x, y + h * 0.45, w, h * 0.55);
   }
@@ -977,7 +1345,7 @@ export function drawLeg(ctx: Ctx, c: ClothSpec, skin: string, x: number, y: numb
     ctx.fillStyle = c.trim;
     ctx.fillRect(x, y, w, h * 0.06);
     if (c.short) ctx.fillRect(x, y + h * 0.4, w, h * 0.05);
-    else ctx.fillRect(x, y + h * 0.9, w, h * 0.1);
+    else if (!c.skirt) ctx.fillRect(x, y + h * 0.9, w, h * 0.1);
   }
 }
 
@@ -1008,7 +1376,10 @@ export function clothCanvas(kind: "shirt" | "sleeve" | "leg", c: ClothSpec, skin
     if (kind === "sleeve") drawSleeve(ctx, c, skin, 0, 0, 64, 128);
     else drawLeg(ctx, c, skin, 0, 0, 64, 128);
     // dół: skóra przy krótkim rękawie / szortach, mankiet przy długim rękawie, materiał przy długiej nogawce
-    if (c.short || kind === "sleeve") {
+    if (c.skirt) {
+      ctx.fillStyle = c.tights ?? skin;
+      ctx.fillRect(0, 128, 64, 64);
+    } else if (c.short || kind === "sleeve") {
       ctx.fillStyle = c.short ? skin : cuffColor(c);
       ctx.fillRect(0, 128, 64, 64);
     } else if (c.trim) {

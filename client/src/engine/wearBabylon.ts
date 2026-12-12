@@ -89,7 +89,8 @@ export function babylonHat(scene: Scene, hat: string, head: TransformNode, style
   return build(scene, "hat", head, m?.parts ?? [], "", at.sx, at.sy, at.dy);
 }
 
-export function babylonItem(scene: Scene, kind: "back" | "neck", id: string, torso: TransformNode): { node: TransformNode; spins: Mesh[] } {
+/** rzecz na plecach / szyi (rodzic: tułów) albo dodatek przy twarzy - "acc" (rodzic: głowa) */
+export function babylonItem(scene: Scene, kind: "back" | "neck" | "acc", id: string, parent: TransformNode): { node: TransformNode; spins: Mesh[] } {
   const m = id && id !== "none" ? wearModel(`${kind}:${id}`) : null;
-  return build(scene, kind, torso, m?.parts ?? [], "");
+  return build(scene, kind, parent, m?.parts ?? [], "");
 }

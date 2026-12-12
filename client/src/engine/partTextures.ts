@@ -162,8 +162,29 @@ const PAINT: Record<string, (ctx: Ctx, rnd: () => number) => void> = {
 
 const cache = new Map<string, HTMLCanvasElement>();
 
+/** własne obrazy z gry (id "img:..."): wczytywane asynchronicznie, po wczytaniu dają znać przez onReady */
+const custom = new Map<string, HTMLCanvasElement>();
+const loading = new Set<string>();
+export function registerCustomTextures(textures: Record<string, string> | undefined, onReady: (id: string) => void) {
+  for (const [key, url] of Object.entries(textures ?? {})) {
+    const id = "img:" + key;
+    if (custom.has(id) || loading.has(id + url.length)) continue;
+    loading.add(id + url.length);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = SIZE;
+      c.getContext("2d")!.drawImage(img, 0, 0, SIZE, SIZE);
+      custom.set(id, c);
+      onReady(id);
+    };
+    img.src = url;
+  }
+}
+
 /** płótno ze wzorem o danym id (null = nieznany wzór) */
 export function partTextureCanvas(id: string): HTMLCanvasElement | null {
+  if (id.startsWith("img:")) return custom.get(id) ?? null;
   const paint = PAINT[id];
   if (!paint) return null;
   let c = cache.get(id);

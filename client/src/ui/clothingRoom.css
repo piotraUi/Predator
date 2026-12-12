@@ -43,3 +43,65 @@
 .dress.sheet .face-lab-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
 .dress.sheet .face-lab-row .btn { flex-shrink: 0; white-space: nowrap; }
 .dress.sheet .face-lab-info { display: none; }
+
+/* ---------- przymierzalnia: pasek narzędzi nad sceną ---------- */
+.dress-toolbar {
+  position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
+  pointer-events: none; z-index: 2;
+}
+.dress-tool {
+  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 40px; height: 40px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--hud-line);
+  background: var(--hud); color: var(--text); font-weight: 600; font-size: 13px; backdrop-filter: blur(6px);
+  transition: background 0.15s, transform 0.1s;
+}
+.dress-tool:hover { background: var(--hover); }
+.dress-tool:active { transform: scale(0.94); }
+.dress-tool:disabled { opacity: 0.4; cursor: default; }
+.dress-tool.on { background: var(--accent); border-color: var(--accent2); }
+.dress-tool.flip svg { transform: scaleX(-1); }
+.dress-tool.wide { padding: 0 14px 0 12px; }
+
+/* ---------- panel: pasek "Na sobie", kategorie z ikonami, wyszukiwarka ---------- */
+.dress-worn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 10px; }
+.dress-worn-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-right: 2px; }
+.dress-chip { display: inline-flex; align-items: center; background: var(--bg3); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; max-width: 100%; }
+.dress-chip-main { display: inline-flex; align-items: center; gap: 5px; background: none; border: none; color: var(--text); font-size: 12px; font-weight: 600; padding: 4px 8px 4px 9px; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dress-chip-x { background: none; border: none; color: var(--muted); padding: 4px 8px 4px 2px; display: inline-flex; }
+.dress-chip-x:hover { color: var(--bad); }
+.dress-chip-main:hover { color: var(--link); }
+
+.dress-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin: 0 0 10px; }
+.dress-cat {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-height: 58px; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg);
+  color: var(--muted); font-weight: 600; font-size: 12px; line-height: 1.15; text-align: center;
+}
+.dress-cat:hover { background: var(--bg3); color: var(--text); }
+.dress-cat.active { background: var(--bg3); color: var(--text); border-color: var(--accent2); box-shadow: inset 0 -3px 0 var(--accent2); }
+.dress-cat-ic { font-size: 22px; line-height: 1; }
+.dress-cat-count { position: absolute; top: 3px; right: 4px; font-size: 10px; font-weight: 700; color: var(--muted); background: var(--bg2); border-radius: 999px; padding: 0 5px; }
+
+.dress-tools { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.dress-search { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.dress-tools .shop-owned { margin: 0; white-space: nowrap; }
+.dress-empty { grid-column: 1 / -1; padding: 16px 4px; text-align: center; font-size: 13px; }
+.dress-body .items { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.dress-skin { margin-top: 14px; }
+.dress-skin .swatches { margin-top: 6px; }
+
+/* telefon w pionie: kategorie w jednym przewijanym rzędzie, mniejsze przyciski paska */
+.dress.sheet .dress-cats { display: flex; overflow-x: auto; padding-bottom: 4px; }
+.dress.sheet .dress-cat { flex: 0 0 76px; min-height: 52px; }
+.dress.sheet .dress-worn { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.dress.sheet .dress-chip { flex-shrink: 0; }
+.dress.sheet .dress-toolbar { left: 8px; top: 8px; gap: 5px; }
+.dress.sheet .dress-tool { min-width: 36px; height: 36px; padding: 0 8px; }
+.dress.sheet .dress-tool-text { display: none; }
+@media (max-height: 520px) {
+  .dress-tool { min-width: 34px; height: 34px; padding: 0 7px; }
+  .dress-tool-text { display: none; }
+  .dress-cats { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+  .dress-cat { min-height: 46px; }
+  .dress-cat-ic { font-size: 18px; }
+}

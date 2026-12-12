@@ -84,6 +84,8 @@ export function playScreen(
   params: {
     worldId?: number;
     roomId?: string;
+    /** załóż nowy serwer zamiast dołączać do istniejącego */
+    newServer?: boolean;
     /** kod prywatnego serwera (do zaproszeń) */
     privateCode?: string;
     /** gra uruchomiona lokalnie, bez serwera (test ze Studio) */
@@ -128,6 +130,8 @@ export function playScreen(
         const client = new Client(wsUrl());
         const joining = params.roomId
           ? client.joinById(params.roomId, { token: getToken(), v: GAME_PROTOCOL })
+          : params.newServer
+          ? client.create("world", { worldId: params.worldId, token: getToken(), v: GAME_PROTOCOL })
           : client.joinOrCreate("world", { worldId: params.worldId, token: getToken(), v: GAME_PROTOCOL });
         return joining.then((r) => r as unknown as GameConnection);
       })();
@@ -938,6 +942,12 @@ export function playScreen(
       }),
     );
     r.onMessage("exit", () => leave());
+    r.onMessage("travel", (m: { worldId?: number }) => {
+      if (!m?.worldId || params.offline) return;
+      leaving = true;
+      room?.leave();
+      go("play", { worldId: m.worldId, back: params.back });
+    });
     r.onMessage("room", (m: { name: string; code?: string }) => {
       inRoom = true;
       const title = topbar.querySelector(".hud-title");

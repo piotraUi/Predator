@@ -35,6 +35,17 @@ export interface PushSource {
   vx: number; vz: number;
 }
 
+/** punkt świata -> układ klocka (z jego obrotem) */
+export function toLocal(part: Part, p: [number, number, number]): [number, number, number] {
+  const r = turn(conj(quatOf(part)), { x: p[0] - part.x, y: p[1] - part.y, z: p[2] - part.z });
+  return [r.x, r.y, r.z];
+}
+/** kierunek świata -> układ klocka */
+export function dirToLocal(part: Part, d: [number, number, number]): [number, number, number] {
+  const r = turn(conj(quatOf(part)), { x: d[0], y: d[1], z: d[2] });
+  return [r.x, r.y, r.z];
+}
+
 export type JointType = "weld" | "hinge" | "ball" | "rope" | "spring";
 
 export interface JointSpec {
@@ -300,7 +311,7 @@ export class RigidWorld {
     const j = this.joints.get(key);
     if (!j) return;
     j.spec.speed = speed;
-    if (j.joint && j.spec.type === "hinge") (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(speed, 10);
+    if (j.joint && j.spec.type === "hinge") (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(speed, 2000);
     this.wake(j.spec.a);
     this.wake(j.spec.b);
   }
@@ -362,7 +373,7 @@ export class RigidWorld {
     }
     j.joint = this.rapier().createImpulseJoint(data, a, b, true);
     j.joint.setContactsEnabled(false);
-    if (spec.type === "hinge" && spec.speed) (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(spec.speed, 10);
+    if (spec.type === "hinge" && spec.speed) (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(spec.speed, 2000);
   }
 
   // ---------- krok ----------
@@ -372,6 +383,8 @@ export class RigidWorld {
     if (!this.engine || this.bodies.size === 0) return [];
     const engine = this.engine;
     engine.gravity = { x: 0, y: -this.gravity, z: 0 };
+    // silnik zawiasu nie pozwala bryle zasnąć
+    for (const j of this.joints.values()) if (j.spec.speed && j.spec.type === "hinge") (this.wake(j.spec.a), this.wake(j.spec.b));
     const n = Math.max(1, Math.ceil(dt / SUBSTEP));
     engine.timestep = dt / n;
     this.syncStatics(dt);

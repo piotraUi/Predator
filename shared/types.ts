@@ -64,6 +64,22 @@ export interface PartGui {
   image?: string;
 }
 
+export interface PartLink {
+  type: "weld" | "hinge" | "ball" | "rope" | "spring";
+  /** id albo nazwa drugiego klocka */
+  to: string;
+  /** punkt obrotu w świecie (zawias, przegub); brak = środek między klockami */
+  pivot?: [number, number, number];
+  /** oś zawiasu w świecie (domyślnie pionowa) */
+  axis?: [number, number, number];
+  /** lina: największa długość; sprężyna: długość spoczynkowa */
+  length?: number;
+  stiffness?: number;
+  damping?: number;
+  /** silnik zawiasu: stopnie na sekundę (0 = swobodny zawias) */
+  speed?: number;
+}
+
 export interface Part {
   id: string;
   name: string;
@@ -108,6 +124,8 @@ export interface Part {
   breakable?: boolean;
   /** niszczarka: rozrywa części pojazdów, które w to wjadą albo wlecą */
   shred?: boolean;
+  /** połączenie z innym klockiem bez skryptu: spaw, zawias (też z silnikiem), przegub, lina albo sprężyna. Klocek (lub ten drugi) musi być "dynamic" */
+  link?: PartLink;
   /** burzy się, gdy uderzy w to pojazd (cały model naraz); po chwili wraca */
   destructible?: boolean;
   /** tłok: klocek wciąż uderza o tyle [x, y, z] (według własnego obrotu) i wraca */
@@ -211,6 +229,14 @@ export interface AnimDef {
   /** pokazuj w menu emotek w grze */
   emote: boolean;
   keyframes: AnimKeyframe[];
+  /** 0-3: poniżej 2 animacja jest pod ruchem narzędzia (zamach, strzał), od 2 (domyślnie) go nadpisuje */
+  priority?: number;
+  /** prędkość odtwarzania (0.25-4) */
+  speed?: number;
+  /** jak mocno animacja nadpisuje ruch bazowy (0-1; 1 = w pełni) */
+  weight?: number;
+  /** które stawy rusza (brak = te, które mają klatki) */
+  mask?: Joint[];
 }
 
 /** melee = wręcz (miecz), ranged = strzela, heal = leczy, boost = przyspiesza, custom = tylko dla skryptów */
@@ -262,6 +288,8 @@ export interface WorldData {
   parts: Part[];
   /** własne siatki klocków (Part.mesh), patrz shared/meshes.ts */
   meshes?: Record<string, PartMesh>;
+  /** własne obrazy na klockach (Part.texture = "img:<id>"): data URL png / jpeg / webp, mały rozmiar */
+  textures?: Record<string, string>;
   scripts: WorldScript[];
   skyColor: string;
   /** gotowe niebo: "day", "night", "sunset"... (bez = zwykły kolor nieba) */
@@ -518,6 +546,8 @@ export interface Avatar {
   pants: string;
   back: string;
   neck: string;
+  /** dodatek przy twarzy: okulary, kolczyki ("none" albo brak = nic); nosi się go razem z czapką */
+  acc?: string;
 }
 
 export interface PublicUser {

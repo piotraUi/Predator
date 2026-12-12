@@ -1,10 +1,11 @@
 // Katalog sklepu z awatarem: czapki, twarze, koszulki, spodnie, rzeczy na plecy i na szyję.
 // Kupuje się je za monety zarobione w grach.
 
-export type ItemType = "hair" | "hat" | "face" | "shirt" | "pants" | "back" | "neck" | "emote";
+/** acc = dodatki przy twarzy (okulary, kolczyki, słuchawki douszne) - nosi się je razem z czapką */
+export type ItemType = "hair" | "hat" | "face" | "shirt" | "pants" | "back" | "neck" | "acc" | "emote";
 /** rzeczy zakładane na awatara (emotki się nie zakłada - kupuje się je do menu emotek) */
 export type WearType = Exclude<ItemType, "emote">;
-export const WEAR_TYPES: WearType[] = ["hair", "hat", "face", "shirt", "pants", "back", "neck"];
+export const WEAR_TYPES: WearType[] = ["hair", "hat", "face", "shirt", "pants", "back", "neck", "acc"];
 /** kształt włosów do rysowania miniaturki (kółko głowy); modele 3D mają własne budowniczy w client/src/engine/hair.ts */
 export type HairKind = "short" | "buzz" | "spiky" | "tall" | "long" | "bob" | "bun" | "twin" | "afro" | "mohawk" | "tail" | "curly" | "bangs";
 export type Rarity = "common" | "rare" | "epic" | "legendary";
@@ -15,12 +16,15 @@ export const CLOTH_PATTERNS = [
   "flannel", "hero", "predator", "camo", "unicorn", "pizza", "robot", "gold", "sport", "dots", "overalls", "cat",
   // materiały dodane z nadrukami
   "zigzag", "checker", "tiedye", "ombre", "floral", "waves", "argyle", "pixel", "spots", "clouds",
+  // style dla nastolatków: dżins, szkocka krata, płomienie, podarte dżinsy, skóra, bojówki
+  "denim", "tartan", "flames", "ripped", "leather", "cargo",
 ] as const;
 export type ClothPattern = (typeof CLOTH_PATTERNS)[number];
 /** nadruk z przodu (i z tyłu) koszulki, rysowany na dowolnym wzorze materiału */
 export const CLOTH_PRINTS = [
   "rocket", "planet", "sunset", "paw", "note", "ghost", "fox", "panda", "bee", "daisy",
   "icecream", "bolt", "mountains", "whale", "gamepad", "rainbowcloud", "watermelon", "smile",
+  "skate", "guitar", "cassette", "stitchheart", "spray", "basketball", "moon",
 ] as const;
 export type ClothPrint = (typeof CLOTH_PRINTS)[number];
 
@@ -40,6 +44,14 @@ export interface ClothSpec {
   trim?: string;
   /** rękawy w innym, jednolitym kolorze (koszulka bejsbolowa) */
   sleeveColor?: string;
+  /** rozpięta kurtka / koszula narzucona na koszulkę w tym kolorze (nadruk jest wtedy na koszulce pod spodem) */
+  under?: string;
+  /** zamek błyskawiczny przez środek (kolor zamka) - kurtki, bluzy rozpinane */
+  zip?: string;
+  /** spodnie: spódniczka (materiał u góry nóg, niżej rajstopy albo nogi) */
+  skirt?: boolean;
+  /** spodnie: kolor rajstop pod spódniczką */
+  tights?: string;
 }
 
 export interface CatalogItem {
@@ -77,6 +89,7 @@ const pants = (id: string, name: string, price: number, icon: string, cloth: Clo
 const hair = (id: string, name: string, price: number, icon: string, hairKind: HairKind, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "hair", price, icon, hairKind, color: "#4a2f1b", ...extra });
 const back = (id: string, name: string, price: number, icon: string, color: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "back", price, icon, color, ...extra });
 const neck = (id: string, name: string, price: number, icon: string, color: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "neck", price, icon, color, ...extra });
+const acc = (id: string, name: string, price: number, icon: string, color: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "acc", price, icon, color, ...extra });
 const emote = (id: string, name: string, price: number, icon: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "emote", price, icon, isNew: true, ...extra });
 const N = { isNew: true };
 /** twarz animowana */
@@ -125,6 +138,22 @@ export const CATALOG: CatalogItem[] = [
   hair("hair-rainbow", "Tęczowe", 150, "🌈", "tall", { ...N, rarity: "epic", fixed: true, color: "#ff4d6d" }),
   hair("hair-flame", "Płomienie", 200, "🔥", "mohawk", { ...N, rarity: "legendary", fixed: true, color: "#ff6b00" }),
   hair("hair-galaxy", "Galaktyczne", 220, "🌌", "long", { ...N, rarity: "legendary", fixed: true, color: "#6a4cff" }),
+  // fryzury nastolatków: emo, grunge, skater, punk, alt
+  hair("hair-emostreak", "Emo z różowym pasemkiem", 45, "🩷", "bangs", N),
+  hair("hair-scene", "Scene (emo z tapirem)", 55, "🖤", "bangs", { ...N, rarity: "rare" }),
+  hair("hair-sidecut", "Wygolony bok", 45, "🪒", "bangs", N),
+  hair("hair-grunge", "Grunge do ramion", 40, "🎸", "long", N),
+  hair("hair-curtains", "Przedziałek na środku", 35, "💇‍♂️", "short", N),
+  hair("hair-crop", "Krótka grzywka (crop)", 25, "✂️", "short", N),
+  hair("hair-fluffy", "Puszyste loczki", 40, "☁️", "curly", N),
+  hair("hair-skater", "Skaterska grzywka", 40, "🛹", "bangs", N),
+  hair("hair-punkspikes", "Punkowe kolce", 60, "🧷", "mohawk", { ...N, rarity: "rare" }),
+  hair("hair-halfup", "Półkucyk", 40, "🪮", "long", N),
+  hair("hair-bubble", "Kucyk bąbelkowy", 45, "🫧", "tail", N),
+  hair("hair-afropuffs", "Afro kucyki", 50, "🍡", "bun", { ...N, rarity: "rare" }),
+  hair("hair-boxbraids", "Długie warkoczyki", 70, "🧶", "long", { ...N, rarity: "rare" }),
+  hair("hair-ombre", "Długie ombre", 60, "🌅", "long", { ...N, rarity: "rare" }),
+  hair("hair-splitdye", "Pół na pół", 60, "🌗", "long", { ...N, rarity: "rare" }),
 
   // ---------- czapki ----------
   hat("none", "Brak", 0, "🚫", "#999999"),
@@ -215,6 +244,18 @@ export const CATALOG: CatalogItem[] = [
   hat("beret", "Beret", 30, "🎨", "#c1121f", N),
   hat("strawhat", "Słomkowy kapelusz", 30, "👒", "#e9c46a", N),
   hat("icecream", "Lody na głowie", 70, "🍦", "#ffb3d9", { ...N, rarity: "epic" }),
+  // czapki i opaski: streetwear, skater, grunge, emo, sport
+  hat("cap-back", "Czapka tyłem", 15, "🧢", "#1b1b1b", N),
+  hat("snapback", "Snapback", 35, "🧢", "#111111", N),
+  hat("beanie-slouch", "Luźna czapka beanie", 30, "🧶", "#3d3d3d", N),
+  hat("beanie-stripe", "Beanie w paski", 35, "🖤", "#1b1b1b", N),
+  hat("bucket-black", "Czarny bucket hat", 35, "⚫", "#1b1b1b", N),
+  hat("sweatband", "Opaska frotka", 20, "🏀", "#ffffff", N),
+  hat("tennis-visor", "Daszek sportowy", 25, "🎾", "#ffffff", N),
+  hat("bow-band", "Opaska z kokardą", 30, "🎀", "#1b1b1b", N),
+  hat("hairclips", "Spinki do włosów", 20, "📎", "#ff70a6", N),
+  hat("goggles", "Gogle na czole", 45, "🥽", "#3a86ff", N),
+  hat("cat-headphones", "Słuchawki z uszkami", 80, "🎧", "#ff8fc7", { ...N, rarity: "rare" }),
 
   // ---------- koszulki ----------
   shirt("tshirt-red", "Czerwona koszulka", 0, "👕", { color: "#d62828", accent: "#ffffff", pattern: "plain", short: true }),
@@ -310,6 +351,27 @@ export const CATALOG: CatalogItem[] = [
   shirt("space-explorer", "Odkrywca kosmosu", 120, "🧑‍🚀", { color: "#1a1040", accent: "#ff9f1c", accent2: "#8ecae6", pattern: "galaxy", print: "planet", trim: "#b388ff" }, { ...N, rarity: "rare" }),
   shirt("tiedye-rainbow", "Tęczowe tie-dye", 140, "🌈", { color: "#ff4d6d", accent: "#ffd60a", accent2: "#3a86ff", pattern: "tiedye", print: "rainbowcloud", trim: "#ffffff" }, { ...N, rarity: "epic" }),
 
+  // style nastolatków: emo, grunge, streetwear, skater, punk, alt, sport, casual
+  shirt("emo-stripes", "Bluza w paski emo", 45, "🖤", { color: "#161616", accent: "#ff4fa3", pattern: "stripes", trim: "#161616" }, N),
+  shirt("tee-stitchheart", "Zszyte serce", 40, "❤️‍🩹", { color: "#161616", accent: "#e63946", accent2: "#f5f5f5", pattern: "plain", short: true, print: "stitchheart" }, N),
+  shirt("tee-moon", "Księżyc i gwiazdy", 40, "🌙", { color: "#2a1b3d", accent: "#ffe8a3", accent2: "#c77dff", pattern: "plain", short: true, print: "moon" }, N),
+  shirt("flannel-open", "Rozpięta flanela", 60, "🪵", { color: "#7a2e2a", accent: "#1b1b1b", pattern: "flannel", under: "#2b2b2b" }, N),
+  shirt("flannel-open-green", "Zielona flanela na koszulkę", 65, "🎸", { color: "#3a5a40", accent: "#141f16", accent2: "#c1121f", pattern: "flannel", under: "#e8e1d3", print: "guitar" }, N),
+  shirt("tee-guitar", "Koszulka z gitarą", 40, "🎸", { color: "#3b3b3b", accent: "#e9c46a", accent2: "#c1121f", pattern: "plain", short: true, print: "guitar" }, N),
+  shirt("denim-jacket", "Kurtka jeansowa", 80, "🧥", { color: "#4a6fa5", accent: "#2f4f7f", pattern: "denim", under: "#f5f5f5", trim: "#3b5d8f" }, N),
+  shirt("bomber", "Kurtka bomber", 85, "🛩️", { color: "#4b5320", accent: "#3a4119", pattern: "plain", zip: "#c0c6cc", trim: "#1b1b1b" }, N),
+  shirt("hoodie-spray", "Bluza graffiti", 75, "🎨", { color: "#f4ede2", accent: "#ff4fa3", accent2: "#3a86ff", pattern: "hoodie", print: "spray", trim: "#d8cbb6" }, N),
+  shirt("tee-flames", "Koszulka w płomienie", 50, "🔥", { color: "#161616", accent: "#ff6b00", accent2: "#ffd60a", pattern: "flames", short: true }, N),
+  shirt("varsity", "Kurtka varsity", 90, "🏈", { color: "#7a1020", accent: "#f5f0e6", pattern: "plain", sleeveColor: "#f5f0e6", zip: "#f5f0e6", trim: "#f5f0e6" }, { ...N, rarity: "rare" }),
+  shirt("tee-skate", "Koszulka z deskorolką", 40, "🛹", { color: "#f5f5f5", accent: "#ff6b00", accent2: "#1b1b1b", pattern: "plain", short: true, print: "skate", trim: "#1b1b1b" }, N),
+  shirt("hoodie-skate", "Bluza skatera", 75, "🛹", { color: "#2b5fa8", accent: "#ffd60a", accent2: "#1b1b1b", pattern: "hoodie", print: "skate", trim: "#1f4a85" }, N),
+  shirt("leather-jacket", "Skórzana kurtka", 110, "🧥", { color: "#1e1e1e", accent: "#3a3a3a", pattern: "leather", under: "#f5f5f5", zip: "#c0c6cc" }, { ...N, rarity: "rare" }),
+  shirt("tartan-shirt", "Koszula w szkocką kratę", 55, "🟥", { color: "#b71c1c", accent: "#1b1b1b", accent2: "#ffd60a", pattern: "tartan" }, N),
+  shirt("tee-cassette", "Kaseta", 40, "📼", { color: "#c8b6ff", accent: "#2b2b2b", accent2: "#ff70a6", pattern: "plain", short: true, print: "cassette" }, N),
+  shirt("jersey-basket", "Koszulka do kosza", 50, "🏀", { color: "#ffd60a", accent: "#7b2cbf", pattern: "plain", short: true, print: "basketball", trim: "#7b2cbf" }, N),
+  shirt("track-jacket", "Bluza dresowa rozpinana", 70, "🏃", { color: "#0b6e4f", accent: "#ffffff", pattern: "sport", zip: "#ffffff", trim: "#ffffff" }, N),
+  shirt("hoodie-beige", "Beżowa bluza oversize", 55, "🧥", { color: "#d8c3a5", accent: "#c4ad8c", pattern: "hoodie", trim: "#c4ad8c" }, N),
+
   // ---------- spodnie ----------
   pants("jeans", "Dżinsy", 0, "👖", { color: "#3d5a80", accent: "#98c1d9", pattern: "plain" }),
   pants("black-pants", "Czarne spodnie", 0, "👖", { color: "#1f1f1f", accent: "#444444", pattern: "plain" }, N),
@@ -364,6 +426,22 @@ export const CATALOG: CatalogItem[] = [
   pants("galaxy-joggers", "Kosmiczne joggery", 130, "🌌", { color: "#1a1040", accent: "#b388ff", pattern: "galaxy", trim: "#b388ff" }, { ...N, rarity: "rare" }),
   pants("tiedye-rainbow-pants", "Tęczowe tie-dye", 120, "🌈", { color: "#ff4d6d", accent: "#ffd60a", accent2: "#3a86ff", pattern: "tiedye", trim: "#ffffff" }, { ...N, rarity: "epic" }),
 
+  // spodnie i spódniczki nastolatków
+  pants("ripped-jeans", "Podarte dżinsy", 40, "👖", { color: "#5b7fb3", accent: "#41618f", pattern: "ripped" }, N),
+  pants("ripped-black", "Czarne podarte rurki", 45, "👖", { color: "#1c1c1c", accent: "#2e2e2e", pattern: "ripped" }, N),
+  pants("baggy-jeans", "Szerokie dżinsy", 35, "👖", { color: "#6f93c4", accent: "#5378ab", pattern: "denim" }, N),
+  pants("cargo-khaki", "Bojówki khaki", 40, "🪖", { color: "#8a7d5a", accent: "#6f6446", pattern: "cargo" }, N),
+  pants("cargo-black", "Czarne bojówki", 40, "🪖", { color: "#232323", accent: "#151515", pattern: "cargo" }, N),
+  pants("cargo-shorts", "Szorty bojówki", 30, "🩳", { color: "#6b705c", accent: "#565a49", pattern: "cargo", short: true }, N),
+  pants("flame-pants", "Spodnie w płomienie", 55, "🔥", { color: "#161616", accent: "#ff6b00", accent2: "#ffd60a", pattern: "flames" }, N),
+  pants("tartan-pants", "Spodnie w szkocką kratę", 55, "🟥", { color: "#b71c1c", accent: "#1b1b1b", accent2: "#ffd60a", pattern: "tartan" }, N),
+  pants("leather-pants", "Skórzane spodnie", 70, "🖤", { color: "#1e1e1e", accent: "#3a3a3a", pattern: "leather" }, { ...N, rarity: "rare" }),
+  pants("basket-shorts", "Spodenki do kosza", 30, "🏀", { color: "#7b2cbf", accent: "#ffd60a", pattern: "sport", short: true, trim: "#ffd60a" }, N),
+  pants("skirt-tartan", "Spódniczka w szkocką kratę", 50, "👗", { color: "#b71c1c", accent: "#1b1b1b", accent2: "#ffd60a", pattern: "tartan", skirt: true, tights: "#1b1b1b" }, N),
+  pants("skirt-black", "Czarna plisowana spódniczka", 40, "👗", { color: "#1b1b1b", accent: "#333333", pattern: "plain", skirt: true }, N),
+  pants("skirt-denim", "Jeansowa spódniczka", 40, "👗", { color: "#5b7fb3", accent: "#41618f", pattern: "denim", skirt: true }, N),
+  pants("skirt-checker", "Spódniczka w kratkę emo", 45, "👗", { color: "#161616", accent: "#ff4fa3", pattern: "checker", skirt: true, tights: "#161616" }, N),
+
   // ---------- plecy ----------
   back("backpack", "Plecak", 30, "🎒", "#e76f51", N),
   back("teddy", "Misiek w plecaku", 60, "🧸", "#b5835a", { ...N, rarity: "rare" }),
@@ -386,6 +464,12 @@ export const CATALOG: CatalogItem[] = [
   back("shield-back", "Tarcza na plecach", 75, "🛡️", "#3a86ff", N),
   back("scooter-back", "Kukirin na plecach", 90, "🛴", "#00e676", { ...N, rarity: "rare" }),
   back("wings-fairy", "Skrzydełka wróżki", 120, "🧚", "#c8f4ff", { ...N, rarity: "epic" }),
+  back("skateboard", "Deskorolka na plecach", 70, "🛹", "#ff6b00", N),
+  back("backpack-mini", "Mały plecak z przypinkami", 45, "🎒", "#c8b6ff", N),
+  back("backpack-studs", "Plecak z ćwiekami", 60, "🎒", "#1b1b1b", N),
+  back("guitar-case", "Pokrowiec na gitarę", 70, "🎸", "#1b1b1b", N),
+  back("ballnet", "Piłka w siatce", 40, "🏀", "#ff7b00", N),
+  back("bigbow", "Wielka kokarda", 55, "🎀", "#ff8fc7", { ...N, rarity: "rare" }),
 
   // ---------- szyja ----------
   neck("bowtie", "Muszka", 20, "🎀", "#d62828", N),
@@ -401,6 +485,27 @@ export const CATALOG: CatalogItem[] = [
   neck("stethoscope", "Stetoskop", 50, "🩺", "#3a3a3a", N),
   neck("scarf-blue", "Niebieski szalik", 30, "🧣", "#3a86ff", N),
   neck("headphones-neck", "Słuchawki na szyi", 45, "🎧", "#1f1f1f", N),
+  neck("chain-silver", "Gruby srebrny łańcuch", 60, "⛓️", "#d9dee4", N),
+  neck("choker", "Czarny choker", 25, "🖤", "#1b1b1b", N),
+  neck("choker-studs", "Choker z ćwiekami", 35, "📿", "#1b1b1b", N),
+  neck("star-necklace", "Naszyjnik z gwiazdką", 40, "⭐", "#d9dee4", N),
+  neck("lock-chain", "Łańcuszek z kłódką", 45, "🔒", "#c0c6cc", N),
+  neck("whistle", "Gwizdek na smyczy", 20, "🎽", "#1d4ed8", N),
+  neck("scarf-stripe", "Szalik w paski", 35, "🧣", "#1b1b1b", N),
+
+  // ---------- dodatki przy twarzy (okulary, kolczyki) - nosi się je razem z czapką ----------
+  acc("glasses-round", "Okrągłe okulary", 30, "👓", "#c9a227", N),
+  acc("glasses-thick", "Grube oprawki", 30, "🤓", "#1b1b1b", N),
+  acc("sunglasses", "Okulary przeciwsłoneczne", 40, "🕶️", "#1b1b1b", N),
+  acc("shades-heart", "Okulary serduszka", 45, "💖", "#ff4d8d", N),
+  acc("shades-pixel", "Pikselowe okulary", 60, "😎", "#111111", { ...N, rarity: "rare" }),
+  acc("glasses-sport", "Okulary sportowe", 45, "🚴", "#ff7b00", N),
+  acc("hoops", "Złote kółka", 35, "💫", "#ffc300", N),
+  acc("studs", "Srebrne wkręty", 25, "✨", "#d9dee4", N),
+  acc("earrings-star", "Kolczyki gwiazdki", 40, "⭐", "#ffd60a", N),
+  acc("earrings-chain", "Kolczyki z łańcuszkiem", 45, "⛓️", "#c0c6cc", N),
+  acc("earbuds", "Słuchawki douszne", 35, "🎧", "#f5f5f5", N),
+  acc("bandaid", "Plaster na nosie", 10, "🩹", "#f2c79b", N),
 
   // ---------- limitowane (po wyprzedaniu tylko wymiana) ----------
   hat("ltd-icecrown", "Lodowa korona", 400, "❄️", "#8fe3ff", { ...N, rarity: "legendary", limited: 100 }),
@@ -431,6 +536,7 @@ export const ITEM_TYPES: { type: ItemType; label: string; icon: string }[] = [
   { type: "pants", label: "Spodnie", icon: "👖" },
   { type: "back", label: "Plecy", icon: "🪽" },
   { type: "neck", label: "Szyja", icon: "🎀" },
+  { type: "acc", label: "Dodatki", icon: "🕶️" },
   { type: "emote", label: "Emotki", icon: "💃" },
 ];
 
@@ -451,6 +557,7 @@ export const DEFAULT_AVATAR = {
   pants: "none",
   back: "none",
   neck: "none",
+  acc: "none",
 };
 
 /** gotowe kolory włosów w edytorze awatara */

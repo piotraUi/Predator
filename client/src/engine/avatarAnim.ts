@@ -447,6 +447,8 @@ export class AvatarAnimator {
       for (const j of JOINTS) if (k.pose.joints[j]) joints.add(j);
       if (k.pose.y) usesY = true;
     }
+    if (anim.mask?.length) for (const j of [...joints]) if (!anim.mask.includes(j)) joints.delete(j);
+    if (anim.mask?.length) for (const j of anim.mask) joints.add(j);
     this.custom = { anim, t: 0, joints, usesY, seq: ++this.customSeq };
   }
 
@@ -465,7 +467,7 @@ export class AvatarAnimator {
     }
     const c = this.custom;
     if (c) {
-      c.t += dt;
+      c.t += dt * (c.anim.speed ?? 1);
       if (!c.anim.loop && c.t >= c.anim.duration) this.custom = null;
     }
     const hold = tool && !NO_HOLD.has(anim);
@@ -541,6 +543,9 @@ export class AvatarAnimator {
       p.ra.y = 0;
       p.ra.z = 0;
     }
+    // animacja o niskim priorytecie jest pod ruchem narzędzia (zamach, strzał), reszta go nadpisuje
+    const under = (this.custom?.anim.priority ?? 2) < 2;
+    if (under) this.applyCustom(p, ahead);
     const a = this.action;
     if (a) {
       const q = clamp01(a.t + ahead / ACTION_TIME[a.type]);
@@ -568,9 +573,23 @@ export class AvatarAnimator {
         p.upper.x += 0.05 * k;
       }
     }
-    const c = this.custom;
-    if (c) applyEditorPose(p, samplePose(c.anim, c.t + ahead), c.joints, c.usesY);
+    if (!under) this.applyCustom(p, ahead);
     flatten(p, o);
+  }
+
+  /** animacja z edytora na wierzchu ruchu bazowego, z wagą (0 = tylko ruch bazowy, 1 = tylko animacja) */
+  private applyCustom(p: RigPose, ahead: number) {
+    const c = this.custom;
+    if (!c) return;
+    const w = c.anim.weight ?? 1;
+    if (w >= 1) return applyEditorPose(p, samplePose(c.anim, c.t + ahead), c.joints, c.usesY);
+    const base = new Float64Array(N);
+    flatten(p, base);
+    applyEditorPose(p, samplePose(c.anim, c.t + ahead), c.joints, c.usesY);
+    const mixed = new Float64Array(N);
+    flatten(p, mixed);
+    for (let i = 0; i < N; i++) mixed[i] = base[i] + (LINEAR.has(i) ? mixed[i] - base[i] : wrap(mixed[i] - base[i])) * w;
+    unflatten(mixed, p);
   }
 }
 

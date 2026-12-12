@@ -150,7 +150,7 @@ function buildAvatar(user: ReturnType<typeof toPublicUser>, a: Partial<Avatar>):
   for (const k of ["head", "torso", "arms", "legs", "hairColor"] as const) {
     if (typeof a[k] === "string" && COLOR_RE.test(a[k]!)) next[k] = a[k]!;
   }
-  for (const k of ["hair", "hat", "face", "shirt", "pants", "back", "neck"] as const) {
+  for (const k of ["hair", "hat", "face", "shirt", "pants", "back", "neck", "acc"] as const) {
     const id = a[k];
     if (typeof id !== "string") continue;
     if (id === "none" && k !== "face") {
@@ -465,6 +465,23 @@ api.get("/worlds/:id/rooms", requireAuth, async (req, res) => {
     rooms
       .sort((a, b) => (a.metadata?.lobbyStarted ?? 0) - (b.metadata?.lobbyStarted ?? 0))
       .map((r) => ({ roomId: r.roomId, name: r.metadata?.lobby ?? "Pokój", players: r.clients, max: r.maxClients, private: !!r.metadata?.lobbyCode, full: r.clients >= r.maxClients || r.locked })),
+  );
+});
+
+/** Lista działających serwerów gry (publicznych): ilu graczy, czy pełny, które miejsce i od kiedy działa */
+api.get("/worlds/:id/servers", requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const rooms = (await matchMaker.query({ name: "world" })).filter((r) => r.metadata?.worldId === id && !r.locked);
+  rooms.sort((a, b) => b.clients - a.clients);
+  res.json(
+    rooms.slice(0, 50).map((r) => ({
+      roomId: r.roomId,
+      players: r.clients,
+      max: r.maxClients,
+      full: r.clients >= r.maxClients,
+      place: String(r.metadata?.place ?? ""),
+      since: r.createdAt ? +new Date(r.createdAt) : 0,
+    })),
   );
 });
 

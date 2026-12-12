@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CATALOG, CLOTH_PATTERNS, CLOTH_PRINTS, DEFAULT_AVATAR, FREE_ITEMS, ITEM_TYPES, findItem } from "./catalog.ts";
+import { CATALOG, CLOTH_PATTERNS, CLOTH_PRINTS, DEFAULT_AVATAR, FREE_ITEMS, ITEM_TYPES, WEAR_TYPES, findItem } from "./catalog.ts";
 import { MAX_BADGE_REWARD } from "./types.ts";
-import { sanitizeBadges, sanitizeWorld, welcomeBadge } from "./world.ts";
+import { sanitizeBadges, sanitizeLook, sanitizeWorld, welcomeBadge } from "./world.ts";
 
 test("sklep: unikalne id, znane typy, dużo rzeczy", () => {
   const ids = new Set(CATALOG.map((i) => i.id));
@@ -22,8 +22,10 @@ test("sklep: ubrania mają poprawne wzory, nadruki i kolory", () => {
     assert.ok(i.id.length <= 30, `${i.id}: id dłuższe niż zapisuje awatar`);
     assert.ok((CLOTH_PATTERNS as readonly string[]).includes(c.pattern), `${i.id}: wzór ${c.pattern}`);
     if (c.print) assert.ok((CLOTH_PRINTS as readonly string[]).includes(c.print), `${i.id}: nadruk ${c.print}`);
-    if (c.print || c.sleeveColor) assert.equal(i.type, "shirt", `${i.id}: nadruk i rękawy tylko w koszulkach`);
-    for (const col of [c.color, c.accent, c.accent2, c.trim, c.sleeveColor]) if (col !== undefined) assert.match(col, hex, i.id);
+    if (c.print || c.sleeveColor || c.under || c.zip) assert.equal(i.type, "shirt", `${i.id}: nadruk, rękawy, rozpięcie i zamek tylko w koszulkach`);
+    if (c.skirt || c.tights) assert.equal(i.type, "pants", `${i.id}: spódniczka i rajstopy tylko w spodniach`);
+    if (c.tights) assert.ok(c.skirt, `${i.id}: rajstopy tylko pod spódniczką`);
+    for (const col of [c.color, c.accent, c.accent2, c.trim, c.sleeveColor, c.under, c.zip, c.tights]) if (col !== undefined) assert.match(col, hex, i.id);
     assert.equal(i.color, c.color, i.id);
   }
   // każdy nadruk i każdy wzór jest użyty w sklepie, a nowe ubrania są oznaczone i do kupienia
@@ -34,6 +36,27 @@ test("sklep: ubrania mają poprawne wzory, nadruki i kolory", () => {
   for (const i of fresh) assert.ok(i.isNew && !i.offsale && i.price > 0 && i.price <= 200, i.id);
   // stare rzeczy zostały (zapisane awatary dalej je znajdują)
   for (const id of ["tshirt-red", "hoodie-black", "galaxy", "jeans", "tracksuit", "gold-pants"]) assert.ok(findItem(id)?.cloth, id);
+});
+
+test("sklep: style nastolatków - fryzury, ubrania i dodatki (też nowe miejsce na okulary i kolczyki)", () => {
+  // każde miejsce z zakładek sklepu (poza emotkami) da się założyć i ma domyślne "nic"
+  assert.deepEqual([...WEAR_TYPES].sort(), ITEM_TYPES.map((t) => t.type).filter((t) => t !== "emote").sort());
+  for (const t of WEAR_TYPES) assert.ok(t in DEFAULT_AVATAR, t);
+  // id mieszczą się w limitach zapisu awatara (czapki i twarze: 20 znaków, reszta: 30)
+  for (const i of CATALOG) assert.ok(i.id.length <= (i.type === "hat" || i.type === "face" ? 20 : 30), i.id);
+  const count = (t: string, ids: string[]) => ids.filter((id) => findItem(id)?.type === t).length;
+  assert.equal(count("hair", ["hair-emostreak", "hair-scene", "hair-grunge", "hair-skater", "hair-punkspikes", "hair-afropuffs", "hair-boxbraids", "hair-ombre", "hair-splitdye"]), 9);
+  assert.equal(count("hat", ["cap-back", "snapback", "beanie-stripe", "sweatband", "cat-headphones"]), 5);
+  assert.equal(count("back", ["skateboard", "guitar-case", "backpack-mini", "backpack-studs"]), 4);
+  assert.equal(count("neck", ["chain-silver", "choker", "choker-studs", "lock-chain"]), 4);
+  assert.equal(count("pants", ["ripped-jeans", "cargo-khaki", "skirt-tartan", "skirt-checker"]), 4);
+  assert.equal(count("shirt", ["leather-jacket", "flannel-open", "denim-jacket", "bomber", "tee-skate"]), 5);
+  const acc = CATALOG.filter((i) => i.type === "acc");
+  assert.ok(acc.length >= 10);
+  for (const i of acc) assert.ok(i.price > 0 && !i.offsale && i.color, i.id);
+  // dodatek przy twarzy przechodzi przez sprzątanie wyglądu, a brak = "none"
+  assert.equal(sanitizeLook({ acc: "sunglasses" }).acc, "sunglasses");
+  assert.equal(sanitizeLook({}).acc, "none");
 });
 
 test("odznaki: sprzątanie danych", () => {

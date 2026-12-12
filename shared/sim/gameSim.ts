@@ -20,7 +20,7 @@ import { MAX_LABEL } from "../world.ts";
 import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type RoomInfo } from "../gui.ts";
 import { findPlace, MAIN_PLACE } from "../places.ts";
 import { VoxelGame } from "./voxelSim.ts";
-import { RigidWorld, type JointType } from "../rigid.ts";
+import { RigidWorld, dirToLocal, toLocal, type JointType } from "../rigid.ts";
 import { Ragdoll } from "../ragdoll.ts";
 import { heightAboveGround } from "../flight.ts";
 
@@ -177,6 +177,7 @@ export class GameSim {
     this.collisions.terrain = TerrainGrid.decode(data.terrain);
     this.rigid = new RigidWorld(this.collisions, data.gravity);
     for (const p of data.parts) if (p.dynamic) this.rigid.add(p);
+    for (const p of data.parts) this.linkPart(p);
     this.dataStore = new PlayerDataStore(t.storage, (text, error) => this.log(text, error));
     this.shop = new GameShop(data.products ?? [], (sid, type, msg) => this.t.send(sid, type, msg));
     this.sky = data.skyColor;
@@ -749,6 +750,28 @@ export class GameSim {
     this.t.broadcast("partAdd", part);
   }
 
+  /** połączenie z pola `link` klocka (spaw, zawias, przegub, lina, sprężyna) */
+  private linkPart(p: Part) {
+    const l = p.link;
+    if (!l) return;
+    const other = this.partsById.get(l.to) ?? [...this.partsById.values()].find((q) => q.name === l.to && q.id !== p.id);
+    if (!other || (!p.dynamic && !other.dynamic)) return;
+    const w = (v: [number, number, number] | undefined) => v;
+    const axis = l.axis ? Math.hypot(...l.axis) > 0 : false;
+    this.rigid.joint("link:" + p.id, {
+      type: l.type,
+      a: p.id,
+      b: other.id,
+      pa: l.pivot ? toLocal(p, w(l.pivot)!) : undefined,
+      pb: l.pivot ? toLocal(other, w(l.pivot)!) : undefined,
+      axis: axis ? dirToLocal(p, l.axis!) : undefined,
+      length: l.length,
+      stiffness: l.stiffness,
+      damping: l.damping,
+      speed: l.speed ? (l.speed * Math.PI) / 180 : undefined,
+    });
+  }
+
   private dropRuntimePart(id: string) {
     if (!this.partsById.delete(id)) return;
     this.collisions.remove(id);
@@ -863,6 +886,61 @@ export class GameSim {
     this.smashed.push(rec);
     this.t.broadcast("fx", { kind: "smoke", x: p.x + fx * nose, y: p.y + 2, z: p.z + fz * nose, n: 30 });
     this.t.broadcast("fx", { kind: "dust", x: p.x + fx * nose, y: p.y + 1, z: p.z + fz * nose, n: 30 });
+  }
+
+  /** wybuch w świecie z klocków: burzy to, co „Burzy się”, rzuca ruchome klocki i graczy, rani i psuje pojazdy */
+  private blast(x: number, y: number, z: number, radius: number, power: number) {
+    const now = Date.now();
+    const out = (px: number, py: number, pz: number) => {
+      const dx = px - x, dy = py - y, dz = pz - z, d = Math.hypot(dx, dy, dz) || 1;
+      return { d, f: Math.max(0, 1 - d / radius), nx: dx / d, ny: dy / d, nz: dz / d };
+    };
+    const near = (q: Part) => out(q.x, q.y, q.z).d < radius + Math.hypot(q.sx, q.sy, q.sz) / 2;
+    // burzenie: cały model (grupa), jeśli którakolwiek jego część jest w zasięgu
+    const groups = new Set<string>();
+    for (const q of this.partsById.values()) if (q.destructible && !q.debris && near(q)) groups.add(q.group ?? q.id);
+    if (groups.size) {
+      const victims = [...this.partsById.values()].filter((q) => q.destructible && !q.debris && groups.has(q.group ?? q.id)).slice(0, 300);
+      const rec = { originals: victims.map((q) => ({ ...q })), debris: new Map<string, number>(), restoreAt: now + 25_000 };
+      let k = 0;
+      for (const q of victims) {
+        this.dropRuntimePart(q.id);
+        if (k++ >= 150) continue;
+        const o = out(q.x, q.y, q.z);
+        const s = power * 0.45 * Math.max(0.25, o.f);
+        this.throwPiece(rec, { ...q, id: `${q.id}~s${++this.debrisSeq}`.slice(-40), dynamic: true, debris: true, bounce: 0.3, collide: true, group: undefined, destructible: undefined }, [o.nx * s + (Math.random() - 0.5) * 10, 8 + Math.random() * 14 + o.f * 16, o.nz * s + (Math.random() - 0.5) * 10], 25_000);
+      }
+      this.smashed.push(rec);
+    }
+    // ruchome klocki
+    for (const q of this.partsById.values()) {
+      if (!q.dynamic || q.debris || !this.rigid.bodies.has(q.id)) continue;
+      const o = out(q.x, q.y, q.z);
+      if (o.d > radius) continue;
+      const s = power * 0.6 * o.f;
+      this.rigid.push(q.id, o.nx * s, o.ny * s + s * 0.4, o.nz * s);
+    }
+    // gracze
+    for (const p of this.players.values()) {
+      if (p.dead || p.seat) continue;
+      const o = out(p.x, p.y + 2.5, p.z);
+      if (o.d > radius) continue;
+      const v: [number, number, number] = [o.nx * power * o.f * 0.9, 14 + power * o.f * 0.4, o.nz * power * o.f * 0.9];
+      this.moveGrace(p, 3000);
+      this.ragKicks.set(p.sid, { v, skip: new Set(), until: now + 2000 });
+      this.t.send(p.sid, "eject", { v });
+      this.damage(p, Math.round(power * o.f * 0.8), null);
+    }
+    // pojazdy rozbijalne
+    for (const q of this.partsById.values()) {
+      if (q.kind !== "seat" || !q.breakable || this.seated.has(q.id)) continue;
+      const o = out(q.x, q.y, q.z);
+      if (o.d < radius) this.hurt(q, 20 + power * o.f, o.nx, o.nz);
+    }
+    this.t.broadcast("fx", { kind: "fire", x, y, z, n: 40 });
+    this.t.broadcast("fx", { kind: "smoke", x, y, z, n: 30 });
+    this.t.broadcast("fx", { kind: "sparks", x, y, z, n: 30 });
+    return true;
   }
 
   /** zderzenia pojazdów: dwa rozbijalne auta (jadące albo jedno stojące) psują się oba */
@@ -1803,6 +1881,7 @@ export class GameSim {
           this.partsById.set(part.id, part);
           this.collisions.set(part);
           if (part.dynamic) this.rigid.add(part);
+          this.linkPart(part);
           this.t.broadcast("partAdd", part);
         },
         remove: (part) => {
@@ -1852,11 +1931,11 @@ export class GameSim {
         this.t.broadcast("wear", { sid: p.sid, avatar: p.avatar });
         return true;
       },
-      // zdejmij rzecz z miejsca: takeOff(player, "hair" | "hat" | "face" | "shirt" | "pants" | "back" | "neck")
+      // zdejmij rzecz z miejsca: takeOff(player, "hair" | "hat" | "face" | "shirt" | "pants" | "back" | "neck" | "acc")
       takeOff: (sid, slot) => {
         const p = this.players.get(String(sid ?? ""));
         const k = String(slot ?? "");
-        if (!p || !["hair", "hat", "face", "shirt", "pants", "back", "neck"].includes(k)) return;
+        if (!p || !["hair", "hat", "face", "shirt", "pants", "back", "neck", "acc"].includes(k)) return;
         p.avatar = { ...p.avatar, [k]: k === "face" ? "smile" : "none" };
         this.t.broadcast("wear", { sid: p.sid, avatar: p.avatar });
       },
@@ -2097,6 +2176,7 @@ export class GameSim {
       },
       __unjoint: (key: LuaValue) => this.rigid.unjoint(String(key)),
       __motor: (key: LuaValue, speed: LuaValue) => this.rigid.motor(String(key), n(speed)),
+      explode: (x: LuaValue, y: LuaValue, z: LuaValue, radius: LuaValue, power: LuaValue) => this.blast(n(x), n(y), n(z), Math.min(40, Math.max(1, n(radius) || 8)), Math.min(150, Math.max(5, typeof power === "number" ? power : 60))),
       __physics: (id: LuaValue, what: LuaValue, x: LuaValue, y: LuaValue, z: LuaValue) => {
         const part = String(id);
         if (what === "velocity") this.rigid.setVelocity(part, n(x), n(y), n(z));

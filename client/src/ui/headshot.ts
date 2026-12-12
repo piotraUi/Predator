@@ -311,7 +311,7 @@ function drawHair(ctx: CanvasRenderingContext2D, a: Avatar, front: boolean) {
 const portraits = new Map<string, string>();
 /** Okrągły portret profilu w stylu Robloxa: zbliżenie na głowę 3D na kolorowym tle (gdy WebGL nie działa: płaski rysunek) */
 export function portrait(a: Avatar): string {
-  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.hair, a.hairColor].join("|");
+  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.acc, a.hair, a.hairColor].join("|");
   const hit = portraits.get(key);
   if (hit) return hit;
   const url = portrait3d(a) ?? headshot(a);
@@ -321,7 +321,7 @@ export function portrait(a: Avatar): string {
 
 /** Obrazek (data URL) z głową i ramionami postaci */
 export function headshot(a: Avatar): string {
-  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.hair, a.hairColor].join("|");
+  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.acc, a.hair, a.hairColor].join("|");
   const hit = cache.get(key);
   if (hit) return hit;
   // najpierw prawdziwy render 3D; płaski rysunek tylko, gdy WebGL2 nie działa

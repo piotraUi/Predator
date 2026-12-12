@@ -30,7 +30,7 @@ def stitches(color, top, y0=0.34, count=6, r=0.009, h=HW, phase=0.0):
         tube(pts, r, color, seg=5, n=20, ao=False)
 
 
-def visor(color, y=0.36, length=0.62, width=0.66, droop=0.14, thick=0.062, under=None, z0=-0.66):
+def visor(color, y=0.36, length=0.62, width=0.66, droop=0.14, thick=0.062, under=None, z0=-0.66, curve=0.1):
     """daszek: wygięty półokrąg przed czapką"""
     rows = 9
     cols = 21
@@ -43,7 +43,7 @@ def visor(color, y=0.36, length=0.62, width=0.66, droop=0.14, thick=0.062, under
             x = u * width * (1 - 0.1 * t)
             reach = length * math.sqrt(max(0.02, 1 - 0.8 * u * u))
             z = z0 - reach * t + 0.06 * u * u
-            yy = y - droop * (t ** 1.5) - 0.1 * u * u * (0.4 + t)
+            yy = y - droop * (t ** 1.5) - curve * u * u * (0.4 + t)
             th = thick * (0.5 if i == rows - 1 or j in (0, cols - 1) else 1.0)
             top.append(V((x, yy + th / 2, z)))
             bot.append(V((x, yy - th / 2, z)))
@@ -926,6 +926,152 @@ def _():
         torus(c, 0.128, 0.026, "#222222", tilt=(0, 0, -s * 0.5), seg=28, tseg=8)
 
 
+# ---------------- czapki i opaski nastolatków: streetwear, skater, grunge, emo, sport ----------------
+
+def turn(start, yaw):
+    """obraca części od indeksu start wokół osi pionowej (np. czapka tyłem)"""
+    for pt in CUR[start:]:
+        pt["v"] = [rot(p, (0, yaw, 0)) for p in pt["v"]]
+
+
+@item("hat:cap-back")
+def _():
+    n0 = len(CUR)
+    cap_like("#1b1b1b", "#111111")
+    # z tyłu czapki wycięcie z paskiem do regulacji - po obróceniu jest nad czołem
+    rbox((0, 0.4, HW + 0.012), (0.34, 0.15, 0.03), "#2b2b2b", e=0.35)
+    rbox((0, 0.36, HW + 0.03), (0.4, 0.05, 0.03), "#3a3a3a", e=0.3)
+    for x in (-0.12, -0.04, 0.04, 0.12):
+        ball((x, 0.36, HW + 0.048), (0.026, 0.026, 0.012), "#e8e8e8")
+    badge((HW + 0.004, 0.52, 0.05), 0.11, "#ffffff", 0.04, tilt=(0, math.pi / 2, 0))
+    turn(n0, math.pi)
+
+
+@item("hat:snapback")
+def _():
+    top = 0.92
+    crown("#111111", top)
+    stitches("#2b2b2b", top, phase=TAU / 12)
+    band("#111111", 0.3, 0.345, HW + 0.006)
+    visor("#39d353", y=0.37, droop=0.02, curve=0.015, length=0.6)
+    button("#39d353", top + 0.005)
+    # błyskawica z przodu i naklejka na daszku
+    extrude([(0.04, 0.17), (-0.09, -0.01), (-0.01, -0.01), (-0.05, -0.17), (0.09, 0.03), (0.01, 0.03)], 0.03, "#39d353", center=(0, 0.6, -HW - 0.022), bevel=0.25)
+    ball((0.24, 0.41, -1.0), (0.17, 0.012, 0.17), "#d9dee4", ao=False)
+
+
+def slouch_beanie(main, cuff, stripe=None, pom=None):
+    def knit(p, a):
+        k = 1 + 0.014 * math.sin(a * 36)
+        q = V((p.x * k, p.y, p.z * k))
+        t = smooth((q.y - 0.72) / 0.5)
+        # luźny czubek opada do tyłu
+        return V((q.x * (1 - 0.1 * t), q.y - 0.14 * t * t, q.z + 0.42 * t))
+
+    revolve([(0.66, 0.5, 7), (HW + 0.0, 0.5, 7), (HW * 1.0, 0.72, 5.5), (HW * 0.94, 0.94, 4.5), (HW * 0.78, 1.12, 3.5), (HW * 0.5, 1.24, 2.6), (0.02, 1.27, 2), (0.01, 1.1, 2), (0.45, 0.85, 4)], main, seg=144, warp=knit, closed=True)
+    revolve([(0.68, 0.3, 7), (HW + 0.025, 0.31, 7), (HW + 0.045, 0.43, 7), (HW + 0.025, 0.54, 7), (0.68, 0.55, 7), (0.66, 0.42, 7)], cuff, seg=144, warp=knit)
+    if stripe:
+        recolor(lambda c: int((c.y - 0.55) / 0.11) % 2 == 0 and c.y > 0.56, stripe, src=main)
+    if pom:
+        sculpted(V((0, 1.2, 0.5)), V((0.36, 0.36, 0.36)), pom, bump=0.05, freq=14, face_y=-9, seg=32, rings=22, shade0=0.85)
+
+
+@item("hat:beanie-slouch")
+def _():
+    slouch_beanie("#3d3d3d", "#333333")
+    rbox((-0.45, 0.42, -HW - 0.035), (0.2, 0.12, 0.03), "#d9d9d9", e=0.3, tilt=(0, 0.6, 0))
+
+
+@item("hat:beanie-stripe")
+def _():
+    slouch_beanie("#1b1b1b", "#161616", stripe="#ff4fa3", pom="#ff4fa3")
+
+
+@item("hat:bucket-black")
+def _():
+    revolve([(0.68, 0.38, 7), (HW + 0.008, 0.39, 7), (HW - 0.005, 0.62, 6), (HW - 0.05, 0.8, 4.5), (0.5, 0.88, 3.5), (0.02, 0.9, 2), (0.01, 0.82, 2), (0.55, 0.7, 4)], "#1b1b1b", seg=64)
+    revolve([(0.7, 0.46, 7), (HW + 0.02, 0.45, 6.5), (0.9, 0.34, 3.5), (1.04, 0.22, 2.3), (1.03, 0.18, 2.3), (0.9, 0.27, 3.5), (0.69, 0.34, 7)], "#232323", seg=64)
+    for r, y in ((0.8, 0.415), (0.88, 0.37), (0.96, 0.31)):
+        revolve([(r, y + 0.01, 3), (r + 0.012, y + 0.01, 3), (r + 0.012, y - 0.003, 3), (r, y - 0.003, 3)], "#e8e8e8", seg=64, ao=False)
+    for y in (0.52, 0.66):
+        revolve([(HW + 0.004, y - 0.006, 6), (HW + 0.012, y, 6), (HW + 0.004, y + 0.006, 6)], "#e8e8e8", seg=64, ao=False)
+    rbox((0, 0.6, -HW - 0.01), (0.26, 0.12, 0.03), "#ffffff", e=0.3)
+
+
+def terry_band(color, y0, y1, h=0.676, stripes=()):
+    def knit(p, a):
+        k = 1 + 0.01 * math.sin(a * 60) + 0.006 * math.sin(p.y * 90)
+        return V((p.x * k, p.y, p.z * k))
+
+    m = (y0 + y1) / 2
+    revolve([(h - 0.035, y0, 6), (h, y0 + 0.012, 6), (h + 0.012, m, 6), (h, y1 - 0.012, 6), (h - 0.035, y1, 6), (h - 0.06, m, 6)], color, seg=96, warp=knit)
+    for c, yy in stripes:
+        revolve([(h + 0.008, yy - 0.014, 6), (h + 0.016, yy, 6), (h + 0.008, yy + 0.014, 6), (h - 0.01, yy, 6)], c, seg=96, ao=False)
+
+
+@item("hat:sweatband")
+def _():
+    terry_band("#ffffff", 0.27, 0.5, stripes=(("#e63946", 0.34), ("#1d4ed8", 0.43)))
+
+
+@item("hat:tennis-visor")
+def _():
+    terry_band("#ffffff", 0.3, 0.46, h=0.69)
+    visor("#ffffff", y=0.37, length=0.56, z0=-0.68)
+    rbox((0, 0.39, -HW - 0.02), (0.22, 0.08, 0.03), "#2d9d4a", e=0.3)
+
+
+@item("hat:bow-band")
+def _():
+    headband("#1b1b1b")
+    c = V((0.34, 0.72, -0.08))
+    for s in (-1, 1):
+        pts = [(0.0, 0.05), (0.12, 0.13), (0.26, 0.18), (0.31, 0.08), (0.29, 0.0), (0.31, -0.09), (0.25, -0.17), (0.12, -0.12), (0.0, -0.05)]
+        pts = [(s * x, y) for x, y in pts]
+        if s < 0:
+            pts = pts[::-1]
+        extrude(spline2d(pts, 4), 0.1, "#ff8fc7", center=c, tilt=(0.25, 0.1, -0.35), bevel=0.3, bulge=0.035)
+    rbox(c + V((0, 0, -0.02)), (0.13, 0.15, 0.13), "#e75a9f", e=0.6, tilt=(0.25, 0.1, -0.35))
+
+
+@item("hat:hairclips")
+def _():
+    for (az, el), col, deco in (((-30, 44), "#ff70a6", "heart"), ((-48, 50), "#ffd60a", "star"), ((-38, 60), "#b388ff", None), ((-56, 38), "#70d6ff", None)):
+        b = P(az, el, 0.12)
+        n = head_normal(b)
+        yaw = math.atan2(n.x, n.z)
+        pitch = -math.asin(clamp(n.y, -1, 1))
+        rbox(b, (0.3, 0.065, 0.045), col, e=0.35, tilt=(pitch, yaw, 0.5))
+        if deco == "star":
+            extrude(star(5, 0.04, 0.09), 0.035, col, center=b + n * 0.03, tilt=(pitch, yaw, 0))
+        elif deco == "heart":
+            pts = [(math.sin(t) ** 3 * 0.085, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 0.085) for t in (TAU * i / 24 for i in range(24))]
+            extrude(pts, 0.035, col, center=b + n * 0.03, tilt=(pitch, yaw, 0))
+
+
+@item("hat:goggles")
+def _():
+    revolve([(0.665, 0.42, 6), (0.678, 0.43, 6), (0.68, 0.5, 6), (0.678, 0.57, 6), (0.665, 0.58, 6), (0.65, 0.5, 6)], "#2b2b2b", seg=72)
+    tilt = (-0.3, 0, 0)
+    c = V((0, 0.47, -0.7))
+    rbox(c, (0.92, 0.32, 0.18), "#3a86ff", e=0.4, ev=0.4, tilt=tilt)
+    rbox(c + rot(V((0, 0, -0.07)), tilt), (0.8, 0.24, 0.06), "#7ec8ff", e=0.45, ev=0.45, tilt=tilt)
+    ball(c + rot(V((-0.2, 0.04, -0.11)), tilt), (0.22, 0.05, 0.02), "#ffffff", alpha=0.7, em=True, tilt=tilt, ao=False)
+    rbox(c + rot(V((0, -0.13, -0.02)), tilt), (0.14, 0.08, 0.14), "#2b2b2b", e=0.4, tilt=tilt)
+
+
+@item("hat:cat-headphones")
+def _():
+    headphones_band(0.73, 0.76, "#ff8fc7")
+    tube([(-0.35, 0.755, 0), (0, 0.8, 0), (0.35, 0.755, 0)], 0.07, "#ffd1e8", seg=12, n=20, flat=0.6)
+    for s in (-1, 1):
+        torus((s * 0.67, -0.12, 0), 0.24, 0.09, "#ffd1e8", tilt=(0, 0, math.pi / 2), seg=32, tseg=12)
+        ball((s * 0.79, -0.12, 0), (0.26, 0.64, 0.58), "#ff8fc7", e=0.85, ev=0.7, seg=28, rings=18)
+        ball((s * 0.92, -0.12, 0), (0.06, 0.36, 0.32), "#ff4fa3", ev=0.6, seg=24, em=True)
+        ear([(-0.2, 0), (-0.12, 0.2), (0.02 * s, 0.38), (0.14, 0.19), (0.2, 0), (0, -0.03)], 0.1, "#ff8fc7", (s * 0.42, 0.78, 0.0), (0, 0, -s * 0.3),
+            [(-0.11, 0.05), (-0.06, 0.17), (0.01 * s, 0.28), (0.07, 0.16), (0.11, 0.05), (0, 0.04)], "#ff4fa3")
+
+
 # ---------------- plecy (środek tułowia, plecy to z = +0.5) ----------------
 
 def strap(color, xs=0.55, top=1.04, bottom=-0.5, front=True):
@@ -1408,6 +1554,137 @@ def _():
     ball((0, 0.1, 0.57), (0.2, 0.34, 0.14), "#ffffff", em=True)
 
 
+# ---------------- plecy: deskorolka, plecaki, pokrowiec, piłka, kokarda ----------------
+
+def place(start, fn):
+    """przenosi części od indeksu start (budowane w układzie lokalnym) funkcją punktu"""
+    for pt in CUR[start:]:
+        pt["v"] = [fn(V(p)) for p in pt["v"]]
+
+
+@item("back:skateboard")
+def _():
+    n0 = len(CUR)
+    # układ lokalny: deska wzdłuż y, +z to spód deski (na zewnątrz), grip od strony pleców
+    outline = spline2d([(0, 1.3), (0.26, 1.24), (0.36, 1.0), (0.37, 0.0), (0.36, -1.0), (0.26, -1.24), (0, -1.3), (-0.26, -1.24), (-0.36, -1.0), (-0.37, 0.0), (-0.36, 1.0), (-0.26, 1.24)], 6)
+    extrude(outline, 0.07, "#e9c46a", bevel=0.15)
+    extrude([(x * 0.96, y * 0.97) for x, y in outline], 0.02, "#1b1b1b", center=(0, 0, -0.04), bevel=0.2)
+    extrude([(x * 0.95, y * 0.96) for x, y in outline], 0.02, "#ff6b00", center=(0, 0, 0.04), bevel=0.2)
+    extrude([(0.06, 0.55), (-0.16, 0.02), (-0.02, 0.02), (-0.1, -0.55), (0.18, 0.08), (0.03, 0.08)], 0.02, "#ffd60a", center=(0, 0, 0.055), bevel=0.2)
+    for y in (-0.9, 0.9):
+        extrude([(math.cos(TAU * i / 20) * 0.25, y + math.sin(TAU * i / 20) * 0.04) for i in range(20)], 0.012, "#ffffff", center=(0, 0, 0.052), bevel=0.3)
+    for y in (-0.78, 0.78):
+        rbox((0, y, 0.08), (0.3, 0.2, 0.05), "#9aa3ad", e=0.3)
+        rbox((0, y, 0.14), (0.16, 0.1, 0.1), "#b0b7bf", e=0.4)
+        tube([(-0.36, y, 0.19), (0.36, y, 0.19)], 0.03, "#b0b7bf", seg=10, n=4)
+        for x in (-0.42, 0.42):
+            solid([(0.02, -0.05, 2), (0.09, -0.05, 2), (0.11, -0.03, 2), (0.11, 0.03, 2), (0.09, 0.05, 2), (0.02, 0.05, 2)], "#f5f5f5", seg=24, center=(x, y, 0.19), tilt=(0, 0, math.pi / 2))
+    # ułożenie na plecach: lekko po skosie, grip przy plecach
+    a = 0.22
+    place(n0, lambda p: rot(V((p.x, p.y, p.z)), (0, 0, a)) + V((0.05, -0.1, 0.6)))
+    for y in (0.45, -0.55):
+        rbox((0, y, 0.6), (1.06, 0.1, 0.12), "#1b1b1b", e=0.3)
+    strap("#1b1b1b")
+
+
+@item("back:backpack-mini")
+def _():
+    main, dark = "#c8b6ff", "#a996e8"
+    rbox((0, -0.16, 0.76), (1.04, 1.06, 0.5), main, e=0.5, ev=0.5, seg=32, rings=22)
+    rbox((0, 0.3, 0.8), (1.08, 0.36, 0.52), dark, e=0.5, ev=0.6, seg=32)
+    rbox((0, -0.36, 1.03), (0.78, 0.48, 0.16), dark, e=0.45, ev=0.5, seg=32)
+    tube([(-0.34, -0.16, 1.11), (0, -0.15, 1.13), (0.34, -0.16, 1.11)], 0.014, "#6f5cc4", seg=6)
+    torus((0, 0.52, 0.78), 0.14, 0.035, "#6f5cc4", tilt=(math.pi / 2, 0, 0))
+    # przypinki
+    for (x, y), col, deco in (((-0.22, -0.36), "#ff70a6", "heart"), ((0.06, -0.42), "#ffd60a", "star"), ((0.26, -0.3), "#70d6ff", None)):
+        badge((x, y, 1.12), 0.075, col, 0.03)
+        if deco == "star":
+            extrude(star(5, 0.025, 0.055), 0.02, "#ffffff", center=(x, y, 1.14))
+        elif deco == "heart":
+            extrude([(math.sin(t) ** 3 * 0.05, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 0.05) for t in (TAU * i / 20 for i in range(20))], 0.02, "#ffffff", center=(x, y, 1.14))
+    # breloczek z gwiazdką
+    torus((0.5, 0.06, 0.96), 0.045, 0.012, "#d9dee4", tilt=(0, 0, math.pi / 2))
+    tube([(0.5, 0.02, 0.96), (0.52, -0.12, 0.97)], 0.008, "#d9dee4", seg=5, n=4)
+    extrude(star(5, 0.04, 0.09), 0.04, "#ffd60a", center=(0.52, -0.2, 0.97), tilt=(0, math.pi / 2, 0))
+    strap("#9d8bd9", xs=0.5)
+
+
+@item("back:backpack-studs")
+def _():
+    rbox((0, -0.12, 0.84), (1.3, 1.46, 0.6), "#1b1b1b", e=0.45, ev=0.45, seg=32, rings=22)
+    rbox((0, 0.4, 0.88), (1.34, 0.52, 0.64), "#232323", e=0.45, ev=0.55, seg=32)
+    rbox((0, -0.46, 1.15), (0.96, 0.6, 0.2), "#2b2b2b", e=0.4, ev=0.45, seg=32)
+    tube([(-0.42, -0.24, 1.25), (0, -0.23, 1.28), (0.42, -0.24, 1.25)], 0.016, "#c0c6cc", seg=6)
+    # ćwieki na klapie i kieszeni
+    for i in range(9):
+        x = -0.56 + i * 0.14
+        cone((x, 0.2, 1.19), (x, 0.2, 1.29), 0.035, "#d9dee4", seg=8, ao=False)
+    for i in range(6):
+        x = -0.38 + i * 0.152
+        cone((x, -0.72, 1.25), (x, -0.72, 1.33), 0.03, "#d9dee4", seg=8, ao=False)
+    # naszywki
+    rbox((-0.24, -0.46, 1.26), (0.26, 0.2, 0.03), "#c1121f", e=0.3)
+    extrude(star(5, 0.035, 0.08), 0.02, "#1b1b1b", center=(-0.24, -0.46, 1.28))
+    rbox((0.24, -0.47, 1.26), (0.24, 0.16, 0.03), "#7b2cbf", e=0.3, tilt=(0, 0, 0.2))
+    for s in (-1, 1):
+        rbox((s * 0.72, -0.42, 0.82), (0.2, 0.62, 0.4), "#2b2b2b", e=0.6, ev=0.5)
+    torus((0, 0.68, 0.84), 0.2, 0.045, "#111111", tilt=(math.pi / 2, 0, 0))
+    strap("#111111")
+
+
+@item("back:guitar-case")
+def _():
+    a = 0.55
+    f = diag((0.1, -0.3, 0.74), a)
+    body = spline2d([(0, -0.8), (0.55, -0.66), (0.62, -0.26), (0.38, 0.04), (0.48, 0.36), (0.33, 0.6), (0, 0.54), (-0.33, 0.6), (-0.48, 0.36), (-0.38, 0.04), (-0.62, -0.26), (-0.55, -0.66)], 5)
+    extrude(body, 0.34, "#1b1b1b", center=f(0, 0), tilt=(0, 0, a), bevel=0.4, bulge=0.03)
+    rbox(f(0, 1.15, 0.0), (0.34, 1.3, 0.24), "#1b1b1b", e=0.35, tilt=(0, 0, a))
+    rbox(f(0, 1.9, 0.0), (0.42, 0.36, 0.24), "#1b1b1b", e=0.4, tilt=(0, 0, a))
+    tube([f(0.3, 0.52, 0.0), f(0.18, 0.5, 0.0), f(0.18, 1.8, 0.0), f(0.0, 2.1, 0.0)], 0.014, "#c0c6cc", seg=5, n=30, ao=False)
+    tube([f(-0.32, 0.1, 0.19), f(-0.26, 0.24, 0.24), f(-0.12, 0.26, 0.24), f(-0.08, 0.12, 0.19)], 0.03, "#2b2b2b", seg=8, n=16)
+    # naklejki na pokrowcu
+    badge(f(0.22, -0.32, 0.18), 0.12, "#ff4fa3", 0.02)
+    extrude(star(5, 0.05, 0.12), 0.02, "#ffd60a", center=f(-0.24, -0.4, 0.18), tilt=(0, 0, a))
+    rbox(f(0.02, 0.08, 0.175), (0.26, 0.12, 0.015), "#3a86ff", e=0.3, tilt=(0, 0, a + 0.3))
+    badge(f(0, 1.3, 0.125), 0.07, "#52b788", 0.02)
+    strap("#111111", xs=0.55)
+
+
+@item("back:ballnet")
+def _():
+    c = V((0, -0.5, 1.0))
+    R = 0.44
+    ball(c, R * 2, "#ff7b00", seg=32, rings=20)
+    for tilt in ((0, 0, 0), (math.pi / 2, 0, 0), (0, 0, math.pi / 2)):
+        torus(c, R + 0.002, 0.012, "#3a1d0b", tilt=tilt, seg=48, tseg=6, ao=False)
+    # siatka: południki i dwa równoleżniki
+    for k in range(8):
+        a = TAU * k / 8
+        pts = [c + V((math.cos(a) * math.sin(t) * (R + 0.03), math.cos(t) * (R + 0.03), math.sin(a) * math.sin(t) * (R + 0.03))) for t in (0.15 + i * 0.4 for i in range(8))]
+        tube(pts, 0.011, "#f5f5f5", seg=5, n=24, ao=False)
+    for yy in (-0.1, 0.25):
+        rr = math.sqrt(max(0.01, (R + 0.03) ** 2 - (yy * R) ** 2))
+        torus(c + V((0, yy * R, 0)), rr, 0.011, "#f5f5f5", seg=40, tseg=5, ao=False)
+    torus(c + V((0, R + 0.02, 0)), 0.08, 0.02, "#e63946", seg=20, tseg=6)
+    for s in (-1, 1):
+        tube([c + V((s * 0.04, R + 0.04, 0)), V((s * 0.32, 0.5, 0.62)), V((s * 0.5, 1.03, 0.3)), V((s * 0.5, 1.03, -0.36)), V((s * 0.46, 0.5, -0.56)), V((s * 0.42, 0.2, -0.56))], 0.02, "#e63946", seg=6, n=40)
+
+
+@item("back:bigbow")
+def _():
+    main, dark = "#ff8fc7", "#e75a9f"
+    c = V((0, 0.2, 0.62))
+    for s in (-1, 1):
+        pts = [(0.0, 0.1), (0.3, 0.3), (0.72, 0.44), (0.86, 0.22), (0.82, 0.0), (0.86, -0.24), (0.7, -0.42), (0.3, -0.26), (0.0, -0.1)]
+        pts = [(s * x, y) for x, y in pts]
+        if s < 0:
+            pts = pts[::-1]
+        extrude(spline2d(pts, 4), 0.2, main, center=c, bevel=0.35, bulge=0.06)
+        extrude(spline2d([(s * x * 0.6, y * 0.55) for x, y in (pts if s > 0 else pts[::-1])], 4), 0.06, dark, center=c + V((s * 0.18, 0, 0.11)), bevel=0.3)
+        flat_strip([c + V((s * 0.06, -0.1, 0.08)), c + V((s * 0.24, -0.6, 0.1)), c + V((s * 0.4, -1.2, 0.08))], lambda t: 0.26 + 0.06 * t, 0.05, main, n=20, side=(1, 0, 0))
+    rbox(c + V((0, 0, 0.06)), (0.3, 0.32, 0.26), dark, e=0.55)
+
+
 # ---------------- szyja (środek tułowia; wierzch tułowia y = 1, przód z = -0.5) ----------------
 
 def flat_strip(pts, w, th, color, n=24, side=None, point=False, **kw):
@@ -1652,3 +1929,224 @@ def _():
         ball(c, (0.5, 0.56, 0.26), "#1f1f1f", e=0.9, ev=0.7, seg=28, rings=18, tilt=(0, 0, s * 0.3))
         ball(c + V((0, 0, -0.14)), (0.34, 0.38, 0.09), "#d62828", ev=0.5, tilt=(0, 0, s * 0.3))
         ball(c + V((0, 0, -0.18)), (0.14, 0.16, 0.05), "#c9d1d9", ev=0.5, tilt=(0, 0, s * 0.3))
+
+
+# ---------------- szyja: łańcuchy, chokery, gwizdek, szalik w paski ----------------
+
+@item("neck:chain-silver")
+def _():
+    chain(collar_loop(0.42, 0.56, 1.05, -0.58, 0.55), 0.1, "#d9dee4")
+
+
+def choker_band(color):
+    revolve([(0.615, 1.03, 10), (0.638, 1.04, 10), (0.642, 1.09, 10), (0.638, 1.14, 10), (0.615, 1.15, 10), (0.6, 1.09, 10)], color, seg=96)
+
+
+@item("neck:choker")
+def _():
+    choker_band("#1b1b1b")
+    torus((0, 1.02, -0.66), 0.045, 0.013, "#d9dee4", tilt=(math.pi / 2, 0, 0), seg=20, tseg=6)
+    pts = [(math.sin(t) ** 3 * 0.07, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * 0.07) for t in (TAU * i / 24 for i in range(24))]
+    extrude(pts, 0.03, "#d9dee4", center=(0, 0.92, -0.66), bevel=0.3)
+
+
+@item("neck:choker-studs")
+def _():
+    choker_band("#1b1b1b")
+    for i in range(18):
+        a = TAU * i / 18
+        x, z = squircle(a, 0.64, 10)
+        n = V((x, 0, z)).normalized()
+        b = V((x, 1.09, z))
+        cone(b, b + n * 0.08, 0.03, "#d9dee4", seg=8, ao=False)
+
+
+@item("neck:star-necklace")
+def _():
+    chain(collar_loop(0.42, 0.55, 1.05, -0.57, 0.54), 0.035, "#d9dee4")
+    torus((0, 0.36, -0.58), 0.035, 0.012, "#d9dee4", tilt=(math.pi / 2, 0, 0), seg=20, tseg=6)
+    extrude(star(5, 0.05, 0.12), 0.04, "#d9dee4", center=(0, 0.24, -0.6), bevel=0.35, bulge=0.01, sharp=30)
+
+
+@item("neck:lock-chain")
+def _():
+    chain(collar_loop(0.4, 0.56, 1.05, -0.57, 0.54), 0.05, "#c0c6cc")
+    torus((0, 0.28, -0.6), 0.07, 0.022, "#c0c6cc", tilt=(math.pi / 2, 0, 0), seg=24, tseg=8)
+    rbox((0, 0.14, -0.6), (0.22, 0.2, 0.08), "#9aa3ad", e=0.35)
+    ball((0, 0.16, -0.643), 0.035, "#3a3a3a")
+    rbox((0, 0.12, -0.643), (0.016, 0.05, 0.01), "#3a3a3a", e=0.4)
+
+
+@item("neck:whistle")
+def _():
+    flat_strip(collar_loop(0.32, 0.55, 1.06, -0.56, 0.54), 0.07, 0.025, "#1d4ed8", n=90, side=(0, 1, 0))
+    torus((0, 0.27, -0.58), 0.04, 0.012, "#d9dee4", tilt=(math.pi / 2, 0, 0), seg=20, tseg=6)
+    solid([(0.02, -0.1, 2), (0.07, -0.1, 2), (0.08, -0.06, 2), (0.08, 0.06, 2), (0.07, 0.1, 2), (0.02, 0.1, 2)], "#d9dee4", seg=24, center=(0.0, 0.14, -0.6), tilt=(0, 0, math.pi / 2))
+    rbox((0.12, 0.17, -0.6), (0.16, 0.06, 0.07), "#c0c6cc", e=0.4)
+
+
+@item("neck:scarf-stripe")
+def _():
+    # szalik jak "scarf", ale z pasków: kolejne kawałki rurki na przemian czarne i różowe
+    cols = ("#1b1b1b", "#ff4fa3")
+
+    def striped_tube(pts, r, seg, count):
+        path = catmull(pts, count * 6 + 1)
+        for k in range(count):
+            tube(path[k * 6 : k * 6 + 7], r, cols[k % 2], seg=seg, n=8)
+
+    striped_tube(collar_loop(0.86, 0.66, 1.1, -0.6, 0.56), 0.16, 14, 18)
+    striped_tube([p + V((0, 0.14, 0)) if p.z < 0 else p + V((0, 0.1, 0)) for p in collar_loop(0.9, 0.6, 1.07, -0.55, 0.53)], 0.13, 12, 18)
+    s = 1
+    for dx, z, L, w in ((0.0, -0.74, -0.18, 0.34), (0.2, -0.64, 0.12, 0.3)):
+        p = [V((s * (0.3 + dx * 0.2), 0.86, -0.68)), V((s * (0.34 + dx), 0.55, z)), V((s * (0.36 + dx), 0.2, z + 0.06)), V((s * (0.4 + dx), L, z + 0.07))]
+        path = catmull(p, 25)
+        for k in range(4):
+            flat_strip(path[k * 6 : k * 6 + 7], w, 0.1, cols[k % 2], n=8, side=(1, 0, 0))
+        e = path[-1]
+        for j in range(6):
+            fx = e.x - w / 2 + 0.03 + j * (w - 0.06) / 5
+            tube([(fx, e.y + 0.02, e.z), (fx + (j - 2.5) * 0.008, e.y - 0.15, e.z)], 0.018, cols[1], seg=5, n=4)
+    ball((s * 0.3, 0.86, -0.7), (0.36, 0.3, 0.24), cols[0], e=0.85)
+
+
+# ---------------- dodatki przy twarzy (środek głowy; przód twarzy z = -0.6, oczy ok. y = 0.12, x = +-0.2) ----------------
+
+def temples(color, y=0.13, r=0.018, x0=0.33):
+    for s in (-1, 1):
+        tube([(s * x0, y, -0.665), (s * 0.63, y + 0.01, -0.56), (s * 0.635, y + 0.01, 0.0), (s * 0.625, y - 0.07, 0.12)], r, color, seg=6, n=20)
+
+
+def heart_pts(k, n=24):
+    return [(math.sin(t) ** 3 * k, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * k) for t in (TAU * i / n for i in range(n))]
+
+
+@item("acc:glasses-round")
+def _():
+    for s in (-1, 1):
+        torus((s * 0.2, 0.12, -0.665), 0.135, 0.02, "#c9a227", tilt=(math.pi / 2, 0, 0), seg=36, tseg=8)
+        ball((s * 0.2, 0.12, -0.665), (0.26, 0.26, 0.012), "#d6ecff", alpha=0.35, ao=False)
+    tube([(-0.07, 0.15, -0.67), (0, 0.18, -0.675), (0.07, 0.15, -0.67)], 0.015, "#c9a227", seg=6, n=10)
+    temples("#c9a227", r=0.016)
+
+
+@item("acc:glasses-thick")
+def _():
+    for s in (-1, 1):
+        torus((s * 0.2, 0.12, -0.67), 0.125, 0.034, "#1b1b1b", sx=1.25, sz=0.82, tilt=(math.pi / 2, 0, 0), seg=36, tseg=8)
+        ball((s * 0.2, 0.12, -0.67), (0.3, 0.2, 0.012), "#d6ecff", alpha=0.3, ao=False)
+    rbox((0, 0.15, -0.675), (0.12, 0.05, 0.04), "#1b1b1b", e=0.4)
+    temples("#1b1b1b", r=0.024, x0=0.36)
+
+
+@item("acc:sunglasses")
+def _():
+    lens = spline2d([(-0.15, 0.08), (0.15, 0.09), (0.16, -0.01), (0.1, -0.09), (-0.08, -0.09), (-0.15, -0.02)], 5)
+    for s in (-1, 1):
+        pts = [(s * x, y) for x, y in lens]
+        if s < 0:
+            pts = pts[::-1]
+        extrude([(x * 1.18, y * 1.25) for x, y in pts], 0.05, "#1b1b1b", center=(s * 0.21, 0.12, -0.665), bevel=0.3)
+        extrude(pts, 0.03, "#20242c", center=(s * 0.21, 0.12, -0.69), bevel=0.3)
+        ball((s * 0.21 - 0.05, 0.16, -0.707), (0.1, 0.025, 0.01), "#ffffff", alpha=0.55, em=True, tilt=(0, 0, 0.5), ao=False)
+    rbox((0, 0.18, -0.675), (0.14, 0.04, 0.04), "#1b1b1b", e=0.4)
+    temples("#1b1b1b", y=0.16, r=0.022, x0=0.38)
+
+
+@item("acc:shades-heart")
+def _():
+    for s in (-1, 1):
+        extrude(heart_pts(0.15), 0.05, "#ff4d8d", center=(s * 0.21, 0.13, -0.665), bevel=0.3)
+        extrude(heart_pts(0.115), 0.03, "#ff8fab", center=(s * 0.21, 0.135, -0.69), bevel=0.3, alpha=0.75)
+    rbox((0, 0.17, -0.675), (0.12, 0.035, 0.035), "#ff4d8d", e=0.4)
+    temples("#ff4d8d", y=0.15, r=0.02, x0=0.36)
+
+
+@item("acc:shades-pixel")
+def _():
+    q = 0.068
+    rows = ["111111111111", "011110011110", "011110011110", "001100001100"]
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch == "1":
+                x = (i - 5.5) * q
+                y = 0.2 - j * q
+                white = j == 1 and i in (1, 7)
+                rbox((x, y, -0.67), (q * 1.02, q * 1.02, 0.05), "#ffffff" if white else "#111111", e=0.12, ev=0.12, seg=8, rings=6, sharp=20)
+    temples("#111111", y=0.2, r=0.022, x0=0.4)
+
+
+@item("acc:glasses-sport")
+def _():
+    def around(az, r):
+        # punkt na zaokrąglonym kwadracie wokół głowy (głowa to sześcian): az 0 = przód
+        x, z = squircle(math.radians(az) - math.pi / 2, r, 7)
+        return x, z
+
+    rings = []
+    for k in range(29):
+        az = -70 + k * 140 / 28
+        ring = []
+        for (rr, yy) in ((0.69, 0.22), (0.69, 0.03), (0.66, 0.03), (0.66, 0.22)):
+            dip = 0.04 * math.cos(math.radians(az) * 2.4) if yy < 0.1 else 0.0
+            x, z = around(az, rr)
+            ring.append(V((x, yy - dip, z)))
+        rings.append(ring)
+    loft(rings, "#ff7b00", sharp=60)
+    tube([V((around(a, 0.7)[0], 0.235, around(a, 0.7)[1])) for a in range(-72, 73, 8)], 0.022, "#1b1b1b", seg=6, n=40)
+    ball((-0.22, 0.16, -0.71), (0.16, 0.03, 0.01), "#ffffff", alpha=0.55, em=True, tilt=(0, 0.3, 0.4), ao=False)
+    temples("#1b1b1b", y=0.18, r=0.02, x0=0.6)
+
+
+def ear_stud(s, color, r=0.05, y=-0.06):
+    ball((s * 0.612, y, 0.06), (0.04, r, r), color, seg=12, rings=8)
+
+
+@item("acc:hoops")
+def _():
+    for s in (-1, 1):
+        ear_stud(s, "#ffc300", 0.035, -0.08)
+        torus((s * 0.635, -0.2, 0.06), 0.12, 0.018, "#ffc300", tilt=(0, 0, math.pi / 2), seg=32, tseg=8)
+
+
+@item("acc:studs")
+def _():
+    for s in (-1, 1):
+        ear_stud(s, "#d9dee4", 0.1)
+        ear_stud(s, "#d9dee4", 0.065, 0.07)
+        ball((s * 0.627, -0.05, 0.05), (0.02, 0.035, 0.035), "#ffffff", em=True, ao=False)
+
+
+@item("acc:earrings-star")
+def _():
+    for s in (-1, 1):
+        ear_stud(s, "#ffd60a", 0.035)
+        tube([(s * 0.625, -0.08, 0.06), (s * 0.63, -0.2, 0.06)], 0.008, "#ffd60a", seg=5, n=4)
+        extrude(star(5, 0.04, 0.09), 0.03, "#ffd60a", center=(s * 0.635, -0.27, 0.06), tilt=(0, math.pi / 2, 0), sharp=30)
+
+
+@item("acc:earrings-chain")
+def _():
+    for s in (-1, 1):
+        ear_stud(s, "#c0c6cc", 0.045)
+        torus((s * 0.62, 0.1, 0.12), 0.05, 0.012, "#c0c6cc", tilt=(0, 0, math.pi / 2), seg=20, tseg=6)
+        chain([(s * 0.628, -0.08, 0.06), (s * 0.632, -0.18, 0.07), (s * 0.632, -0.28, 0.06)], 0.022, "#c0c6cc")
+        cone((s * 0.632, -0.3, 0.06), (s * 0.632, -0.4, 0.06), 0.03, "#c0c6cc", seg=8, ao=False)
+
+
+@item("acc:earbuds")
+def _():
+    for s in (-1, 1):
+        ball((s * 0.64, -0.02, 0.03), (0.12, 0.13, 0.12), "#f5f5f5", seg=16, rings=10)
+        tube([(s * 0.66, -0.06, 0.0), (s * 0.67, -0.16, -0.01), (s * 0.67, -0.26, -0.02)], 0.026, "#f5f5f5", seg=8, n=8)
+        ball((s * 0.67, -0.27, -0.02), 0.06, "#d9dee4", seg=10, rings=6)
+
+
+@item("acc:bandaid")
+def _():
+    t = (0, 0, 0.22)
+    rbox((0, -0.02, -0.612), (0.36, 0.1, 0.02), "#f2c79b", e=0.35, tilt=t)
+    rbox((0, -0.02, -0.622), (0.12, 0.085, 0.012), "#e3ad7f", e=0.35, tilt=t)
+    for dx in (-0.12, -0.08, 0.08, 0.12):
+        for dy in (-0.02, 0.02):
+            ball(rot(V((dx, dy, 0)), t) + V((0, -0.02, -0.623)), (0.012, 0.012, 0.006), "#d99a6c", ao=False)

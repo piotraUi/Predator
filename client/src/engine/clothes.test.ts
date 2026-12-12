@@ -99,3 +99,21 @@ test("ubrania: lamówka i rękawy w innym kolorze trafiają na tułów, rękawy 
     assert.ok(made[0].colors.has("#f5cd30") && made[0].colors.has("#ff0000"));
   });
 });
+
+test("ubrania: rozpięta kurtka pokazuje koszulkę pod spodem, zamek ma swój kolor, spódniczka i podarte dżinsy pokazują nogi", () => {
+  const jacket = fakeCtx();
+  drawShirtFront(jacket.ctx, { color: "#1e1e1e", accent: "#3a3a3a", pattern: "leather", under: "#abcdef", zip: "#fedcba", print: "skate" }, 0, 0, 128, 128);
+  assert.ok(jacket.colors.has("#abcdef") && jacket.colors.has("#fedcba"));
+  const bomber = fakeCtx();
+  drawShirtFront(bomber.ctx, { color: "#4b5320", accent: "#3a4119", pattern: "plain", zip: "#c0c6cc" }, 0, 0, 128, 128);
+  assert.ok(bomber.colors.has("#c0c6cc"));
+  withFakeDocument((made) => {
+    clothCanvas("leg", { color: "#b71c1c", accent: "#1b1b1b", pattern: "tartan", skirt: true, tights: "#123123" }, "#a4bd47");
+    clothCanvas("leg", { color: "#1b1b1b", accent: "#333333", pattern: "plain", skirt: true }, "#a4bd47");
+    clothCanvas("leg", { color: "#5b7fb3", accent: "#41618f", pattern: "ripped" }, "#a4bd47");
+    const [tights, bare, ripped] = made;
+    assert.ok(tights.colors.has("#123123") && !tights.colors.has("#a4bd47"));
+    assert.ok(bare.colors.has("#a4bd47"));
+    assert.ok(ripped.colors.has("#a4bd47"));
+  });
+});

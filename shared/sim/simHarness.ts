@@ -2,9 +2,10 @@
 import { DEFAULT_AVATAR } from "../catalog.ts";
 import type { WorldData } from "../types.ts";
 import { GameSim } from "./gameSim.ts";
+import type { GameStorage } from "./playerData.ts";
 
-/** symulacja z własnym zegarem (skrypty liczą czas z Date.now) */
-export function run(data: WorldData) {
+/** symulacja z własnym zegarem (skrypty liczą czas z Date.now); `storage` = zapis saveData między wejściami */
+export function run(data: WorldData, storage?: GameStorage) {
   const realNow = Date.now;
   let clock = realNow();
   Date.now = () => clock;
@@ -29,6 +30,7 @@ export function run(data: WorldData) {
       },
       badge: (sid, name) => badges.push(`${sid}:${name}`),
       kick: (sid) => kicked.push(sid),
+      storage,
     },
     { id: 1, name: "test", ownerName: "Twórca" },
   );

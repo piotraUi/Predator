@@ -10,7 +10,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { WorldData } from "../../shared/types.ts";
-import { demoArena, demoObby, emptyWorld, sanitizeWorld, welcomeBadge } from "../../shared/world.ts";
+import { emptyWorld, sanitizeWorld, welcomeBadge } from "../../shared/world.ts";
+import { demoArena } from "../../shared/demos/arena.ts";
+import { demoObby } from "../../shared/demos/obby.ts";
 import { upgradeAngles, upgradeLudzikCharacters, upgradeLudzikPart2, upgradeOwnMenu } from "../../shared/import/upgrades.ts";
 import { demoCity } from "../../shared/demos/city.ts";
 import { MINIGAMES } from "../../shared/demos/minigames.ts";
@@ -105,8 +107,8 @@ gameServer.define("lobby", WorldRoom);
 /** gra z pliku .pgame w folderze games/ (np. przeniesiona z GDevelopa) */
 const fromFile = (file: string) => () => parseGameFile(fs.readFileSync(path.join(config.gamesDir, file), "utf8")).data;
 const demos: [string, string, () => WorldData, string][] = [
-  ["Tor przeszkód", "Przykładowy tor przeszkód. Uważaj na lawę!", demoObby, "obby"],
-  ["Arena", "Walka na miecze i pistolety! Zbieraj bronie z złotych pól.", demoArena, "arena"],
+  ["Tor przeszkód", "Kolorowy tor nad lawą dla każdego: 6 etapów z punktami kontrolnymi, ruchome i znikające platformy, trampolina, 15 monet i sklep z ulepszeniami. Pobij rekord czasu! 🏃", demoObby, "obby"],
+  ["Arena", "Walka w koloseum! Rundy po 3 minuty, serie pokonań, karabin na środkowym wzgórzu i kładki przy murach. Kto wygra rundę? ⚔️", demoArena, "arena"],
   ["Predator City", "Miasto do spotkań: prace, kawiarnia, park, klub disco i domy. Zarabiaj, tańcz i poznawaj ludzi!", demoCity, "city"],
 ];
 if (fs.existsSync(path.join(config.gamesDir, "Ludzik 4.pgame")))
@@ -140,6 +142,13 @@ for (const [name, description, make, thumb] of [
   const d = make();
   fileHashes.set(name, crypto.createHash("sha1").update(JSON.stringify([d.parts, d.scripts, d.guis, d.terrain ?? null, d.sounds?.length])).digest("hex"));
   demos.push([name, description, make, thumb]);
+}
+// przebudowane podstawowe gry (Tor przeszkód, Arena): nowa wersja podmienia starą, póki gra jest na koncie Predator.
+// Skrót bez losowych id klocków, skryptów i narzędzi - zmienia się tylko, gdy zmieni się sama gra.
+for (const [name, make] of [["Tor przeszkód", demoObby], ["Arena", demoArena]] as const) {
+  const d = make();
+  const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.tools, d.badges], (k, v) => (k === "id" || k === "toolId" ? undefined : v));
+  fileHashes.set(name, crypto.createHash("sha1").update("v2:" + stable).digest("hex"));
 }
 // gry przeniesione z paczki GamesToadd (npm run port-games)
 for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"]]) {

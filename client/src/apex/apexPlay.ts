@@ -2,6 +2,7 @@
 // czatu, GUI i sterowania co silnik Babylon - zmienia się tylko warstwa rysowania. Gry, których Apex jeszcze nie
 // umie (narzędzia, siedzenia, światy z blokami), uruchamiają się w Babylonie (patrz apexUnsupported).
 import { registerWorldMeshes } from "./worldMeshes.ts";
+import { registerCustomTextures } from "../engine/partTextures.ts";
 import type { PartMesh } from "../../../shared/meshes.ts";
 import { toolHold } from "../game/toolHold.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
@@ -143,6 +144,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   registerWorldMeshes(rend, init.world.meshes);
   const parts = new Map<string, Part>(init.world.parts.map((p) => [p.id, p]));
   const rot = (p: Part) => rotationMatrix(p.rx ?? 0, p.ry, p.rz ?? 0);
+  // własne obrazy na klockach: po wczytaniu odświeżamy klocki, które ich używają
+  registerCustomTextures(init.world.textures, (id) => {
+    for (const p of parts.values()) if (p.texture === id) rend.updatePart(p, rot(p));
+  });
   const spinning = new Map<string, number>();
   const charsById = new Map(init.world.characters.map((c) => [c.id, c]));
   const npcs = new Map<string, ApexAvatar>();
@@ -1215,6 +1220,12 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       },
     }),
   );
+  r.onMessage("travel", (m: { worldId?: number }) => {
+    if (!m?.worldId || params.offline) return;
+    leaving = true;
+    r.leave();
+    go("play", { worldId: m.worldId, back: params.back });
+  });
   r.onMessage("room", (m: { name: string; code?: string }) => {
     inRoom = true;
     const title = topbar.querySelector(".hud-title");

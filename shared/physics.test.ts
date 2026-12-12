@@ -181,7 +181,8 @@ test("klin: od strony skosu da się wejść, od wysokiej strony to ściana", () 
 
 // ---------- test "na ślepo": boty biegają po prawdziwych mapach ----------
 import { demoCity } from "./demos/city.ts";
-import { demoArena, demoObby } from "./world.ts";
+import { demoArena } from "./demos/arena.ts";
+import { demoObby } from "./demos/obby.ts";
 import { MINIGAMES } from "./demos/minigames.ts";
 
 function fuzz(name: string, parts: ReturnType<typeof demoCity>["parts"], seed: number) {

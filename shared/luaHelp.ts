@@ -55,6 +55,7 @@ export const LUA_HELP: [string, string][] = [
   ['onPartClick(function(player, name) end)', "gracz kliknął klocek (albo nacisnął E) - klocek z włączonym kliknięciem"],
   ['StarterGui.Menu.Okno.Przycisk.Activated:Connect(function(player) end)', "zaawansowane GUI: elementy po nazwie (FindFirstChild, Visible, Text, Position = UDim2.new(...)); PlayerGui(player) zmienia tylko u jednego gracza"],
   ['teleportToPlace(player, "Arena")', "przenieś gracza do innego miejsca gry (Studio → Miejsca)"],
+  ['teleportToGame(player, 1234)', "przenosi gracza do innej gry (po jej numerze; gracz dostaje nowy serwer tej gry)"],
   ['openRooms(player, "Arena", 4)', "okno pokoi (multiplayer): lista, tworzenie i dołączanie; w pokoju gra się na tym poziomie / w tym miejscu"],
   ["getRoom()", "nazwa pokoju, w którym działa serwer (\"\" = zwykły serwer gry)"],
   ["exitGame(player)", "wyjście gracza z gry (do strony głównej)"],
@@ -116,8 +117,9 @@ export const LUA_HELP: [string, string][] = [
   ["setTime(0.25) / getTime() / isNight()", "pora dnia: 0 wschód, 0.25 południe, 0.5 zachód, 0.75 północ"],
   ['spawnMob("zombie", x, y, z)', "stwórz moba: zombie, creeper, pig, sheep, cow"],
   ["explode(x, y, z, 3)", "wybuch jak TNT (promień w blokach)"],
+  ["explode(x, y, z, 12, 80)", "wybuch w grze z klocków: burzy klocki z „Burzy się”, rzuca ruchome klocki i graczy, rani i psuje pojazdy (promień, siła)"],
   ['tryOn(player, "hardhat")', "przymierz rzecz z katalogu (id przedmiotu) - tylko w tej grze, bez zmiany konta; zwraca true/false"],
-  ['takeOff(player, "hat")', "zdejmij rzecz: hair, hat, face, shirt, pants, back, neck"],
+  ['takeOff(player, "hat")', "zdejmij rzecz: hair, hat, face, shirt, pants, back, neck, acc (okulary, kolczyki)"],
   ['setAvatarColor(player, "torso", "#ff8800")', "kolor części ciała (head, torso, arms, legs) albo włosów (hairColor)"],
   ["resetAvatar(player)", "przywróć wygląd z konta gracza"],
   // ---- nowe: administracja, dane gry, odczyt klocków, drużyny, pomocnicze ----
@@ -218,7 +220,7 @@ const GROUPS: [string, RegExp][] = [
   ["Dźwięk, światło, niebo", /^(playSound|playSoundAt|setMusic|setSky|setSkybox|setLight|setHour|getHour|setDayCycle|setWeather|getWeather|setWind|flicker|effect|setBackground|setSkyFor)/],
   ["Zapis i sklep", /^(saveData|loadData|deleteData|saveGlobal|promptPurchase|onPurchase|ownsProduct|openShop|awardBadge)/],
   ["Świat z bloków", /^(getBlock|setBlock|blockAt|getSurface|giveItem|takeItem|spawnMob|explode|setTime)/],
-  ["Miejsca i pokoje", /^(teleportToPlace|openRooms|getRoom|getPlace)/],
+  ["Miejsca i pokoje", /^(teleportToPlace|teleportToGame|openRooms|getRoom|getPlace)/],
   ["Matematyka i narzędzia", /^(clamp|distance|choice|round)/],
 ];
 /** funkcje pogrupowane tematycznie (kolejność grup stała, reszta w "Inne") */

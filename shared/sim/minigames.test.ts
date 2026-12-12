@@ -5,6 +5,7 @@ import { DEFAULT_AVATAR } from "../catalog.ts";
 import { MINIGAMES, demoHideSeek, demoTycoon } from "../demos/minigames.ts";
 import type { WorldData } from "../types.ts";
 import { GameSim } from "./gameSim.ts";
+import type { PlayerData } from "./playerData.ts";
 import { run } from "./simHarness.ts";
 
 
@@ -143,4 +144,25 @@ end)`,
   assert.ok(said.includes("kupiono 100 monet vip=false"));
   assert.ok(said.includes("kupiono VIP vip=true"));
   sim.dispose();
+});
+
+test("Pizzeria Tycoon: pieniądze i ulepszenia zostają po wyjściu z gry", () => {
+  const saves = new Map<number, PlayerData>();
+  const r = run(demoTycoon(), { load: (id) => saves.get(id) ?? {}, save: (id, d) => void saves.set(id, d) });
+  r.join("a", true);
+  r.touch("a", "Tycoon1 Brama");
+  r.advance(12);
+  r.touch("a", "Tycoon1 Kup Ściany");
+  r.advance(0.5);
+  const money = r.score("a");
+  r.sim.leave("a");
+  r.advance(0.5);
+  r.join("a", true);
+  r.advance(0.2);
+  assert.ok(r.score("a") >= money - 1, `pieniądze po powrocie: ${r.score("a")} (było ${money})`);
+  r.touch("a", "Tycoon2 Brama");
+  r.advance(0.5);
+  assert.ok(r.said.some((t) => t.includes("Witaj z powrotem")), r.said.join(" / "));
+  r.done();
+  assert.deepEqual(r.errors, []);
 });

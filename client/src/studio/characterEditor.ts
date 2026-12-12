@@ -242,6 +242,7 @@ export function openCharacterEditor(
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Włosy"), itemSelect("hair")), colorField("hairColor", "Kolor włosów")),
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Koszulka"), itemSelect("shirt")), h("label", { class: "prop" }, h("span", null, "Spodnie"), itemSelect("pants"))),
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Plecy"), itemSelect("back")), h("label", { class: "prop" }, h("span", null, "Szyja"), itemSelect("neck"))),
+        h("label", { class: "prop" }, h("span", null, "Dodatki (okulary, kolczyki)"), itemSelect("acc")),
         h("label", { class: "prop" }, h("span", null, "Skala postaci: ", scaleVal), scale),
         h("h3", null, "Model 3D"),
         modelBox,

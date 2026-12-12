@@ -3,7 +3,9 @@ import { HTML_STARTER } from "../../../shared/htmlGame.ts";
 import { demoBlocks } from "../../../shared/demos/blocks.ts";
 import { GAME_EXT, parseGameFile, type GameMeta } from "../../../shared/gamefile.ts";
 import type { WorldData } from "../../../shared/types.ts";
-import { demoArena, demoObby, emptyWorld } from "../../../shared/world.ts";
+import { emptyWorld } from "../../../shared/world.ts";
+import { demoArena } from "../../../shared/demos/arena.ts";
+import { demoObby } from "../../../shared/demos/obby.ts";
 import { demoCity } from "../../../shared/demos/city.ts";
 import { demoHardObby } from "../../../shared/demos/hardObby.ts";
 import { demoHideSeek, demoRace, demoTower, demoTycoon } from "../../../shared/demos/minigames.ts";
@@ -21,8 +23,8 @@ const TEMPLATES: { icon: IconName; name: string; description: string; make: () =
   { icon: "globe", name: "Gra HTML", description: "Własna strona z grą w ramce (HTML, CSS, JS) - to nie jest gra Predatora", make: () => ({ ...emptyWorld(), parts: [], mode: "html", html: HTML_STARTER }) },
   { icon: "pickaxe", name: "Świat z bloków", description: "Jak Minecraft: kopanie, crafting, noc z potworami", make: () => demoBlocks(Math.floor(Math.random() * 1_000_000)) },
   { icon: "city", name: "Predator City", description: "Miasto do spotkań z ludźmi, prace, kawiarnia, disco", make: demoCity },
-  { icon: "sword", name: "Arena", description: "Walka na miecze i pistolety", make: demoArena },
-  { icon: "fire", name: "Tor przeszkód", description: "Skoki nad lawą ze skryptami", make: demoObby },
+  { icon: "sword", name: "Arena", description: "Rundy walki w koloseum: serie, wzgórze, kładki", make: demoArena },
+  { icon: "fire", name: "Tor przeszkód", description: "6 etapów nad lawą, monety i sklep ulepszeń", make: demoObby },
   { icon: "counter", name: "Pizzeria Tycoon", description: "Zarabiaj i rozbudowuj pizzerię", make: demoTycoon },
   { icon: "eyeOff", name: "Chowany", description: "Jeden szuka, reszta się chowa", make: demoHideSeek },
   { icon: "car", name: "Wyścigi", description: "Tor z turbo, skocznią i metą", make: demoRace },

@@ -257,6 +257,39 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
       check("Pętla", () => a.loop, (v) => (a.loop = v), "Animacja powtarza się w kółko"),
       check("Płynnie", () => a.smooth, (v) => (a.smooth = v), "Łagodne przejścia między klatkami"),
       check("Emotka", () => a.emote, (v) => (a.emote = v), "Gracze mogą ją włączyć z menu emotek w grze"),
+      h("label", { class: "top-check", title: "Prędkość odtwarzania: 1 = normalnie" }, h("span", null, "Tempo"), h("input", { type: "number", min: "0.25", max: "4", step: "0.25", value: String(a.speed ?? 1), style: "width:54px", onChange: (e: Event) => ((a.speed = Math.min(4, Math.max(0.25, Number((e.target as HTMLInputElement).value) || 1))), a.speed === 1 && delete a.speed, (dirty = true)) })),
+      h("label", { class: "top-check", title: "Jak mocno animacja nadpisuje chodzenie / stanie (1 = w pełni, mniej = miesza się z ruchem postaci)" }, h("span", null, "Siła"), h("input", { type: "number", min: "0", max: "1", step: "0.1", value: String(a.weight ?? 1), style: "width:54px", onChange: (e: Event) => ((a.weight = Math.min(1, Math.max(0, Number((e.target as HTMLInputElement).value)))), (a.weight >= 1 || Number.isNaN(a.weight)) && delete a.weight, (dirty = true)) })),
+      h(
+        "label",
+        { class: "top-check", title: "Priorytet: niski = animacja jest pod zamachem i strzałem narzędzia; wysoki = je nadpisuje" },
+        h("span", null, "Priorytet"),
+        h(
+          "select",
+          { onChange: (e: Event) => ((a.priority = Number((e.target as HTMLSelectElement).value)), a.priority === 2 && delete a.priority, (dirty = true)) },
+          ...([[0, "Niski (pod narzędziem)"], [1, "Średni (pod narzędziem)"], [2, "Zwykły"], [3, "Wysoki"]] as const).map(([v, n]) => h("option", { value: String(v), selected: (a.priority ?? 2) === v }, n)),
+        ),
+      ),
+      h(
+        "label",
+        { class: "top-check", title: "Które części ciała rusza animacja; reszta zostaje w ruchu bazowym (np. tylko ręce przy chodzeniu)" },
+        h("span", null, "Rusza"),
+        h(
+          "select",
+          {
+            onChange: (e: Event) => {
+              const v = (e.target as HTMLSelectElement).value;
+              const sets: Record<string, Joint[] | undefined> = { "": undefined, upper: ["head", "leftArm", "rightArm"], arms: ["leftArm", "rightArm"], legs: ["leftLeg", "rightLeg"] };
+              const m = sets[v];
+              if (m) a.mask = m;
+              else delete a.mask;
+              dirty = true;
+            },
+          },
+          ...([["", "Tam, gdzie są klatki"], ["upper", "Górna część (głowa i ręce)"], ["arms", "Tylko ręce"], ["legs", "Tylko nogi"]] as const).map(([v, n]) =>
+            h("option", { value: v, selected: v === "" ? !a.mask : v === "upper" ? a.mask?.length === 3 : v === "arms" ? a.mask?.length === 2 && a.mask.includes("leftArm") : a.mask?.length === 2 && a.mask.includes("leftLeg") }, n),
+          ),
+        ),
+      ),
       h("div", { class: "spacer" }),
       h("button", { class: "btn", onClick: () => close(false) }, "Anuluj"),
       h("button", { class: "btn primary", onClick: () => close(true) }, ic("check", 14), "Gotowe"),

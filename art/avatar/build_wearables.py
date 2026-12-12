@@ -53,6 +53,29 @@ def item(key):
     return deco
 
 
+def recolor(pred, color, src="hair", start=0):
+    """Przemalowuje ściany części w kolorze src, których środek spełnia pred(punkt), na stały kolor
+    (pasemka, ombre, włosy pół na pół). Części od indeksu start."""
+    out = []
+    for pt in CUR[start:]:
+        if pt["color"] != src:
+            continue
+        keep, move = [], []
+        for f in pt["f"]:
+            c = sum((pt["v"][i] for i in f), V((0, 0, 0))) / len(f)
+            (move if pred(c) else keep).append(f)
+        if not move:
+            continue
+        used = sorted({i for f in move for i in f})
+        remap = {i: k for k, i in enumerate(used)}
+        sh = pt["shade"]
+        out.append(dict(pt, v=[pt["v"][i] for i in used], f=[tuple(remap[i] for i in f) for f in move], color=color,
+                        shade=[sh[i] for i in used] if sh else None))
+        pt["f"] = keep
+    CUR.extend(out)
+    CUR[:] = [pt for pt in CUR if pt["f"]]
+
+
 # ---------------------------------------------------------------- podstawowe bryły
 
 def loft(rings, color, shades=None, cap=True, closed=False, **kw):
@@ -1285,6 +1308,226 @@ def _():
         extrude(star(4, s * 0.28, s), 0.03, ["#ffffff", "#7df9ff", "#ffd6ff"][i % 3], center=p, tilt=(-math.asin(clamp(n.y, -1, 1)), yaw, 0), em=True, ao=False)
 
 
+# ---------------- fryzury nastolatków: emo, scene, grunge, skater, punk, alt ----------------
+
+def fade(sh=0.42):
+    """krótko wycieniowane boki i tył (fade / undercut)"""
+    scalp(hairline(0.45, 0.14, -0.22, temple=0.32), d=0.03, rows=16, seg=72, groove=0.04, bumps=0.012, sh=sh)
+
+
+@item("hair:hair-emostreak")
+def _():
+    ITEMS["hair:hair-emo"]()
+    # różowe pasemka w skośnej grzywce
+    for i, (az1, e, w) in enumerate(((-44, 2, 0.2), (-24, 14, 0.2))):
+        sweep(60 - i * 6, 66 + i * 6, az1, e, w=w, th=0.08, d0=0.13, d1=0.15, mid=0.1, color="#ff4fa3", base=0.84)
+    sweep(-24, 72, -92, -12, w=0.2, th=0.08, mid=0.09, d0=0.12, d1=0.13, color="#ff4fa3", base=0.84)
+
+
+@item("hair:hair-scene")
+def _():
+    # tapirowana korona z tyłu, długa grzywka na oko, postrzępione warstwy do brody
+    scalp(hairline(0.43, -0.12, -0.36, temple=0.05))
+    # tapir: warstwy pasm uniesione nad koroną i postrzępione kolce z tyłu
+    crown_fan(range(90, 280, 20), 20, w=0.4, th=0.14, el0=84, mid=0.2, d0=0.1, jit=8)
+    crown_fan(range(100, 270, 26), 44, w=0.36, th=0.13, el0=88, mid=0.26, d0=0.14, jit=6)
+    for az in range(110, 260, 24):
+        base = P(az, 62, 0.2)
+        out = head_normal(base)
+        tipp = base + out * 0.3 + V((0, 0.1, 0.12))
+        lock([P(az - 6, 80, 0.16), base + out * 0.08, tipp], 0.34, 0.13, push=False, n=12, point=1.6, tip=0.05, root=0.9)
+    for i, (az1, e, w) in enumerate(((-56, -10, 0.32), (-38, -6, 0.34), (-20, 8, 0.34), (-4, 22, 0.32), (14, 34, 0.3))):
+        sweep(66 - i * 4, 64 + i * 5, az1, e, w=w, th=0.12, d0=0.1, d1=0.11, mid=0.08)
+    sweep(44, 76, 80, 8, w=0.3, th=0.1, mid=0.05)
+    shag_tips(-0.3, [66, 90, 112, 248, 270, 292], curl=0.2, w=0.26)
+    shag_tips(-0.5, [128, 150, 172, 194, 216, 238], curl=0.18, w=0.28, el0=16, zbias=0.62)
+
+
+@item("hair:hair-sidecut")
+def _():
+    # jeden bok wygolony, długa góra zaczesana na drugą stronę i opadająca do brody
+    fade(0.4)
+    for i, (az1, e) in enumerate(((44, 36), (62, 24), (80, 6), (98, -14), (118, -20))):
+        sweep(-48 + i * 8, 64 + i * 4, az1, e, w=0.38, th=0.13, d0=0.09, d1=0.11, mid=0.1, el_mid=86)
+    for az1, e in ((-6, 30), (14, 26), (30, 16)):
+        sweep(-40, 70, az1, e, w=0.34, th=0.12, d0=0.09, d1=0.11, mid=0.09)
+    for az in (70, 92, 114):
+        hang(az, 40, -0.55 + RNG.uniform(-0.06, 0.06), w=0.3, th=0.12, flare=0.08, out=0.1)
+    crown_fan([150, 175, 200], -10, w=0.38, th=0.12, el0=84, mid=0.06)
+
+
+@item("hair:hair-grunge")
+def _():
+    # do ramion, przedziałek na środku, potargane, z odstającymi kosmykami
+    scalp(hairline(0.43, -0.08, -0.42, temple=0.12))
+    curtain_fringe(0, 14, w=0.34)
+    back_curtain(-0.78, wave=0.07, waves=2.2, jag=0.2, flare=0.14, w=0.36, th=0.13)
+    for s in (1, -1):
+        hang(s * 66, 48, -0.42, w=0.3, th=0.12, wave=0.07 * s, waves=2.0, flare=0.16, out=0.09)
+        hang(s * 82, 42, -0.66, w=0.3, th=0.12, wave=-0.06 * s, waves=2.3, flare=0.18, out=0.09)
+    crown_fan([120, 150, 180, 210, 240], 6, w=0.4, th=0.12, mid=0.05, jit=12, curl=8)
+    for i in range(10):
+        az = 70 + i * 23
+        el = 30 + (i * 13 % 40)
+        p0 = P(az, el, 0.12)
+        out = head_normal(p0)
+        lock([P(az - 10, el + 14, 0.09), p0, p0 + out * 0.2 + V((RNG.uniform(-0.1, 0.1), -0.18, 0.04))], 0.18, 0.08, push=False, n=9)
+
+
+@item("hair:hair-curtains")
+def _():
+    # e-boy: przedziałek na środku, grzywka rozchodząca się na boki, krótszy tył
+    scalp(hairline(0.43, 0.1, -0.24, temple=0.22))
+    for s in (1, -1):
+        for k, (a1, e) in enumerate(((22, 18), (42, 14), (62, 20))):
+            sweep(s * 2, 82 - k * 4, s * a1, e, w=0.34, th=0.13, d0=0.09, d1=0.12, mid=0.1, el_mid=60)
+        sweep(s * 30, 66, s * 86, 6, w=0.32, th=0.11, mid=0.06)
+        sweep(s * 50, 56, s * 110, -2, w=0.3, th=0.1, mid=0.05)
+    crown_fan([120, 145, 170, 195, 220, 245], lambda a: -14 if 135 < a < 225 else -2, w=0.36, th=0.12, el0=84, mid=0.05)
+
+
+@item("hair:hair-crop")
+def _():
+    # krótka prosta grzywka i krótkie, wycieniowane boki
+    fade(0.4)
+    for i, az in enumerate((-54, -36, -18, 0, 18, 36, 54)):
+        sweep(az * 0.3, 88, az, 40 + (i % 2) * 3 + abs(az) * 0.05, w=0.3, th=0.14, d0=0.1, d1=0.1, mid=0.07)
+    crown_fan([80, 105, 130, 155, 180, 205, 230, 255, 280], 44, w=0.36, th=0.13, el0=88, mid=0.05, d0=0.09)
+    for i in range(9):
+        az = i * 40 + RNG.uniform(-10, 10)
+        b = P(az, 78, 0.1)
+        out = head_normal(b)
+        lock([b, b + out * 0.12 + V((0, 0.02, -0.05))], 0.22, 0.1, push=False, n=6, point=1.5, tip=0.05)
+
+
+@item("hair:hair-fluffy")
+def _():
+    # puszyste loczki na górze i na czole, krótkie boki
+    fade(0.38)
+    ball((0, 0.66, -0.02), (1.28, 0.42, 1.28), "hair", e=0.9)
+    rng = random.Random(21)
+    for el, cnt, dd in ((88, 3, 0.2), (72, 8, 0.18), (56, 12, 0.16), (42, 9, 0.15)):
+        for i in range(cnt):
+            az = i * 360 / cnt + el
+            a = abs(((az + 180) % 360) - 180)
+            if el == 42 and a > 70:
+                continue
+            s = P(az - 8, el + 10, 0.1)
+            t = P(az + 10, el - 9, dd + 0.04)
+            ringlet(s, t, 0.1, 1.2, 0.09, phase=rng.uniform(0, 6))
+    for az in (-44, -24, -4, 16, 36):
+        s = P(az, 46, 0.14)
+        ringlet(s, V((s.x * 1.02, 0.32, s.z - 0.05)), 0.08, 1.3, 0.08, phase=rng.uniform(0, 6))
+
+
+@item("hair:hair-skater")
+def _():
+    # dłuższe, zaczesane na bok, zakrywa czoło i uszy, końcówki odgięte na zewnątrz
+    scalp(hairline(0.43, -0.12, -0.42, temple=0.08))
+    for i, (az1, e, w) in enumerate(((-72, 4, 0.3), (-52, 16, 0.34), (-32, 24, 0.36), (-12, 28, 0.36), (8, 30, 0.34), (28, 34, 0.3))):
+        sweep(56 - i * 3, 70 + i * 3, az1, e, w=w, th=0.12, d0=0.09, d1=0.11, mid=0.08)
+    sweep(40, 76, 84, 4, w=0.32, th=0.11, mid=0.06)
+    crown_fan(range(100, 290, 22), -12, w=0.38, th=0.12, mid=0.05)
+    shag_tips(-0.28, [70, 94, 266, 290], curl=0.24, w=0.26)
+    shag_tips(-0.42, [118, 140, 162, 184, 206, 228, 250], curl=0.22, w=0.28, el0=14, zbias=0.62)
+
+
+@item("hair:hair-punkspikes")
+def _():
+    # wielkie, sztywne kolce na całej głowie (liberty spikes)
+    mohawk_base()
+    for ring, el, cnt, L in ((0, 46, 9, 0.62), (1, 70, 6, 0.82), (2, 89, 1, 0.9)):
+        for i in range(cnt):
+            az = i * 360 / cnt + ring * 20 + 10
+            a = abs(((az + 180) % 360) - 180)
+            if ring == 0 and a < 40:
+                continue
+            base = P(az, el - 4, 0.03)
+            out = head_normal(base)
+            tipp = base + (out + V((0, 0.55, 0))).normalized() * L * RNG.uniform(0.9, 1.08)
+            lock([base, base.lerp(tipp, 0.5) + out * 0.03, tipp], 0.34, 0.3, push=False, n=10, root=0.98, point=1.2, tip=0.02, ridges=False, base=0.78)
+
+
+@item("hair:hair-halfup")
+def _():
+    long_hair(-1.3)
+    # górne pasma zebrane w mały kucyk z tyłu głowy
+    tail_bundle((0, 0.56, 0.76), [(0, 0.76, 1.0), (0, 0.48, 1.16), (0, 0.06, 1.12), (0, -0.3, 1.02)], count=5, r=0.12, spread=0.07)
+    tie((0, 0.56, 0.8), 0.13, "#2b2b2b", tilt=(1.1, 0, 0))
+
+
+@item("hair:hair-bubble")
+def _():
+    scalp(hairline(0.43, 0.08, -0.28))
+    pulled_back(0, 0.74, 0.48, ALL_AZ, front_mid=0.05)
+    front_swoop()
+    side_wisps()
+    # kucyk bąbelkowy: kolejne "bąbelki" przewiązane gumkami
+    path = catmull([V((0, 0.8, 0.56)), V((0, 0.96, 0.86)), V((0, 0.6, 1.12)), V((0, 0.0, 1.1)), V((0, -0.62, 0.98)), V((0, -0.98, 0.92))], 60)
+    bubbles = 4
+    clump(path, lambda t: 0.055 + 0.15 * abs(math.sin(math.pi * min(1.0, t * 1.02) * bubbles)) ** 0.7 * (1 - t * 0.35), n=60, seg=12)
+    tie(path[0], 0.15, "#ff8fab", tilt=(-0.9, 0, 0))
+    for k in range(1, bubbles):
+        i = int(len(path) * k / bubbles / 1.02)
+        p = path[i]
+        t = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        tie(p, 0.085, "#ff8fab", tilt=(math.acos(clamp(t.y, -1, 1)) * (1 if t.z > 0 else -1), 0, 0))
+
+
+@item("hair:hair-afropuffs")
+def _():
+    scalp(hairline(0.43, 0.04, -0.28), d=0.06, bumps=0.03)
+    for s in (1, -1):
+        for az in (8, 40, 76, 112, 150, 178):
+            a = az * s
+            start = P(a, 34 if az < 60 else (6 if az < 120 else -18), 0.06)
+            end = V((s * 0.5, 0.78, 0.08))
+            lock([start, head_push(start.lerp(end, 0.5) * 1.15, 0.09), end], 0.36, 0.09, n=14, d=0.07, point=5, tip=0.3)
+        sculpted(V((s * 0.6, 1.02, 0.08)), V((0.82, 0.74, 0.78)), "hair", bump=0.05, freq=11.0, face_y=-9, seg=40, rings=28)
+        tie((s * 0.52, 0.76, 0.08), 0.2, "#ffd60a", tilt=(0, 0, -s * 0.5))
+
+
+@item("hair:hair-boxbraids")
+def _():
+    scalp(hairline(0.43, 0.02, -0.32), bumps=0.02, d=0.06)
+    rng = random.Random(15)
+    for ring, el, cnt in ((0, 78, 8), (1, 58, 14), (2, 36, 18), (3, 14, 18)):
+        for i in range(cnt):
+            az = i * 360 / cnt + ring * 11
+            a = abs(((az + 180) % 360) - 180)
+            if a < 48:
+                continue
+            rad = math.radians(az)
+            side = V((math.sin(rad), 0, -math.cos(rad)))
+            p0 = P(az - 4, min(86, el + 18), 0.06)
+            p1 = P(az, el, 0.1 + ring * 0.01)
+            p2 = P(az, min(el - 16, 2), 0.13) + side * 0.02
+            end_y = -1.25 - rng.uniform(0, 0.25) + (0.15 if a < 80 else 0)
+            p3 = V((p2.x * 1.04, end_y, p2.z * 1.04))
+            pts = [body_push(q, 0.06) for q in catmull([p0, p1, p2, p2.lerp(p3, 0.5), p3], 22)]
+            clump(pts, lambda t: 0.05 * (1 - 0.25 * t) if t < 0.97 else 0.028, n=22, seg=6)
+            if (i + ring) % 4 == 0:
+                tie(pts[-3], 0.045, "#ffc300")
+    # dwa warkoczyki z przodu założone za uszy
+    for s in (1, -1):
+        clump([P(s * 10, 80, 0.07), P(s * 34, 56, 0.15), P(s * 62, 24, 0.14), V((s * 0.7, -0.3, 0.0)), V((s * 0.72, -1.0, 0.1))], 0.05, n=20, seg=6)
+
+
+@item("hair:hair-ombre")
+def _():
+    long_hair(-1.45, wave=0.06, waves=2.5)
+    # końcówki w stałym kolorze: przejście w dwóch krokach
+    recolor(lambda c: c.y < -0.55, "#ff8fab")
+    recolor(lambda c: c.y < -0.95, "#ffb3c6", src="#ff8fab")
+
+
+@item("hair:hair-splitdye")
+def _():
+    long_hair(-1.25)
+    # lewa połowa (z punktu widzenia postaci) czarna
+    recolor(lambda c: c.x > 0.0, "#161616")
+
+
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "items.py"), encoding="utf-8").read())
 
 
@@ -1368,7 +1611,7 @@ def build_item(key, collection):
         for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
             all_f.append([base + i for i in f])
 
-    if kind in ("hair", "hat"):
+    if kind in ("hair", "hat", "acc"):
         box(0, 0, 0, 1.2, 1.2, 1.2)
         box(0, -1.6, 0, 2, 2, 1)
     else:

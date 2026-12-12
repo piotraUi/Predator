@@ -312,6 +312,15 @@ export interface RoomListItem {
   private: boolean;
   full?: boolean;
 }
+export interface ServerListItem {
+  roomId: string;
+  players: number;
+  max: number;
+  full: boolean;
+  place: string;
+  since: number;
+}
+export const serversApi = { list: (worldId: number) => req<ServerListItem[]>("GET", `/worlds/${worldId}/servers`) };
 export const roomsApi = {
   list: (worldId: number) => req<RoomListItem[]>("GET", `/worlds/${worldId}/rooms`),
   byCode: (worldId: number, code: string) => req<RoomListItem>("GET", `/worlds/${worldId}/rooms?code=${encodeURIComponent(code)}`),

@@ -38,7 +38,7 @@ export interface Studio3DHooks {
   changed(): void;
 }
 
-const PART_KEYS = ["name", "shape", "kind", "x", "y", "z", "sx", "sy", "sz", "rx", "ry", "rz", "color", "material", "transparency", "collide", "spin", "label", "vehicle", "breakable", "shred", "destructible", "piston", "npcHp", "respawn", "locked", "light", "click", "dynamic", "bounce", "negate", "texture", "emitter"] as const;
+const PART_KEYS = ["name", "shape", "kind", "x", "y", "z", "sx", "sy", "sz", "rx", "ry", "rz", "color", "material", "transparency", "collide", "spin", "label", "vehicle", "breakable", "shred", "destructible", "link", "piston", "npcHp", "respawn", "locked", "light", "click", "dynamic", "bounce", "negate", "texture", "emitter"] as const;
 
 export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
   const data = () => hk.data;
@@ -458,9 +458,12 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
         }));
         if (!keyframes.length) throw new ToolError("Give at least one keyframe");
         const merged = { ...(old ?? { id: newId(), duration: 1, loop: false, smooth: true, emote: false }), name: nm, keyframes } as Record<string, unknown>;
-        for (const key of ["duration", "loop", "smooth", "emote"]) if (a[key] !== undefined) merged[key] = a[key];
+        for (const key of ["duration", "loop", "smooth", "emote", "priority", "speed", "weight", "mask"]) if (a[key] !== undefined) merged[key] = a[key];
         const an = sanitizeAnimation(merged);
-        if (old) Object.assign(old, an, { id: old.id });
+        if (old) {
+          for (const k of ["priority", "speed", "weight", "mask"] as const) delete old[k];
+          Object.assign(old, an, { id: old.id });
+        }
         else d.animations.push(an);
         hk.refresh();
         return { saved: an.name, duration: an.duration, keyframes: an.keyframes.length, play: `playAnimation(player, "${an.name}")`, ...(an.emote ? { emote: "appears in the emote menu" } : {}) };

@@ -2,7 +2,7 @@
 import { ApexAvatar } from "../apex/avatar.ts";
 import type { V3 } from "../apex/math.ts";
 import { apexStage, orbitEye } from "../apex/stage.ts";
-import { HAIR_COLORS, ITEM_TYPES, RARITY_LABELS, type CatalogItem, type ItemType, type WearType } from "../../../shared/catalog.ts";
+import { HAIR_COLORS, ITEM_TYPES, RARITY_LABELS, WEAR_TYPES, type CatalogItem, type ItemType, type WearType } from "../../../shared/catalog.ts";
 import type { Anim, Emote } from "../../../shared/types.ts";
 import { drawLeg, drawShirtFront } from "../engine/clothes.ts";
 import { headshot } from "./headshot.ts";
@@ -11,7 +11,7 @@ import { api, type SavedSkin } from "../api.ts";
 import { session } from "../state.ts";
 import { ask, askText, h, toast } from "./dom.ts";
 import { icon } from "./icons.ts";
-import { createClothingRoom } from "./clothingRoom.ts";
+import { createClothingRoom, MOODS, PODIUM_Y } from "./clothingRoom.ts";
 import { drawFace } from "../engine/face.ts";
 import { demoTalkLevel, FaceAnimator, voiceLevel, type FaceExpr } from "../engine/faceAnim.ts";
 import "./clothingRoom.css";
@@ -47,25 +47,40 @@ export function avatarEditor(el: HTMLElement): () => void {
   let mic: { stop: () => void; level: () => number } | null = null;
   let talkT = 0;
   let view3d: ReturnType<typeof apexStage> | null = null;
+  /** samoczynne obracanie postaci na podium i obrót docelowy (przyciski obrotu kręcą płynnie) */
+  let spin = false;
+  let turnGoal: number | null = null;
+  /** nastrój oświetlenia przymierzalni (zapamiętany w przeglądarce) */
+  let moodIndex = Math.max(0, Math.min(MOODS.length - 1, Number(localStorage.getItem("dress-mood")) || 0));
+  let room: ReturnType<typeof createClothingRoom> | null = null;
   try {
     view3d = apexStage(canvas, (r) => {
-      const room = createClothingRoom(r);
+      room = createClothingRoom(r);
+      room.setMood(moodIndex);
+      const scene = room;
       const body = (model = new ApexAvatar(r, avatar));
+      body.y = PODIUM_Y;
       return (dt) => {
         if (previewUntil && performance.now() > previewUntil) {
           previewUntil = 0;
           anim = "idle";
         }
         talkT += dt;
+        if (spin) turn += dt * 0.7;
+        else if (turnGoal !== null) {
+          const d = turnGoal - turn;
+          turn += d * Math.min(1, dt * 8);
+          if (Math.abs(d) < 0.002) turnGoal = null;
+        }
         body.anim = anim;
         body.ry = turn;
         body.talk = mic ? mic.level() : fakeTalk ? demoTalkLevel(talkT) : 0;
         body.update(dt);
         // kadr przesunięty w bok i w dół, żeby postać nie chowała się pod panelem
-        const target: V3 = [-cam.shiftX, 2.9 - cam.shiftY, 0];
+        const target: V3 = [-cam.shiftX, 2.9 + PODIUM_Y - cam.shiftY, 0];
         const eye = orbitEye({ alpha: -Math.PI / 2, beta: cam.beta, radius: cam.radius, target });
-        room.mirror(eye, () => body.draw());
-        room.draw();
+        scene.mirror(eye, () => body.draw());
+        scene.draw();
         body.draw();
         return { eye, target, fov: FOV, near: 0.5, far: 120 };
       };
@@ -75,8 +90,24 @@ export function avatarEditor(el: HTMLElement): () => void {
     toast("Podgląd 3D wymaga WebGL2 - tej przeglądarce go brakuje", "error");
   }
 
+  // historia zmian do przycisku "Cofnij" (zapamiętujemy wygląd sprzed zmiany)
+  const history: Avatar[] = [];
+  let lastMark = 0;
+  /** zapamiętuje wygląd przed zmianą; szybkie zmiany pod rząd (suwak koloru) to jeden krok */
+  const mark = () => {
+    const now = performance.now();
+    if (now - lastMark > 700) {
+      history.push({ ...avatar });
+      if (history.length > 40) history.shift();
+    }
+    lastMark = now;
+    updateUndo();
+  };
+  let updateUndo = () => {};
+  let renderWorn = () => {};
   const save = () => {
     model?.setLook(avatar);
+    renderWorn();
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
       try {
@@ -104,6 +135,7 @@ export function avatarEditor(el: HTMLElement): () => void {
       style: `background:${c}`,
       title: c,
       onClick: () => {
+        mark();
         avatar[part] = c;
         save();
         renderColors();
@@ -124,6 +156,7 @@ export function avatarEditor(el: HTMLElement): () => void {
         class: "swatch-picker",
         value: avatar[partSel],
         onInput: (e: Event) => {
+          mark();
           avatar[partSel] = (e.target as HTMLInputElement).value;
           save();
         },
@@ -131,6 +164,31 @@ export function avatarEditor(el: HTMLElement): () => void {
     );
   };
   renderColors();
+  // szybki odcień skóry: głowa i ręce naraz
+  const SKIN = ["#f8d9b4", "#f1c27d", "#d6a47a", "#a0694b", "#6b4430", "#f5cd30"];
+  const skinRow = h(
+    "div",
+    { class: "dress-skin" },
+    h("span", { class: "muted small" }, "Odcień skóry (głowa i ręce):"),
+    h(
+      "div",
+      { class: "swatches" },
+      ...SKIN.map((c) =>
+        h("button", {
+          class: "swatch",
+          style: `background:${c}`,
+          title: c,
+          "aria-label": "Odcień skóry " + c,
+          onClick: () => {
+            mark();
+            avatar.head = avatar.arms = c;
+            save();
+            renderColors();
+          },
+        }),
+      ),
+    ),
+  );
 
   const shop = h("div", { class: "shop" });
   /** zakładka sklepu: typ przedmiotu albo twarze animowane (też typ "face", ale osobno) */
@@ -263,7 +321,27 @@ export function avatarEditor(el: HTMLElement): () => void {
     return box;
   };
   let showOwned = false;
-  const tabs = h("div", { class: "shop-tabs" });
+  let query = "";
+  const tabs = h("div", { class: "dress-cats", role: "tablist", "aria-label": "Kategorie" });
+  const grid = h("div", { class: "items" });
+  const worn = h("div", { class: "dress-worn" });
+  const search = h("input", {
+    type: "search",
+    class: "dress-search",
+    placeholder: "Szukaj w tej kategorii...",
+    "aria-label": "Szukaj przedmiotu",
+    onInput: (e: Event) => {
+      query = (e.target as HTMLInputElement).value.trim().toLowerCase();
+      if (catalogCache) renderGrid(catalogCache);
+    },
+  }) as HTMLInputElement;
+  const ownedToggle = h(
+    "label",
+    { class: "shop-owned" },
+    h("input", { type: "checkbox", checked: showOwned, onChange: (e: Event) => ((showOwned = (e.target as HTMLInputElement).checked), catalogCache && renderGrid(catalogCache)) }),
+    "Tylko moje",
+  );
+  const tools = h("div", { class: "dress-tools" }, search, ownedToggle);
   const thumb = (item: CatalogItem): Node => {
     if (item.animated) return animThumb(item);
     if (item.type === "hair" || item.type === "hat" || item.type === "face" || item.type === "neck")
@@ -283,31 +361,58 @@ export function avatarEditor(el: HTMLElement): () => void {
     return h("span", { class: "item-thumb emoji" }, item.icon);
   };
   let catalogCache: CatalogItem[] | null = null;
-  const renderShop = (catalog: CatalogItem[]) => {
-    catalogCache = catalog;
-    const u = session.user!;
-    live = [];
-    tabs.replaceChildren(
-      ...TABS.map((t) =>
+  const owns = (i: CatalogItem) => session.user!.inventory.includes(i.id) || (i.price === 0 && !i.offsale);
+  const tabInfo = (t: Tab) => (t === "animface" ? { label: "Twarze animowane", icon: "✨" } : (ITEM_TYPES.find((x) => x.type === t) ?? { label: t, icon: "?" }));
+  /** pasek "Na sobie": co jest założone; klik = przejście do kategorii, krzyżyk = zdjęcie */
+  renderWorn = () => {
+    const chips = WEAR_TYPES.filter((slot) => avatar[slot] && avatar[slot] !== "none").map((slot) => {
+      const item = catalogCache?.find((i) => i.id === avatar[slot]);
+      const info = tabInfo(item?.animated ? "animface" : slot);
+      return h(
+        "span",
+        { class: "dress-chip" },
         h(
           "button",
           {
-            class: "shop-tab" + (t.type === tab ? " active" : ""),
+            class: "dress-chip-main",
+            title: "Pokaż kategorię: " + info.label,
             onClick: () => {
-              tab = t.type;
-              renderShop(catalog);
-              body.scrollTop = 0;
+              tab = item?.animated ? "animface" : slot;
+              if (catalogCache) renderShop(catalogCache);
             },
           },
-          t.label,
+          h("span", { "aria-hidden": "true" }, info.icon),
+          item?.name ?? info.label,
         ),
-      ),
-      h("label", { class: "shop-owned" }, h("input", { type: "checkbox", checked: showOwned, onChange: (e: Event) => ((showOwned = (e.target as HTMLInputElement).checked), renderShop(catalog)) }), "Tylko moje"),
-    );
-    const owns = (i: CatalogItem) => u.inventory.includes(i.id) || (i.price === 0 && !i.offsale);
+        slot === "face"
+          ? null
+          : h(
+              "button",
+              {
+                class: "dress-chip-x",
+                title: "Zdejmij",
+                "aria-label": "Zdejmij " + (item?.name ?? info.label),
+                onClick: () => {
+                  mark();
+                  avatar[slot] = "none";
+                  save();
+                  if (catalogCache) renderGrid(catalogCache);
+                },
+              },
+              icon("close", 12),
+            ),
+      );
+    });
+    worn.replaceChildren(h("span", { class: "dress-worn-label" }, "Na sobie"), ...(chips.length ? chips : [h("span", { class: "muted small" }, "nic - wybierz coś z katalogu")]));
+  };
+  /** tylko siatka przedmiotów (wyszukiwanie nie przebudowuje reszty panelu) */
+  const renderGrid = (catalog: CatalogItem[]) => {
+    const u = session.user!;
+    live = [];
     const list = catalog
       .filter((i) => (tab === "animface" ? i.type === "face" && i.animated : i.type === tab && !i.animated) && i.id !== "none")
       .filter((i) => (showOwned ? owns(i) : !i.offsale || owns(i)))
+      .filter((i) => !query || i.name.toLowerCase().includes(query))
       .sort((p, q) => Number(owns(q)) - Number(owns(p)) || Number(!!q.limited) - Number(!!p.limited) || p.price - q.price);
     const card = (item: CatalogItem) => {
       const owned = owns(item);
@@ -336,6 +441,7 @@ export function avatarEditor(el: HTMLElement): () => void {
               return;
             }
             const slot = item.type as WearType;
+            mark();
             // kliknięcie założonej rzeczy ją zdejmuje (twarz zostaje)
             avatar[slot] = worn && slot !== "face" ? "none" : item.id;
             save();
@@ -359,16 +465,50 @@ export function avatarEditor(el: HTMLElement): () => void {
     };
     const slot = tab as WearType;
     const none =
-      tab !== "face" && tab !== "emote" && tab !== "animface"
+      tab !== "face" && tab !== "emote" && tab !== "animface" && !query
         ? h(
             "button",
-            { class: "item " + (avatar[slot] === "none" ? "worn" : ""), onClick: () => ((avatar[slot] = "none"), save(), renderShop(catalog)) },
+            { class: "item " + (avatar[slot] === "none" ? "worn" : ""), onClick: () => (avatar[slot] !== "none" && mark(), (avatar[slot] = "none"), save(), renderGrid(catalog)) },
             h("span", { class: "item-thumb emoji" }, icon("ban", 30)),
             h("div", { class: "item-name" }, "Brak"),
             h("div", { class: "item-price" }, avatar[slot] === "none" ? icon("check", 14) : "Zdejmij"),
           )
         : "";
-    shop.replaceChildren(tabs, tab === "hair" ? hairColors : "", tab === "animface" ? facePreview() : "", h("div", { class: "items" }, none, ...list.map(card)));
+    grid.replaceChildren(
+      none,
+      ...list.map(card),
+      ...(list.length ? [] : [h("div", { class: "dress-empty muted" }, query ? `Nic nie pasuje do „${query}”.` : showOwned ? "Nie masz jeszcze nic w tej kategorii." : "Pusto.")]),
+    );
+  };
+  const renderShop = (catalog: CatalogItem[]) => {
+    catalogCache = catalog;
+    tabs.replaceChildren(
+      ...TABS.map((t) => {
+        const info = tabInfo(t.type);
+        const count = catalog.filter((i) => (t.type === "animface" ? i.type === "face" && i.animated : i.type === t.type && !i.animated) && i.id !== "none" && owns(i)).length;
+        return h(
+          "button",
+          {
+            class: "dress-cat" + (t.type === tab ? " active" : ""),
+            role: "tab",
+            "aria-selected": String(t.type === tab),
+            onClick: () => {
+              if (tab !== t.type) (search.value = ""), (query = "");
+              tab = t.type;
+              renderShop(catalog);
+              body.scrollTop = 0;
+            },
+          },
+          h("span", { class: "dress-cat-ic", "aria-hidden": "true" }, info.icon),
+          h("span", { class: "dress-cat-label" }, t.label),
+          count ? h("span", { class: "dress-cat-count", title: "Masz " + count }, String(count)) : null,
+        );
+      }),
+    );
+    search.placeholder = `Szukaj: ${tabInfo(tab).label.toLowerCase()}...`;
+    renderWorn();
+    renderGrid(catalog);
+    shop.replaceChildren(worn, tabs, tools, tab === "hair" ? hairColors : "", tab === "animface" ? facePreview() : "", grid);
     renderHairColors();
   };
   api.catalog().then(renderShop).catch((e) => toast(e.message, "error"));
@@ -422,7 +562,9 @@ export function avatarEditor(el: HTMLElement): () => void {
                         try {
                           const r = await api.wearSkin(sk.id);
                           session.set(r.user);
+                          mark();
                           Object.assign(avatar, r.user.avatar);
+                          renderWorn();
                           model?.setLook(avatar);
                           renderColors();
                           if (catalogCache) renderShop(catalogCache);
@@ -458,7 +600,7 @@ export function avatarEditor(el: HTMLElement): () => void {
   // ---------- panel nad sceną ----------
   const sections = [
     { label: "Ubrania", node: h("div", null, shop) },
-    { label: "Kolory", node: h("div", null, partBtns, swatches) },
+    { label: "Kolory", node: h("div", null, partBtns, swatches, skinRow) },
     { label: "Skiny", node: h("div", null, skinBox) },
   ];
   const body = h("div", { class: "dress-body" }, ...sections.map((x) => x.node));
@@ -483,7 +625,95 @@ export function avatarEditor(el: HTMLElement): () => void {
     layout();
   };
   const hint = h("div", { class: "dress-hint" }, "Przeciągnij, aby obrócić");
-  const stage = h("div", { class: "dress" }, canvas, hint, panel);
+
+  // ---------- pasek nad sceną: obrót, przybliżenie, światło, pozy, losowanie i cofanie ----------
+  const toolBtn = (ic: Parameters<typeof icon>[0], label: string, onClick: () => void, extra = "") =>
+    h("button", { class: "dress-tool " + extra, title: label, "aria-label": label, onClick }, icon(ic, 18));
+  const rotateBy = (a: number) => {
+    spin = false;
+    spinBtn.classList.remove("on");
+    turnGoal = (turnGoal ?? turn) + a;
+    hint.classList.add("gone");
+  };
+  const spinBtn = toolBtn("repeat", "Obracaj postać", () => {
+    spin = !spin;
+    turnGoal = null;
+    spinBtn.classList.toggle("on", spin);
+    spinBtn.setAttribute("aria-pressed", String(spin));
+  });
+  const moodLabel = h("span", { class: "dress-tool-text" }, MOODS[moodIndex].name);
+  const moodBtn = h(
+    "button",
+    {
+      class: "dress-tool wide",
+      title: "Zmień oświetlenie",
+      "aria-label": "Zmień oświetlenie",
+      onClick: () => {
+        moodIndex = (moodIndex + 1) % MOODS.length;
+        room?.setMood(moodIndex);
+        localStorage.setItem("dress-mood", String(moodIndex));
+        moodLabel.textContent = MOODS[moodIndex].name;
+      },
+    },
+    icon("bulb", 18),
+    moodLabel,
+  );
+  const POSES: [string, Emote | "idle"][] = [["Stój", "idle"], ["Machanie", "wave"], ["Taniec", "dance"], ["Radość", "cheer"], ["Ukłon", "bow"]];
+  let poseIndex = 0;
+  const poseBtn = toolBtn("person", "Następna poza", () => {
+    poseIndex = (poseIndex + 1) % POSES.length;
+    const [, a] = POSES[poseIndex];
+    if (a === "idle") (anim = "idle"), (previewUntil = 0);
+    else previewEmote(a);
+    poseBtn.title = `Poza: ${POSES[poseIndex][0]} (kliknij, żeby zmienić)`;
+  });
+  const randomOutfit = () => {
+    if (!catalogCache) return;
+    mark();
+    const pick = (slot: WearType, chanceNone: number) => {
+      const mine = catalogCache!.filter((i) => i.type === slot && i.id !== "none" && !i.animated && owns(i));
+      avatar[slot] = !mine.length || Math.random() < chanceNone ? "none" : mine[Math.floor(Math.random() * mine.length)].id;
+    };
+    pick("hair", 0.1);
+    pick("shirt", 0.05);
+    pick("pants", 0.05);
+    pick("hat", 0.6);
+    pick("back", 0.7);
+    pick("neck", 0.6);
+    avatar.hairColor = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
+    save();
+    renderShop(catalogCache);
+    renderColors();
+  };
+  const undoBtn = toolBtn("undo", "Cofnij zmianę", () => {
+    const prev = history.pop();
+    if (!prev) return;
+    lastMark = 0;
+    Object.assign(avatar, prev);
+    save();
+    if (catalogCache) renderShop(catalogCache);
+    renderColors();
+    updateUndo();
+  });
+  updateUndo = () => {
+    (undoBtn as HTMLButtonElement).disabled = !history.length;
+  };
+  updateUndo();
+  const toolbar = h(
+    "div",
+    { class: "dress-toolbar", role: "toolbar", "aria-label": "Podgląd postaci" },
+    toolBtn("rotate", "Obróć w lewo", () => rotateBy(-Math.PI / 4), "flip"),
+    toolBtn("rotate", "Obróć w prawo", () => rotateBy(Math.PI / 4)),
+    spinBtn,
+    toolBtn("front", "Przodem", () => rotateBy(Math.round(turn / (Math.PI * 2)) * Math.PI * 2 - (turnGoal ?? turn))),
+    toolBtn("minus", "Oddal", () => setZoom(zoom * 1.12)),
+    toolBtn("plus", "Przybliż", () => setZoom(zoom * 0.89)),
+    poseBtn,
+    toolBtn("dice", "Losuj strój z moich rzeczy", randomOutfit),
+    undoBtn,
+    moodBtn,
+  );
+  const stage = h("div", { class: "dress" }, canvas, hint, toolbar, panel);
 
   // ---------- kadr: postać ma być na środku miejsca, którego nie zasłania panel ----------
   let zoom = 1;
@@ -504,6 +734,8 @@ export function avatarEditor(el: HTMLElement): () => void {
     cam.shiftY = (coveredY / 2) * worldH;
     hint.style.right = sheet ? "0" : coveredX * 100 + "%";
     hint.style.bottom = coveredY * 100 + "%";
+    // pasek narzędzi na górze wolnej części ekranu (na telefonie nad szufladą)
+    toolbar.style.right = sheet ? "8px" : `calc(${coveredX * 100}% + 8px)`;
   };
 
   // ---------- obracanie (mysz / palec) i przybliżanie (kółko / szczypanie) ----------
@@ -529,6 +761,7 @@ export function avatarEditor(el: HTMLElement): () => void {
     p.x = ev.clientX;
     p.y = ev.clientY;
     if (pointers.size === 1) {
+      if (dx) (spin = false), (turnGoal = null), spinBtn.classList.remove("on");
       turn -= dx * 0.012;
       cam.beta = Math.min(1.52, Math.max(1.2, cam.beta - dy * 0.004));
       hint.classList.add("gone");
@@ -547,11 +780,26 @@ export function avatarEditor(el: HTMLElement): () => void {
     { passive: false },
   );
 
+  // klawiatura: strzałki obracają, +/- przybliża (gdy nie piszemy w polu)
+  const onKey = (ev: KeyboardEvent) => {
+    if (!stage.isConnected || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    const t = ev.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (ev.key === "ArrowLeft") rotateBy(-Math.PI / 8);
+    else if (ev.key === "ArrowRight") rotateBy(Math.PI / 8);
+    else if (ev.key === "+" || ev.key === "=") setZoom(zoom * 0.89);
+    else if (ev.key === "-") setZoom(zoom * 1.12);
+    else return;
+    ev.preventDefault();
+  };
+  window.addEventListener("keydown", onKey);
+
   el.append(stage);
   showSection(0);
   const observer = new ResizeObserver(layout);
   observer.observe(stage);
   return () => {
+    window.removeEventListener("keydown", onKey);
     clearTimeout(saveTimer);
     stopMic();
     cancelAnimationFrame(liveRaf);

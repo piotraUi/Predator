@@ -1,6 +1,7 @@
 // Przykładowe minigry: Pizzeria Tycoon, Chowany, Wyścigi i Wieża Piekieł (jak Tower of Hell).
 // Mapy są budowane z kodu (te same klocki, co w Studio), a zasady gry są w skryptach Lua.
 import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
+import type { GuiDef, GuiEl } from "../gui.ts";
 import { makePart, makeTool, newId, spawnPart, welcomeBadge } from "../world.ts";
 import { demoCandyTycoon } from "./candyTycoon.ts";
 import { demoHardObby } from "./hardObby.ts";
@@ -102,7 +103,7 @@ export function demoTycoon(): WorldData {
   });
 
   const tycoon = `-- Pizzeria Tycoon: zajmij działkę, zarabiaj co sekundę i kupuj ulepszenia.
--- Punkty w rankingu to pieniądze 💰.
+-- Punkty w rankingu to pieniądze 💰. Pieniądze i zbudowane ulepszenia zapisują się na koncie gracza.
 local items = {
   { key = "Ściany", cost = 10, inc = 1 },
   { key = "Piec", cost = 30, inc = 2 },
@@ -117,6 +118,27 @@ local plotOwner = {}   -- działka -> gracz
 local myPlot = {}      -- gracz -> działka
 local step = {}        -- gracz -> który przycisk jest teraz aktywny
 local income = {}      -- gracz -> zarobek na sekundę
+local saved = {}       -- gracz -> ile ulepszeń kupił (z zapisu)
+
+local function hud(p)
+  local money = getScore(p)
+  setGuiText(p, "HUD", "Pieniadze", "💰 " .. formatNumber(money))
+  setGuiText(p, "HUD", "Dochod", myPlot[p] and ("+" .. income[p] .. " 💰/s") or "Zajmij działkę!")
+  local it = myPlot[p] and items[step[p]]
+  if it then
+    setGuiText(p, "HUD", "Nastepne", "Następne: " .. it.key .. " - " .. it.cost .. " 💰")
+  elseif myPlot[p] then
+    setGuiText(p, "HUD", "Nastepne", "👑 Pizzeria gotowa!")
+  else
+    setGuiText(p, "HUD", "Nastepne", "Wejdź na świecący kwadrat przy wolnej działce")
+  end
+end
+
+local function zapisz(p)
+  if not saved[p] then return end
+  saveData(p, "pieniadze", getScore(p))
+  saveData(p, "kupione", math.max(saved[p], (step[p] or 1) - 1))
+end
 
 local function name(i, what) return "Tycoon" .. i .. " " .. what end
 
@@ -139,13 +161,24 @@ for i = 1, 4 do
     if myPlot[p] then return tell(p, "Masz już swoją pizzerię 🍕") end
     plotOwner[i] = p
     myPlot[p] = i
-    step[p] = 1
+    -- odbudowa pizzerii z zapisu: wszystko, co gracz kupił wcześniej, stoi od razu
+    local kupione = math.min(saved[p] or 0, #items)
+    step[p] = kupione + 1
     income[p] = 1
+    for n = 1, kupione do
+      income[p] = income[p] + items[n].inc
+      setVisible(name(i, items[n].key), true)
+    end
     setVisible(name(i, "Brama"), false)
     setColor(name(i, "Znak"), colors[i])
-    setVisible(name(i, "Kup " .. items[1].key), true)
+    if items[step[p]] then setVisible(name(i, "Kup " .. items[step[p]].key), true) end
     say("🍕 " .. playerName(p) .. " otworzył(a) pizzerię nr " .. i .. "!")
-    tell(p, "Zarabiasz co sekundę. Stań na zielonym przycisku, żeby kupić ulepszenie!")
+    if kupione > 0 then
+      tell(p, "Witaj z powrotem! Twoja pizzeria stoi tak, jak ją zostawiłeś 🍕")
+    else
+      tell(p, "Zarabiasz co sekundę. Stań na zielonym przycisku, żeby kupić ulepszenie!")
+    end
+    hud(p)
   end)
   for n, it in ipairs(items) do
     onTouch(name(i, "Kup " .. it.key), function(p)
@@ -160,6 +193,9 @@ for i = 1, 4 do
       step[p] = n + 1
       setVisible(name(i, it.key), true)
       setVisible(name(i, "Kup " .. it.key), false)
+      saved[p] = math.max(saved[p] or 0, n)
+      zapisz(p)
+      hud(p)
       tell(p, "Kupiono: " .. it.key .. "! Teraz zarabiasz " .. income[p] .. " 💰 na sekundę")
       if n == 1 then awardBadge(p, "Pierwszy zakup") end
       if items[n + 1] then
@@ -173,14 +209,27 @@ for i = 1, 4 do
 end
 
 every(1, function()
-  for p, _ in pairs(myPlot) do addScore(p, income[p]) end
+  for p, _ in pairs(myPlot) do
+    addScore(p, income[p])
+    hud(p)
+  end
+end)
+
+-- zapis co pół minuty (gdyby serwer się wyłączył)
+every(30, function()
+  for p, _ in pairs(saved) do zapisz(p) end
 end)
 
 onPlayerJoin(function(p)
+  saved[p] = loadData(p, "kupione", 0)
+  setScore(p, loadData(p, "pieniadze", 0))
+  hud(p)
   tell(p, "Witaj w Pizzeria Tycoon! Wejdź na świecący kwadrat przy wolnej działce 🍕")
 end)
 
 onPlayerLeave(function(p)
+  zapisz(p)
+  saved[p] = nil
   local i = myPlot[p]
   if i then
     plotOwner[i] = nil
@@ -192,6 +241,7 @@ end)
   return {
     parts,
     scripts: [script("Tycoon", tycoon)],
+    guis: [tycoonHud()],
     skyColor: "#9bd4ff",
     gravity: 196.2,
     tools: [],
@@ -199,6 +249,22 @@ end)
     characters: [],
     animations: [],
     badges: [welcomeBadge(), badge("Pierwszy zakup", "🍕", "Kup pierwsze ulepszenie", 5), badge("Król pizzy", "👑", "Kup wszystkie ulepszenia", 25)],
+  };
+}
+
+/** licznik pieniędzy pizzerii: przy lewej krawędzi pod czatem, styl ciepłej pizzerii */
+function tycoonHud(): GuiDef {
+  let id = 0;
+  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `pz${++id}`, type, name, x, y, w, h, ...o });
+  return {
+    id: "pzHud", name: "HUD", open: true,
+    elements: [
+      el("frame", "Tlo", 1.5, 34, 24, 19, { bg: "#fff3d6", bg2: "#ffd59e", border: "#b23a1e", borderWidth: 4, radius: 16 }),
+      el("text", "Tytul", 2, 34.6, 23, 4.4, { text: "🍕 Pizzeria", fontSize: 18, bold: true, color: "#b23a1e", align: "center", font: "cartoon" }),
+      el("text", "Pieniadze", 2, 39, 23, 6, { text: "💰 0", fontSize: 30, bold: true, color: "#3d2a12", align: "center", font: "cartoon" }),
+      el("text", "Dochod", 2, 45, 23, 3.6, { text: "Zajmij działkę!", fontSize: 17, bold: true, color: "#2e7d32", align: "center" }),
+      el("text", "Nastepne", 2.5, 48.6, 22, 4, { text: "", fontSize: 14, color: "#5a4320", align: "center" }),
+    ],
   };
 }
 

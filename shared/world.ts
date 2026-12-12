@@ -11,6 +11,7 @@ import { findSkybox } from "./skybox.ts";
 import { filterChat } from "./chatFilter.ts";
 import { isLibraryMusicUrl } from "./music.ts";
 import type {
+  PartLink,
   BadgeDef,
   BlockWorldDef,
   Accessory,
@@ -87,128 +88,10 @@ export function emptyWorld(): WorldData {
   return { parts: [baseplate(), spawnPart()], scripts: [], skyColor: "#8ec8ff", skybox: "day", gravity: 196.2, tools: [], pvp: true, characters: [], animations: [] };
 }
 
-/** Przykładowy tor przeszkód z przykładowymi skryptami - tworzony przy pierwszym uruchomieniu serwera */
-export function demoObby(): WorldData {
-  const parts: Part[] = [baseplate(), spawnPart(0, 0)];
-  const colors = ["#e74c3c", "#f39c12", "#f1c40f", "#2ecc71", "#3498db", "#9b59b6"];
-  let z = -10;
-  let y = 1;
-  for (let i = 0; i < 12; i++) {
-    const x = Math.sin(i * 0.9) * 6;
-    parts.push(makePart({ name: "Skok" + (i + 1), x, y, z, sx: 4, sy: 1, sz: 4, color: colors[i % colors.length] }));
-    z -= 9;
-    y += 2;
-  }
-  // lawa pod skokami
-  parts.push(
-    makePart({ name: "Lawa", kind: "kill", x: 0, y: 0.1, z: -60, sx: 40, sy: 0.2, sz: 110, color: "#ff4d00", material: "neon" }),
-  );
-  parts.push(makePart({ name: "Trampolina", kind: "bounce", x: 12, y: 0.5, z: 8, sx: 6, sy: 1, sz: 6, color: "#ff66cc" }));
-  parts.push(
-    makePart({ name: "Meta", x: 0, y: y, z: z - 4, sx: 14, sy: 1, sz: 14, color: "#ffd700", material: "neon" }),
-  );
-  parts.push(makePart({ name: "Kolorek", shape: "sphere", x: -12, y: 3, z: 8, sx: 5, sy: 5, sz: 5, color: "#00c3ff" }));
-  const scripts: WorldScript[] = [
-    {
-      id: newId(),
-      name: "Powitanie i meta",
-      type: "lua",
-      enabled: true,
-      source: `-- Przykładowy skrypt w Lua. Działa na serwerze!
-onPlayerJoin(function(player)
-  say("Witaj " .. playerName(player) .. "! Dojdź do złotej mety!")
-end)
-
-onTouch("Meta", function(player)
-  if getScore(player) == 0 then
-    addScore(player, 1)
-    say(playerName(player) .. " ukończył tor! 🏆")
-    teleport(player, 0, 5, 0)
-  end
-end)
-`,
-    },
-    {
-      id: newId(),
-      name: "Tęczowa kula",
-      type: "lua",
-      enabled: true,
-      source: `-- Kula co sekundę zmienia kolor
-local colors = {"#ff0000", "#ff8800", "#ffff00", "#00ff00", "#0088ff", "#aa00ff"}
-local i = 1
-every(1, function()
-  setColor("Kolorek", colors[i])
-  i = i % #colors + 1
-end)
-`,
-    },
-  ];
-  return { parts, scripts, skyColor: "#8ec8ff", skybox: "day", gravity: 196.2, tools: [], pvp: false, characters: [], animations: [] };
-}
-
 /** Nowe narzędzie z szablonu */
 export function makeTool(templateName: string, over: Partial<ToolDef> = {}): ToolDef {
   const t = TOOL_TEMPLATES.find((x) => x.name === templateName) ?? TOOL_TEMPLATES[0];
   return { ...t, id: newId(), ...over };
-}
-
-/** Przykładowa arena z bronią - miecz i pistolet od startu, reszta do podniesienia */
-export function demoArena(): WorldData {
-  const sword = makeTool("Miecz", { starter: true });
-  const pistol = makeTool("Pistolet", { starter: true });
-  const rifle = makeTool("Karabin");
-  const hammer = makeTool("Młot");
-  const medkit = makeTool("Apteczka");
-  const coffee = makeTool("Kawa");
-  const parts: Part[] = [
-    makePart({ name: "Podłoże", x: 0, y: -0.5, z: 0, sx: 512, sy: 1, sz: 512, color: "#6b7a8f" }),
-    makePart({ name: "Arena", x: 0, y: 0.25, z: 0, sx: 120, sy: 0.5, sz: 120, color: "#c2b280" }),
-  ];
-  // spawny w rogach
-  for (const [x, z] of [[-50, -50], [50, -50], [-50, 50], [50, 50]]) parts.push(spawnPart(x, z));
-  // mury dookoła
-  const wall = (x: number, z: number, sx: number, sz: number) =>
-    parts.push(makePart({ name: "Mur", x, y: 6, z, sx, sy: 12, sz, color: "#8d6e63" }));
-  wall(0, -61, 124, 2);
-  wall(0, 61, 124, 2);
-  wall(-61, 0, 2, 120);
-  wall(61, 0, 2, 120);
-  // osłony
-  const covers: [number, number, number, number][] = [
-    [-20, -10, 8, 2], [20, 10, 8, 2], [-10, 25, 2, 8], [10, -25, 2, 8], [0, 0, 6, 6],
-  ];
-  for (const [x, z, sx, sz] of covers) parts.push(makePart({ name: "Osłona", x, y: 3, z, sx, sy: 6, sz, color: "#607d8b" }));
-  // wieża z rampą
-  parts.push(makePart({ name: "Wieża", x: 0, y: 6.5 + 0.5, z: 0, sx: 10, sy: 1, sz: 10, color: "#455a64" }));
-  parts.push(makePart({ name: "Rampa", shape: "wedge", x: 0, y: 3.5, z: 12, sx: 6, sy: 7, sz: 14, ry: 180, color: "#546e7a" }));
-  // narzędzia do podniesienia
-  const pad = (tool: ToolDef, x: number, z: number, y = 0.7) =>
-    parts.push(makePart({ name: "Narzędzie " + tool.name, kind: "pickup", toolId: tool.id, x, y, z, sx: 3, sy: 0.4, sz: 3, color: "#ffd24a", material: "neon", collide: false }));
-  pad(rifle, 0, 0, 7.7);
-  pad(hammer, -40, 0);
-  pad(medkit, 40, 0);
-  pad(coffee, 0, -40);
-  pad(medkit, 0, 40);
-  const scripts: WorldScript[] = [
-    {
-      id: newId(),
-      name: "Punkty za pokonanie",
-      type: "lua",
-      enabled: true,
-      source: `-- Za każde pokonanie przeciwnika dostajesz punkt
-onPlayerJoin(function(player)
-  tell(player, "Arena! Masz miecz i pistolet (klawisze 1 i 2). Na złotych polach leżą kolejne bronie.")
-end)
-
-onDied(function(player, killer)
-  if killer ~= "" then
-    addScore(killer, 1)
-  end
-end)
-`,
-    },
-  ];
-  return { parts, scripts, skyColor: "#ffb57a", skybox: "sunset", gravity: 196.2, tools: [sword, pistol, rifle, hammer, medkit, coffee], pvp: true, characters: [], animations: [] };
 }
 
 const SHAPES: PartShape[] = ["box", "sphere", "cylinder", "wedge", "cornerwedge", "truss"];
@@ -282,7 +165,7 @@ export function sanitizeWorld(input: unknown): WorldData {
         : "plastic",
       ...(PART_EMITTERS.some((e) => e.id === p.emitter) ? { emitter: p.emitter as Part["emitter"] } : {}),
       ...(PART_EMITTERS.some((e) => e.id === p.emitter) && sanitizeEmitterCfg(p.emitterCfg) ? { emitterCfg: sanitizeEmitterCfg(p.emitterCfg) } : {}),
-      ...(typeof p.texture === "string" && PART_TEXTURES.some((t) => t.id === p.texture) ? { texture: p.texture } : {}),
+      ...(typeof p.texture === "string" && (PART_TEXTURES.some((t) => t.id === p.texture) || /^img:[a-z0-9]{1,16}$/i.test(p.texture)) ? { texture: p.texture } : {}),
       ...(p.kind === "pickup" && typeof p.toolId === "string" ? { toolId: p.toolId.slice(0, 40) } : {}),
       ...(p.kind === "npc" && typeof p.characterId === "string" ? { characterId: p.characterId.slice(0, 40) } : {}),
       ...(typeof p.animId === "string" && p.animId ? { animId: p.animId.slice(0, 40) } : {}),
@@ -302,6 +185,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(p.kind === "seat" && VEHICLE_TYPES.includes(p.vehicle as VehicleType) ? { vehicle: p.vehicle as VehicleType } : {}),
       ...(p.kind === "seat" && p.breakable === true ? { breakable: true } : {}),
       ...(p.shred === true ? { shred: true } : {}),
+      ...((l) => (l ? { link: l } : {}))(sanitizeLink(p.link)),
       ...(p.destructible === true ? { destructible: true } : {}),
       ...(Array.isArray(p.piston) && p.piston.length === 3 ? { piston: p.piston.map((n) => num(n, -60, 60, 0)) as [number, number, number] } : {}),
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
@@ -362,6 +246,7 @@ export function sanitizeWorld(input: unknown): WorldData {
     animations,
     ...(playerCharacter ? { playerCharacter } : {}),
     ...(sanitizeMeshes(w.meshes) ? { meshes: sanitizeMeshes(w.meshes) } : {}),
+    ...((t) => (t ? { textures: t } : {}))(sanitizeTextures(w.textures)),
     pvp: w.pvp !== false,
     skyColor: typeof w.skyColor === "string" && COLOR_RE.test(w.skyColor) ? w.skyColor : "#8ec8ff",
     ...(typeof w.skybox === "string" && findSkybox(w.skybox) ? { skybox: findSkybox(w.skybox)!.id } : {}),
@@ -420,6 +305,7 @@ export function sanitizeLook(input: unknown): Avatar {
     pants: str(a.pants, 30, "none") || "none",
     back: str(a.back, 30, "none") || "none",
     neck: str(a.neck, 30, "none") || "none",
+    acc: str(a.acc, 30, "none") || "none",
   };
 }
 
@@ -462,6 +348,19 @@ export function sanitizeCharacter(input: unknown): CharacterDef {
 const rot = (v: unknown): JointRot | undefined =>
   Array.isArray(v) && v.length === 3 ? [num(v[0], -360, 360, 0), num(v[1], -360, 360, 0), num(v[2], -360, 360, 0)] : undefined;
 
+export const MAX_TEXTURES = 12;
+export const MAX_TEXTURE_CHARS = 150_000;
+/** własne obrazy klocków: tylko małe data URL-e png / jpeg / webp */
+export function sanitizeTextures(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Record<string, string> = {};
+  for (const [id, v] of Object.entries(raw).slice(0, MAX_TEXTURES)) {
+    if (!/^[a-z0-9]{1,16}$/i.test(id) || typeof v !== "string" || v.length > MAX_TEXTURE_CHARS) continue;
+    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)) out[id] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function sanitizeAnimation(input: unknown): AnimDef {
   const a = (input ?? {}) as Record<string, unknown>;
   const duration = num(a.duration, 0.1, 60, 1);
@@ -486,6 +385,10 @@ export function sanitizeAnimation(input: unknown): AnimDef {
     smooth: a.smooth !== false,
     emote: a.emote === true,
     keyframes,
+    ...(typeof a.priority === "number" && Number.isFinite(a.priority) && Math.round(a.priority) !== 2 ? { priority: num(Math.round(a.priority), 0, 3, 2) } : {}),
+    ...(typeof a.speed === "number" && a.speed !== 1 ? { speed: num(a.speed, 0.25, 4, 1) } : {}),
+    ...(typeof a.weight === "number" && a.weight < 1 ? { weight: num(a.weight, 0, 1, 1) } : {}),
+    ...(Array.isArray(a.mask) && a.mask.length ? { mask: JOINTS.filter((j) => (a.mask as unknown[]).includes(j)) } : {}),
   };
 }
 
@@ -544,6 +447,19 @@ export const MAX_SOUND_LINK = 600;
 export const isSoundLink = (u: string) => u.length <= MAX_SOUND_LINK && /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/.test(u);
 
 /** dźwięki, muzyka i światło gry 3D */
+const LINK_TYPES = ["weld", "hinge", "ball", "rope", "spring"] as const;
+function sanitizeLink(v: unknown): PartLink | null {
+  if (!v || typeof v !== "object") return null;
+  const l = v as Record<string, unknown>;
+  const type = LINK_TYPES.find((t) => t === l.type);
+  const to = str(l.to, 60, "");
+  if (!type || !to) return null;
+  const vec = (a: unknown): [number, number, number] | undefined =>
+    Array.isArray(a) && a.length >= 3 ? [num(a[0], -5000, 5000, 0), num(a[1], -5000, 5000, 0), num(a[2], -5000, 5000, 0)] : undefined;
+  const opt = (k: string, lo: number, hi: number) => (typeof l[k] === "number" && Number.isFinite(l[k]) ? { [k]: num(l[k], lo, hi, 0) } : {});
+  return { type, to, ...(vec(l.pivot) ? { pivot: vec(l.pivot) } : {}), ...(vec(l.axis) ? { axis: vec(l.axis) } : {}), ...opt("length", 0.1, 500), ...opt("stiffness", 0, 100000), ...opt("damping", 0, 10000), ...opt("speed", -3600, 3600) };
+}
+
 export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore" | "goreStyle"> {
   const out: Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore" | "goreStyle"> = {};
   const sounds: WorldSound[] = [];

@@ -158,6 +158,7 @@ Parametry:
   - `grass`: boolean — Grass on grassy terrain
   - `flicker`: boolean — The player's flashlight flickers (horror)
   - `gore`: boolean — Blood splatters after hits
+  - `gore_style`: string [cartoon|realistic] — Blood look when gore is on: cartoon (default) or realistic (very realistic: sprays, wall splatter, big dark pools)
 
 ## manage_place
 
@@ -225,6 +226,10 @@ Parametry:
   - `loop`: boolean — Repeats (idle, dance). Default false
   - `smooth`: boolean — Eased transitions between keyframes (default true)
   - `emote`: boolean — Show in the in-game emote menu
+  - `priority`: number — 0-3 (default 2). Below 2 the animation sits UNDER tool swings/shots (e.g. a walk-bob while holding a sword); 2-3 override them
+  - `speed`: number — Playback speed 0.25-4 (default 1)
+  - `weight`: number — 0-1 (default 1): how strongly it overrides the walk/idle pose; 0.5 blends half-and-half
+  - `mask`: array — Only these joints move (e.g. ["leftArm","rightArm"] = wave while walking); default = joints that have keyframes
   - `keyframes` (wymagane): array — Poses in time order (max 120). A joint left out stays at rest [0,0,0]
 
 ## delete_animation

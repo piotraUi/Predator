@@ -133,6 +133,20 @@ const PART_FIELDS: Record<string, S> = {
   dynamic: bool("Physics like Roblox Anchored=false: falls, tumbles, stacks, can be pushed (default false = anchored)"),
   breakable: bool("Vehicle seat only: the car / plane loses parts in crashes and throws the driver out at high speed"),
   shred: bool("Shredder zone: tears apart vehicles that drive or fly into it (usually with collide=false)"),
+  link: obj(
+    {
+      type: str("Connection kind", { enum: ["hinge", "weld", "ball", "rope", "spring"] }),
+      to: str("Name or id of the other part it connects to"),
+      pivot: arr(num("world coordinate"), "Hinge/ball pivot point [x,y,z] in world space (e.g. the door edge next to the frame)"),
+      axis: arr(num("direction"), "Hinge axis [x,y,z] in world space; default vertical [0,1,0]. A wheel on an axle along X uses [1,0,0]"),
+      length: num("Rope max length / spring rest length"),
+      stiffness: num("Spring stiffness (default 100)"),
+      damping: num("Spring damping (default 5)"),
+      speed: num("Hinge motor in degrees per second (0 = free hinge): spinning wheels, fans, doors that open on their own"),
+    },
+    ["type", "to"],
+    "No-code joint to another part. At least one of the two parts must have dynamic=true (the other can be a fixed frame). Hinge = doors, wheels, drawbridges; weld = glue; rope/spring = swings, bouncy pads. For a door: door dynamic, link hinge to the frame, pivot on the frame edge",
+  ),
   destructible: bool("A vehicle that hits it smashes the WHOLE model (all parts sharing its group) into flying pieces; it comes back after ~25 s (walls, fences, crates, buildings)"),
   bounce: num("Bounciness 0-1 of a dynamic part"),
   npcHp: num("kind=npc: health, so weapons can hurt it (omit = untouchable)"),
@@ -169,6 +183,7 @@ const CREATE_TOOLS = [
             pants: str("Pants id or none"),
             back: str("Back item id or none"),
             neck: str("Neck item id or none"),
+            acc: str("Face accessory id (glasses-round, sunglasses, hoops, studs, earbuds...) or none"),
           },
           [],
           "Colors and clothing; give only what you want to change",
@@ -209,6 +224,10 @@ const CREATE_TOOLS = [
         loop: bool("Repeats (idle, dance). Default false"),
         smooth: bool("Eased transitions between keyframes (default true)"),
         emote: bool("Show in the in-game emote menu"),
+        priority: num("0-3 (default 2). Below 2 the animation sits UNDER tool swings/shots (e.g. a walk-bob while holding a sword); 2-3 override them"),
+        speed: num("Playback speed 0.25-4 (default 1)"),
+        weight: num("0-1 (default 1): how strongly it overrides the walk/idle pose; 0.5 blends half-and-half"),
+        mask: arr(str("Joint", { enum: JOINT_ENUM }), "Only these joints move (e.g. [\"leftArm\",\"rightArm\"] = wave while walking); default = joints that have keyframes"),
         keyframes: arr(
           obj(
             {
