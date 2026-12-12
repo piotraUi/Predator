@@ -11,8 +11,8 @@ import { demoScary, SCARY_NAME } from "../../shared/demos/scaryWorld.ts";
 import type { Avatar } from "../../shared/types.ts";
 import { sanitizeWorld } from "../../shared/world.ts";
 import { hashPassword } from "./auth.ts";
-import { db, sessions, users, worlds, type UserRow } from "./db.ts";
-import { blood, FAST, hauntWorldId, isSafeFromHaunt, pick, track } from "./gutokid.ts";
+import { db, sessions, toPublicUser, users, worlds, type UserRow } from "./db.ts";
+import { blood, FAST, gutoBot, hauntWorldId, isSafeFromHaunt, pick, track } from "./gutokid.ts";
 import { presence } from "./presence.ts";
 import { kickUserEverywhere } from "./kick.ts";
 import { settings } from "./settings.ts";
@@ -128,12 +128,36 @@ export function initUnknown() {
 
 // ---------- ręczne wskazanie gracza (panel administratora) ----------
 
-const pending = new Map<number, { worldId: number; until: number }>();
+const pending = new Map<number, { bot: "guto" | "unknown"; until: number }>();
 /** wskazany gracz wszedł do gry: odbiera zadanie (raz) */
-export function takeTarget(userId: number): number {
+export function takeTarget(userId: number): "guto" | "unknown" | "" {
   const p = pending.get(userId);
   pending.delete(userId);
-  return p && p.until > Date.now() ? p.worldId : 0;
+  return p && p.until > Date.now() ? p.bot : "";
+}
+
+const GUTO_LINES = ["hej", "co robisz?", "widzę cię", "nie ruszaj się"];
+
+/** bot dołącza do gry wskazanego gracza, ok. 10 s pisze niepokojące rzeczy i dopiero wtedy przenosi go do ukrytej gry */
+export async function startTargeted(userId: number, roomId: string, bot: "guto" | "unknown") {
+  const row = bot === "unknown" ? botUser : gutoBot();
+  const worldId = bot === "unknown" ? scaryId : hauntWorldId();
+  if (!row || !worldId) return;
+  const call = (m: string, args: unknown[]) => matchMaker.remoteRoomCall(roomId, m, args).catch(() => undefined);
+  const lines = bot === "unknown" ? LINES.slice(0, 4) : GUTO_LINES;
+  const joined = await call("addBot", [{ userId: row.id, username: row.username, avatar: toPublicUser(row).avatar }]);
+  if (!joined) return void (await call("forceHaunt", [userId, worldId]));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await wait(1500);
+  for (const line of lines) {
+    if (!(await call("hasBot", [row.id]))) return;
+    await call("botSay", [row.id, line]);
+    await wait(2300);
+  }
+  // po ok. 10 s: zakłócenie ekranu i przeniesienie
+  await call("forceHaunt", [userId, worldId]);
+  await wait(4500);
+  await call("removeBot", [row.id]);
 }
 
 /** administrator wskazał gracza: jest w grze - bot działa od razu; nie - po wejściu do gry (do 30 min) */
@@ -147,9 +171,9 @@ export async function targetPlayer(username: string, bot: "guto" | "unknown"): P
   if (bot === "unknown") blood.clear(u.id);
   const roomId = presence.get(u.id).playing?.roomId;
   if (roomId) {
-    const ok = (await matchMaker.remoteRoomCall(roomId, "forceHaunt", [u.id, worldId]).catch(() => false)) as boolean;
-    if (ok) return { ok: true, message: `Zaczęło się: ${u.username} jest właśnie przenoszony` };
+    void startTargeted(u.id, roomId, bot);
+    return { ok: true, message: `Zaczęło się: bot dołącza do gry gracza ${u.username}, po ok. 10 s go przeniesie` };
   }
-  pending.set(u.id, { worldId, until: Date.now() + 30 * 60_000 });
+  pending.set(u.id, { bot, until: Date.now() + 30 * 60_000 });
   return { ok: true, message: `${u.username} nie jest w grze - zacznie się po jego wejściu do gry (do 30 min)` };
 }

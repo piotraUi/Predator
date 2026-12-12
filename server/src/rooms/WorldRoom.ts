@@ -17,7 +17,7 @@ import { aiEnabled, moderateMessage } from "../moderation.ts";
 import { unknownBot } from "../unknownBot.ts";
 import { blood, BOT_NAME, FAST, hauntCaught, hauntWorldId, isSafeFromHaunt } from "../gutokid.ts";
 import type { Avatar } from "../../../shared/types.ts";
-import { scary, scaryCaught, scaryWorldId, takeTarget } from "../unknownBot.ts";
+import { scary, scaryCaught, scaryWorldId, startTargeted, takeTarget } from "../unknownBot.ts";
 
 interface BotState { userId: number; sid: string; tx: number; tz: number; wait: number; hx: number; hz: number; chase: string | null; caught: boolean; scp?: boolean; hop?: number }
 const HAUNT_LINES = ["hej", "widzę cię", "nie ruszaj się", "d̷o̷b̷r̷z̷e̷"];
@@ -272,7 +272,7 @@ export class WorldRoom extends Room {
     // administrator wskazał tego gracza: zakłócenie ekranu i przeniesienie do ukrytej gry
     if (!this.haunt && !this.scary) {
       const w = takeTarget(user.id);
-      if (w) this.clock.setTimeout(() => this.forceHaunt(user.id, w), 6000);
+      if (w) this.clock.setTimeout(() => void startTargeted(user.id, this.roomId, w), 4000);
     }
     if (this.haunt) this.hauntStart(client, user);
     else if (this.scary) this.scaryStart(client, user);
