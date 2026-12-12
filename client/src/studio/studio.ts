@@ -121,9 +121,14 @@ export function studioScreen(
   const viewport = h("div", { class: "studio-viewport" }, canvas, loading);
   const el = h("div", { class: "studio" }, viewport);
   root.append(el);
+  // telefon: uproszczone Studio (mało przycisków, duże i zależne od tego, co zaznaczono)
+  const syncSimple = () => el.classList.toggle("simple", isCompact());
+  syncSimple();
+  addEventListener("resize", syncSimple);
 
   let disposed = false;
   const cleanups: (() => void)[] = [];
+  cleanups.push(() => removeEventListener("resize", syncSimple));
 
   const file = params.file;
   const exitScreen = () => (session.user ? go("home", { tab: "create" }) : go("offline"));
@@ -1730,6 +1735,37 @@ export function studioScreen(
       h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("tools"), title: "Bronie i narzędzia" }, ic("sword"), h("span", null, "Bronie")),
       h("button", { class: "tb-btn rb-only", onClick: () => showLeftTab("chars"), title: "Postacie i animacje" }, ic("person"), h("span", null, "Postacie")),
     );
+    // telefon: na górze zostaje tylko wyjście, zapis, cofnij / ponów, test i AI; reszta jest pod "Więcej"
+    for (const c of [toolbar.children[1], saveBtn, aiBtn, ...toolbar.querySelectorAll(".tb-btn.play, [title^='Cofnij'], [title^='Ponów']")]) c?.classList.add("ph-keep");
+    const moreBtn = h("button", { class: "tb-btn ph-more ph-keep", title: "Więcej opcji", onClick: () => openMore() }, ic("menu"), h("span", null, "Więcej"));
+    toolbar.append(moreBtn);
+    function openMore() {
+      let close = () => {};
+      const item = (icon: IconName, label: string, hint: string, fn: () => void) =>
+        h("button", { class: "ph-sheet-btn", onClick: () => (close(), fn()) }, ic(icon, 24), h("span", null, h("b", null, label), h("small", null, hint)));
+      close = modal(
+        "Więcej",
+        h(
+          "div",
+          { class: "ph-sheet" },
+          item("list", "Obiekty w grze", "lista wszystkiego, co jest na mapie", () => showLeftTab("objects")),
+          item("cube", "Model 3D", "wgraj własny model .obj / .glb", () => pickModel()),
+          item("script", "Skrypty", "zachowania i kod gry", () => showLeftTab("scripts")),
+          item("terrain", "Teren", "pagórki, woda, góry", () => showLeftTab("terrain")),
+          item("sword", "Bronie", "narzędzia dla graczy", () => showLeftTab("tools")),
+          item("person", "Postacie i animacje", "własne postacie", () => showLeftTab("chars")),
+          item("map", "Miejsca", "osobne mapy (menu, lobby, arena)", () => openPlaces()),
+          item("window", "GUI", "menu, przyciski i napisy na ekranie", () => openGuis()),
+          item("settings", "Ustawienia gry", "nazwa, opis, niebo, publikacja", () => openGameSettings()),
+          item("camera", "Podgląd Apex", "niebo, światło i pogoda na żywo", () => openApexView()),
+          item("play", "Testuj bez serwera", "zagraj tylko Ty", () => testOffline()),
+          src.online ? item("globe", "Zapisz i zagraj na serwerze", "z innymi graczami", () => void testOnline()) : null,
+          item("save", "Zapisz jako plik .pgame", "kopia na telefonie", () => void exportFile()),
+          item("sliders", "Ustawienia Studio", "kamera i czułość", () => openSettings()),
+          item("help", "Pomoc", "przewodnik krok po kroku", () => openGuide("3d")),
+        ),
+      );
+    }
     // wygląd jak Roblox Studio: przyciski pogrupowane w karty wstążki (HOME / GRA / WIDOK)
     const RB_ALL = new Set(["Wyjdź", "Zapisz", "Plik", "Testuj"]);
     const RB_GAME = new Set(["Miejsca", "GUI", "Gra", "Współpraca"]);
@@ -1887,13 +1923,14 @@ export function studioScreen(
       h("button", { class: cls, title: label, onClick: (e: Event) => (e.stopPropagation(), onClick()) }, icon, h("small", null, label));
     const fab = {
       add: fabBtn(ic("plus"), "Dodaj", () => showLeftTab("toolbox"), "accent"),
-      move: fabBtn(ic("move"), "Przesuń", () => setTool("move")),
-      scale: fabBtn(ic("scale"), "Rozmiar", () => setTool("scale")),
-      rotate: fabBtn(ic("rotate"), "Obróć", () => rotate()),
-      dup: fabBtn(ic("copy"), "Kopia", () => duplicate()),
-      del: fabBtn(ic("trash"), "Usuń", () => remove()),
-      props: fabBtn(ic("sliders"), "Cechy", () => togglePanel(rightPanel)),
-      focus: fabBtn(ic("target"), "Pokaż", () => focus()),
+      objects: fabBtn(ic("list"), "Obiekty", () => showLeftTab("objects"), "ph-nosel"),
+      move: fabBtn(ic("move"), "Przesuń", () => setTool("move"), "ph-sel"),
+      scale: fabBtn(ic("scale"), "Rozmiar", () => setTool("scale"), "ph-sel"),
+      rotate: fabBtn(ic("rotate"), "Obróć", () => rotate(), "ph-sel"),
+      dup: fabBtn(ic("copy"), "Kopia", () => duplicate(), "ph-sel"),
+      del: fabBtn(ic("trash"), "Usuń", () => remove(), "ph-sel"),
+      props: fabBtn(ic("sliders"), "Cechy", () => togglePanel(rightPanel), "ph-sel"),
+      focus: fabBtn(ic("target"), "Pokaż", () => focus(), "ph-off"),
       many: fabBtn(ic("multi", 20), "Wiele", () => {
         addMode = !addMode;
         updateFab();
@@ -1905,6 +1942,7 @@ export function studioScreen(
       "div",
       { class: "studio-fab" },
       fab.add,
+      fab.objects,
       h("div", { class: "fab-sep" }),
       fab.move,
       fab.scale,
@@ -1917,7 +1955,9 @@ export function studioScreen(
       h("div", { class: "fab-sep" }),
       fab.undo,
     );
+    for (const b of [fab.many, fab.undo]) b.classList.add("ph-off");
     function updateFab() {
+      fabBar.classList.toggle("has-sel", !!selected);
       for (const b of [fab.move, fab.scale, fab.rotate, fab.dup, fab.del, fab.focus]) (b as HTMLButtonElement).disabled = !selected;
       fab.move.classList.toggle("on", !!selected && tool === "move");
       fab.many.classList.toggle("on", addMode);

@@ -1891,3 +1891,35 @@ html.blood body { animation: blood-flicker 6s steps(1) infinite; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='84'%3E%3Cg fill='%23a30008'%3E%3Crect width='240' height='14'/%3E%3Crect x='20' width='10' height='46' rx='5'/%3E%3Ccircle cx='25' cy='48' r='7'/%3E%3Crect x='70' width='8' height='30' rx='4'/%3E%3Ccircle cx='74' cy='32' r='5'/%3E%3Crect x='120' width='12' height='64' rx='6'/%3E%3Ccircle cx='126' cy='66' r='8'/%3E%3Crect x='180' width='9' height='38' rx='4'/%3E%3Ccircle cx='184' cy='40' r='6'/%3E%3C/g%3E%3C/svg%3E");
 }
 @media (prefers-reduced-motion: reduce) { html.haunt-shake body, html.blood body { animation: none; } }
+
+/* ---------- Studio na telefonie: tryb prosty (tylko małe ekrany) ---------- */
+.ph-more { display: none; }
+.ph-sheet { display: flex; flex-direction: column; gap: 6px; }
+.ph-sheet-btn { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg3); color: var(--text); text-align: left; font-size: 16px; }
+.ph-sheet-btn span { display: flex; flex-direction: column; gap: 2px; }
+.ph-sheet-btn small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.studio.simple .ph-more { display: inline-flex; }
+.studio.simple .studio-toolbar { justify-content: space-between; }
+.studio.simple .studio-toolbar > :not(.ph-keep) { display: none !important; }
+.studio.simple .rb-tabs, .studio.simple .studio-mtabs { display: none !important; }
+.studio.simple .studio-status .st-btn:nth-of-type(n+3) { display: none; }
+.studio.simple .studio-fab { left: 8px; right: 8px; transform: none; bottom: calc(8px + var(--safe-bottom)); gap: 6px; padding: 6px; justify-content: stretch; }
+.studio.simple .studio-fab button { flex: 1 1 0; min-width: 0; height: 62px; padding: 0 2px; border-radius: 14px; font-size: 22px; }
+.studio.simple .studio-fab button small { font-size: 10px; }
+.studio.simple .studio-fab .ph-off, .studio.simple .studio-fab .fab-sep { display: none; }
+.studio.simple .studio-fab:not(.has-sel) .ph-sel { display: none; }
+.studio.simple .studio-fab.has-sel .ph-nosel { display: none; }
+.studio.simple .tree-item, .studio.simple .tbx-item { min-height: 48px; }
+
+/* ---------- bot ???: zdjęcia wszędzie i jumpscare ---------- */
+.scare-screen { position: fixed; inset: 0; z-index: 100002; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.scare-screen img { height: 100%; width: 100%; object-fit: cover; animation: scare-zoom 2.6s ease-out forwards, scare-jitter .08s steps(2) infinite; }
+@keyframes scare-zoom { from { transform: scale(.55); } 12% { transform: scale(1.15); } to { transform: scale(1.45); } }
+@keyframes scare-jitter { 0% { translate: 0 0; } 50% { translate: 10px -8px; } 100% { translate: -8px 6px; } }
+html.scary img:not(.scare-screen img), html.scary video { content: url("/scary.jpg"); object-fit: cover; }
+html.scary body, html.scary .g-card, html.scary .g-thumb, html.scary .g-thumb-empty, html.scary .pv-game-thumb, html.scary .pv-top, html.scary .pv-side, html.scary [class*="card"] {
+  background-image: url("/scary.jpg") !important; background-size: cover !important; background-position: center 30% !important;
+}
+html.scary .g-thumb-empty span { visibility: hidden; }
+html.scary .g-title, html.scary .pv-game-top h1 { color: transparent !important; position: relative; }
+html.scary .g-title::after, html.scary .pv-game-top h1::after { content: "???"; position: absolute; left: 0; color: #d11; }

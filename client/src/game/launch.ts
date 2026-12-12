@@ -4,7 +4,7 @@ import { Client } from "colyseus.js";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import type { WorldData } from "../../../shared/types.ts";
 import { getServerUrl, getToken, setToken, wsUrl } from "../api.ts";
-import { glitch, hauntKick, setBlood } from "../haunt.ts";
+import { closeApp, glitch, hauntKick, jumpscare, setBlood, setScary } from "../haunt.ts";
 import { GAME_PROTOCOL } from "../../../shared/types.ts";
 import { settings } from "../settings.ts";
 import { session } from "../state.ts";
@@ -91,6 +91,9 @@ export function launchScreen(root: HTMLElement, params: LaunchParams, go: Go) {
         if (m?.kind === "glitch") void glitch(2600);
         else if (m?.kind === "kick") void hauntKick(() => (setToken(null), location.reload()));
         else if (m?.kind === "exit") void glitch(2800).then(() => (setBlood(false), back()));
+        // bot ???: złapał gracza (zdjęcie, wyłączenie aplikacji) albo jumpscare przy wejściu do gry po powrocie
+        else if (m?.kind === "scare") void jumpscare(2800).then(() => (setToken(null), closeApp()));
+        else if (m?.kind === "scare-exit") void jumpscare(2800).then(() => (setScary(false), back()));
       });
       c.onLeave((code) => {
         if (inner || disposed) return;

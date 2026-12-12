@@ -77,3 +77,74 @@ export function setBlood(on: boolean) {
     document.body.append(e);
   }
 }
+
+// ---------- bot ???: zdjęcia w całym Predatorze i jumpscare ----------
+
+let scaryOn = false;
+export const isScary = () => scaryOn;
+
+/** zdjęcie zamiast obrazków i nazw gier w całej aplikacji (do pierwszej gry po złapaniu przez ???) */
+export function setScary(on: boolean) {
+  scaryOn = on;
+  document.documentElement.classList.toggle("scary", on);
+}
+
+/** głośny, zgrzytliwy dźwięk jumpscare'u (synteza, bez plików); cicho, gdy przeglądarka nie pozwala */
+function scream(seconds: number) {
+  try {
+    const ac = new AudioContext();
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.5, ac.currentTime);
+    g.gain.linearRampToValueAtTime(0.0001, ac.currentTime + seconds);
+    g.connect(ac.destination);
+    for (const f of [220, 233, 311, 1760]) {
+      const o = ac.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(f, ac.currentTime);
+      o.frequency.exponentialRampToValueAtTime(f * 1.4, ac.currentTime + seconds);
+      o.connect(g);
+      o.start();
+      o.stop(ac.currentTime + seconds);
+    }
+    const len = Math.floor(ac.sampleRate * seconds);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const n = ac.createBufferSource();
+    n.buffer = buf;
+    n.connect(g);
+    n.start();
+    setTimeout(() => ac.close().catch(() => {}), seconds * 1000 + 300);
+  } catch {
+    /* brak audio */
+  }
+}
+
+/** jumpscare: zdjęcie na cały ekran, szybko się przybliża i drży (bez migania stroboskopowego) */
+export function jumpscare(ms: number): Promise<void> {
+  const el = document.createElement("div");
+  el.className = "scare-screen";
+  el.innerHTML = '<img src="/scary.jpg" alt="">';
+  document.body.append(el);
+  scream(Math.min(ms, 3000) / 1000);
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      el.remove();
+      resolve();
+    }, ms),
+  );
+}
+
+/** wyłączenie aplikacji (komputer); gdy się nie da (strona, telefon) - odświeżenie strony */
+export function closeApp() {
+  document.querySelectorAll(".scare-screen").forEach((e) => e.remove());
+  const black = document.createElement("div");
+  black.className = "haunt-black";
+  document.body.append(black);
+  try {
+    window.close();
+  } catch {
+    /* strona nie pozwala się zamknąć */
+  }
+  setTimeout(() => location.reload(), 400);
+}

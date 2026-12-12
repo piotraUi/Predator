@@ -14,9 +14,12 @@ import { areFriends, blocks, mutes, privacy, privateServers, reports, type Priva
 import { filterChat } from "../../../shared/chatFilter.ts";
 import { PAID_EMOTES } from "../../../shared/catalog.ts";
 import { aiEnabled, moderateMessage } from "../moderation.ts";
+import { unknownBot } from "../unknownBot.ts";
 import { blood, BOT_NAME, FAST, hauntCaught, hauntWorldId, isSafeFromHaunt } from "../gutokid.ts";
 import type { Avatar } from "../../../shared/types.ts";
+import { scary, scaryCaught, scaryWorldId } from "../unknownBot.ts";
 
+interface BotState { userId: number; sid: string; tx: number; tz: number; wait: number; hx: number; hz: number; chase: string | null; caught: boolean; scp?: boolean; hop?: number }
 const HAUNT_LINES = ["hej", "widzę cię", "nie ruszaj się", "d̷o̷b̷r̷z̷e̷"];
 const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const TICK_MS = 50; // 20 razy na sekundę
@@ -56,7 +59,11 @@ export class WorldRoom extends Room {
   /** ukryta gra bota GutoKid (@$_-&(???.exe): jeden gracz na pokój */
   private haunt = false;
   /** boty-gracze (GutoKid): chodzą po grze jak ludzie */
-  private bots = new Map<string, { userId: number; sid: string; tx: number; tz: number; wait: number; hx: number; hz: number; chase: string | null; caught: boolean }>();
+  private bots = new Map<string, BotState>();
+  /** ukryta gra bota ??? (zdjęcie na ścianach, bot jak w SCP): jeden gracz na pokój */
+  private scary = false;
+  /** gdzie gracz patrzy kamerą (kąt wysyłany razem z ruchem) - tylko w ukrytej grze ??? */
+  private look = new Map<string, number>();
 
   /** pokój gry (multiplayer) założony przez gracza: nazwa, kod (prywatny), na czym się gra */
   private lobby: { name: string; code: string; max: number; target: string } | null = null;
@@ -68,6 +75,7 @@ export class WorldRoom extends Room {
     if (world.kind === "html") throw new Error("To gra HTML - otwiera się jako strona, nie w serwerze gry");
     this.world = world;
     this.haunt = world.id === hauntWorldId();
+    this.scary = world.id === scaryWorldId();
     if (options.lobby) {
       const l = options.lobby;
       const code = typeof l.code === "string" && /^[A-Z0-9]{4,8}$/.test(l.code) ? l.code : "";
@@ -80,7 +88,7 @@ export class WorldRoom extends Room {
       if (!s || s.world_id !== world.id) throw new Error("Nie ma serwera z takim kodem");
       this.priv = s;
     }
-    this.maxClients = this.haunt ? 1 : (this.lobby?.max ?? world.max_players);
+    this.maxClients = this.haunt || this.scary ? 1 : (this.lobby?.max ?? world.max_players);
     this.autoDispose = true;
     // sanitizeWorld uzupełnia też brakujące pola w starszych zapisach;
     // gra 3D z kilkoma miejscami: ten serwer ma tylko klocki i skrypty jednego miejsca
@@ -150,6 +158,10 @@ export class WorldRoom extends Room {
     );
     for (const type of MESSAGES)
       this.onMessage(type, (client, msg) => {
+        if (type === "m" && this.scary) {
+          const ca = (msg as { ca?: unknown } | null)?.ca;
+          if (typeof ca === "number" && Number.isFinite(ca)) this.look.set(client.sessionId, ca);
+        }
         if (type === "chat") {
           const j = this.joinedAt.get(client.sessionId);
           const muted = j ? mutes.message(j.userId) : null;
@@ -213,7 +225,7 @@ export class WorldRoom extends Room {
     // stara aplikacja nie umie gier 2D - czekałaby w nieskończoność na start gry
     if (this.sim instanceof Sim2D && (Number(options.v) || 1) < GAME_PROTOCOL)
       throw new Error("To gra 2D - zaktualizuj aplikację Predator (nowy .exe / APK), żeby w nią zagrać");
-    if (!this.world.published && user.id !== this.world.owner_id && !this.haunt) throw new Error("Ta gra nie jest opublikowana");
+    if (!this.world.published && user.id !== this.world.owner_id && !this.haunt && !this.scary) throw new Error("Ta gra nie jest opublikowana");
     const wb = worldBans.get(this.world.id, user.id);
     if (wb)
       throw new Error(`Masz bana w tej grze${wb.reason ? " (" + wb.reason + ")" : ""}${wb.by_name ? " - nadał: " + wb.by_name : ""}${wb.until ? ", do " + new Date(wb.until).toLocaleString("pl-PL") : ", na zawsze"}`);
@@ -258,7 +270,15 @@ export class WorldRoom extends Room {
     for (const def of this.badgeDefs)
       if (def.trigger === "join") this.clock.setTimeout(() => this.giveBadge(client.sessionId, user.id, def), 2500);
     if (this.haunt) this.hauntStart(client, user);
-    else if (blood.has(user.id) && !isSafeFromHaunt(user.username)) {
+    else if (this.scary) this.scaryStart(client, user);
+    else if (scary.has(user.id) && !isSafeFromHaunt(user.username)) {
+      // zdjęcia w całym Predatorze: po wejściu do gry jumpscare na cały ekran i wyjście, potem wszystko wraca do normy
+      this.clock.setTimeout(() => {
+        client.send("haunt", { kind: "scare-exit" });
+        scary.clear(user.id);
+      }, 2500);
+      this.clock.setTimeout(() => client.leave(4000), 9000);
+    } else if (blood.has(user.id) && !isSafeFromHaunt(user.username)) {
       // krwawa wersja Predatora: po wejściu do gry ekran się zakłóca i gracz wychodzi, a potem wszystko wraca do normy
       this.clock.setTimeout(() => {
         client.send("haunt", { kind: "exit" });
@@ -272,9 +292,11 @@ export class WorldRoom extends Room {
 
   /** bot dołącza do gry jak zwykły gracz (tylko gry 3D, publiczne serwery) */
   addBot(info: { userId: number; username: string; avatar: Avatar }): boolean {
-    if (!(this.sim instanceof GameSim) || this.haunt || this.priv || this.lobby) return false;
+    if (!(this.sim instanceof GameSim) || this.haunt || this.scary || this.priv || this.lobby) return false;
     const sid = `bot-${info.userId}`;
     if (this.bots.has(sid)) return true;
+    // dwa boty naraz w jednej grze byłyby dziwne
+    if (this.bots.size) return false;
     this.sim.join(sid, { userId: info.userId, username: info.username, avatar: info.avatar, isOwner: false, admin: false, owned: [] });
     const p = this.sim.players.get(sid);
     if (!p) return false;
@@ -291,6 +313,10 @@ export class WorldRoom extends Room {
     this.sim.leave(sid);
   }
 
+  hasBot(userId: number) {
+    return this.bots.has(`bot-${userId}`);
+  }
+
   botSay(userId: number, text: string) {
     if (this.bots.has(`bot-${userId}`)) this.sim.handle(`bot-${userId}`, "chat", text);
   }
@@ -302,10 +328,10 @@ export class WorldRoom extends Room {
   }
 
   /** "hak": zakłócenie ekranu, dziwna wiadomość i przeniesienie gracza do ukrytej gry */
-  hauntSend(botUserId: number, worldId: number): boolean {
+  hauntSend(botUserId: number, worldId: number, line?: string): boolean {
     const c = this.clients[0];
     if (this.clients.length !== 1 || !c || !worldId || !(this.sim instanceof GameSim)) return false;
-    this.botSay(botUserId, pick(HAUNT_LINES));
+    this.botSay(botUserId, line ?? pick(HAUNT_LINES));
     this.clock.setTimeout(() => c.send("haunt", { kind: "glitch" }), 1500);
     this.clock.setTimeout(() => c.send("travel", { worldId }), 4200);
     this.clock.setTimeout(() => this.removeBot(botUserId), 4500);
@@ -333,6 +359,62 @@ export class WorldRoom extends Room {
     }, FAST ? 2_000 : 14_000);
   }
 
+  /** w ukrytej grze ???: bot stoi, gdy na niego patrzysz, a gdy odwrócisz wzrok - teleportuje się bliżej */
+  private scaryStart(client: Client, user: UserRow) {
+    if (isSafeFromHaunt(user.username) || !(this.sim instanceof GameSim)) return;
+    const sim = this.sim;
+    const bot = unknownBot();
+    if (!bot) return;
+    this.clock.setTimeout(() => {
+      const me = sim.players.get(client.sessionId);
+      if (!me || !this.clients.includes(client)) return;
+      const a = Math.random() * Math.PI * 2;
+      const sid = `bot-${bot.id}`;
+      sim.join(sid, { userId: bot.id, username: bot.username, avatar: toPublicUser(bot).avatar, isOwner: false, admin: false, owned: [] });
+      const p = sim.players.get(sid);
+      if (!p) return;
+      p.x = me.x + Math.cos(a) * 60;
+      p.z = me.z + Math.sin(a) * 60;
+      p.y = me.y;
+      this.bots.set(sid, { userId: bot.id, sid, tx: me.x, tz: me.z, wait: 0, hx: p.x, hz: p.z, chase: client.sessionId, caught: false, scp: true, hop: 2 });
+    }, FAST ? 1_500 : 10_000);
+  }
+
+  /** jedno "mrugnięcie" bota z ukrytej gry ???: patrzysz - stoi, nie patrzysz - skacze w twoją stronę */
+  private scpStep(b: BotState, p: { x: number; y: number; z: number; ry: number; anim: string }, dt: number) {
+    if (!(this.sim instanceof GameSim) || !b.chase || b.caught) return;
+    const target = this.sim.players.get(b.chase);
+    if (!target) return;
+    const dx = p.x - target.x, dz = p.z - target.z;
+    const d = Math.hypot(dx, dz) || 1;
+    p.ry = Math.atan2(dx, dz); // twarzą do gracza
+    p.anim = "idle";
+    // kamera stoi w punkcie (cos a, sin a) od gracza i patrzy na niego, więc kierunek patrzenia to przeciwny
+    const a = this.look.get(b.chase);
+    const seen = a === undefined || (-Math.cos(a) * dx - Math.sin(a) * dz) / d > 0.55;
+    if (seen) return;
+    b.hop = (b.hop ?? 0) - dt;
+    if (b.hop > 0) return;
+    b.hop = 0.45 + Math.random() * 0.6;
+    const step = Math.min(d - 3, 7 + Math.random() * 6);
+    if (step > 0) {
+      p.x -= (dx / d) * step;
+      p.z -= (dz / d) * step;
+    }
+    if (Math.hypot(p.x - target.x, p.z - target.z) < 5) {
+      b.caught = true;
+      const client = this.clients.find((c) => c.sessionId === b.chase);
+      const j = client ? this.joinedAt.get(client.sessionId) : undefined;
+      if (client && j) {
+        client.send("haunt", { kind: "scare" });
+        this.clock.setTimeout(() => {
+          void scaryCaught(j.userId);
+          client.leave(4000);
+        }, 3500);
+      }
+    }
+  }
+
   /** ruch botów: spacer po okolicy albo (w ukrytej grze) pościg za graczem */
   private botStep(dt: number) {
     if (!this.bots.size || !(this.sim instanceof GameSim)) return;
@@ -340,6 +422,10 @@ export class WorldRoom extends Room {
       const p = this.sim.players.get(b.sid);
       if (!p) continue;
       let speed = 8;
+      if (b.scp) {
+        this.scpStep(b, p, dt);
+        continue;
+      }
       if (b.chase) {
         const target = this.sim.players.get(b.chase);
         if (!target) continue;

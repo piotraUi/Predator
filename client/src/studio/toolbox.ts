@@ -2,7 +2,7 @@
 // i przewodnik "Pierwsze kroki".
 import type { Part, WorldScript } from "../../../shared/types.ts";
 import { newId } from "../../../shared/world.ts";
-import { h, modal } from "../ui/dom.ts";
+import { h, isCompact, isTouch, modal } from "../ui/dom.ts";
 import { icon, type IconName } from "../ui/icons.ts";
 import { MODELS_V2 } from "./toolboxModels.ts";
 import { CAR_MODELS } from "./carModels.ts";
@@ -396,7 +396,16 @@ export function openGuide(kind: "3d" | "2d") {
     ["person", "Postać i poziomy", "Postać gracza i kolejne poziomy ustawiasz w zakładkach „Postacie” i „Poziomy”."],
     ["play", "Testuj", "Kliknij „Testuj” i zagraj. Potem Zapisz."],
   ];
-  const steps = kind === "3d" ? steps3d : steps2d;
+  // telefon: te same kroki, ale bez klawiszy, za to z gestami i przyciskami z dołu ekranu
+  const phone = isTouch() && isCompact();
+  const stepsPhone: [IconName, string, string][] = [
+    ["cube", "Dodaj coś", "Stuknij zielony plus „Dodaj” na dole i wybierz klocek, drzewo, dom albo postać."],
+    ["move", "Przesuń i zmień rozmiar", "Stuknij klocek, a na dole pojawią się duże przyciski: Przesuń, Rozmiar, Obróć, Kopia i Usuń."],
+    ["search", "Obracaj widok", "Jeden palec obraca widok, dwa palce przesuwają i przybliżają. Pomyłkę cofniesz strzałką na górze."],
+    ["bolt", "Dodaj zachowanie", "Stuknij klocek, potem „Cechy” → „Zachowania”, np. „Daje punkt”. Skrypt napisze się sam."],
+    ["play", "Testuj i zapisz", "Zielony trójkąt na górze uruchamia grę, dyskietka ją zapisuje. Reszta jest pod „Więcej”."],
+  ];
+  const steps = phone && kind === "3d" ? stepsPhone : kind === "3d" ? steps3d : steps2d;
   const keys3d = [
     ["Prawy przycisk myszy", "rozglądanie się"],
     ["W A S D, Q E", "lot kamerą"],
@@ -418,7 +427,7 @@ export function openGuide(kind: "3d" | "2d") {
         { class: "guide-steps" },
         steps.map(([ic, title, text]) => h("li", null, h("span", { class: "guide-ic" }, icon(ic, 20)), h("div", null, h("b", null, title), h("p", null, text)))),
       ),
-      kind === "3d"
+      kind === "3d" && !phone
         ? h(
             "div",
             { class: "guide-keys" },

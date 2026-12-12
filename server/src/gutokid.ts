@@ -44,7 +44,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS gutokid_blood (
   at INTEGER NOT NULL
 )`);
 
-const track = {
+export const track = {
   get: (id: number) =>
     (db.prepare("SELECT * FROM gutokid_users WHERE user_id = ?").get(id) as { requested_at: number; last_msg: number; last_haunt: number } | undefined) ?? { requested_at: 0, last_msg: 0, last_haunt: 0 },
   set(id: number, patch: Partial<{ requested_at: number; last_msg: number; last_haunt: number }>) {
@@ -103,7 +103,7 @@ function setupHauntWorld(owner: UserRow) {
 
 // ---------- rozmowy ----------
 
-const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+export const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const GREET = ["hej! dzięki za dodanie 😄", "siema, dzięki że mnie dodałeś/aś 🙂", "yo! co tam? w co grasz?", "hej hej, fajnie że jesteś w znajomych 😎"];
 const GREET_BACK = ["hej! dzięki za przyjęcie zaproszenia 😄", "siema, fajnie że mnie dodałeś/aś 🙂", "yo! w co dziś grasz?"];
 const CASUAL = [

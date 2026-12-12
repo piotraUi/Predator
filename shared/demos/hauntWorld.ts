@@ -7,7 +7,7 @@ import { baseplate, makePart, newId, spawnPart } from "../world.ts";
 export const HAUNT_NAME = "@$_-&(???.exe";
 
 /** zapętlony, niski dźwięk w tle (syntezowany - cały mieści się w grze, bez plików) */
-function drone(): string {
+export function drone(): string {
   const rate = 8000;
   const secs = 12; // pełna liczba okresów każdej fali mieści się w 12 s, więc pętla nie trzaska
   const total = rate * secs;

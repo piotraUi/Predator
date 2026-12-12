@@ -1055,10 +1055,13 @@ function gutoBox(): HTMLElement {
     box.replaceChildren(
       h("h3", null, "Bot GutoKid"),
       h("p", { class: "muted small" }, "Bot udaje gracza: zaprasza do znajomych, pisze, gra w gry. „Hakowanie” czasem przenosi gracza (sam na sam z botem w grze) do ukrytej gry @$_-&(???.exe, wyrzuca z Predatora i pokazuje krwawą wersję do pierwszej gry. Nie dotyczy gracza Kiti_9."),
+      h("p", { class: "muted small" }, "Drugi bot „???” (cały czarny): pisze niepokojące zdania, przenosi gracza do ukrytej gry ze zdjęciem na ścianach (stoi, gdy na niego patrzysz), po złapaniu pokazuje zdjęcie, wyłącza aplikację, a po powrocie zdjęcia są w całym Predatorze do pierwszej gry (wtedy jumpscare). Nie dotyczy Kiti_9."),
+      h("p", null, g.unknown ? "Bot ??? jest włączony" : "Bot ??? jest wyłączony"),
       h("p", null, g.enabled ? "Bot jest włączony" : "Bot jest wyłączony", g.enabled && !g.haunt ? " (bez „hakowania”)" : ""),
       h("div", { class: "row" },
         h("button", { class: "btn small", onClick: async () => (await run(adminApi.setGuto({ enabled: !g.enabled }))) && draw() }, g.enabled ? "Wyłącz bota" : "Włącz bota"),
         h("button", { class: "btn small", onClick: async () => (await run(adminApi.setGuto({ haunt: !g.haunt }))) && draw() }, g.haunt ? "Wyłącz „hakowanie”" : "Włącz „hakowanie”"),
+        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setGuto({ unknown: !g.unknown }))) && draw() }, g.unknown ? "Wyłącz bota ???" : "Włącz bota ???"),
       ),
     );
   };

@@ -1677,6 +1677,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       const f = myRide?.type === "plane" ? drv?.fl : undefined;
       r.send("m", {
         x: body.x, y: body.y, z: body.z, ry: Math.atan2(Math.sin(ry), Math.cos(ry)), a: anim,
+        // kierunek patrzenia kamerą (ukryta gra ??? sprawdza, czy gracz patrzy na bota)
+        ca: Math.round(alpha * 1000) / 1000,
         // samolot: prędkość (km/h), gaz (%), pochylenie i przechył (stopnie), na ziemi, przeciągnięcie
         ...(f ? { fl: [Math.round(f.speed * KMH), Math.round(f.throttle * 100), Math.round(f.pitch * DEG_PER_RAD), Math.round(f.roll * DEG_PER_RAD), f.airborne ? 0 : 1, f.stall ? 1 : 0] } : {}),
       });
