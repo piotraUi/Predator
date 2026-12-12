@@ -3,7 +3,8 @@
 import { Client } from "colyseus.js";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import type { WorldData } from "../../../shared/types.ts";
-import { getServerUrl, getToken, wsUrl } from "../api.ts";
+import { getServerUrl, getToken, setToken, wsUrl } from "../api.ts";
+import { glitch, hauntKick, setBlood } from "../haunt.ts";
 import { GAME_PROTOCOL } from "../../../shared/types.ts";
 import { settings } from "../settings.ts";
 import { session } from "../state.ts";
@@ -85,6 +86,12 @@ export function launchScreen(root: HTMLElement, params: LaunchParams, go: Go) {
       if (disposed) return r.leave();
       const c = (conn = new BufferedConnection(r));
       let leftEarly = false;
+      // bot GutoKid: zakłócenia ekranu, wyrzucenie z Predatora i wyjście z gry w krwawej wersji
+      c.onMessage("haunt", (m: { kind?: string }) => {
+        if (m?.kind === "glitch") void glitch(2600);
+        else if (m?.kind === "kick") void hauntKick(() => (setToken(null), location.reload()));
+        else if (m?.kind === "exit") void glitch(2800).then(() => (setBlood(false), back()));
+      });
       c.onLeave((code) => {
         if (inner || disposed) return;
         leftEarly = true;

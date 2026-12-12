@@ -18,6 +18,7 @@ import type {
 } from "../../shared/types.ts";
 import type { CatalogItem } from "../../shared/catalog.ts";
 import type { Privacy } from "../../shared/types.ts";
+import { setBlood } from "./haunt.ts";
 import { safety, type BlockedUser } from "./safety.ts";
 
 const LS_SERVER = "predator.server";
@@ -158,11 +159,11 @@ async function req<T>(method: string, path: string, body?: unknown, timeoutMs?: 
   return data as T;
 }
 
-type Auth = { token: string; user: PublicUser };
+type Auth = { token: string; user: PublicUser; haunt?: boolean };
 
 export const api = {
   register: (username: string, password: string) => req<Auth>("POST", "/register", { username, password }),
-  login: (username: string, password: string) => req<Auth>("POST", "/login", { username, password }),
+  login: (username: string, password: string) => req<Auth>("POST", "/login", { username, password }).then((r) => (setBlood(!!r.haunt), r)),
   logout: () => req("POST", "/logout"),
   me: () =>
     req<{ user: PublicUser; dailyBonus: number; blocked?: BlockedUser[]; privacy?: Privacy }>("GET", "/me").then((r) => {
@@ -413,6 +414,8 @@ export const adminApi = {
   updateServer: () => req<{ ok: true }>("POST", "/admin/update"),
   ai: () => req<AdminAi>("GET", "/admin/ai"),
   setAi: (b: { provider?: "gemini" | "local"; localUrl?: string; localModel?: string; localKey?: string; model?: string; fastModel?: string; location?: string; assistant?: boolean; dailyLimit?: number; media?: boolean; imageModel?: string; videoModel?: string; imageLocation?: string; videoLocation?: string; imageCoins?: number; videoCoins?: number; imageDaily?: number; videoDaily?: number }) => req<AdminAi>("PUT", "/admin/ai", b),
+  guto: () => req<{ enabled: boolean; haunt: boolean }>("GET", "/admin/gutokid"),
+  setGuto: (b: { enabled?: boolean; haunt?: boolean }) => req<{ enabled: boolean; haunt: boolean }>("PUT", "/admin/gutokid", b),
   claude: () => req<AdminClaude>("GET", "/admin/claude"),
   setClaude: (b: { enabled?: boolean; model?: string; access?: "all" | "selected" }) => req<AdminClaude>("PUT", "/admin/claude", b),
   installClaude: () => req<AdminClaude>("POST", "/admin/claude/install"),

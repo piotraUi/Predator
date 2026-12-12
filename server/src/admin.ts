@@ -16,6 +16,7 @@ import { localPing, localStatus } from "./localLlm.ts";
 import { deleteServiceAccount, gemini, geminiFastModel, geminiModel, geminiReady, geminiStatus, responseText, saveServiceAccount } from "./gemini.ts";
 import { assistantStats } from "./assistant.ts";
 import { cancelLogin, claudePing, claudeStatus, claudeUsers, installClaude, isModelName, logoutClaude, refreshClaude, startLogin, submitLoginCode } from "./claudeCode.ts";
+import { gutoSettings } from "./gutokid.ts";
 import { mountMediaAdmin } from "./downloads.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
 
@@ -468,6 +469,15 @@ admin.post("/claude/logout", async (req, res) => {
   await logoutClaude();
   res.json(claudeStatus());
 });
+/** bot GutoKid: włączony / „hakowanie” graczy */
+admin.get("/gutokid", (_req, res) => res.json({ enabled: gutoSettings.enabled(), haunt: gutoSettings.haunt() }));
+admin.put("/gutokid", (req, res) => {
+  const b = req.body ?? {};
+  gutoSettings.set({ enabled: typeof b.enabled === "boolean" ? b.enabled : undefined, haunt: typeof b.haunt === "boolean" ? b.haunt : undefined });
+  log(req, "GutoKid: ustawienia", "", JSON.stringify({ enabled: b.enabled, haunt: b.haunt }));
+  res.json({ enabled: gutoSettings.enabled(), haunt: gutoSettings.haunt() });
+});
+
 admin.put("/claude", async (req, res) => {
   const b = req.body ?? {};
   if (typeof b.enabled === "boolean") settings.set("claude_enabled", b.enabled ? "1" : "0");

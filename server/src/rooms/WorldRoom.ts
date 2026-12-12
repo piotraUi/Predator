@@ -14,7 +14,11 @@ import { areFriends, blocks, mutes, privacy, privateServers, reports, type Priva
 import { filterChat } from "../../../shared/chatFilter.ts";
 import { PAID_EMOTES } from "../../../shared/catalog.ts";
 import { aiEnabled, moderateMessage } from "../moderation.ts";
+import { blood, BOT_NAME, FAST, hauntCaught, hauntWorldId, isSafeFromHaunt } from "../gutokid.ts";
+import type { Avatar } from "../../../shared/types.ts";
 
+const HAUNT_LINES = ["hej", "widzę cię", "nie ruszaj się", "d̷o̷b̷r̷z̷e̷"];
+const pick = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 const TICK_MS = 50; // 20 razy na sekundę
 /** czat głosowy: zasięg (jednostki świata 3D) i najwięcej rozmówców naraz */
 const VOICE_RANGE = 160;
@@ -49,6 +53,11 @@ export class WorldRoom extends Room {
   /** ostatnie wiadomości z czatu gry (do zgłoszeń) */
   private chatLog: { from: string; text: string; at: number }[] = [];
 
+  /** ukryta gra bota GutoKid (@$_-&(???.exe): jeden gracz na pokój */
+  private haunt = false;
+  /** boty-gracze (GutoKid): chodzą po grze jak ludzie */
+  private bots = new Map<string, { userId: number; sid: string; tx: number; tz: number; wait: number; hx: number; hz: number; chase: string | null; caught: boolean }>();
+
   /** pokój gry (multiplayer) założony przez gracza: nazwa, kod (prywatny), na czym się gra */
   private lobby: { name: string; code: string; max: number; target: string } | null = null;
 
@@ -58,6 +67,7 @@ export class WorldRoom extends Room {
     // gra HTML to strona w ramce - nie ma serwera gry
     if (world.kind === "html") throw new Error("To gra HTML - otwiera się jako strona, nie w serwerze gry");
     this.world = world;
+    this.haunt = world.id === hauntWorldId();
     if (options.lobby) {
       const l = options.lobby;
       const code = typeof l.code === "string" && /^[A-Z0-9]{4,8}$/.test(l.code) ? l.code : "";
@@ -70,7 +80,7 @@ export class WorldRoom extends Room {
       if (!s || s.world_id !== world.id) throw new Error("Nie ma serwera z takim kodem");
       this.priv = s;
     }
-    this.maxClients = this.lobby?.max ?? world.max_players;
+    this.maxClients = this.haunt ? 1 : (this.lobby?.max ?? world.max_players);
     this.autoDispose = true;
     // sanitizeWorld uzupełnia też brakujące pola w starszych zapisach;
     // gra 3D z kilkoma miejscami: ten serwer ma tylko klocki i skrypty jednego miejsca
@@ -193,6 +203,7 @@ export class WorldRoom extends Room {
     });
 
     this.clock.setInterval(() => this.sim.tick(), TICK_MS);
+    this.clock.setInterval(() => this.botStep(0.1), 100);
     this.clock.setInterval(() => this.payCoins(), 60_000);
   }
 
@@ -202,7 +213,7 @@ export class WorldRoom extends Room {
     // stara aplikacja nie umie gier 2D - czekałaby w nieskończoność na start gry
     if (this.sim instanceof Sim2D && (Number(options.v) || 1) < GAME_PROTOCOL)
       throw new Error("To gra 2D - zaktualizuj aplikację Predator (nowy .exe / APK), żeby w nią zagrać");
-    if (!this.world.published && user.id !== this.world.owner_id) throw new Error("Ta gra nie jest opublikowana");
+    if (!this.world.published && user.id !== this.world.owner_id && !this.haunt) throw new Error("Ta gra nie jest opublikowana");
     const wb = worldBans.get(this.world.id, user.id);
     if (wb)
       throw new Error(`Masz bana w tej grze${wb.reason ? " (" + wb.reason + ")" : ""}${wb.by_name ? " - nadał: " + wb.by_name : ""}${wb.until ? ", do " + new Date(wb.until).toLocaleString("pl-PL") : ", na zawsze"}`);
@@ -246,6 +257,135 @@ export class WorldRoom extends Room {
     // odznaki za samo wejście do gry (chwilę później, żeby gra zdążyła się wczytać)
     for (const def of this.badgeDefs)
       if (def.trigger === "join") this.clock.setTimeout(() => this.giveBadge(client.sessionId, user.id, def), 2500);
+    if (this.haunt) this.hauntStart(client, user);
+    else if (blood.has(user.id) && !isSafeFromHaunt(user.username)) {
+      // krwawa wersja Predatora: po wejściu do gry ekran się zakłóca i gracz wychodzi, a potem wszystko wraca do normy
+      this.clock.setTimeout(() => {
+        client.send("haunt", { kind: "exit" });
+        blood.clear(user.id);
+      }, 2500);
+      this.clock.setTimeout(() => client.leave(4000), 9000);
+    }
+  }
+
+  // ---------- bot GutoKid ----------
+
+  /** bot dołącza do gry jak zwykły gracz (tylko gry 3D, publiczne serwery) */
+  addBot(info: { userId: number; username: string; avatar: Avatar }): boolean {
+    if (!(this.sim instanceof GameSim) || this.haunt || this.priv || this.lobby) return false;
+    const sid = `bot-${info.userId}`;
+    if (this.bots.has(sid)) return true;
+    this.sim.join(sid, { userId: info.userId, username: info.username, avatar: info.avatar, isOwner: false, admin: false, owned: [] });
+    const p = this.sim.players.get(sid);
+    if (!p) return false;
+    // zaczyna kawałek od spawnu, jakby dopiero wszedł
+    p.x += (Math.random() - 0.5) * 6;
+    p.z += (Math.random() - 0.5) * 6;
+    this.bots.set(sid, { userId: info.userId, sid, tx: p.x, tz: p.z, wait: 1 + Math.random() * 3, hx: p.x, hz: p.z, chase: null, caught: false });
+    return true;
+  }
+
+  removeBot(userId: number) {
+    const sid = `bot-${userId}`;
+    if (!this.bots.delete(sid)) return;
+    this.sim.leave(sid);
+  }
+
+  botSay(userId: number, text: string) {
+    if (this.bots.has(`bot-${userId}`)) this.sim.handle(`bot-${userId}`, "chat", text);
+  }
+
+  /** jedyny człowiek na serwerze (0 = nie ma albo jest ich kilku) */
+  soloHuman(): number {
+    if (this.clients.length !== 1 || this.priv || this.lobby || !(this.sim instanceof GameSim)) return 0;
+    return this.joinedAt.get(this.clients[0].sessionId)?.userId ?? 0;
+  }
+
+  /** "hak": zakłócenie ekranu, dziwna wiadomość i przeniesienie gracza do ukrytej gry */
+  hauntSend(botUserId: number, worldId: number): boolean {
+    const c = this.clients[0];
+    if (this.clients.length !== 1 || !c || !worldId || !(this.sim instanceof GameSim)) return false;
+    this.botSay(botUserId, pick(HAUNT_LINES));
+    this.clock.setTimeout(() => c.send("haunt", { kind: "glitch" }), 1500);
+    this.clock.setTimeout(() => c.send("travel", { worldId }), 4200);
+    this.clock.setTimeout(() => this.removeBot(botUserId), 4500);
+    return true;
+  }
+
+  /** w ukrytej grze: po chwili bot pojawia się z daleka, idzie do gracza i wyrzuca go z Predatora */
+  private hauntStart(client: Client, user: UserRow) {
+    if (isSafeFromHaunt(user.username) || !(this.sim instanceof GameSim)) return;
+    const sim = this.sim;
+    const bot = users.byName(BOT_NAME);
+    if (!bot) return;
+    this.clock.setTimeout(() => {
+      const me = sim.players.get(client.sessionId);
+      if (!me || !this.clients.includes(client)) return;
+      const a = Math.random() * Math.PI * 2;
+      const sid = `bot-${bot.id}`;
+      sim.join(sid, { userId: bot.id, username: bot.username, avatar: toPublicUser(bot).avatar, isOwner: false, admin: false, owned: [] });
+      const p = sim.players.get(sid);
+      if (!p) return;
+      p.x = me.x + Math.cos(a) * 55;
+      p.z = me.z + Math.sin(a) * 55;
+      p.y = me.y;
+      this.bots.set(sid, { userId: bot.id, sid, tx: me.x, tz: me.z, wait: 0, hx: p.x, hz: p.z, chase: client.sessionId, caught: false });
+    }, FAST ? 2_000 : 14_000);
+  }
+
+  /** ruch botów: spacer po okolicy albo (w ukrytej grze) pościg za graczem */
+  private botStep(dt: number) {
+    if (!this.bots.size || !(this.sim instanceof GameSim)) return;
+    for (const b of this.bots.values()) {
+      const p = this.sim.players.get(b.sid);
+      if (!p) continue;
+      let speed = 8;
+      if (b.chase) {
+        const target = this.sim.players.get(b.chase);
+        if (!target) continue;
+        b.tx = target.x;
+        b.tz = target.z;
+        speed = 6.5;
+        if (!b.caught && Math.hypot(target.x - p.x, target.z - p.z) < 4) {
+          b.caught = true;
+          const client = this.clients.find((c) => c.sessionId === b.chase);
+          const j = client ? this.joinedAt.get(client.sessionId) : undefined;
+          if (client && j) {
+            this.sim.handle(b.sid, "chat", "znalazłem cię");
+            client.send("haunt", { kind: "kick" });
+            this.clock.setTimeout(() => {
+              void hauntCaught(j.userId);
+              client.leave(4000);
+            }, 3800);
+          }
+        }
+      } else if (b.wait > 0) {
+        b.wait -= dt;
+        p.anim = "idle";
+        continue;
+      }
+      if (b.caught) {
+        p.anim = "idle";
+        continue;
+      }
+      const dx = b.tx - p.x, dz = b.tz - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1.2) {
+        p.anim = "idle";
+        if (!b.chase) {
+          b.wait = 1.5 + Math.random() * 6;
+          const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 14;
+          b.tx = b.hx + Math.cos(a) * r;
+          b.tz = b.hz + Math.sin(a) * r;
+        }
+        continue;
+      }
+      const step = Math.min(d, speed * dt);
+      p.x += (dx / d) * step;
+      p.z += (dz / d) * step;
+      p.ry = Math.atan2(-dx, -dz);
+      p.anim = "walk";
+    }
   }
 
   /** administracja tej gry: właściciel, współtwórcy i moderatorzy / admini Predatora */
@@ -517,6 +657,7 @@ export class WorldRoom extends Room {
   }
 
   onDispose() {
+    this.bots.clear();
     this.sim.dispose();
   }
 

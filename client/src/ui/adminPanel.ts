@@ -1047,8 +1047,27 @@ function maintenanceBox() {
   return box;
 }
 
+function gutoBox(): HTMLElement {
+  const box = h("div", { class: "adm-box" });
+  const draw = async () => {
+    const g = await run(adminApi.guto());
+    if (!g) return;
+    box.replaceChildren(
+      h("h3", null, "Bot GutoKid"),
+      h("p", { class: "muted small" }, "Bot udaje gracza: zaprasza do znajomych, pisze, gra w gry. „Hakowanie” czasem przenosi gracza (sam na sam z botem w grze) do ukrytej gry @$_-&(???.exe, wyrzuca z Predatora i pokazuje krwawą wersję do pierwszej gry. Nie dotyczy gracza Kiti_9."),
+      h("p", null, g.enabled ? "Bot jest włączony" : "Bot jest wyłączony", g.enabled && !g.haunt ? " (bez „hakowania”)" : ""),
+      h("div", { class: "row" },
+        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setGuto({ enabled: !g.enabled }))) && draw() }, g.enabled ? "Wyłącz bota" : "Włącz bota"),
+        h("button", { class: "btn small", onClick: async () => (await run(adminApi.setGuto({ haunt: !g.haunt }))) && draw() }, g.haunt ? "Wyłącz „hakowanie”" : "Włącz „hakowanie”"),
+      ),
+    );
+  };
+  void draw();
+  return box;
+}
+
 function serverTab(el: HTMLElement) {
-  el.append(maintenanceBox());
+  el.append(gutoBox(), maintenanceBox());
   const upd = h("div", { class: "adm-box" });
   const backups = h("div", { class: "adm-box" });
   const size = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB");

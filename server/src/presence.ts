@@ -51,6 +51,10 @@ export const presence = {
     else privateCounts.set(code, n);
   },
   privateCount: (code: string) => privateCounts.get(code) ?? 0,
+  /** wszyscy, którzy są teraz online */
+  onlineIds(): number[] {
+    return [...map.keys()].filter((id) => presence.get(id).online);
+  },
   /** ile osób jest teraz online i ile gra */
   stats() {
     let online = 0, playing = 0;

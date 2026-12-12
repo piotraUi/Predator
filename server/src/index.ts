@@ -40,6 +40,7 @@ import { appUpdateRouter } from "./appUpdate.ts";
 import { downloadsRouter } from "./downloads.ts";
 import { WorldRoom } from "./rooms/WorldRoom.ts";
 import { GAME_CREATORS, giveGamesToCreator } from "./creators.ts";
+import { initGutoKid } from "./gutokid.ts";
 import { setupPredatorAccount } from "./predatorAccount.ts";
 
 const app = express();
@@ -256,6 +257,7 @@ for (const [name, description, make, thumb] of demos) {
 
 await gameServer.listen(config.port, config.host);
 initClaude();
+initGutoKid();
 // codzienne kopie zapasowe bazy (data/backups)
 startBackups();
 

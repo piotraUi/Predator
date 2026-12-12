@@ -23,6 +23,7 @@ import { config } from "./config.ts";
 import { live } from "./live.ts";
 import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, purchases, messages, sessions, toPublicUser, users, votes, worlds, type MessageRow, type WorldListRow } from "./db.ts";
 import { presence } from "./presence.ts";
+import { blood } from "./gutokid.ts";
 import { blocks, mutes, privacy, sanitizePrivacy, stock, trades } from "./social.ts";
 import { beforePublish, moderateMessage, moderateName, queueWorldScan } from "./moderation.ts";
 
@@ -97,7 +98,7 @@ api.post("/login", (req, res) => {
     return fail(res, 401, "Zły nick lub hasło");
   const ban = users.activeBan(user);
   if (ban) return void res.status(403).json({ error: "To konto jest zablokowane", ban });
-  res.json({ token: newSession(user.id), user: toPublicUser(user) });
+  res.json({ token: newSession(user.id), user: toPublicUser(user), haunt: blood.has(user.id) });
 });
 
 api.post("/logout", requireAuth, (req, res) => {
@@ -110,7 +111,7 @@ api.get("/me", requireAuth, (req, res) => {
   const user = (req as AuthedRequest).user;
   presence.touch(user.id);
   const dailyBonus = users.claimDaily(user.id, config.dailyBonus);
-  res.json({ user: toPublicUser(users.byId(user.id)!), dailyBonus, blocked: blocks.list(user.id), privacy: privacy.get(user.id) });
+  res.json({ user: toPublicUser(users.byId(user.id)!), haunt: blood.has(user.id), dailyBonus, blocked: blocks.list(user.id), privacy: privacy.get(user.id) });
 });
 
 // ---------- blokowanie i prywatność ----------
