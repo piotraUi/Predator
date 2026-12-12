@@ -1,6 +1,6 @@
 // Panel admina (tylko dla kont z listy adminów - serwer i tak sprawdza każde żądanie).
 import { CATALOG } from "../../../shared/catalog.ts";
-import { adminApi, getServerUrl, getToken, type AdminReport, type AdminUser, type AdminWorld } from "../api.ts";
+import { adminApi, getServerUrl, getToken, type AdminClaude, type AdminReport, type AdminUser, type AdminWorld } from "../api.ts";
 import { ask, h, modal, toast } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
@@ -496,9 +496,110 @@ function reportsTab(el: HTMLElement) {
 }
 
 /** Gemini (Google Cloud): plik klucza JSON, model, asystent w Studio */
+/** Claude Code jako silnik asystenta: instalacja, logowanie kontem Claude (link + kod), model i dostęp dla wybranych osób */
+function claudeBox(c: AdminClaude, redraw: () => void): HTMLElement {
+  const out = h("div", { class: "muted small" });
+  // dopóki trwa instalacja albo logowanie, odświeżamy widok co kilka sekund
+  const busy = c.install.running || (c.login.state === "waiting" && !c.login.url);
+  if (busy) setTimeout(() => out.isConnected && redraw(), 3000);
+  const code = h("input", { placeholder: "kod ze strony Claude", autocomplete: "off" });
+  const model = h("input", { value: c.model, list: "claude-models", placeholder: "sonnet" });
+  const models = h("datalist", { id: "claude-models" }, ...["sonnet", "opus", "fable", "haiku"].map((m) => h("option", { value: m })));
+  const who = h("input", { placeholder: "nazwa gracza", autocomplete: "off" });
+  const state = !c.installed ? "Claude Code nie jest zainstalowany" : !c.loggedIn ? "Zainstalowany (" + c.version + "), niezalogowany" : "Zalogowany" + (c.email ? " jako " + c.email : "") + " (" + c.version + ")";
+  return h(
+    "div",
+    { class: "adm-box" },
+    h("h3", null, "Claude Code jako asystent AI"),
+    h("p", { class: "muted small" }, "Serwer uruchamia Claude Code pod spodem i używa go w asystencie w Studio (gry 3D i 2D). Zużywa limit konta Claude, na które się zalogujesz. Możesz dać ten asystent tylko wybranym osobom."),
+    h("p", null, state),
+    models,
+    !c.installed
+      ? h(
+          "div",
+          null,
+          h("button", { class: "btn small primary", disabled: c.install.running, onClick: async () => (await run(adminApi.installClaude())) && redraw() }, c.install.running ? "Instaluję…" : "Zainstaluj Claude Code"),
+          c.install.error ? h("p", { class: "error small" }, c.install.error) : "",
+          c.install.log ? h("pre", { class: "muted small" }, c.install.log.slice(-600)) : "",
+        )
+      : !c.loggedIn
+        ? h(
+            "div",
+            null,
+            c.login.state === "waiting"
+              ? h(
+                  "div",
+                  null,
+                  c.login.url
+                    ? h(
+                        "div",
+                        null,
+                        h("p", null, "1. Otwórz ten link, zaloguj się kontem Claude i zatwierdź:"),
+                        h("p", null, h("a", { href: c.login.url, target: "_blank", rel: "noopener noreferrer" }, "Otwórz stronę logowania Claude")),
+                        h("button", { class: "btn small", onClick: () => void navigator.clipboard?.writeText(c.login.url).then(() => toast("Skopiowano link")) }, "Kopiuj link"),
+                        h("p", null, "2. Strona pokaże kod. Wklej go tutaj:"),
+                        h("label", { class: "field" }, h("span", null, "Kod"), code),
+                        h("button", { class: "btn small primary", onClick: async () => (await run(adminApi.claudeLoginCode(code.value.trim()), "Sprawdzam logowanie…")) && redraw() }, "Zatwierdź kod"),
+                      )
+                    : h("p", { class: "muted" }, "Przygotowuję link…"),
+                  h("button", { class: "btn small", onClick: async () => (await run(adminApi.claudeLoginCancel())) && redraw() }, "Anuluj"),
+                )
+              : h(
+                  "div",
+                  null,
+                  c.login.error ? h("p", { class: "error small" }, c.login.error) : "",
+                  h("button", { class: "btn small primary", onClick: async () => (await run(adminApi.claudeLogin())) && redraw() }, "Zaloguj kontem Claude"),
+                ),
+          )
+        : h(
+            "div",
+            null,
+            h("label", { class: "field" }, h("span", null, "Model (np. sonnet, opus, fable albo pełna nazwa)"), model),
+            h(
+              "label",
+              { class: "field" },
+              h("span", null, "Kto może używać"),
+              h(
+                "select",
+                { onChange: async (e: Event) => (await run(adminApi.setClaude({ access: (e.target as HTMLSelectElement).value as "all" | "selected" }), "Zapisano")) && redraw() },
+                h("option", { value: "selected", selected: c.access === "selected" }, "Tylko admini i wskazane osoby"),
+                h("option", { value: "all", selected: c.access === "all" }, "Wszyscy twórcy"),
+              ),
+            ),
+            c.access === "selected"
+              ? h(
+                  "div",
+                  null,
+                  h("p", { class: "muted small" }, c.users.length ? "Mają dostęp:" : "Nikt oprócz adminów nie ma dostępu. Pozostali używają zwykłego asystenta (Gemini), jeśli jest ustawiony."),
+                  ...c.users.map((u) =>
+                    h("div", { class: "row" }, h("span", null, u.username), h("button", { class: "btn small", onClick: async () => (await run(adminApi.claudeRemoveUser(u.id))) && redraw() }, "Zabierz")),
+                  ),
+                  h("label", { class: "field" }, h("span", null, "Dodaj osobę"), who),
+                  h("button", { class: "btn small", onClick: async () => who.value.trim() && (await run(adminApi.claudeAddUser(who.value.trim()), "Dodano")) && redraw() }, "Daj dostęp"),
+                )
+              : "",
+            h(
+              "div",
+              { class: "row wrap" },
+              h("button", { class: "btn small primary", onClick: async () => (await run(adminApi.setClaude({ model: model.value.trim() }), "Zapisano")) && redraw() }, "Zapisz model"),
+              h("button", { class: "btn small", onClick: async () => (await run(adminApi.setClaude({ enabled: !c.enabled }))) && redraw() }, c.enabled ? "Wyłącz Claude Code" : "Włącz Claude Code"),
+              h("button", { class: "btn small", onClick: async () => {
+                out.textContent = "Łączę…";
+                const r = await run(adminApi.testClaude());
+                if (r) out.textContent = r.ok ? `${r.ms} ms: ${r.reply}` : r.error ?? "";
+              } }, "Test"),
+              h("button", { class: "btn small", onClick: async () => (await ask("Wylogować Claude Code z serwera?", "Wyloguj", "Anuluj", true)) && (await run(adminApi.claudeLogout(), "Wylogowano")) && redraw() }, "Wyloguj"),
+            ),
+            h("p", null, c.enabled ? "Włączony: asystent używa Claude Code dla " + (c.access === "all" ? "wszystkich" : "adminów i wskazanych osób") : "Wyłączony"),
+          ),
+    out,
+  );
+}
+
 async function aiTab(el: HTMLElement) {
   const s = await run(adminApi.ai());
   if (!s) return;
+  const claude = await run(adminApi.claude());
   const redraw = () => (el.replaceChildren(), aiTab(el));
   // bez filtra typu: Android nie zna typu .json i wyszarza takie pliki w wyborze plików
   const fileIn = h("input", { type: "file", class: "hidden" });
@@ -641,6 +742,7 @@ async function aiTab(el: HTMLElement) {
         h("button", { class: "btn small", onClick: async () => (await run(adminApi.setAi({ media: !m.enabled }))) && redraw() }, m.enabled ? "Wyłącz obrazy i filmy" : "Włącz obrazy i filmy"),
       ),
     ),
+    claude ? claudeBox(claude, redraw) : "",
     h(
       "div",
       { class: "adm-box" },

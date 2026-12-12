@@ -26,6 +26,7 @@ import { CATALOG } from "../../shared/catalog.ts";
 import { api } from "./api.ts";
 import { admin } from "./admin.ts";
 import { assistantRouter } from "./assistant.ts";
+import { initClaude } from "./claudeCode.ts";
 import { skillsRouter } from "./skills.ts";
 import { mediaRouter } from "./media.ts";
 import { social } from "./socialApi.ts";
@@ -254,6 +255,7 @@ for (const [name, description, make, thumb] of demos) {
 }
 
 await gameServer.listen(config.port, config.host);
+initClaude();
 // codzienne kopie zapasowe bazy (data/backups)
 startBackups();
 

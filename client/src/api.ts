@@ -287,6 +287,22 @@ export interface AdminWorld {
   updatedAt: number;
 }
 
+/** Claude Code jako silnik asystenta - status dla panelu admina */
+export interface AdminClaude {
+  installed: boolean;
+  version: string;
+  loggedIn: boolean;
+  authMethod: string;
+  email: string;
+  enabled: boolean;
+  ready: boolean;
+  model: string;
+  access: "all" | "selected";
+  users: { id: number; username: string }[];
+  login: { state: "idle" | "waiting" | "done" | "error"; url: string; error: string };
+  install: { running: boolean; log: string; error: string };
+}
+
 /** Gemini (Google Cloud) - status dla panelu admina */
 export interface AdminAi {
   local: { url: string; model: string; hasKey: boolean; ready: boolean; provider: "gemini" | "local" };
@@ -397,6 +413,16 @@ export const adminApi = {
   updateServer: () => req<{ ok: true }>("POST", "/admin/update"),
   ai: () => req<AdminAi>("GET", "/admin/ai"),
   setAi: (b: { provider?: "gemini" | "local"; localUrl?: string; localModel?: string; localKey?: string; model?: string; fastModel?: string; location?: string; assistant?: boolean; dailyLimit?: number; media?: boolean; imageModel?: string; videoModel?: string; imageLocation?: string; videoLocation?: string; imageCoins?: number; videoCoins?: number; imageDaily?: number; videoDaily?: number }) => req<AdminAi>("PUT", "/admin/ai", b),
+  claude: () => req<AdminClaude>("GET", "/admin/claude"),
+  setClaude: (b: { enabled?: boolean; model?: string; access?: "all" | "selected" }) => req<AdminClaude>("PUT", "/admin/claude", b),
+  installClaude: () => req<AdminClaude>("POST", "/admin/claude/install"),
+  claudeLogin: () => req<AdminClaude>("POST", "/admin/claude/login"),
+  claudeLoginCode: (code: string) => req<AdminClaude>("POST", "/admin/claude/login/code", { code }),
+  claudeLoginCancel: () => req<AdminClaude>("POST", "/admin/claude/login/cancel"),
+  claudeLogout: () => req<AdminClaude>("POST", "/admin/claude/logout"),
+  claudeAddUser: (username: string) => req<AdminClaude>("POST", "/admin/claude/users", { username }),
+  claudeRemoveUser: (id: number) => req<AdminClaude>("DELETE", "/admin/claude/users/" + id),
+  testClaude: () => req<{ ok: boolean; reply?: string; ms?: number; error?: string }>("POST", "/admin/claude/test"),
   testLocalAi: () => req<{ ok: boolean; reply?: string; ms?: number; error?: string }>("POST", "/admin/ai/local-test"),
   uploadAiKey: (json: string) => req<AdminAi>("POST", "/admin/ai/key", { json }),
   deleteAiKey: () => req<AdminAi>("DELETE", "/admin/ai/key"),

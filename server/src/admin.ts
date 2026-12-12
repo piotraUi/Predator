@@ -15,6 +15,7 @@ import { DEFAULT_IMAGE_MODEL, DEFAULT_VIDEO_MODEL, imageLocation, imageModel, me
 import { localPing, localStatus } from "./localLlm.ts";
 import { deleteServiceAccount, gemini, geminiFastModel, geminiModel, geminiReady, geminiStatus, responseText, saveServiceAccount } from "./gemini.ts";
 import { assistantStats } from "./assistant.ts";
+import { cancelLogin, claudePing, claudeStatus, claudeUsers, installClaude, isModelName, logoutClaude, refreshClaude, startLogin, submitLoginCode } from "./claudeCode.ts";
 import { mountMediaAdmin } from "./downloads.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
 
@@ -441,6 +442,60 @@ admin.put("/ai", (req, res) => {
   log(req, "Ustawienia AI zmienione", "", JSON.stringify({ model: b.model, fastModel: b.fastModel, location: b.location, assistant: b.assistant, dailyLimit: b.dailyLimit }));
   res.json(aiStatus());
 });
+
+// ---------- Claude Code jako silnik asystenta ----------
+const claudeOut = async (force = false) => (await refreshClaude(force), claudeStatus());
+admin.get("/claude", async (_req, res) => res.json(await claudeOut()));
+admin.post("/claude/install", async (req, res) => {
+  if (!installClaude()) return fail(res, 400, "Instalacja już trwa");
+  log(req, "Claude Code: instalacja");
+  res.json(claudeStatus());
+});
+admin.post("/claude/login", (req, res) => {
+  log(req, "Claude Code: logowanie");
+  startLogin();
+  setTimeout(() => res.json(claudeStatus()), 2500);
+});
+admin.post("/claude/login/code", async (req, res) => {
+  const code = String(req.body?.code ?? "").trim();
+  if (!/^[A-Za-z0-9_\-#.~%+=\/]{6,600}$/.test(code)) return fail(res, 400, "Zły kod (wklej cały kod ze strony Claude)");
+  if (!submitLoginCode(code)) return fail(res, 400, "Logowanie nie jest rozpoczęte");
+  setTimeout(async () => res.json(await claudeOut(true)), 4000);
+});
+admin.post("/claude/login/cancel", (_req, res) => (cancelLogin(), res.json(claudeStatus())));
+admin.post("/claude/logout", async (req, res) => {
+  log(req, "Claude Code: wylogowanie");
+  await logoutClaude();
+  res.json(claudeStatus());
+});
+admin.put("/claude", async (req, res) => {
+  const b = req.body ?? {};
+  if (typeof b.enabled === "boolean") settings.set("claude_enabled", b.enabled ? "1" : "0");
+  if (typeof b.model === "string") {
+    const m = b.model.trim();
+    if (m && !isModelName(m)) return fail(res, 400, "Zła nazwa modelu (np. sonnet, opus, fable albo pełna nazwa)");
+    settings.set("claude_model", m || null);
+  }
+  if (b.access === "all" || b.access === "selected") settings.set("claude_access", b.access);
+  log(req, "Claude Code: ustawienia", "", JSON.stringify({ enabled: b.enabled, model: b.model, access: b.access }));
+  res.json(await claudeOut());
+});
+/** dostęp do asystenta przez Claude Code dla wskazanej osoby */
+admin.post("/claude/users", (req, res) => {
+  const u = users.byName(String(req.body?.username ?? "").trim());
+  if (!u) return fail(res, 404, "Nie ma takiego gracza");
+  claudeUsers.add(u.id);
+  log(req, "Claude Code: dostęp dla gracza", u.username);
+  res.json(claudeStatus());
+});
+admin.delete("/claude/users/:id", (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return fail(res, 400, "Zły numer");
+  claudeUsers.remove(id);
+  log(req, "Claude Code: zabrany dostęp", String(id));
+  res.json(claudeStatus());
+});
+admin.post("/claude/test", async (_req, res) => res.json(await claudePing()));
 
 /** próba połączenia z własnym modelem */
 admin.post("/ai/local-test", async (_req, res) => res.json(await localPing()));

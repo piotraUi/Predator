@@ -8,6 +8,7 @@ import { requireAuth, type AuthedRequest } from "./auth.ts";
 import { db, isAdminName, toPublicUser, users } from "./db.ts";
 import { gemini, GeminiError, geminiModel, geminiReady, isOpenModel, type GeminiContent, type GeminiPart } from "./gemini.ts";
 import { settings } from "./settings.ts";
+import { ClaudeError, claudeAllowed, claudeChat, claudeModel } from "./claudeCode.ts";
 import { aiProvider, localChat, localModel, localReady, LocalLlmError } from "./localLlm.ts";
 import { assistantPrompt } from "../../shared/ai/assistantPrompt.ts";
 import { normalizeContents } from "../../shared/ai/contents.ts";
@@ -16,7 +17,7 @@ export const assistantRouter = express.Router();
 
 /** własny model obsługuje tylko gry 3D (mapy i skrypty); 2D zawsze przez Gemini */
 const useLocal = (mode: "2d" | "3d") => aiProvider() === "local" && localReady() && mode === "3d";
-const enabled = () => (geminiReady() || (aiProvider() === "local" && localReady())) && settings.get("ai_assistant") !== "0";
+const enabled = (u?: { id: number; username: string }) => (geminiReady() || (aiProvider() === "local" && localReady()) || (!!u && claudeAllowed(u))) && settings.get("ai_assistant") !== "0";
 const dailyLimit = () => Number(settings.get("ai_daily_limit") ?? 300);
 
 // ---------- dokupowanie kroków za monety ----------
@@ -92,7 +93,8 @@ function cleanContents(raw: unknown): GeminiContent[] | string {
 assistantRouter.get("/status", requireAuth, (req, res) => {
   const u = (req as AuthedRequest).user;
   const admin = isAdminName(u.username);
-  res.json({ enabled: enabled(), model: aiProvider() === "local" && localReady() ? localModel() : geminiModel(), provider: aiProvider() === "local" && localReady() ? "local" : "gemini", used: used(u.id), limit: admin ? null : limitFor(u.id), pack: PACK, coins: u.coins });
+  const viaClaude = claudeAllowed(u);
+  res.json({ enabled: enabled(u), model: viaClaude ? claudeModel() : aiProvider() === "local" && localReady() ? localModel() : geminiModel(), provider: viaClaude ? "claude" : aiProvider() === "local" && localReady() ? "local" : "gemini", used: used(u.id), limit: admin ? null : limitFor(u.id), pack: PACK, coins: u.coins });
 });
 
 /** przedłużenie asystenta na dziś: kilka monet za kolejną porcję kroków */
@@ -109,7 +111,7 @@ assistantRouter.post("/buy", requireAuth, (req, res) => {
 
 assistantRouter.post("/assistant", jsonBody("12mb"), requireAuth, async (req, res) => {
   const u = (req as AuthedRequest).user;
-  if (!enabled()) return void res.status(503).json({ error: "Asystent AI jest wyłączony na tym serwerze (admin musi wgrać klucz Gemini)" });
+  if (!enabled(u)) return void res.status(503).json({ error: "Asystent AI jest wyłączony na tym serwerze (admin musi wgrać klucz Gemini albo włączyć Claude Code i dać Ci dostęp)" });
   const mode = req.body?.mode === "2d" ? "2d" : "3d";
   const contents = cleanContents(req.body?.contents);
   if (typeof contents === "string") return void res.status(400).json({ error: contents });
@@ -118,6 +120,11 @@ assistantRouter.post("/assistant", jsonBody("12mb"), requireAuth, async (req, re
   if (!admin && n >= limitFor(u.id)) return void res.status(429).json({ error: `Dzisiejszy limit asystenta się skończył (${limitFor(u.id)} kroków). Wróć jutro albo przedłuż go za ${PACK.coins} monet (przycisk ➕ przy liczniku kroków).`, limitReached: true });
   usage.set(u.id, { day: today(), n: n + 1 });
   try {
+    if (claudeAllowed(u)) {
+      const r = await claudeChat(contents, mode, u.username);
+      count(u.id, r.tokens);
+      return void res.json({ content: { role: "model", parts: r.parts }, finish: "STOP", used: n + 1, limit: admin ? null : limitFor(u.id) });
+    }
     if (useLocal(mode)) {
       const r = await localChat(contents, u.username);
       count(u.id, r.tokens);
@@ -143,6 +150,7 @@ assistantRouter.post("/assistant", jsonBody("12mb"), requireAuth, async (req, re
   } catch (e) {
     const err = e as Error;
     console.warn("Asystent AI:", err.message);
+    if (e instanceof ClaudeError) return void res.status(e.status === 429 ? 429 : e.status === 503 ? 503 : 502).json({ error: e.status === 429 ? "Za dużo zapytań do AI naraz - spróbuj za chwilę." : e.message.slice(0, 300) });
     const status = (e instanceof GeminiError || e instanceof LocalLlmError) && e.status === 429 ? 429 : 502;
     res.status(status).json({ error: status === 429 ? "Za dużo zapytań do AI naraz - spróbuj za chwilę." : "AI nie odpowiada: " + err.message.slice(0, 300) });
   }
