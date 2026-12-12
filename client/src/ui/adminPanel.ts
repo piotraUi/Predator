@@ -503,7 +503,8 @@ function claudeBox(c: AdminClaude, redraw: () => void): HTMLElement {
   const busy = c.install.running || (c.login.state === "waiting" && !c.login.url);
   if (busy) setTimeout(() => out.isConnected && redraw(), 3000);
   const code = h("input", { placeholder: "kod ze strony Claude", autocomplete: "off" });
-  const model = h("input", { value: c.model, list: "claude-models", placeholder: "sonnet" });
+  const model = h("input", { value: c.model, placeholder: "sonnet" });
+  model.setAttribute("list", "claude-models"); // właściwość "list" jest tylko do odczytu
   const models = h("datalist", { id: "claude-models" }, ...["sonnet", "opus", "fable", "haiku"].map((m) => h("option", { value: m })));
   const who = h("input", { placeholder: "nazwa gracza", autocomplete: "off" });
   const state = !c.installed ? "Claude Code nie jest zainstalowany" : !c.loggedIn ? "Zainstalowany (" + c.version + "), niezalogowany" : "Zalogowany" + (c.email ? " jako " + c.email : "") + " (" + c.version + ")";
