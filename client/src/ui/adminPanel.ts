@@ -1056,6 +1056,16 @@ function gutoBox(): HTMLElement {
       h("h3", null, "Bot GutoKid"),
       h("p", { class: "muted small" }, "Bot udaje gracza: zaprasza do znajomych, pisze, gra w gry. „Hakowanie” czasem przenosi gracza (sam na sam z botem w grze) do ukrytej gry @$_-&(???.exe, wyrzuca z Predatora i pokazuje krwawą wersję do pierwszej gry. Nie dotyczy gracza Kiti_9."),
       h("p", { class: "muted small" }, "Drugi bot „???” (cały czarny): pisze niepokojące zdania, przenosi gracza do ukrytej gry ze zdjęciem na ścianach (stoi, gdy na niego patrzysz), po złapaniu pokazuje zdjęcie, wyłącza aplikację, a po powrocie zdjęcia są w całym Predatorze do pierwszej gry (wtedy jumpscare). Nie dotyczy Kiti_9."),
+      h("div", { class: "row" }, (() => {
+        const name = h("input", { type: "text", placeholder: "Nick gracza", style: "min-width:140px" }) as HTMLInputElement;
+        const which = h("select", null, h("option", { value: "guto" }, "GutoKid"), h("option", { value: "unknown" }, "???")) as HTMLSelectElement;
+        const go = h("button", { class: "btn small", onClick: async () => {
+          if (!name.value.trim()) return;
+          const r = await run(adminApi.targetBot(name.value.trim(), which.value as "guto" | "unknown"));
+          if (r) toast(r.message, "good");
+        } }, "Zatargetuj teraz");
+        return h("span", { class: "row" }, name, which, go);
+      })()),
       h("p", null, g.unknown ? "Bot ??? jest włączony" : "Bot ??? jest wyłączony"),
       h("p", null, g.enabled ? "Bot jest włączony" : "Bot jest wyłączony", g.enabled && !g.haunt ? " (bez „hakowania”)" : ""),
       h("div", { class: "row" },

@@ -17,7 +17,7 @@ import { aiEnabled, moderateMessage } from "../moderation.ts";
 import { unknownBot } from "../unknownBot.ts";
 import { blood, BOT_NAME, FAST, hauntCaught, hauntWorldId, isSafeFromHaunt } from "../gutokid.ts";
 import type { Avatar } from "../../../shared/types.ts";
-import { scary, scaryCaught, scaryWorldId } from "../unknownBot.ts";
+import { scary, scaryCaught, scaryWorldId, takeTarget } from "../unknownBot.ts";
 
 interface BotState { userId: number; sid: string; tx: number; tz: number; wait: number; hx: number; hz: number; chase: string | null; caught: boolean; scp?: boolean; hop?: number }
 const HAUNT_LINES = ["hej", "widzę cię", "nie ruszaj się", "d̷o̷b̷r̷z̷e̷"];
@@ -269,6 +269,11 @@ export class WorldRoom extends Room {
     // odznaki za samo wejście do gry (chwilę później, żeby gra zdążyła się wczytać)
     for (const def of this.badgeDefs)
       if (def.trigger === "join") this.clock.setTimeout(() => this.giveBadge(client.sessionId, user.id, def), 2500);
+    // administrator wskazał tego gracza: zakłócenie ekranu i przeniesienie do ukrytej gry
+    if (!this.haunt && !this.scary) {
+      const w = takeTarget(user.id);
+      if (w) this.clock.setTimeout(() => this.forceHaunt(user.id, w), 6000);
+    }
     if (this.haunt) this.hauntStart(client, user);
     else if (this.scary) this.scaryStart(client, user);
     else if (scary.has(user.id) && !isSafeFromHaunt(user.username)) {
@@ -311,6 +316,15 @@ export class WorldRoom extends Room {
     const sid = `bot-${userId}`;
     if (!this.bots.delete(sid)) return;
     this.sim.leave(sid);
+  }
+
+  /** ręczne przeniesienie wskazanego gracza do ukrytej gry */
+  forceHaunt(userId: number, worldId: number): boolean {
+    const c = this.clients.find((x) => this.joinedAt.get(x.sessionId)?.userId === userId);
+    if (!c || this.haunt || this.scary) return false;
+    c.send("haunt", { kind: "glitch" });
+    this.clock.setTimeout(() => c.send("travel", { worldId }), 2700);
+    return true;
   }
 
   hasBot(userId: number) {

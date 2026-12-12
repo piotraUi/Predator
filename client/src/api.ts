@@ -418,6 +418,7 @@ export const adminApi = {
   setAi: (b: { provider?: "gemini" | "local"; localUrl?: string; localModel?: string; localKey?: string; model?: string; fastModel?: string; location?: string; assistant?: boolean; dailyLimit?: number; media?: boolean; imageModel?: string; videoModel?: string; imageLocation?: string; videoLocation?: string; imageCoins?: number; videoCoins?: number; imageDaily?: number; videoDaily?: number }) => req<AdminAi>("PUT", "/admin/ai", b),
   guto: () => req<{ enabled: boolean; haunt: boolean; unknown: boolean }>("GET", "/admin/gutokid"),
   setGuto: (b: { enabled?: boolean; haunt?: boolean; unknown?: boolean }) => req<{ enabled: boolean; haunt: boolean; unknown: boolean }>("PUT", "/admin/gutokid", b),
+  targetBot: (username: string, bot: "guto" | "unknown") => req<{ ok: true; message: string }>("POST", "/admin/gutokid/target", { username, bot }),
   claude: () => req<AdminClaude>("GET", "/admin/claude"),
   setClaude: (b: { enabled?: boolean; model?: string; access?: "all" | "selected" }) => req<AdminClaude>("PUT", "/admin/claude", b),
   installClaude: () => req<AdminClaude>("POST", "/admin/claude/install"),

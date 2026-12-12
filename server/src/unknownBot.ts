@@ -12,7 +12,8 @@ import type { Avatar } from "../../shared/types.ts";
 import { sanitizeWorld } from "../../shared/world.ts";
 import { hashPassword } from "./auth.ts";
 import { db, sessions, users, worlds, type UserRow } from "./db.ts";
-import { blood, FAST, isSafeFromHaunt, pick, track } from "./gutokid.ts";
+import { blood, FAST, hauntWorldId, isSafeFromHaunt, pick, track } from "./gutokid.ts";
+import { presence } from "./presence.ts";
 import { kickUserEverywhere } from "./kick.ts";
 import { settings } from "./settings.ts";
 
@@ -123,4 +124,32 @@ export function initUnknown() {
   }
   setInterval(() => void tick().catch((e) => console.warn("???:", e instanceof Error ? e.message : e)), FAST ? 1_000 : 20_000).unref();
   console.log(`  👤 Bot ${UNKNOWN_NAME} gotowy`);
+}
+
+// ---------- ręczne wskazanie gracza (panel administratora) ----------
+
+const pending = new Map<number, { worldId: number; until: number }>();
+/** wskazany gracz wszedł do gry: odbiera zadanie (raz) */
+export function takeTarget(userId: number): number {
+  const p = pending.get(userId);
+  pending.delete(userId);
+  return p && p.until > Date.now() ? p.worldId : 0;
+}
+
+/** administrator wskazał gracza: jest w grze - bot działa od razu; nie - po wejściu do gry (do 30 min) */
+export async function targetPlayer(username: string, bot: "guto" | "unknown"): Promise<{ ok: boolean; message: string }> {
+  const u = users.byName(username.trim());
+  if (!u) return { ok: false, message: "Nie ma takiego gracza" };
+  if (isSafeFromHaunt(u.username)) return { ok: false, message: "Tego gracza boty nie ruszają" };
+  if (u.id === botUser?.id || !botUser) return { ok: false, message: "To konto bota" };
+  const worldId = bot === "unknown" ? scaryId : hauntWorldId();
+  if (!worldId) return { ok: false, message: "Ukryta gra nie jest gotowa" };
+  if (bot === "unknown") blood.clear(u.id);
+  const roomId = presence.get(u.id).playing?.roomId;
+  if (roomId) {
+    const ok = (await matchMaker.remoteRoomCall(roomId, "forceHaunt", [u.id, worldId]).catch(() => false)) as boolean;
+    if (ok) return { ok: true, message: `Zaczęło się: ${u.username} jest właśnie przenoszony` };
+  }
+  pending.set(u.id, { worldId, until: Date.now() + 30 * 60_000 });
+  return { ok: true, message: `${u.username} nie jest w grze - zacznie się po jego wejściu do gry (do 30 min)` };
 }

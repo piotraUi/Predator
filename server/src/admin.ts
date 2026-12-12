@@ -17,7 +17,7 @@ import { deleteServiceAccount, gemini, geminiFastModel, geminiModel, geminiReady
 import { assistantStats } from "./assistant.ts";
 import { cancelLogin, claudePing, claudeStatus, claudeUsers, installClaude, isModelName, logoutClaude, refreshClaude, startLogin, submitLoginCode } from "./claudeCode.ts";
 import { gutoSettings } from "./gutokid.ts";
-import { unknownSettings } from "./unknownBot.ts";
+import { targetPlayer, unknownSettings } from "./unknownBot.ts";
 import { mountMediaAdmin } from "./downloads.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
 
@@ -472,6 +472,14 @@ admin.post("/claude/logout", async (req, res) => {
 });
 /** bot GutoKid: włączony / „hakowanie” graczy */
 admin.get("/gutokid", (_req, res) => res.json({ enabled: gutoSettings.enabled(), haunt: gutoSettings.haunt(), unknown: unknownSettings.enabled() }));
+/** wskaż gracza: wybrany bot zajmie się nim teraz (albo po wejściu do gry) */
+admin.post("/gutokid/target", async (req, res) => {
+  const bot = req.body?.bot === "unknown" ? "unknown" : "guto";
+  const r = await targetPlayer(String(req.body?.username ?? ""), bot);
+  log(req, "Bot: wskazany gracz", String(req.body?.username ?? ""), bot + ": " + r.message);
+  if (!r.ok) return fail(res, 400, r.message);
+  res.json(r);
+});
 admin.put("/gutokid", (req, res) => {
   const b = req.body ?? {};
   gutoSettings.set({ enabled: typeof b.enabled === "boolean" ? b.enabled : undefined, haunt: typeof b.haunt === "boolean" ? b.haunt : undefined });
