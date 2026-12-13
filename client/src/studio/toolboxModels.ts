@@ -91,19 +91,6 @@ const jumps = (): MP[] =>
     ];
   }).flat();
 
-const stairsModel = (): MP[] => {
-  const p: MP[] = [];
-  const n = 8;
-  for (let i = 0; i < n; i++) {
-    p.push(bx(0, 0, -i * 2, 6, i + 1, 2, i % 2 ? "#b0bec5" : "#c5d0d6", { texture: "concrete" }));
-    p.push(bx(0, i + 1, -i * 2 + 0.75, 6, 0.1, 0.5, "#eceff1", { collide: false }));
-  }
-  for (const s of [-1, 1]) {
-    p.push(bx(s * 3.2, 0, -7, 0.4, 0.5, 16, "#78909c"));
-  }
-  return p;
-};
-
 const beamModel = (): MP[] => {
   const p: MP[] = [
     bx(0, 2.5, 0, 1.4, 0.5, 20, "#fafafa"),
@@ -432,13 +419,6 @@ const carCity = (): MP[] => {
   return p;
 };
 
-const signModel = (): MP[] => [
-  cy(0, 0, 0, 1.6, 0.4, "#78828a"), cy(0, 0.4, 0, 0.35, 5.6, "#9e9e9e", { material: "metal" }),
-  bx(0, 4.9, 0, 4.2, 2.8, 0.2, "#1565c0"), bx(0, 5.0, -0.12, 3.8, 2.4, 0.06, "#ffffff", { collide: false }), bx(0, 5.1, -0.17, 3.4, 2.0, 0.05, "#1565c0", { collide: false }),
-  bx(0, 5.5, -0.22, 1.4, 1.1, 0.05, "#ffffff", { collide: false }), bx(-0.4, 5.2, -0.22, 0.5, 0.45, 0.05, "#1565c0", { collide: false }),
-  bx(0, 4.0, 0, 0.5, 0.2, 0.5, "#9e9e9e"), bx(0, 2.3, 0, 0.6, 0.18, 0.6, "#9e9e9e"),
-];
-
 // ---------- zabawa ----------
 
 const coinModel = (): MP[] => {
@@ -519,31 +499,6 @@ const carModel = (): MP[] => {
   // koła z nadkolami i felgami
   for (const s of [-1, 1]) for (const z of [-3.2, 3.2]) p.push(bx(s * 2.95, 0.4, z, 0.1, 1.9, 2.8, "#111417", { collide: false }), ...wheelP(s * 3.0, z, 1.15, 1.0));
   p.push(bx(0, 3.35, 4.95, 5.4, 0.18, 1.0, "#212121"), bx(-2.4, 2.9, 4.95, 0.2, 0.6, 0.6, "#212121"), bx(2.4, 2.9, 4.95, 0.2, 0.6, 0.6, "#212121"));
-  return p;
-};
-
-const boatModel = (): MP[] => {
-  const W = "#f4f6f8", B = "#1565c0";
-  const p: MP[] = [];
-  p.push(bx(0, 0, 1, 5.2, 0.5, 8, "#1a237e"), bx(0, 0.5, 1, 5.4, 1.4, 8, W));
-  p.push(bx(-1.75, 0, -4.4, 3.2, 1.9, 4.4, W, { ry: 24 }), bx(1.75, 0, -4.4, 3.2, 1.9, 4.4, W, { ry: -24 }));
-  p.push(wg(0, 0.0, -5.2, 2.2, 1.9, 2.8, "#e0e6ea", 0), bx(0, 0, -5.9, 0.4, 2.1, 1.2, W));
-  p.push(bx(0, 0.5, 1, 5.5, 0.35, 8.2, B, { collide: false }), bx(0, 0.5, -4.2, 4.2, 0.2, 3.2, B, { collide: false }));
-  // pokład
-  p.push(bx(0, 1.9, 1.6, 4.6, 0.25, 6.2, "#a5805a", { texture: "planks" }), bx(0, 1.9, -4.0, 3.4, 0.25, 3.2, "#c9a77c", { texture: "planks" }), bx(0, 1.9, 5.6, 4.6, 0.25, 1.6, "#a5805a", { texture: "planks" }));
-  for (const s of [-1, 1]) {
-    p.push(bx(s * 2.55, 1.9, 1.2, 0.35, 0.5, 7.4, W), bx(s * 1.1, 1.9, -5.4, 0.35, 0.5, 2.6, W, { ry: s * 24 }));
-    for (const z of [-2, 0.6, 3.2, 5.6]) p.push(cy(s * 2.55, 2.4, z, 0.14, 0.9, "#cfd8dc", { material: "metal" }));
-    p.push(bx(s * 2.55, 3.2, 1.8, 0.1, 0.1, 7.2, "#cfd8dc", { material: "metal" }));
-  }
-  // konsola, kierownica, szyba
-  p.push(bx(-0.9, 2.15, -0.6, 2.2, 1.3, 1.8, "#eceff1"), bx(-0.9, 3.45, -0.6, 2.0, 0.15, 1.6, "#263238"), cyH(-0.9, 3.9, -0.9, 1.1, 0.14, "#263238", "z", { rx: 50, collide: false }), neonP(-0.9, 3.2, -1.4, 0.9, 0.1, 0.05, "#26c6da"));
-  p.push(glassP(-0.9, 3.5, -1.5, 3.4, 1.5, 0.15, { rx: 22 }), bx(-2.55, 3.5, -1.4, 0.2, 1.5, 0.25, "#cfd8dc", { rx: 22, material: "metal" }), bx(0.75, 3.5, -1.4, 0.2, 1.5, 0.25, "#cfd8dc", { rx: 22, material: "metal" }));
-  p.push(bx(-1.4, 2.1, 1.7, 1.6, 0.5, 1.6, "#37474f", { kind: "seat", vehicle: "boat" }), bx(-1.4, 2.6, 2.55, 1.6, 1.1, 0.35, "#37474f"), bx(1.2, 2.1, 1.7, 1.8, 0.5, 1.6, "#37474f"), bx(1.2, 2.6, 2.55, 1.8, 1.1, 0.35, "#37474f"));
-  p.push(bx(0, 2.1, 4.4, 4.2, 0.45, 2.4, "#eceff1"), bx(0, 2.55, 4.4, 3.8, 0.2, 2.0, "#ffe082"));
-  // silnik zaburtowy, światło, flaga
-  p.push(bx(0, 1.6, 5.7, 1.3, 1.9, 1.2, "#37474f", { material: "metal" }), cy(0, 0.2, 6.1, 0.4, 1.9, "#263238", { material: "metal" }), bx(0, -0.1, 6.1, 1.4, 0.2, 0.9, "#263238"), bx(0, 3.4, 5.7, 1.4, 0.3, 1.3, "#eceff1"));
-  p.push(neonP(0, 2.6, -6.3, 0.4, 0.4, 0.4, "#fff59d"), cy(0, 2.2, -5.7, 0.12, 2.4, "#cfd8dc"), bx(0.5, 4.0, -5.7, 0.9, 0.55, 0.05, "#e53935", { collide: false }));
   return p;
 };
 
@@ -1483,11 +1438,375 @@ const dragonModel = (): MP[] => {
   return p;
 };
 
+// ---------- nowe i przepisane modele (wersja 3) ----------
+
+/** dach dwuspadowy nad prostokątem W×D (ściany kończą się na wysokości y): połacie, kalenica i szczyty z klinów */
+const gableRoof = (W: number, D: number, y: number, pitch: number, roofC: string, gableC: string, ov = 1, o: MP = {}): MP[] => {
+  const t = (pitch * Math.PI) / 180, rise = (D / 2) * Math.tan(t), s = D / 2 + ov, L = s / Math.cos(t), th = 0.6;
+  const yc = y + rise - (s / 2) * Math.tan(t) + th / (2 * Math.cos(t));
+  return [
+    bx(0, yc - th / 2, -s / 2, W + 2 * ov, th, L, roofC, { rx: -pitch, ...o }),
+    bx(0, yc - th / 2, s / 2, W + 2 * ov, th, L, roofC, { rx: pitch, ...o }),
+    bx(0, y + rise - 0.05, 0, W + 2 * ov + 0.1, 0.4, 0.8, "#4a3a34"),
+    ...[-1, 1].flatMap((sx) => [wg(sx * (W / 2 - 0.5), y, -D / 4, 1, rise, D / 2, gableC), wg(sx * (W / 2 - 0.5), y, D / 4, 1, rise, D / 2, gableC, 180)]),
+  ];
+};
+/** wysokość kalenicy dachu dwuspadowego nad ścianą o głębokości D */
+const ridgeH = (D: number, pitch: number) => (D / 2) * Math.tan((pitch * Math.PI) / 180);
+
+/** motorówka: smukły kadłub z ostrym dziobem, pokład z drewna, konsola z szybą, fotele i silnik za rufą */
+const boatModel3 = (): MP[] => {
+  const W = "#f4f6f8", N = "#1a3a6b", CH = "#cfd8dc";
+  const p: MP[] = [
+    ...hullOf(14, 4.4, 0, 1.0, N, 0.34), ...hullOf(14, 5.4, 1.0, 1.4, W, 0.34),
+    ...hullOf(14.1, 5.5, 1.55, 0.3, "#1e88e5", 0.34, { collide: false }),
+    ...hullOf(13.4, 5.0, 2.4, 0.15, "#c9a77c", 0.34, { texture: "planks" }),
+  ];
+  // relingi
+  for (const s of [-1, 1]) {
+    for (const z of [-3.5, -0.5, 2.5, 5.5]) p.push(cy(s * 2.45, 2.55, z, 0.14, 0.8, CH, { material: "metal" }));
+    p.push(bx(s * 2.45, 3.3, 1.0, 0.14, 0.14, 9.2, CH, { material: "metal", collide: false }));
+  }
+  // konsola, szyba, kierownica, zegary
+  p.push(bx(-1.15, 2.55, -1.1, 1.9, 1.4, 1.3, W), bx(-1.15, 3.95, -1.05, 1.9, 0.12, 1.2, "#263238"), neonP(-1.15, 3.7, -1.76, 1.0, 0.2, 0.05, "#26c6da"));
+  p.push(cyH(-1.15, 4.3, -0.45, 1.0, 0.14, "#212121", "z", { rx: 55, collide: false }), cy(-1.15, 3.95, -0.6, 0.15, 0.4, "#212121", { collide: false }));
+  p.push(glassP(0, 2.6, -2.0, 4.6, 1.6, 0.15, { rx: 28 }), bx(0, 3.92, -1.32, 4.7, 0.15, 0.25, CH, { material: "metal", collide: false }));
+  // fotele i kanapa na rufie
+  p.push(bx(-1.15, 2.55, 0.9, 1.6, 0.6, 1.5, "#eceff1", { kind: "seat", vehicle: "boat" }), bx(-1.15, 3.15, 1.6, 1.6, 1.3, 0.35, "#eceff1"));
+  p.push(bx(1.15, 2.55, 0.9, 1.6, 0.6, 1.5, "#eceff1"), bx(1.15, 3.15, 1.6, 1.6, 1.3, 0.35, "#eceff1"));
+  p.push(bx(0, 2.55, 4.6, 4.4, 0.6, 1.8, "#eceff1"), bx(0, 3.15, 5.4, 4.4, 1.1, 0.35, "#eceff1"), bx(0, 3.15, 4.4, 4.2, 0.12, 1.4, "#1e88e5", { collide: false }));
+  // kokpit dziobowy (miękkie leżysko) i światła
+  p.push(bx(0, 2.55, -4.0, 2.6, 0.4, 2.4, "#eceff1"), neonP(0, 2.55, -6.6, 0.35, 0.35, 0.35, "#fff59d"));
+  for (const s of [-1, 1]) p.push(neonP(s * 2.0, 2.6, -4.6, 0.2, 0.2, 0.2, s < 0 ? "#ff1744" : "#00e676"));
+  // silnik zaburtowy i flaga
+  p.push(bx(0, 1.4, 7.6, 1.4, 2.4, 1.3, "#263238", { material: "metal" }), bx(0, 3.8, 7.6, 1.5, 0.35, 1.4, "#eceff1"), cy(0, 0.2, 7.9, 0.45, 1.2, "#37474f", { material: "metal" }));
+  p.push(bx(0, 0.05, 8.25, 0.15, 0.9, 0.9, "#90a4ae", { material: "metal", collide: false }), cy(0, 2.55, 6.4, 0.12, 2.8, CH), bx(0.55, 4.6, 6.4, 1.0, 0.65, 0.05, "#e53935", { collide: false }));
+  return p;
+};
+
+/** kamienne schody z murkami, poręczami i podestem na górze */
+const stairsModel3 = (): MP[] => {
+  const p: MP[] = [];
+  const n = 8, rail = "#37474f", st = "#b8b2a7";
+  for (let i = 0; i < n; i++) {
+    p.push(bx(0, 0, -i * 2, 6, i + 1, 2, i % 2 ? "#c9c3b8" : "#d6d0c4", { texture: "concrete" }));
+    p.push(bx(0, i + 1, -i * 2 - 0.75, 6, 0.06, 0.5, "#efe9de", { collide: false }));
+    for (const s of [-1, 1]) p.push(bx(s * 3.4, 0, -i * 2, 0.8, i + 1.6, 2, st, { texture: "stone" }));
+  }
+  p.push(bx(0, 0, -17.5, 6, 8, 3, "#d6d0c4", { texture: "concrete" }));
+  for (const s of [-1, 1]) {
+    p.push(bx(s * 3.4, 0, -17.5, 0.8, 8.6, 3, st, { texture: "stone" }));
+    for (let i = 0; i < n; i += 2) p.push(cy(s * 3.4, i + 1.6, -i * 2, 0.22, 2.4, rail, { material: "metal" }));
+    p.push(cy(s * 3.4, 8.6, -14.5, 0.22, 2.4, rail, { material: "metal" }), cy(s * 3.4, 8.6, -18.6, 0.22, 2.4, rail, { material: "metal" }));
+    // poręcz wzdłuż biegu schodów (nachylenie 1:2) i na podeście
+    p.push(bx(s * 3.4, 7.25 - 0.12, -6.5, 0.26, 0.24, Math.hypot(15, 7.5), rail, { rx: 26.57, material: "metal" }));
+    p.push(bx(s * 3.4, 10.88, -16.3, 0.26, 0.24, 4.6, rail, { material: "metal" }));
+    // latarenki na górnych słupkach
+    p.push(cy(s * 3.4, 11.0, -18.6, 0.5, 0.3, rail), bl(s * 3.4, 11.7, -18.6, 0.7, 0.9, 0.7, "#fff3c4", { material: "neon", collide: false }));
+  }
+  return p;
+};
+
+/** drogowskaz z trzema strzałkami */
+const signModel3 = (): MP[] => {
+  const p: MP[] = [cy(0, 0, 0, 1.8, 0.4, "#8d949b", { texture: "stone" }), cy(0, 0.4, 0, 0.55, 8.2, "#6d4c41"), wg(0, 8.6, 0, 0.9, 0.5, 0.9, "#4e342e", 0), wg(0, 8.6, 0, 0.9, 0.5, 0.9, "#4e342e", 180)];
+  const arrows: [number, number, string, number][] = [[7.4, 1, "#c62828", 3.6], [6.1, -1, "#1565c0", 3.2], [4.8, 1, "#2e7d32", 3.0]];
+  for (const [y, d, c, L] of arrows) {
+    p.push(bx(d * (L / 2 + 0.25), y, -0.32, L, 0.9, 0.18, c), bx(d * (L + 0.25), y + 0.13, -0.32, 0.64, 0.64, 0.18, c, { rz: 45 }));
+    p.push(bx(d * (L / 2 + 0.1), y + 0.33, -0.43, L - 0.9, 0.24, 0.05, "#fafafa", { collide: false }), bx(-d * 0.0, y + 0.3, -0.25, 0.6, 0.3, 0.1, "#cfd8dc", { material: "metal", collide: false }));
+  }
+  p.push(bl(0.9, 0.9, 0.6, 1.4, 0.9, 1.2, "#4caf50", { collide: false }), bl(-0.7, 0.8, 0.8, 1.0, 0.7, 0.9, "#66bb6a", { collide: false }), bl(0.6, 1.25, 1.0, 0.35, 0.35, 0.35, "#ffeb3b", { collide: false }));
+  return p;
+};
+
+/** kamienica: sklep na parterze, dwa piętra z oknami i balkonem, mansarda z lukarnami */
+const townhouseModel = (): MP[] => {
+  const p: MP[] = [];
+  const W = 14, D = 12, B = 0.6, wall = "#e6c79c", trim = "#fbf7ef", stone = "#a89f92", roof = "#4f5b66";
+  const y1 = B + 8, y2 = y1 + 7.5, top = y2 + 7.5, fz = -D / 2 + 0.5;
+  p.push(bx(0, 0, 0, W + 0.6, B, D + 0.6, "#8f877b", { texture: "concrete" }), bx(0, B, 0, W - 2, 0.1, D - 2, "#a1887f", { texture: "planks", collide: false }));
+  // front: parter z witryną i drzwiami, dwa piętra po trzy okna
+  p.push(...wallOf("x", fz, -W / 2, W / 2, B, 8, 1, stone, [{ c: -2.5, w: 7, y0: 1.0, y1: 6.4 }, { c: 4.2, w: 3.2, y0: 0, y1: 6.6 }], { texture: "stone" }));
+  const wins: Open[] = [-4.5, 0, 4.5].map((c) => ({ c, w: 2.6, y0: 1.6, y1: 6.0 }));
+  for (const y of [y1, y2]) {
+    p.push(...wallOf("x", fz, -W / 2, W / 2, y, 7.5, 1, wall, wins));
+    for (const o of wins) p.push(...windowAt("x", fz, o.c, y + 1.6, 2.6, 4.4, -0.55, false).slice(0, 5), bx(o.c, y + 6.25, fz - 0.6, 3.4, 0.4, 0.5, trim, { collide: false }));
+    p.push(bx(0, y - 0.25, fz - 0.6, W + 0.6, 0.5, 0.7, trim));
+  }
+  // tył i boki (ściany szczytowe sąsiadów)
+  p.push(bx(0, B, D / 2 - 0.5, W, top - B, 1, wall), ...[-1, 1].map((s) => bx(s * (W / 2 - 0.5), B, 0, 1, top - B, D - 2, "#d9b98d", { texture: "brick" })));
+  for (const y of [y1, y2]) for (const x of [-3.5, 3.5]) p.push(glassP(x, y + 1.6, D / 2 + 0.05, 2.6, 4.4, 0.12));
+  p.push(glassP(-4.5, B + 1.6, D / 2 + 0.05, 2.6, 4.4, 0.12), bx(3.5, B, D / 2 + 0.06, 2.4, 6.4, 0.12, "#6d4c41", { texture: "planks" }));
+  // stropy (wnętrze piętra da się zwiedzać po wstawieniu schodów)
+  for (const y of [y1, y2, top]) p.push(bx(0, y - 0.3, 0, W - 2, 0.3, D - 2, "#bcaaa4"));
+  // witryna sklepu, drzwi, szyld, markiza
+  p.push(glassP(-2.5, B + 1.0, fz, 7, 5.4, 0.2), bx(-2.5, B + 0.6, fz - 0.6, 7.6, 0.4, 0.5, trim), ...[-4.85, -0.15].map((x) => bx(x, B + 1.0, fz - 0.15, 0.2, 5.4, 0.3, "#263238", { collide: false })));
+  p.push(bx(4.2, B, fz, 3.2, 6.6, 0.3, "#5d4037", { texture: "planks" }), glassP(4.2, B + 3.2, fz - 0.18, 1.8, 2.6, 0.08), bx(5.3, B + 3.0, fz - 0.25, 0.15, 0.6, 0.15, "#e3b341", { material: "metal", collide: false }));
+  p.push(bx(-2.5, B + 6.75, fz - 0.65, 7.6, 1.0, 0.3, "#1b5e20"), neonP(-2.5, B + 6.95, fz - 0.85, 5.2, 0.55, 0.08, "#ffe082"));
+  for (let i = 0; i < 6; i++) p.push(wg(-5.75 + i * 1.3, B + 5.4, fz - 1.9, 1.3, 1.1, 2.6, i % 2 ? "#fafafa" : "#2e7d32", 0, { collide: false }));
+  p.push(bx(4.2, 0, fz - 1.1, 4, 0.3, 1.2, "#bdbdbd"), neonP(6.1, B + 5.6, fz - 0.65, 0.5, 0.7, 0.3, "#fff3c4"));
+  // balkon na pierwszym piętrze
+  p.push(bx(0, y1, fz - 1.4, 4.4, 0.35, 2.2, trim), bx(0, y1 + 1.55, fz - 2.45, 4.4, 0.15, 0.15, "#263238", { material: "metal" }));
+  for (let i = 0; i < 7; i++) p.push(bx(-2.1 + i * 0.7, y1 + 0.35, fz - 2.45, 0.1, 1.25, 0.1, "#263238", { material: "metal", collide: i % 3 === 0 }));
+  for (const s of [-1, 1]) p.push(bx(s * 2.15, y1 + 0.35, fz - 1.4, 0.1, 1.35, 2.1, "#263238", { material: "metal", collide: false }));
+  // gzyms i mansarda z dwiema lukarnami
+  p.push(bx(0, top, 0, W + 1.0, 0.7, D + 1.0, trim));
+  p.push(wg(0, top + 0.7, -3.5, W, 3.4, 5, roof, 0, { texture: "tiles" }), wg(0, top + 0.7, 3.5, W, 3.4, 5, roof, 180, { texture: "tiles" }), bx(0, top + 0.7, 0, W, 3.4, 2, roof));
+  for (const x of [-3.5, 3.5]) p.push(bx(x, top + 0.7, -3.5, 2.4, 2.6, 2.2, trim), glassP(x, top + 1.1, -4.65, 1.6, 1.8, 0.1), wg(x, top + 3.3, -3.5, 2.8, 0.9, 2.4, roof, 0));
+  for (const x of [-5, 5]) p.push(bx(x, top + 0.7, 2, 1.3, 4.8, 1.3, "#8d4f3a", { texture: "brick" }), bx(x, top + 5.5, 2, 1.7, 0.35, 1.7, "#5d4037"));
+  // donice przy wejściu
+  p.push(bx(-6.2, 0, fz - 1.2, 1.4, 1.0, 1.0, "#6d4c41"), bl(-6.2, 1.5, fz - 1.2, 1.4, 1.2, 1.1, "#43a047", { collide: false }), bl(-6.0, 2.0, fz - 1.4, 0.4, 0.4, 0.4, "#ec407a", { collide: false }));
+  return p;
+};
+
+/** chatka z bali: belki ułożone w wieniec, ganek z daszkiem, kamienny komin z dymem */
+const cabinModel = (): MP[] => {
+  const p: MP[] = [];
+  const W = 12, D = 9, B = 0.8, log = "#8b5e3c", log2 = "#7a5233", rows = 7, ld = 0.92;
+  const H = rows * ld;
+  p.push(bx(0, 0, 0, W + 0.8, B, D + 0.8, "#8d949b", { texture: "stone" }), bx(0, B, 0, W - 1.4, 0.1, D - 1.4, "#a1744b", { texture: "planks", collide: false }));
+  const hx = W / 2 - 0.45, hz = D / 2 - 0.45;
+  for (let k = 0; k < rows; k++) {
+    const y = B + ld / 2 + k * ld, c = k % 2 ? log : log2;
+    // przód: przerwa na drzwi (x od -1.6 do 1.6) do wysokości 6 bali
+    if (k < 6) for (const [a, b] of [[-W / 2 - 0.5, -1.6], [1.6, W / 2 + 0.5]]) p.push(cyH((a + b) / 2, y, -hz, ld, b - a, c, "x"));
+    else p.push(cyH(0, y, -hz, ld, W + 1, c, "x"));
+    p.push(cyH(0, y, hz, ld, W + 1, c, "x"));
+    // boki: okno w środku na wysokości bali 2-4
+    for (const s of [-1, 1]) {
+      if (k >= 2 && k <= 4) for (const [a, b] of [[-D / 2 - 0.5, -1.4], [1.4, D / 2 + 0.5]]) p.push(cyH(s * hx, y, (a + b) / 2, ld, b - a, c, "z"));
+      else p.push(cyH(s * hx, y, 0, ld, D + 1, c, "z"));
+    }
+  }
+  // drzwi, okna z okiennicami
+  p.push(bx(0, B, -hz, 3.2, 6 * ld, 0.35, "#5d4037", { texture: "planks" }), bx(1.0, B + 2.6, -hz - 0.25, 0.2, 0.2, 0.25, "#e3b341", { material: "metal", collide: false }));
+  for (const s of [-1, 1]) {
+    p.push(glassP(s * hx, B + 2 * ld, 0, 0.2, 3 * ld, 2.8), bx(s * (hx + 0.1), B + 3.5 * ld - 0.05, 0, 0.25, 0.12, 2.8, "#4e342e", { collide: false }), bx(s * (hx + 0.1), B + 2 * ld, 0, 0.25, 3 * ld, 0.12, "#4e342e", { collide: false }));
+    for (const d of [-1, 1]) p.push(bx(s * (hx + 0.55), B + 2 * ld, d * 2.05, 0.15, 3 * ld, 1.3, "#2e7d32"));
+    p.push(bx(s * (hx + 0.7), B + 2 * ld - 0.6, 0, 0.9, 0.5, 3.2, "#6d4c41"), bl(s * (hx + 0.7), B + 2 * ld + 0.05, -0.8, 0.7, 0.6, 0.6, "#e53935", { collide: false }), bl(s * (hx + 0.7), B + 2 * ld + 0.05, 0.8, 0.7, 0.6, 0.6, "#ffeb3b", { collide: false }));
+  }
+  // dach z gontu
+  p.push(...gableRoof(W, D, B + H, 38, "#5b3a29", log2, 1.2, { texture: "planks" }));
+  const rise = ridgeH(D, 38);
+  p.push(bx(3.2, B + H + 1.0, 1.6, 1.8, rise + 2.2, 1.8, "#8d949b", { texture: "stone" }), bx(3.2, B + H + rise + 3.2, 1.6, 2.1, 0.35, 2.1, "#6e767d"));
+  p.push(bx(3.2, B + H + rise + 3.55, 1.6, 0.9, 0.3, 0.9, "#37474f", { emitter: "smoke", collide: false }));
+  // ganek: podest, słupki, daszek, barierka, ławka i drewno na opał
+  p.push(bx(0, 0, -D / 2 - 1.8, W + 0.8, B, 3.6, "#8d6e63", { texture: "planks" }));
+  for (const x of [-W / 2, -1.9, 1.9, W / 2]) p.push(cy(x, B, -D / 2 - 3.3, 0.45, 5.6, log));
+  p.push(bx(0, B + 5.6, -D / 2 - 2.0, W + 1.4, 0.4, 4.2, "#5b3a29", { rx: -12, texture: "planks" }));
+  for (const s of [-1, 1]) p.push(bx(s * 4.1, B + 2.0, -D / 2 - 3.3, 4.2, 0.2, 0.2, log), bx(s * 4.1, B + 1.0, -D / 2 - 3.3, 4.2, 0.2, 0.2, log));
+  p.push(bx(-3.8, B, -D / 2 - 1.0, 3.0, 0.4, 1.0, "#a1887f", { kind: "seat" }), bx(-3.8, B + 0.4, -D / 2 - 0.6, 3.0, 1.2, 0.2, "#a1887f"));
+  for (let i = 0; i < 6; i++) p.push(cyH(-W / 2 - 1.2, 0.45 + Math.floor(i / 3) * 0.85, 1.5 - (i % 3) * 0.9 + (i >= 3 ? 0.45 : 0), 0.85, 2.4, i % 2 ? "#a1744b" : "#8b5e3c", "x"));
+  p.push(neonP(1.95, B + 4.2, -D / 2 - 0.1, 0.45, 0.6, 0.3, "#ffcc80"), bx(0, 0, -D / 2 - 4.2, 3.2, 0.5, 1.0, "#9e9e9e", { texture: "stone" }));
+  return p;
+};
+
+/** dom piętrowy z garażem, gankiem i podjazdem */
+const suburbanModel = (): MP[] => {
+  const p: MP[] = [];
+  const W = 16, D = 12, B = 0.6, wall = "#cfe0ea", trim = "#ffffff", roof = "#4b5560", st = 8;
+  const fz = -D / 2 + 0.5, bz = D / 2 - 0.5, hx = W / 2;
+  p.push(bx(2, 0, -2, 34, 0.15, 30, "#7cb35a", { texture: "grass", collide: false }));
+  p.push(bx(0, 0, 0, W + 0.6, B, D + 0.6, "#9e9e9e", { texture: "concrete" }));
+  // parter i piętro
+  for (const [y, ops] of [[B, [{ c: -2, w: 3.6, y0: 0, y1: 7 }, { c: -5.6, w: 3.0, y0: 2.6, y1: 6.2 }, { c: 4, w: 4.4, y0: 2.6, y1: 6.2 }]], [B + st, [{ c: -5, w: 3.0, y0: 2.0, y1: 5.8 }, { c: 0, w: 3.0, y0: 2.0, y1: 5.8 }, { c: 5, w: 3.0, y0: 2.0, y1: 5.8 }]]] as [number, Open[]][]) {
+    p.push(...wallOf("x", fz, -hx, hx, y, st, 1, wall, ops, { texture: "planks" }));
+    for (const o of ops) if (o.y0 > 0) p.push(...windowAt("x", fz, o.c, y + o.y0, o.w, o.y1 - o.y0, -0.55, y === B));
+    p.push(...wallOf("x", bz, -hx, hx, y, st, 1, wall, [{ c: -4, w: 3, y0: 2.4, y1: 6 }, { c: 4, w: 3, y0: 2.4, y1: 6 }], { texture: "planks" }));
+    for (const x of [-4, 4]) p.push(glassP(x, y + 2.4, bz, 3, 3.6, 0.2));
+    for (const s of [-1, 1]) p.push(...wallOf("z", s * (hx - 0.5), -D / 2 + 1, D / 2 - 1, y, st, 1, wall, [{ c: 0, w: 3, y0: 2.4, y1: 6 }], { texture: "planks" }), glassP(s * (hx - 0.5), y + 2.4, 0, 0.2, 3.6, 3));
+  }
+  p.push(bx(0, B + st - 0.3, 0, W - 2, 0.3, D - 2, "#bcaaa4"), bx(0, B + st - 0.35, fz - 0.55, W + 0.4, 0.45, 0.3, trim, { collide: false }));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.push(bx(sx * (hx - 0.25), B, sz * (D / 2 - 0.25), 0.7, 2 * st, 0.7, trim));
+  // drzwi wejściowe z ganeczkiem
+  p.push(bx(-2, B, fz, 3.2, 7, 0.3, "#c62828"), glassP(-2, B + 4.6, fz - 0.17, 1.6, 1.6, 0.06), bx(-1.0, B + 3.3, fz - 0.25, 0.15, 0.6, 0.15, "#e3b341", { collide: false, material: "metal" }));
+  p.push(bx(-2, 0, fz - 1.8, 5.4, B, 3.2, "#bdbdbd", { texture: "concrete" }), bx(-2, 0, fz - 3.8, 4.0, 0.3, 1.0, "#bdbdbd"));
+  for (const x of [-4.4, 0.4]) p.push(cy(x, B, fz - 3.1, 0.45, 7.4, trim));
+  p.push(bx(-2, B + 7.4, fz - 1.9, 6.0, 0.35, 3.4, trim), wg(-2, B + 7.75, fz - 1.9, 6.0, 1.2, 3.4, roof, 0, { ry: 0 }));
+  // dach
+  p.push(...gableRoof(W, D, B + 2 * st, 30, roof, wall, 1.0, { texture: "tiles" }));
+  p.push(bx(4.5, B + 2 * st + 1.5, 2, 1.6, ridgeH(D, 30) + 1.5, 1.6, "#8d4f3a", { texture: "brick" }));
+  // garaż z płaskim dachem i bramą
+  const gx = hx + 4.5;
+  p.push(bx(gx, 0, 0.5, 9, B, 11, "#9e9e9e", { texture: "concrete" }), bx(gx, B, 5.5, 9, 7, 1, wall, { texture: "planks" }), bx(gx + 4, B, 0.5, 1, 7, 9, wall, { texture: "planks" }));
+  p.push(bx(gx - 3.6, B, -4.5, 1.8, 7, 1, wall, { texture: "planks" }), bx(gx + 3.6, B, -4.5, 1.8, 7, 1, wall, { texture: "planks" }), bx(gx, B + 6, -4.5, 5.4, 1, 1, wall, { texture: "planks" }));
+  for (let i = 0; i < 5; i++) p.push(bx(gx, B + i * 1.2, -4.6, 5.4, 1.15, 0.3, i % 2 ? "#eceff1" : "#e0e4e7", { material: "metal" }));
+  p.push(bx(gx, B + 7, 0.5, 9.8, 0.5, 11.8, "#5d6670"), bx(gx, B + 7.5, -5.3, 9.8, 0.4, 0.3, trim), neonP(gx, B + 6.2, -5.15, 1.2, 0.3, 0.2, "#fff3c4"));
+  p.push(bx(gx, 0, -12, 7, 0.17, 14, "#9aa0a6", { texture: "concrete", collide: false }), bx(-2, 0, -12, 2.2, 0.17, 10, "#cfc6b4", { texture: "tiles", collide: false }));
+  // ogród: płot, krzewy, drzewo, skrzynka na listy
+  for (const x of [-12.5, -9.2, -5.9]) p.push(bl(x, 1.1, -17, 3.6, 2.2, 1.8, "#33691e", { collide: false }));
+  for (const x of [-6.5, 2.5]) p.push(bl(x, 1.1, fz - 1.4, 2.6, 1.8, 1.6, "#2e7d32", { collide: false }), bl(x + 0.5, 1.9, fz - 1.6, 0.45, 0.45, 0.45, "#f06292", { collide: false }));
+  p.push(...treeSmall(-12, -9, 1.2), cy(2.5, 0, -16.5, 0.25, 3, "#455a64"), bx(2.5, 3, -16.5, 0.8, 0.8, 1.4, "#1565c0"));
+  return p;
+};
+
+/** brzoza: biała kora z ciemnymi plamkami i jasna, wysoka korona */
+const birchModel = (): MP[] => {
+  const p: MP[] = [cy(0, 0, 0, 1.0, 9, "#f2efe6"), cy(0, 9, 0, 0.7, 4, "#ebe7dc"), bx(0.9, 7.6, 0, 2.6, 0.3, 0.3, "#ebe7dc", { rz: 40 }), bx(-0.8, 9.6, 0.2, 2.2, 0.28, 0.28, "#ebe7dc", { rz: -42 })];
+  const r = rnd(31);
+  for (let i = 0; i < 9; i++) { const a = r() * Math.PI * 2; p.push(bx(Math.cos(a) * 0.48, 0.8 + i * 1.25, Math.sin(a) * 0.48, 0.35, 0.14, 0.35, "#2b2b2b", { ry: (-a * 180) / Math.PI, collide: false })); }
+  const spots: [number, number, number, number, number][] = [[0, 12.6, 0, 4.2, 6.4], [-1.6, 10.8, 0.6, 3.2, 4.6], [1.7, 11.2, -0.4, 3.2, 4.4], [0.4, 10.5, 1.6, 3.0, 4.2], [-0.3, 11.0, -1.7, 3.0, 4.2], [0.2, 15.2, 0.1, 2.4, 3.2]];
+  spots.forEach(([x, y, z, d, h], i) => p.push(bl(x, y, z, d, h, d, ["#8bc34a", "#9ccc65", "#7cb342"][i % 3], { collide: false })));
+  p.push(bl(0, 0.15, 0, 2.6, 0.4, 2.6, "#558b2f", { collide: false }));
+  return p;
+};
+
+/** jesienne drzewo: szeroka korona w kolorach jesieni i liście na trawie */
+const autumnModel = (): MP[] => {
+  const p: MP[] = [cy(0, 0, 0, 2.4, 1.0, "#4e342e"), cy(0, 1.0, 0, 1.7, 4.6, "#5d4037"), bx(1.4, 5.0, 0.2, 3.2, 0.6, 0.6, "#5d4037", { rz: 38 }), bx(-1.5, 5.4, -0.3, 3.2, 0.55, 0.55, "#5d4037", { rz: -36 })];
+  const cols = ["#e65100", "#ef6c00", "#f9a825", "#c62828", "#ff8f00", "#d84315"];
+  const spots: [number, number, number, number][] = [[0, 9.2, 0, 6.6], [-3.0, 8.0, 0.5, 4.8], [3.1, 8.2, -0.4, 5.0], [0.5, 7.6, 3.0, 4.6], [-0.4, 7.8, -3.0, 4.6], [-2.4, 10.4, -1.4, 3.8], [2.6, 10.6, 1.2, 3.8], [0.2, 12.0, 0.2, 4.0]];
+  spots.forEach(([x, y, z, d], i) => p.push(bl(x, y, z, d, d * 0.85, d, cols[i % cols.length], { collide: false })));
+  const r = rnd(17);
+  for (let i = 0; i < 14; i++) { const a = r() * Math.PI * 2, rr = 1.6 + r() * 4; p.push(bx(Math.cos(a) * rr, 0, Math.sin(a) * rr, 0.6, 0.06, 0.45, cols[i % cols.length], { ry: r() * 180, collide: false })); }
+  return p;
+};
+
+/** staw: woda do pływania, kamienne brzegi, lilie, trzciny, kładka i kaczka */
+const pondModel = (): MP[] => {
+  const p: MP[] = [cy(0, 0, 0, 19, 0.15, "#6d8f4e", { collide: false }), cy(0, 0, 0, 16, 1.4, "#2e86c1", { kind: "water", collide: false, transparency: 0.25 })];
+  p.push(cy(0, 0, 0, 15, 0.1, "#3e6a5a", { collide: false }));
+  const r = rnd(23);
+  p.push(...ringOf(22, 8.3, (x, z) => bl(x, 0.45, z, 1.6 + r() * 0.9, 0.9 + r() * 0.5, 1.4 + r() * 0.8, r() > 0.5 ? "#8d949b" : "#a0a7ad")));
+  for (const [x, z] of [[-3, 2], [2.5, -3], [4, 3.2], [-4.5, -2.5]]) p.push(cy(x, 1.4, z, 1.8, 0.06, "#2e7d32", { collide: false }), bl(x + 0.3, 1.55, z, 0.5, 0.35, 0.5, "#f8bbd0", { collide: false }));
+  for (let i = 0; i < 9; i++) { const a = -0.6 + i * 0.16, x = Math.cos(a) * 7.0, z = Math.sin(a) * 7.0; p.push(cy(x, 0, z, 0.14, 3.2 + (i % 3) * 0.6, "#689f38", { collide: false }), cy(x, 2.6 + (i % 3) * 0.6, z, 0.3, 0.9, "#6d4c41", { collide: false })); }
+  // kładka
+  p.push(bx(-6.5, 1.2, -4.5, 2.4, 0.3, 6, "#8d6e63", { texture: "planks", ry: 35 }));
+  for (const [x, z] of [[-7.9, -6.3], [-5.9, -7.6], [-6.1, -2.7], [-4.2, -4.0]]) p.push(cy(x * 0.98, 0, z * 0.98, 0.4, 1.4, "#5d4037"));
+  // kaczka
+  p.push(bl(1.5, 1.7, 1.0, 1.1, 0.7, 1.5, "#fafafa", { collide: false }), bl(1.5, 2.25, 0.45, 0.6, 0.6, 0.6, "#fafafa", { collide: false }), bx(1.5, 2.1, 0.0, 0.3, 0.15, 0.4, "#ff9800", { collide: false }));
+  return p;
+};
+
+/** przystanek autobusowy: wiata ze szkła, ławka (3 miejsca), tablica i słupek ze znakiem */
+const busStopModel = (): MP[] => {
+  const p: MP[] = [bx(0, 0, 0, 12, 0.4, 5, "#bdbdbd", { texture: "tiles" }), bx(0, 0, -2.4, 12, 0.45, 0.3, "#9e9e9e")];
+  const M = "#37474f";
+  for (const x of [-4.8, 4.8]) for (const z of [1.6, -1.2]) p.push(bx(x, 0.4, z, 0.3, 6.4, 0.3, M, { material: "metal" }));
+  p.push(glassP(0, 0.7, 1.6, 9.4, 5.6, 0.15), ...[-1, 1].map((s) => glassP(s * 4.8, 1.0, 0.2, 0.15, 5.0, 2.5)), bx(0, 0.4, 1.6, 9.6, 0.3, 0.3, M));
+  p.push(bx(0, 6.8, 0.2, 10.6, 0.4, 3.8, "#eceff1", { rx: -4 }), bx(0, 6.6, -1.6, 10.6, 0.45, 0.3, "#1565c0"), neonP(0, 6.5, 0.2, 8.6, 0.08, 0.3, "#fff3c4"));
+  for (const x of [-2.2, 0, 2.2]) p.push({ name: "Siedzisko", kind: "seat", x, y: 2.0, z: 0.8, sx: 2.1, sy: 0.3, sz: 1.2, color: "#8d6e63" });
+  p.push(bx(0, 0.4, 0.8, 6.8, 1.45, 0.25, M, { collide: false }), bx(0, 2.15, 1.38, 6.8, 1.2, 0.15, "#8d6e63", { collide: false }));
+  // tablica z reklamą i rozkład
+  p.push(bx(4.4, 0.8, 0.2, 0.2, 4.2, 2.2, M), neonP(4.28, 1.1, 0.2, 0.05, 3.6, 1.8, "#80deea"), bx(-4.6, 2.2, 1.45, 1.6, 2.0, 0.1, "#fafafa", { collide: false }));
+  p.push(cy(6.6, 0.4, -1.6, 0.25, 7.6, "#9e9e9e", { material: "metal" }), cy(6.6, 8.0, -1.6, 2.0, 0.25, "#fdd835", { rx: 90 }), bx(6.6, 7.4, -1.6, 1.2, 0.6, 0.1, "#2e7d32", { collide: false }));
+  p.push(cy(-6.3, 0.4, -1.6, 1.0, 1.6, "#2e7d32"), cy(-6.3, 2.0, -1.6, 1.1, 0.2, "#1b5e20"));
+  return p;
+};
+
+/** hydrant uliczny */
+const hydrantModel = (): MP[] => {
+  const R = "#d32f2f", RD = "#b71c1c", Y = "#fdd835";
+  return [
+    cy(0, 0, 0, 1.6, 0.3, "#9e9e9e"), cy(0, 0.3, 0, 1.3, 0.35, RD), cy(0, 0.65, 0, 1.0, 2.2, R), cy(0, 2.85, 0, 1.25, 0.3, RD),
+    bl(0, 3.2, 0, 1.0, 0.9, 1.0, R), cy(0, 3.55, 0, 0.35, 0.35, Y), cyH(0.65, 2.0, 0, 0.6, 0.5, R, "x"), cyH(-0.65, 2.0, 0, 0.6, 0.5, R, "x"),
+    cyH(0.95, 2.0, 0, 0.45, 0.2, Y, "x"), cyH(-0.95, 2.0, 0, 0.45, 0.2, Y, "x"), cyH(0, 1.7, -0.65, 0.75, 0.5, R, "z"), cyH(0, 1.7, -0.95, 0.6, 0.2, Y, "z"),
+    ...ringOf(6, 0.62, (x, z) => cy(x, 2.85, z, 0.16, 0.42, "#cfd8dc", { material: "metal", collide: false })),
+  ];
+};
+
+/** plac zabaw: huśtawki, mała zjeżdżalnia, piaskownica i huśtawka-ważka */
+const playgroundModel = (): MP[] => {
+  const p: MP[] = [bx(0, 0, 0, 26, 0.2, 20, "#c8b48a", { texture: "sand", collide: false })];
+  const M = "#1e88e5", M2 = "#e53935";
+  // huśtawki: rama A z dwóch stron
+  for (const s of [-1, 1]) for (const d of [-1, 1]) p.push(bx(-6 + s * 5.2, 0.2, -5 + d * 1.1, 0.35, 8.2, 0.35, M, { rx: -d * 14, material: "metal" }));
+  p.push(cyH(-6, 8.1, -5, 0.45, 11, M, "x", { material: "metal" }));
+  for (const x of [-8.6, -3.4]) {
+    p.push({ name: "Huśtawka", kind: "seat", x, y: 2.2, z: -5, sx: 1.8, sy: 0.25, sz: 1.0, color: M2 });
+    for (const dx of [-0.8, 0.8]) p.push(bx(x + dx, 2.3, -5, 0.07, 5.8, 0.07, "#90a4ae", { collide: false, material: "metal" }));
+  }
+  // zjeżdżalnia z wieżyczką
+  p.push(bx(6, 0.2, -4, 3.2, 3.8, 3.2, "#fbc02d"), bx(6, 4, -4, 3.6, 0.3, 3.6, "#8d6e63", { texture: "planks" }));
+  for (const [x, z] of [[4.4, -5.6], [7.6, -5.6], [4.4, -2.4], [7.6, -2.4]]) p.push(cy(x, 4.3, z, 0.3, 3.2, M));
+  p.push(wg(6, 7.5, -4, 4.2, 1.6, 4.2, M2, 0), wg(6, 7.5, -4, 4.2, 1.6, 4.2, M2, 180));
+  p.push(wg(6, 0.2, 3.0, 2.4, 4.1, 10.8, "#4caf50", 180, { ry: 180 }), ...[-1, 1].map((s) => wg(6 + s * 1.3, 0.2, 3.0, 0.25, 4.6, 10.8, "#388e3c", 180, { collide: false })));
+  for (let i = 0; i < 5; i++) p.push(bx(6, 0.2 + i * 0.8, -6.0 - i * 0.3, 2.4, 0.25, 0.5, "#cfd8dc", { material: "metal" }));
+  // piaskownica z wiaderkiem
+  p.push(...[-1, 1].flatMap((s) => [bx(-6 + s * 3.4, 0.2, 5, 0.6, 0.8, 7.4, "#8d6e63", { texture: "planks" }), bx(-6, 0.2, 5 + s * 3.4, 6.2, 0.8, 0.6, "#8d6e63", { texture: "planks" })]));
+  p.push(bx(-6, 0.2, 5, 6.2, 0.5, 6.2, "#f3dfa4", { texture: "sand" }), cy(-5, 0.7, 4.4, 0.9, 0.9, "#ff7043"), bl(-7.2, 0.9, 5.8, 1.6, 0.8, 1.4, "#e6cf8f"));
+  // ważka
+  p.push(bx(1, 0.2, 6, 0.8, 1.2, 0.8, "#455a64"), bx(1, 1.4, 6, 0.4, 0.3, 7.4, "#ff9800", { rx: 8 }));
+  for (const z of [2.8, 9.2]) p.push(bx(1, z > 6 ? 0.9 : 1.8, z, 1.4, 0.3, 1.0, "#ff9800", { kind: "seat" }), bx(1, z > 6 ? 1.6 : 2.5, z + (z > 6 ? -0.5 : 0.5), 1.0, 0.15, 0.15, "#455a64", { collide: false }));
+  // ławka dla rodziców
+  p.push(bx(10, 0.2, 6, 1.2, 1.4, 4.6, "#6d4c41"), bx(10.5, 1.6, 6, 0.2, 1.2, 4.6, "#6d4c41"));
+  return p;
+};
+
+/** domek-grzybek: biały trzon z drzwiami i okienkami, czerwony kapelusz w kropki */
+const mushroomHouseModel = (): MP[] => {
+  const p: MP[] = [cy(0, 0, 0, 10, 0.3, "#7cb342", { collide: false }), cy(0, 0.3, 0, 7.6, 8.5, "#f5efe0"), cy(0, 0.3, 0, 8.0, 0.8, "#d7ccb8")];
+  p.push(bl(0, 9.6, 0, 15, 7.4, 15, "#d32f2f"), cy(0, 8.4, 0, 12.6, 0.4, "#f3e5c8", { collide: false }));
+  const dots: [number, number, number][] = [[0, 13.2, 0], [4.6, 11.4, 1.5], [-4.3, 11.6, -2.0], [1.8, 11.9, -4.6], [-2.2, 11.5, 4.4], [5.6, 10.4, -3.2], [-5.9, 10.2, 2.6], [3.2, 10.6, 5.5], [-3.6, 10.8, -5.0]];
+  for (const [x, y, z] of dots) p.push(bl(x, y, z, 1.8, 1.0, 1.8, "#fffdf6", { collide: false }));
+  // drzwi łukowe, okrągłe okna, lampka
+  p.push(bx(0, 0.3, -3.65, 2.6, 4.2, 0.5, "#6d4c41", { texture: "planks" }), cyH(0, 4.5, -3.65, 2.6, 0.5, "#6d4c41", "z"), bl(0.8, 2.6, -3.95, 0.3, 0.3, 0.3, "#ffd54f", { collide: false }));
+  for (const a of [0.9, 2.3, 4.2]) {
+    const x = Math.cos(a - Math.PI / 2) * 3.75, z = Math.sin(a - Math.PI / 2) * 3.75;
+    p.push(cyH(x, 5.6, z, 1.8, 0.3, "#8d6e63", "z", { ry: (-a * 180) / Math.PI + 90, collide: false }), cyH(x * 1.02, 5.6, z * 1.02, 1.4, 0.32, "#ffe082", "z", { ry: (-a * 180) / Math.PI + 90, material: "neon", collide: false }));
+  }
+  p.push(cy(2.6, 0.3, -5.2, 0.15, 3, "#37474f"), bl(2.6, 3.6, -5.2, 0.7, 0.8, 0.7, "#fff59d", { material: "neon", collide: false }));
+  // ścieżka i małe grzybki
+  for (let i = 0; i < 5; i++) p.push(cy(Math.sin(i) * 0.6, 0.3, -5 - i * 1.5, 1.2, 0.1, "#bdbdbd", { collide: false }));
+  for (const [x, z, k] of [[-4.6, -4.2, 1], [5.2, 2.6, 0.8], [-5.0, 3.4, 0.7]]) p.push(cy(x, 0.3, z, 0.6 * k, 1.4 * k, "#f5efe0"), bl(x, 0.3 + 1.6 * k, z, 1.9 * k, 1.0 * k, 1.9 * k, k > 0.9 ? "#e53935" : "#8e24aa", { collide: false }));
+  p.push(cy(-2.8, 10.4, 2.6, 1.1, 4.0, "#8d6e63"), cy(-2.8, 14.4, 2.6, 1.4, 0.3, "#5d4037"), bx(-2.8, 14.7, 2.6, 0.6, 0.3, 0.6, "#37474f", { emitter: "smoke", collide: false }));
+  return p;
+};
+
+/** wieża czarodzieja: kamienna wieża z balkonem, granatowy dach w gwiazdki i świecący kryształ */
+const wizardTowerModel = (): MP[] => {
+  const p: MP[] = [];
+  const st = ["#6d6a8a", "#5f5c7d", "#77749a"], roof = "#283593";
+  p.push(cy(0, 0, 0, 12, 1.0, "#55526e", { texture: "cobble" }));
+  for (let i = 0; i < 8; i++) p.push(cy(0, 1 + i * 3, 0, 8.4 - i * 0.25, 3, st[i % 3], { texture: "stone" }));
+  // drzwi, okna (świecące) po spirali
+  p.push(bx(0, 1, -4.0, 2.6, 4.6, 0.6, "#4e342e", { texture: "planks" }), cyH(0, 5.6, -4.0, 2.6, 0.6, "#4e342e", "z"), bx(0, 0, -6.2, 3.4, 1.0, 2.0, "#55526e"));
+  for (let i = 0; i < 6; i++) {
+    const a = 1.2 + i * 1.15, r = 4.15 - (i * 0.5 * 0.25) - 0.1, y = 8 + i * 2.6;
+    p.push(bx(Math.cos(a) * r, y, Math.sin(a) * r, 0.4, 1.8, 1.1, "#ffca28", { material: "neon", ry: (-a * 180) / Math.PI, collide: false }), bx(Math.cos(a) * (r + 0.2), y + 1.8, Math.sin(a) * (r + 0.2), 0.4, 0.3, 1.5, "#3f3c57", { ry: (-a * 180) / Math.PI, collide: false }));
+  }
+  // balkon z blankami
+  const by = 25;
+  p.push(cy(0, by, 0, 10.6, 0.8, "#4a4763"), ...ringOf(14, 4.9, (x, z, a) => bx(x, by + 0.8, z, 1.0, 1.2, 1.1, "#5f5c7d", { ry: (-a * 180) / Math.PI })));
+  p.push(cy(0, by + 0.8, 0, 6.8, 4.2, "#77749a", { texture: "stone" }), cy(0, by + 5.0, 0, 8.6, 0.6, "#3f3c57"));
+  // spiczasty dach ze stożka walców + gwiazdki
+  const n = 9;
+  for (let i = 0; i < n; i++) p.push(cy(0, by + 5.6 + i * 1.5, 0, 8.2 * (1 - i / n) + 0.3, 1.5, i % 2 ? roof : "#303f9f"));
+  for (let i = 0; i < 8; i++) { const a = i * 0.8, y = by + 6.5 + i * 1.3, rr = (8.2 * (1 - (y - by - 5.6) / 1.5 / n) + 0.3) / 2 + 0.05; p.push(bl(Math.cos(a) * rr, y, Math.sin(a) * rr, 0.45, 0.45, 0.45, "#fff59d", { material: "neon", collide: false })); }
+  const tip = by + 5.6 + n * 1.5;
+  p.push(cy(0, tip, 0, 0.3, 1.6, "#cfd8dc"), bl(0, tip + 2.6, 0, 1.6, 2.6, 1.6, "#e040fb", { material: "neon", collide: false, emitter: "magic" }));
+  // pływające kryształy i księgi przy wejściu
+  for (const [x, z] of [[-5.8, -3.6], [5.6, -3.0]]) p.push(bx(x, 0, z, 1.2, 0.8, 1.2, "#55526e"), bx(x, 0.8, z, 0.9, 1.8, 0.9, "#7c4dff", { material: "neon", ry: 45, collide: false }));
+  p.push(bx(-1.8, 1.0, -5.4, 0.9, 0.3, 0.7, "#c62828"), bx(-1.8, 1.3, -5.4, 0.8, 0.3, 0.6, "#1565c0"), bx(1.9, 1.0, -5.4, 0.25, 4.0, 0.25, "#5d4037"), bl(1.9, 5.3, -5.4, 0.7, 0.7, 0.7, "#80deea", { material: "neon", collide: false }));
+  return p;
+};
+
+/** balon na ogrzane powietrze: kosz z palnikiem na ziemi, liny i pasiasta czasza */
+const balloonModel = (): MP[] => {
+  const p: MP[] = [];
+  const cols = ["#e53935", "#fdd835", "#1e88e5", "#43a047"];
+  // kosz
+  p.push(bx(0, 0, 0, 3.6, 3.2, 3.6, "#a1744b", { texture: "planks" }), bx(0, 3.2, 0, 3.9, 0.35, 3.9, "#6d4c41"), bx(0, 0.2, 0, 3.2, 0.2, 3.2, "#5d4037", { kind: "seat" }));
+  for (const [x, z] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) {
+    p.push(cy(x, 3.55, z, 0.2, 2.6, "#5d4037"));
+    // liny do czaszy (pochylone)
+    p.push(bx(x * 1.55, 9.2, z * 1.55, 0.08, 7.6, 0.08, "#d7ccc8", { rx: z > 0 ? -10 : 10, rz: x > 0 ? 10 : -10, collide: false }));
+  }
+  p.push(bx(0, 6.0, 0, 2.4, 0.5, 2.4, "#78909c", { material: "metal" }), cy(0, 6.5, 0, 1.0, 0.8, "#455a64", { material: "metal" }), bl(0, 7.8, 0, 0.9, 1.4, 0.9, "#ff9100", { material: "neon", collide: false, emitter: "fire" }));
+  // czasza: dół z pierścieni, kula i pionowe pasy
+  for (let i = 0; i < 4; i++) p.push(cy(0, 12.4 + i * 1.5, 0, 3.6 + i * 2.6, 1.5, cols[i % 4]));
+  const cy0 = 22.5, R = 14;
+  p.push(bl(0, cy0, 0, R, R * 1.05, R, cols[0]));
+  for (let k = 0; k < 4; k++) p.push(cyH(0, cy0, 0, R + 0.15, 1.6, cols[(k % 3) + 1], "z", { rx: 90, ry: k * 45, sy: 1.4, collide: false }));
+  p.push(cy(0, cy0 + R * 0.5 - 0.1, 0, 4, 0.5, "#fafafa", { collide: false }));
+  return p;
+};
+
 export const MODELS_V2: Record<string, () => MP[]> = {
   "Tor przeszkód/lava": () => lavaPool(8, 8),
   "Tor przeszkód/tramp": trampoline,
   "Tor przeszkód/jumps": jumps,
-  "Tor przeszkód/stairs": stairsModel,
+  "Tor przeszkód/stairs": stairsModel3,
   "Tor przeszkód/beam": beamModel,
   "Tor przeszkód/finish": finishModel,
   "Natura/tree": tree,
@@ -1505,14 +1824,14 @@ export const MODELS_V2: Record<string, () => MP[]> = {
   "Miasto/bench": benchCity,
   "Miasto/road": roadModel,
   "Miasto/car": carCity,
-  "Miasto/sign": signModel,
+  "Miasto/sign": signModel3,
   "Zabawa/coin": coinModel,
   "Zabawa/slide": slideModel,
   "Zabawa/ball": ballModel,
   "Zabawa/platform": platformModel,
   "Zabawa/portal": portalModel,
   "Pojazdy/car": carModel,
-  "Pojazdy/boat": boatModel,
+  "Pojazdy/boat": boatModel3,
   "Pojazdy/skate": skateModel,
   "Pojazdy/chair": chairModel,
   "Pojazdy/bench": benchSeats,
@@ -1555,5 +1874,17 @@ export const MODELS_V2: Record<string, () => MP[]> = {
   "Fantasy/fountain": fountainModel,
   "Fantasy/tent": tentModel,
   "Fantasy/dragon": dragonModel,
+  "Wille i domy/townhouse": townhouseModel,
+  "Wille i domy/cabin": cabinModel,
+  "Wille i domy/suburban": suburbanModel,
+  "Natura/birch": birchModel,
+  "Natura/autumn": autumnModel,
+  "Natura/pond": pondModel,
+  "Miasto 2/busstop": busStopModel,
+  "Miasto 2/hydrant": hydrantModel,
+  "Miasto 2/playground": playgroundModel,
+  "Fantasy/mushroomHouse": mushroomHouseModel,
+  "Fantasy/wizardTower": wizardTowerModel,
+  "Samoloty/balloon": balloonModel,
 };
 void WOOD; void DARK_WOOD; void STONE;
