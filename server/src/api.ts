@@ -21,7 +21,7 @@ import {
 } from "./auth.ts";
 import { config } from "./config.ts";
 import { live } from "./live.ts";
-import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, purchases, messages, sessions, toPublicUser, users, votes, worlds, type MessageRow, type WorldListRow } from "./db.ts";
+import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, plugins, purchases, messages, sessions, toPublicUser, users, votes, worlds, type MessageRow, type WorldListRow } from "./db.ts";
 import { presence } from "./presence.ts";
 import { blood } from "./gutokid.ts";
 import { scary } from "./unknownBot.ts";
@@ -389,6 +389,46 @@ api.delete("/models/:id", requireAuth, (req, res) => {
   if (!m) return fail(res, 404, "Nie ma takiego modelu");
   if (m.owner_id !== me.id && !isAdminName(me.username)) return fail(res, 403, "To nie twój model");
   models.remove(m.id);
+  res.json({ ok: true });
+});
+
+// ---------- pluginy Studia ----------
+const MAX_PLUGINS_PER_USER = 30;
+const MAX_PLUGIN_CODE = 60_000;
+
+api.get("/plugins", requireAuth, (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const q = String(req.query.q ?? "").trim().replace(/[%_]/g, "").slice(0, 40);
+  res.json(plugins.search(q, req.query.mine ? me.id : null).map((r) => ({ id: r.id, name: r.name, icon: r.icon, description: r.description, uses: r.uses, ownerName: r.owner_name, mine: r.owner_id === me.id, createdAt: r.created_at })));
+});
+
+api.post("/plugins", requireAuth, async (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const name = String(req.body?.name ?? "").trim().slice(0, 40);
+  if (!name) return fail(res, 400, "Podaj nazwę pluginu");
+  const description = String(req.body?.description ?? "").trim().slice(0, 200);
+  const code = String(req.body?.code ?? "");
+  if (!code.trim()) return fail(res, 400, "Plugin jest pusty");
+  if (code.length > MAX_PLUGIN_CODE) return fail(res, 400, "Plugin jest za duży (maks. 60 000 znaków)");
+  if (plugins.countByOwner(me.id) >= MAX_PLUGINS_PER_USER) return fail(res, 400, `Możesz udostępnić najwyżej ${MAX_PLUGINS_PER_USER} pluginów`);
+  const icon = typeof req.body?.icon === "string" && MODEL_ICON_RE.test(req.body.icon) ? req.body.icon : "🧩";
+  if (!(await moderateName(name, me.id, "nazwa pluginu")).ok) return fail(res, 400, "Ta nazwa jest niedozwolona");
+  res.json({ id: plugins.create(me.id, filterChat(name) || name, icon, filterChat(description) || description, code) });
+});
+
+api.get("/plugins/:id", requireAuth, (req, res) => {
+  const p = plugins.get(Number(req.params.id));
+  if (!p) return fail(res, 404, "Nie ma takiego pluginu");
+  plugins.used(p.id);
+  res.json({ name: p.name, code: p.code });
+});
+
+api.delete("/plugins/:id", requireAuth, (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const p = plugins.get(Number(req.params.id));
+  if (!p) return fail(res, 404, "Nie ma takiego pluginu");
+  if (p.owner_id !== me.id && !isAdminName(me.username)) return fail(res, 403, "To nie twój plugin");
+  plugins.remove(p.id);
   res.json({ ok: true });
 });
 

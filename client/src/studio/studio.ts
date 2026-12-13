@@ -18,7 +18,8 @@ import { openGuiEditor } from "./guiEditor.ts";
 import { chatFor, openAssistant, type AiHost } from "./aiAssistant.ts";
 import { registerStudioMcp } from "./mcpBridge.ts";
 import { tools3d } from "./aiTools3d.ts";
-import { api } from "../api.ts";
+import { api, type LibraryModel } from "../api.ts";
+import { pluginsTab, type PluginHost } from "./plugins.ts";
 import { desktop, pickDataUrl, pickFile, saveTextFile } from "../files.ts";
 import { session } from "../state.ts";
 import { fileNameFor, GAME_EXT, makeGameFile, parseGameFile, type GameMeta } from "../../../shared/gamefile.ts";
@@ -726,32 +727,117 @@ export function studioScreen(
       toast(`Wstawiono: ${name}` + (b ? ` (${b.label})` : ""), "good");
     }
 
+    type ToolboxTab = "models" | "sounds" | "plugins";
+    const TOOLBOX_TABS: [ToolboxTab, string][] = [["models", "Modele"], ["sounds", "Dźwięki"], ["plugins", "Pluginy"]];
+    let toolboxTab: ToolboxTab = "models";
+    let modelFilter: "all" | "predator" | "community" | "mine" = "all";
+    let modelQuery = "";
+    let communityModels: LibraryModel[] | null = null;
+    let communityLoading = false;
+    function loadCommunityModels() {
+      if (communityLoading || !session.user) return;
+      communityLoading = true;
+      api.models("", false).then((m) => (communityModels = m)).catch(() => (communityModels = [])).finally(() => ((communityLoading = false), renderToolbox()));
+    }
+    const pluginHost: PluginHost = {
+      selection: () => selParts().map((p) => ({ name: p.name, shape: p.shape, x: p.x, y: p.y, z: p.z, sx: p.sx, sy: p.sy, sz: p.sz, color: p.color })),
+      partCount: () => data.parts.length,
+      addPart: (d) => {
+        if (data.parts.length >= MAX_PARTS) return false;
+        const p = tagPlace(makePart({ ...d, name: uniqueName(d.name ?? "Klocek") }));
+        data.parts.push(p);
+        view.add(p);
+        return true;
+      },
+      importCharacter: () => importCharacter(),
+      begin: () => pushUndo(),
+      end: () => changed(),
+    };
+
+    /** wpis Zestawu: wbudowane modele należą do konta Predator, reszta do twórców z Biblioteki */
+    function modelEntries() {
+      const q = modelQuery.trim().toLowerCase();
+      type Entry = { key: string; name: string; owner: string; mine: boolean; tile: () => HTMLElement; sort: string };
+      const out: Entry[] = [];
+      if (modelFilter === "all" || modelFilter === "predator") {
+        for (const m of TOOLBOX)
+          out.push({
+            key: "b:" + m.cat + m.id, name: m.name, owner: "Predator", mine: false, sort: m.name,
+            tile: () => h("button", { class: "tbx-item", title: m.name + " - Predator", onClick: () => (addModel(m), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, modelThumb(m.parts())), h("span", { class: "tbx-name" }, m.name), h("span", { class: "tbx-owner official" }, "✔ Predator")),
+          });
+      }
+      if (modelFilter !== "predator")
+        for (const m of communityModels ?? []) {
+          if (modelFilter === "mine" && !m.mine) continue;
+          out.push({
+            key: "c:" + m.id, name: m.name, owner: m.ownerName, mine: m.mine, sort: m.name,
+            tile: () =>
+              h(
+                "button",
+                {
+                  class: "tbx-item",
+                  title: `${m.name} - ${m.ownerName} (${m.parts} kl., użyto ${m.uses}×)`,
+                  onClick: async () => {
+                    try {
+                      const d = await api.model(m.id);
+                      paste({ v: 1, from: `Biblioteka: ${m.ownerName}`, name: d.name, parts: d.parts, behaviors: d.behaviors, tools: d.tools, characters: d.characters, animations: d.animations });
+                      isCompact() && closePanels();
+                    } catch (e) {
+                      toast((e as Error).message, "error");
+                    }
+                  },
+                },
+                h("span", { class: "tbx-ic" }, m.icon),
+                h("span", { class: "tbx-name" }, m.name),
+                h("span", { class: "tbx-owner" }, m.ownerName),
+              ),
+          });
+        }
+      return out.filter((e) => !q || e.name.toLowerCase().includes(q) || e.owner.toLowerCase().includes(q)).sort((a, b) => a.sort.localeCompare(b.sort, "pl"));
+    }
+
     function renderToolbox() {
+      const menu = h("div", { class: "tbx-menu hidden" });
+      const head = h(
+        "div",
+        { class: "tbx-tabhead" },
+        h("button", { class: "tbx-tabbtn", title: "Zmień zakładkę Zestawu", onClick: () => menu.classList.toggle("hidden") }, TOOLBOX_TABS.find((t) => t[0] === toolboxTab)![1], " ▾"),
+        menu,
+      );
+      for (const [id, label] of TOOLBOX_TABS)
+        menu.append(h("button", { class: "tbx-menu-item" + (id === toolboxTab ? " active" : ""), onClick: () => ((toolboxTab = id), renderToolbox()) }, label));
+      if (toolboxTab === "sounds") return toolboxBody.replaceChildren(head, ...soundToolbox({ sounds: () => data.sounds ?? [], onAdd: addSound }));
+      if (toolboxTab === "plugins") return toolboxBody.replaceChildren(head, pluginsTab(pluginHost, () => renderExplorer()));
+      if (communityModels === null) loadCommunityModels();
       const clip = readClip();
+      const search = h("input", { type: "search", class: "explorer-search", placeholder: "Szukaj modeli lub twórców…", value: modelQuery }) as HTMLInputElement;
+      const grid = h("div", { class: "tbx-grid" });
+      const fill = () => {
+        const items = modelEntries();
+        grid.replaceChildren(
+          ...items.map((e) => e.tile()),
+          ...(modelFilter === "all" || modelFilter === "predator" ? [h("button", { class: "tbx-item", title: "Złote pole z bronią albo narzędziem", onClick: () => (addPickup(), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, ic("sword", 28)), h("span", { class: "tbx-name" }, "Broń do podniesienia"), h("span", { class: "tbx-owner official" }, "✔ Predator"))] : []),
+        );
+        if (!items.length) grid.append(h("div", { class: "muted" }, communityLoading ? "Ładowanie…" : "Nic nie znaleziono."));
+      };
+      search.addEventListener("input", () => ((modelQuery = search.value), fill()));
+      const chips = h(
+        "div",
+        { class: "pv-chips" },
+        ...([["all", "Wszystko"], ["predator", "Predator"], ["community", "Społeczność"], ["mine", "Moje"]] as const).map(([id, label]) =>
+          h("button", { class: "pv-chip" + (modelFilter === id ? " active" : ""), onClick: () => ((modelFilter = id), renderToolbox()) }, label),
+        ),
+      );
+      fill();
       toolboxBody.replaceChildren(
+        head,
+        search,
+        chips,
         h("button", { class: "btn small lib-open", onClick: () => openLibrary() }, ic("book", 14), "Biblioteka modeli"),
         clip
-          ? h(
-              "button",
-              { class: "btn small clip-paste", title: "Ctrl+V", onClick: () => (paste(), isCompact() && closePanels()) },
-              `Wklej: ${clip.name}`,
-              clip.from && clip.from !== meta.name ? h("span", { class: "muted" }, ` (z „${clip.from}”)`) : "",
-            )
+          ? h("button", { class: "btn small clip-paste", title: "Ctrl+V", onClick: () => (paste(), isCompact() && closePanels()) }, `Wklej: ${clip.name}`, clip.from && clip.from !== meta.name ? h("span", { class: "muted" }, ` (z „${clip.from}”)`) : "")
           : "",
-        ...TOOLBOX_CATS.flatMap((cat) => [
-          h("div", { class: "tbx-cat" }, cat),
-          h(
-            "div",
-            { class: "tbx-grid" },
-            TOOLBOX.filter((m) => m.cat === cat).map((m) =>
-              h("button", { class: "tbx-item", title: m.name, onClick: () => (addModel(m), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, modelThumb(m.parts())), h("span", { class: "tbx-name" }, m.name)),
-            ),
-            cat === "Podstawowe"
-              ? h("button", { class: "tbx-item", title: "Złote pole z bronią albo narzędziem", onClick: () => (addPickup(), isCompact() && closePanels()) }, h("span", { class: "tbx-ic" }, ic("sword", 28)), h("span", { class: "tbx-name" }, "Broń do podniesienia"))
-              : "",
-          ),
-        ]),
-        ...soundToolbox({ sounds: () => data.sounds ?? [], onAdd: addSound }),
+        grid,
       );
     }
 

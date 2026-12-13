@@ -61,6 +61,77 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     if (j) selectJoint(j);
   });
 
+  // ---------- cofanie / ponawianie ----------
+  const undoStack: string[] = [];
+  const redoStack: string[] = [];
+  let lastSnap = 0;
+  const snapshot = () => JSON.stringify({ k: a.keyframes, sel: selKey });
+  /** zapamiętuje stan przed zmianą; serię szybkich zmian (suwak, przeciąganie) łączy w jedną */
+  function remember(force = false) {
+    const now = performance.now();
+    if (!force && now - lastSnap < 600) return;
+    lastSnap = now;
+    undoStack.push(snapshot());
+    if (undoStack.length > 80) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function restore(from: string[], to: string[]) {
+    const prev = from.pop();
+    if (!prev) return toast("Nie ma czego cofnąć", "info");
+    to.push(snapshot());
+    const st = JSON.parse(prev) as { k: typeof a.keyframes; sel: number | null };
+    a.keyframes = st.k;
+    selKey = st.sel !== null && st.sel < a.keyframes.length ? st.sel : null;
+    lastSnap = 0;
+    dirty = true;
+    renderTimeline();
+  }
+
+  // pozowanie myszką: przeciągnij część ciała w podglądzie (góra/dół = przód/tył, boki = na boki, Shift = obrót)
+  let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+  canvas.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0) return;
+      const r = canvas.getBoundingClientRect();
+      const ray = stage.pickRay((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+      const j = ray && model.pickJoint(ray.origin, ray.dir);
+      if (!j) return;
+      e.stopImmediatePropagation();
+      canvas.setPointerCapture(e.pointerId);
+      if (playing) ((playing = false), renderControls());
+      selectJoint(j);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+    },
+    { capture: true },
+  );
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag || drag.id !== e.pointerId || typeof joint !== "string" || joint === "y") return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    remember();
+    const j = joint;
+    editPose((p) => {
+      const cur: JointRot = [...(p.joints[j] ?? [0, 0, 0])] as JointRot;
+      if (e.shiftKey) cur[1] += dx * 0.7;
+      else {
+        cur[2] += dx * 0.7;
+        cur[0] += dy * 0.7;
+      }
+      p.joints[j] = cur.map((v) => Math.max(-360, Math.min(360, Math.round(v)))) as JointRot;
+    });
+    renderJoints();
+  });
+  const endDrag = (e: PointerEvent) => {
+    if (drag && drag.id === e.pointerId) drag = null;
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
   // ---------- górny pasek ----------
   const name = h("input", { class: "script-name", value: a.name, maxLength: 30 });
   name.addEventListener("input", () => ((a.name = name.value.trim() || "Animacja"), (dirty = true)));
@@ -97,6 +168,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     renderJoints();
   }
   function editPose(fn: (p: Pose) => void) {
+    remember();
     // edycja poza klatką tworzy nową klatkę w tym miejscu osi czasu
     if (selKey === null || Math.abs(a.keyframes[selKey].t - time) > 0.001) {
       if (a.keyframes.length >= MAX_KEYFRAMES) return toast(`Maksymalnie ${MAX_KEYFRAMES} klatek`, "error");
@@ -181,13 +253,35 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     dirty = true;
     renderTimeline();
   });
+  const timeAt = (clientX: number) => {
+    const r = track.getBoundingClientRect();
+    return round(Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * a.duration);
+  };
+  /** przewijanie: przytrzymaj i przeciągaj po osi czasu */
   track.addEventListener("pointerdown", (e) => {
     if ((e.target as HTMLElement).classList.contains("tl-key")) return;
-    const r = track.getBoundingClientRect();
-    time = round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * a.duration);
-    selKey = a.keyframes.findIndex((k) => Math.abs(k.t - time) < a.duration / 100);
-    if (selKey < 0) selKey = null;
-    playing = false;
+    track.setPointerCapture(e.pointerId);
+    const scrub = (ev: PointerEvent) => {
+      time = timeAt(ev.clientX);
+      selKey = a.keyframes.findIndex((k) => Math.abs(k.t - time) < a.duration / 100);
+      if (selKey < 0) selKey = null;
+      playing = false;
+      renderTimeline();
+    };
+    scrub(e);
+    const up = () => {
+      track.removeEventListener("pointermove", scrub);
+      track.removeEventListener("pointerup", up);
+    };
+    track.addEventListener("pointermove", scrub);
+    track.addEventListener("pointerup", up);
+  });
+  track.addEventListener("dblclick", (e) => {
+    if ((e.target as HTMLElement).classList.contains("tl-key")) return;
+    time = timeAt(e.clientX);
+    if (a.keyframes.some((k) => Math.abs(k.t - time) < 0.001)) return;
+    remember(true);
+    editPose(() => {});
     renderTimeline();
   });
   function renderPlayhead() {
@@ -206,12 +300,34 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
           class: "tl-key" + (i === selKey ? " active" : ""),
           style: `left:${(k.t / a.duration) * 100}%`,
           title: `Klatka ${i + 1} (${k.t.toFixed(2)} s)`,
-          onPointerdown: (e: Event) => {
+          onPointerdown: (e: PointerEvent) => {
             e.stopPropagation();
             selKey = i;
             time = k.t;
             playing = false;
             renderTimeline();
+            // przeciągnij klatkę, żeby zmienić jej czas
+            const moving = a.keyframes[i];
+            let started = false;
+            const move = (ev: PointerEvent) => {
+              if (!started) (remember(true), (started = true));
+              moving.t = Math.max(0, Math.min(a.duration, timeAt(ev.clientX)));
+              time = moving.t;
+              dirty = true;
+              const el = track.querySelectorAll<HTMLElement>(".tl-key")[a.keyframes.indexOf(moving)];
+              if (el) el.style.left = (moving.t / a.duration) * 100 + "%";
+              renderPlayhead();
+            };
+            const up = () => {
+              window.removeEventListener("pointermove", move);
+              window.removeEventListener("pointerup", up);
+              if (!started) return;
+              a.keyframes.sort((x, y) => x.t - y.t);
+              selKey = a.keyframes.indexOf(moving);
+              renderTimeline();
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up);
           },
         }),
       ),
@@ -243,6 +359,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
       if (a.keyframes.length === 0) return toast("Dodaj co najmniej jedną klatkę", "error");
       onSave(a);
     } else if (dirty && !(await ask("Zamknąć bez zapisywania animacji?", "Zamknij", "Wróć", true))) return;
+    window.removeEventListener("keydown", onKey);
     model.dispose();
     stage.dispose();
     overlay.remove();
@@ -301,7 +418,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
         "div",
         { class: "char-preview" },
         canvas,
-        h("div", { class: "char-anim" }, charSel, h("span", { class: "muted" }, "Kliknij część ciała, żeby ją wybrać")),
+        h("div", { class: "char-anim" }, charSel, h("span", { class: "muted" }, "Przeciągnij część ciała, żeby ją obrócić (Shift = obrót w bok). Spacja = odtwórz, K = klatka, Ctrl+Z = cofnij, dwuklik na osi = nowa klatka")),
       ),
       h("div", { class: "char-panel" }, h("h3", null, "Staw"), jointList, sliders),
     ),
@@ -339,7 +456,45 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
           },
           ic("trash", 14), "Usuń klatkę",
         ),
+        h("button", { class: "btn small", title: "Ctrl+Z", onClick: () => restore(undoStack, redoStack) }, "↶ Cofnij"),
+        h("button", { class: "btn small", title: "Ctrl+Y", onClick: () => restore(redoStack, undoStack) }, "↷ Ponów"),
         h("button", { class: "btn small", onClick: () => ((clipboard = clonePose(currentPose())), toast("Skopiowano pozę", "good")) }, "Kopiuj pozę"),
+        h(
+          "button",
+          {
+            class: "btn small",
+            title: "Zamienia lewą stronę z prawą (np. machanie lewą ręką zamiast prawą)",
+            onClick: () => {
+              const src = clonePose(currentPose());
+              const swap: Record<string, Joint> = { leftArm: "rightArm", rightArm: "leftArm", leftLeg: "rightLeg", rightLeg: "leftLeg" };
+              editPose((p) => {
+                const out: Pose["joints"] = {};
+                for (const j of JOINTS) {
+                  const rot = src.joints[j];
+                  if (!rot) continue;
+                  const mirrored: JointRot = [rot[0], -rot[1], -rot[2]];
+                  out[swap[j] ?? j] = mirrored;
+                }
+                p.joints = out;
+              });
+              renderTimeline();
+            },
+          },
+          "Odbij L↔P",
+        ),
+        h(
+          "button",
+          {
+            class: "btn small",
+            title: "Zeruje wszystkie stawy w tej klatce",
+            onClick: () => {
+              remember(true);
+              editPose((p) => ((p.joints = {}), (p.y = 0)));
+              renderTimeline();
+            },
+          },
+          "Wyzeruj pozę",
+        ),
         h(
           "button",
           {
@@ -360,5 +515,34 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     ),
   );
   document.body.append(overlay);
+  const onKey = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key.toLowerCase() === "z") (e.preventDefault(), e.shiftKey ? restore(redoStack, undoStack) : restore(undoStack, redoStack));
+    else if (ctrl && e.key.toLowerCase() === "y") (e.preventDefault(), restore(redoStack, undoStack));
+    else if (ctrl && e.key.toLowerCase() === "c") ((clipboard = clonePose(currentPose())), toast("Skopiowano pozę", "good"));
+    else if (ctrl && e.key.toLowerCase() === "v" && clipboard) {
+      const c = clonePose(clipboard);
+      editPose((p) => ((p.joints = c.joints), (p.y = c.y)));
+      renderTimeline();
+    } else if (e.key === " ") (e.preventDefault(), playBtn.click());
+    else if (e.key.toLowerCase() === "k" && !a.keyframes.some((k) => Math.abs(k.t - time) < 0.001)) (remember(true), editPose(() => {}), renderTimeline());
+    else if (e.key === "Delete" && selKey !== null) {
+      remember(true);
+      a.keyframes.splice(selKey, 1);
+      selKey = null;
+      dirty = true;
+      renderTimeline();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      time = round(Math.max(0, Math.min(a.duration, time + (e.key === "ArrowLeft" ? -0.05 : 0.05) * (e.shiftKey ? 5 : 1))));
+      playing = false;
+      selKey = a.keyframes.findIndex((k) => Math.abs(k.t - time) < 0.001);
+      if (selKey < 0) selKey = null;
+      renderTimeline();
+    }
+  };
+  window.addEventListener("keydown", onKey);
   renderTimeline();
 }

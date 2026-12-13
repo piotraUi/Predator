@@ -212,6 +212,10 @@ export const api = {
   model: (id: number) => req<{ name: string; parts: Part[]; tools: ToolDef[]; characters: CharacterDef[]; animations: AnimDef[]; behaviors: string[] }>("GET", `/models/${id}`),
   shareModel: (name: string, icon: string, model: unknown) => req<{ id: number }>("POST", "/models", { name, icon, model }),
   deleteModel: (id: number) => req("DELETE", `/models/${id}`),
+  plugins: (q = "", mine = false) => req<LibraryPlugin[]>("GET", `/plugins?q=${encodeURIComponent(q)}${mine ? "&mine=1" : ""}`),
+  plugin: (id: number) => req<{ name: string; code: string }>("GET", `/plugins/${id}`),
+  sharePlugin: (p: { name: string; icon: string; description: string; code: string }) => req<{ id: number }>("POST", "/plugins", p),
+  deletePlugin: (id: number) => req("DELETE", `/plugins/${id}`),
   // współtwórcy gry
   worldEditors: (id: number) => req<{ owner: string; editors: { id: number; username: string }[] }>("GET", `/worlds/${id}/editors`),
   addWorldEditor: (id: number, username: string) => req("POST", `/worlds/${id}/editors`, { username }),
@@ -467,6 +471,17 @@ export type LiveEvent =
   | { kind: "online"; fromId: number; from: string; at: number }
   | { kind: "playing"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; at: number }
   | { kind: "invite"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; privateCode?: string; at: number };
+
+export interface LibraryPlugin {
+  id: number;
+  name: string;
+  icon: string;
+  description: string;
+  uses: number;
+  ownerName: string;
+  mine: boolean;
+  createdAt: number;
+}
 
 export interface LibraryModel {
   id: number;

@@ -197,6 +197,19 @@ test("biblioteka modeli", async () => {
   await ok("DELETE", `/api/models/${id}`, ala.token);
 });
 
+test("pluginy Studia", async () => {
+  await players();
+  assert.equal((await call("POST", "/api/plugins", ala.token, { name: "pusty", code: "  " })).status, 400);
+  assert.equal((await call("POST", "/api/plugins", ala.token, { name: "duży", code: "x".repeat(60_001) })).status, 400);
+  const { id } = await ok("POST", "/api/plugins", ala.token, { name: "Schody", description: "8 stopni", code: "await studio.addPart({});" });
+  const list = await ok("GET", "/api/plugins?q=Schody", eve.token);
+  assert.ok(list.some((p: { id: number; code?: string }) => p.id === id && p.code === undefined), "lista nie wysyła kodu");
+  assert.equal((await ok("GET", `/api/plugins/${id}`, eve.token)).code, "await studio.addPart({});");
+  assert.equal((await call("DELETE", `/api/plugins/${id}`, eve.token)).status, 403);
+  await ok("DELETE", `/api/plugins/${id}`, ala.token);
+  assert.equal((await call("GET", `/api/plugins/${id}`, eve.token)).status, 404);
+});
+
 test("znajomi, czat, blokady, prywatność, współtwórcy, wymiany", async () => {
   await players();
   assert.equal((await call("POST", "/api/chat/" + bob.id, ala.token, { text: "hej" })).status, 403);

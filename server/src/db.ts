@@ -146,6 +146,18 @@ CREATE TABLE IF NOT EXISTS models (
   created_at INTEGER NOT NULL
 );
 
+-- pluginy Studia udostępnione przez twórców (kod JS działa w odizolowanej ramce)
+CREATE TABLE IF NOT EXISTS plugins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  icon TEXT NOT NULL DEFAULT '🧩',
+  description TEXT NOT NULL DEFAULT '',
+  code TEXT NOT NULL,
+  uses INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
 -- zakupy w sklepach gier (pass = raz, item = count razy)
 CREATE TABLE IF NOT EXISTS purchases (
   world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -650,6 +662,34 @@ export interface ModelRow {
   uses: number;
   created_at: number;
 }
+
+export interface PluginRow {
+  id: number;
+  owner_id: number;
+  owner_name: string;
+  name: string;
+  icon: string;
+  description: string;
+  uses: number;
+  created_at: number;
+}
+
+export const plugins = {
+  create: (ownerId: number, name: string, icon: string, description: string, code: string) =>
+    Number(db.prepare("INSERT INTO plugins (owner_id, name, icon, description, code, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(ownerId, name, icon, description, code, Date.now()).lastInsertRowid),
+  search: (q: string, ownerId: number | null, limit = 80) =>
+    db
+      .prepare(
+        `SELECT p.id, p.owner_id, u.username AS owner_name, p.name, p.icon, p.description, p.uses, p.created_at FROM plugins p JOIN users u ON u.id = p.owner_id
+         WHERE (? = '' OR p.name LIKE '%' || ? || '%' OR u.username LIKE '%' || ? || '%') AND (? IS NULL OR p.owner_id = ?)
+         ORDER BY p.uses DESC, p.created_at DESC LIMIT ?`,
+      )
+      .all(q, q, q, ownerId, ownerId, limit) as unknown as PluginRow[],
+  get: (id: number) => db.prepare("SELECT * FROM plugins WHERE id = ?").get(id) as { id: number; owner_id: number; name: string; code: string } | undefined,
+  used: (id: number) => db.prepare("UPDATE plugins SET uses = uses + 1 WHERE id = ?").run(id),
+  countByOwner: (ownerId: number) => (db.prepare("SELECT COUNT(*) AS c FROM plugins WHERE owner_id = ?").get(ownerId) as { c: number }).c,
+  remove: (id: number) => db.prepare("DELETE FROM plugins WHERE id = ?").run(id),
+};
 
 export const models = {
   create: (ownerId: number, name: string, icon: string, parts: number, data: string) =>
