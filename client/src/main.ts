@@ -1,4 +1,6 @@
 import "./style.css";
+// wygląd menu (logowanie, strona główna, profil, czat...) - po style.css, żeby wygrywał przy równej wadze
+import "./ui/shell.css";
 import { api, getServerUrl, getToken, needsServerAddress, onBanned, pingServer, setToken } from "./api.ts";
 import { showBanScreen } from "./ui/banScreen.ts";
 import { session } from "./state.ts";

@@ -689,6 +689,7 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
             onClick: () => ctx.go(w.kind === "html" ? "htmlplay" : "play", { worldId: w.id, back: { screen: "home", params: { tab: "game", worldId: w.id } } }),
           },
           icon("play", 34),
+          h("span", null, "Graj"),
         ),
         h("div", { class: "pv-votes" }, likeBtn, bar, dislikeBtn),
         h("div", { class: "pv-game-extra" }, favBtn, w.kind === "html" ? null : h("button", { class: "btn small ghost", onClick: () => serversDialog(ctx, w) }, "Serwery"), mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, icon("flag", 16), "Zgłoś")),
