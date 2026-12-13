@@ -150,7 +150,7 @@ export function demoCandyTycoon(): WorldData {
     parts.push(s);
   }
   box("Tablica", -18, 3, 0, 0.6, 5, 10, "#8d5524");
-  box("Tablica", -18, 3, 0, 0.8, 4, 9, "#fff8e7", { label: "1) Zajmij fabrykę 🔓  2) Kupuj dropery  3) Zbieraj kasę na 💰" });
+  box("Tablica", -18, 3, 0, 0.8, 4, 9, "#fff8e7", { label: "1) Zajmij fabrykę 🔓 2) Kupuj dropery 3) Zbieraj kasę 💰" });
   // laski cukrowe wzdłuż placu
   for (let x = -110; x <= 110; x += 22) {
     if (Math.abs(x) < 12) continue;

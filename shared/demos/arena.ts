@@ -5,6 +5,7 @@
 import type { BadgeDef, Part, ToolDef, WorldData, WorldScript } from "../types.ts";
 import type { GuiDef, GuiEl } from "../gui.ts";
 import { makePart, makeTool, newId, welcomeBadge } from "../world.ts";
+import { synth } from "./kit.ts";
 
 /** długość rundy i przerwy (s) */
 export const ROUND = 180;
@@ -164,6 +165,12 @@ export function buildArena(tools: { rifle: ToolDef; hammer: ToolDef; medkit: Too
       for (let i = -36; i <= 36; i += 6) block("Kibic", i + ((k * 7) % 5) - 2, 3 + k * 3, z, 1.2, 1.6, 1.2, ["#e63946", "#457b9d", "#ffd166", "#2a9d8f", "#f4a261"][(i / 6 + k + 6) % 5]);
     }
 
+  // znicze przy wzgórzu (ogień i ciepłe światło nad środkiem areny)
+  for (const [x, z] of [[-10, -10], [10, -10], [-10, 10], [10, 10]] as const) {
+    block("Misa znicza", x, FLOOR, z, 1.6, 1.4, 1.6, "#5c3d2e", { shape: "cylinder", texture: "stone" });
+    add({ name: "Znicz", shape: "sphere", x, y: FLOOR + 1.8, z, sx: 1, sy: 1, sz: 1, color: "#ff9f1c", material: "neon", emitter: "fire", collide: false, light: { color: "#ffb347", range: 22, brightness: 1.1 } });
+  }
+
   return parts;
 }
 
@@ -256,6 +263,7 @@ onDied(function(p, killer)
   k.seria = k.seria + 1
   if k.seria > k.najSeria then k.najSeria = k.seria end
   addScore(killer, 1)
+  playSound(killer, "pokonanie")
   awardBadge(killer, "Pierwsze pokonanie")
   if k.seria == 3 then feed("🔥 " .. playerName(killer) .. " ma serię 3!") end
   if k.seria == 5 then
@@ -274,6 +282,7 @@ end)
 
 local function koniec()
   przerwa = true
+  playSound(nil, "koniec")
   local top = topPlayers(3)
   local miejsca = { "🥇", "🥈", "🥉" }
   for i = 1, 3 do
@@ -313,6 +322,7 @@ local function nowaRunda()
     end
   end
   hideGui(nil, "Wynik")
+  playSound(nil, "runda")
   hudLider()
   feed("⚔ Nowa runda! Walka trwa " .. formatTime(RUNDA) .. ".")
 end
@@ -418,12 +428,21 @@ export function demoArena(): WorldData {
     guis: guis(),
     skyColor: "#ffb57a",
     skybox: "sunset",
+    atmosphere: { hour: 18.4, cycle: 0, wind: 0.25 },
+    light: { brightness: 0.9, fog: 600, flashlight: false },
     gravity: 196.2,
     tools: [sword, pistol, rifle, hammer, medkit, coffee],
     pvp: true,
     genre: "fight",
     characters: [],
     animations: [],
+    sounds: [
+      { id: "ar-muzyka", name: "Wyścig gokartów", url: "/music/wyscig-gokartow.mp3", volume: 0.3 },
+      { id: "ar-pokonanie", name: "pokonanie", volume: 0.6, url: synth([[784, 0.06, 0.6, "square"], [1175, 0.14, 0.6, "square"]]) },
+      { id: "ar-runda", name: "runda", volume: 0.7, url: synth([[392, 0.15, 0.7], [523, 0.15, 0.7], [784, 0.35, 0.7]]) },
+      { id: "ar-koniec", name: "koniec", volume: 0.7, url: synth([[784, 0.15, 0.7], [659, 0.15, 0.7], [523, 0.15, 0.7], [1047, 0.5, 0.7]]) },
+    ],
+    music: "Wyścig gokartów",
     badges: [
       welcomeBadge(),
       badge("Pierwsze pokonanie", "🗡", "Pokonaj pierwszego przeciwnika", 3),

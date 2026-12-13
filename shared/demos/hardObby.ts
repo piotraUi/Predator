@@ -748,6 +748,8 @@ export function demoHardObby(): WorldData {
     guis: guis(),
     skyColor: "#ff9966",
     skybox: "sunset",
+    atmosphere: { hour: 18.6, cycle: 0, wind: 0.4 },
+    light: { brightness: 0.9, fog: 700, flashlight: false },
     gravity: 196.2,
     tools: [],
     pvp: false,

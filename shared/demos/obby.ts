@@ -3,10 +3,12 @@
 // 5 punktów kontrolnych, 15 monet do zebrania, sklep z ulepszeniami, rekordy czasu i odznaki.
 // Mapa powstaje z kodu. `route` to kolejne klocki, po których się idzie - test shared/sim/obby.test.ts
 // sprawdza, że każdy skok jest wykonalny (fizyka: prędkość 16, skok 50 -> ok. 6,4 w górę, ok. 8 w dal).
-import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
+import type { BadgeDef, CharacterDef, Part, WorldData, WorldScript } from "../types.ts";
+import { DEFAULT_AVATAR } from "../catalog.ts";
 import type { GuiDef, GuiEl } from "../gui.ts";
 import { buildBlueprint } from "../blueprints/catalog.ts";
 import { makePart, newId, welcomeBadge } from "../world.ts";
+import { synth } from "./kit.ts";
 
 export const STAGES = ["Kamienie nad lawą", "Tęczowe schody", "Ruchome platformy", "Znikające płytki", "Wirówka i trampolina", "Wąskie belki"];
 export const COINS = 15;
@@ -164,7 +166,9 @@ export function buildObby() {
       add({ name: "Skała", x: s * (33 + ((Math.abs(z) * 3) % 4)), y: hgt / 2 - 1, z: z - 12, sx: 6, sy: hgt, sz: 24.5, color: ["#8d5524", "#a0522d", "#7f4f24"][Math.abs(z / 24) % 3 | 0], texture: "stone" });
     }
     // ognie przy brzegach lawy
-    for (let z = -30; z > z1; z -= 46) add({ name: "Ognisko lawy", shape: "sphere", x: s * 24, y: 0.4, z, sx: 3, sy: 1.2, sz: 3, color: "#ff8800", material: "neon", emitter: "fire" });
+    for (let z = -30; z > z1; z -= 46) add({ name: "Ognisko lawy", shape: "sphere", x: s * 24, y: 0.4, z, sx: 3, sy: 1.2, sz: 3, color: "#ff8800", material: "neon", emitter: "fire", light: { color: "#ff7a1a", range: 30, brightness: 1.1 } });
+    // bąble lawy i dym przy ścianach kanionu
+    for (let z = -60; z > z1; z -= 70) add({ name: "Bąbel lawy", shape: "sphere", x: s * 16, y: 0.3, z: z + s * 9, sx: 2, sy: 0.8, sz: 2, color: "#ffb703", material: "neon", collide: false, emitter: "smoke" });
   }
   // ściana za startem i za metą
   add({ name: "Skała", x: 0, y: 20, z: z0 + 14, sx: 72, sy: 42, sz: 6, color: "#8d5524", texture: "stone" });
@@ -327,6 +331,7 @@ for i = 1, ILE - 1 do
     setScore(p, i)
     zapisz(p)
     hud(p)
+    playSound(p, "punkt")
     tell(p, "✅ Punkt kontrolny! Teraz etap " .. (i + 1) .. ": " .. ETAPY[i + 1])
     if i == 1 then awardBadge(p, "Pierwszy punkt") end
     if i == 3 then awardBadge(p, "Połowa toru") end
@@ -340,6 +345,7 @@ for i = 1, MONET do
     s.zebrane[i] = true
     s.monety = s.monety + 1
     setVisibleFor(p, "Moneta_" .. i, false)
+    playSound(p, "moneta")
     hud(p)
     if ileZebranych(s) == MONET then
       awardBadge(p, "Zbieracz monet")
@@ -370,6 +376,7 @@ onTouch("Meta", function(p)
   s.punkt, s.czas = 0, 0
   s.zebrane = {}
   zapisz(p)
+  playSound(p, "meta")
   awardBadge(p, "Mistrz toru")
   if t < 90 then awardBadge(p, "Błyskawica") end
   setGuiText(p, "Wygrana", "Wynik", "Czas: " .. ladnyCzas(t) .. "   +10 🪙")
@@ -403,6 +410,7 @@ onGuiClick(function(p, gui, button)
     if s[item.klucz] then
       tell(p, "Już masz: " .. item.nazwa)
     elseif s.monety < item.cena then
+      playSound(p, "brak")
       tell(p, "Za mało monet! Brakuje " .. (item.cena - s.monety) .. " 🪙 - zbieraj je na torze.")
     else
       s.monety = s.monety - item.cena
@@ -411,6 +419,7 @@ onGuiClick(function(p, gui, button)
       zapisz(p)
       ulepszenia(p)
       awardBadge(p, "Pierwszy zakup")
+      playSound(p, "kup")
       tell(p, "🛒 Kupiono: " .. item.nazwa .. "!")
       hud(p)
       sklep(p)
@@ -426,6 +435,18 @@ every(0.5, function()
     local s = stan[p]
     if s and s.start then setGuiText(p, "HUD", "Czas", "⏱ " .. ladnyCzas(czas(s))) end
   end
+end)
+
+-- przewodnik na wyspie startowej podpowiada, co robić
+local RADY = {
+  "Cześć! Skacz po kamieniach - lawa jest gorąca, ale zielone płyty zapisują postęp 🟩",
+  "Ruchome platformy jeżdżą w kółko - poczekaj, aż podjadą bliżej!",
+  "Białe płytki znikają chwilę po nadepnięciu. Nie zatrzymuj się! ⚡",
+  "Za monety kupisz w sklepie szybsze albo sprężyste buty 🛒",
+}
+onTouch("Przewodnik", function(p)
+  if not cooldown("rada_" .. playerName(p), 6) then return end
+  tell(p, "💬 Przewodnik: " .. choice(RADY))
 end)
 `;
 }
@@ -557,19 +578,37 @@ const badge = (name: string, icon: string, description: string, reward: number):
 /** Tor przeszkód - przykładowa gra tworzona przy pierwszym uruchomieniu serwera */
 export function demoObby(): WorldData {
   const w = buildObby();
+  // przewodnik na wyspie startowej (postać NPC z napisem)
+  const guide: CharacterDef = {
+    id: "ob-przewodnik",
+    name: "Przewodnik",
+    look: { ...DEFAULT_AVATAR, head: "#f8d9b4", arms: "#f8d9b4", torso: "#3ddc84", legs: "#2b2d42", face: "grin", hat: "cap" },
+    scale: 1,
+    accessories: [],
+  };
+  const npc = makePart({ name: "Przewodnik", kind: "npc", characterId: guide.id, x: 7, y: 1 + 2.6, z: -3, sx: 2, sy: 5.2, sz: 1, ry: 200, color: "#7fb8ff", label: "Przewodnik 💬" });
   return {
-    parts: w.parts,
+    parts: [...w.parts, npc],
     scripts: [script("Gra", gameScript(w)), script("Przeszkody", obstacleScript())],
     guis: guis(),
     skyColor: "#ffb57a",
     skybox: "sunset",
+    atmosphere: { hour: 18.2, cycle: 0, wind: 0.2 },
+    light: { brightness: 0.95, fog: 520, flashlight: false },
     gravity: 196.2,
     tools: [],
     pvp: false,
     genre: "obby",
-    characters: [],
+    characters: [guide],
     animations: [],
-    sounds: [{ id: "ob-muzyka", name: "Wieża przeszkód", url: "/music/wieza-przeszkod.mp3", volume: 0.45 }],
+    sounds: [
+      { id: "ob-muzyka", name: "Wieża przeszkód", url: "/music/wieza-przeszkod.mp3", volume: 0.45 },
+      { id: "ob-punkt", name: "punkt", volume: 0.6, url: synth([[523, 0.08, 0.6], [784, 0.08, 0.6], [1047, 0.22, 0.6]]) },
+      { id: "ob-moneta", name: "moneta", volume: 0.5, url: synth([[1568, 0.06, 0.6], [2093, 0.15, 0.5]]) },
+      { id: "ob-meta", name: "meta", volume: 0.7, url: synth([[523, 0.12, 0.7], [659, 0.12, 0.7], [784, 0.12, 0.7], [1047, 0.45, 0.7]]) },
+      { id: "ob-kup", name: "kup", volume: 0.6, url: synth([[659, 0.08, 0.6], [880, 0.08, 0.6], [1319, 0.2, 0.6]]) },
+      { id: "ob-brak", name: "brak", volume: 0.5, url: synth([[220, 0.12, 0.6, "square"], [180, 0.18, 0.6, "square"]]) },
+    ],
     music: "Wieża przeszkód",
     badges: [
       welcomeBadge(),
