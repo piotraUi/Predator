@@ -1,7 +1,7 @@
 {
   "name": "predator-desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Predator - aplikacja na komputer",
   "main": "main.js",
   "author": "Predator",

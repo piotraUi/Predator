@@ -68,7 +68,7 @@ const scale = FAST ? 0.08 : 1;
 
 async function tick() {
   const bot = botUser;
-  if (!bot || busy || !unknownSettings.enabled() || Date.now() < nextAt || (!FAST && Math.random() > 0.12)) return;
+  if (!bot || busy || !unknownSettings.enabled() || Date.now() < nextAt || (!FAST && Math.random() > 0.03)) return;
   busy = true;
   try {
     const rooms = ((await matchMaker.query({ name: "world" })) as RoomInfo[]).filter((r) => {
