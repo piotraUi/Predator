@@ -2156,8 +2156,9 @@ export class GameSim {
       return name;
     };
     return {
-      // lista filmów z biblioteki serwera: { {id=, title=, duration=}, ... }
-      getVideos: () => (this.videoLibrary() ?? []).map((v) => ({ id: v.id, title: v.title, duration: v.duration })),
+      // lista filmów z biblioteki serwera: { {id=, title=, duration=, show=, showTitle=}, ... }
+      // (show/showTitle - id i tytuł serialu, do którego należy odcinek; pojedynczy film ma je puste)
+      getVideos: () => (this.videoLibrary() ?? []).map((v) => ({ id: v.id, title: v.title, duration: v.duration, ...(v.show ? { show: v.show, showTitle: v.showTitle ?? v.show } : {}) })),
       // playVideo("Ekran", "film4", od_sekundy, petla) - wszyscy gracze widzą ten sam moment
       playVideo: (n, id, from, loop) => {
         const name = screen(n, "playVideo");

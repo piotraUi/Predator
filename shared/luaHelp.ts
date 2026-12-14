@@ -108,7 +108,7 @@ export const LUA_HELP: [string, string][] = [
   ["setLight(0.2, 60, player)", "jasność i mgła (bez gracza = dla wszystkich)"],
   ['playVideo("Ekran", "film4", 0)', "film na ścianie klocka (kino): wszyscy widzą i słyszą ten sam moment, także ci, co dołączą później; id z getVideos() - tylko filmy wgrane na serwer Predatora (czwarty argument true = w pętli); zwraca true/false"],
   ['pauseVideo("Ekran") · resumeVideo("Ekran") · seekVideo("Ekran", 90) · stopVideo("Ekran")', "pauza / wznów / przewiń do sekundy / wyłącz ekran"],
-  ["getVideos() · getVideo(\"Ekran\")", "lista filmów serwera: {id, title, duration} / co gra na ekranie: {id, time, paused, duration} albo nil"],
+  ["getVideos() · getVideo(\"Ekran\")", "lista filmów serwera: {id, title, duration, show, showTitle} (show = serial, pusty = pojedynczy film) / co gra na ekranie: {id, time, paused, duration} albo nil"],
   ["onVideoEnd(function(screen, videoId) ... end)", "film na ekranie się skończył"],
   ['getBlock(x, y, z)', "świat z bloków: blok na pozycji (współrzędne bloków, y = 0 to dno) - np. \"stone\", \"air\""],
   ['setBlock(x, y, z, "glass")', "postaw / zmień blok (\"air\" = usuń)"],

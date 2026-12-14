@@ -12,6 +12,17 @@ export interface VideoInfo {
   title: string;
   /** długość w sekundach (0 = nieznana) */
   duration: number;
+  /** serial (show), do którego należy odcinek: id i tytuł; brak = pojedynczy film */
+  show?: string;
+  showTitle?: string;
+}
+
+/** serial (show) w bibliotece serwera: odcinki to filmy z tym samym `show`, w kolejności wgrania */
+export interface ShowInfo {
+  id: string;
+  title: string;
+  /** ile odcinków */
+  count: number;
 }
 
 /** adres pliku filmu względem serwera (aplikacja .exe / APK dokleja adres serwera) */

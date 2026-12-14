@@ -5,10 +5,12 @@
 import type { GuiDef, GuiEl } from "../gui.ts";
 import type { BadgeDef, Part, ToolDef, WorldData, WorldScript } from "../types.ts";
 import { makePart, newId } from "../world.ts";
+import { Tree, ud, v2 } from "./guiKit.ts";
 
-/** ile filmów mieści tablica w holu i okno wyboru */
+/** ile pozycji (seriali / filmów) mieści tablica w holu */
 export const KINO_BOARD = 6;
-export const KINO_LIST = 8;
+/** ile wierszy ma przewijana lista w oknie wyboru (seriale + odcinki naraz) */
+export const KINO_ROWS = 400;
 
 // wymiary budynku
 const W = 34; // ściany boczne w x = ±34
@@ -277,13 +279,36 @@ export function demoKino(): WorldData {
   };
 }
 
+/** okno wyboru filmu: przewijana lista (ScrollingFrame) - seriale (klik = rozwija odcinki) i pojedyncze filmy; wiersze R1..Rn wypełnia skrypt */
+function kinoList(): GuiDef {
+  const t = new Tree("kf");
+  const win = t.add("Frame", "Okno", null, { AnchorPoint: v2(0.5, 0.5), Position: ud(0.5, 0.5, 0, 24), Size: ud(0.56, 0.8), BackgroundColor3: "#1a1220", BorderSizePixel: 0 });
+  t.add("UISizeConstraint", "Min", win, { MinSize: v2(300, 280) });
+  t.corner(win, 16);
+  t.stroke(win, "#d4a017", 3);
+  t.label("Tytul", win, 0.04, 0.02, 0.92, 0.09, "🎬 Wybierz film lub serial", "#ffd34d", {}, 34);
+  t.label("Info", win, 0.04, 0.11, 0.92, 0.06, "Kliknij serial, żeby zobaczyć odcinki - listę przewijasz kółkiem myszy albo palcem", "#cfc6d8", { Font: "SourceSans" }, 20);
+  const frame = t.add("ScrollingFrame", "Lista", win, {
+    Position: ud(0.04, 0.19), Size: ud(0.92, 0.65), BackgroundColor3: "#0e0a12", BorderSizePixel: 0, CanvasSize: ud(0, 0), AutomaticCanvasSize: "Y", ScrollBarThickness: 10,
+  });
+  t.corner(frame, 10);
+  t.add("UIListLayout", "Uklad", frame, { FillDirection: "Vertical", Padding: { Scale: 0, Offset: 6 }, SortOrder: "LayoutOrder", HorizontalAlignment: "Left", VerticalAlignment: "Top" });
+  t.add("UIPadding", "Odstep", frame, { PaddingTop: { Scale: 0, Offset: 6 }, PaddingBottom: { Scale: 0, Offset: 6 }, PaddingLeft: { Scale: 0, Offset: 6 } });
+  for (let i = 1; i <= KINO_ROWS; i++)
+    t.add("TextButton", "R" + i, frame, {
+      Size: { X: { Scale: 1, Offset: -26 }, Y: { Scale: 0, Offset: 46 } }, LayoutOrder: i, BackgroundColor3: "#3a1526", BorderSizePixel: 0, Text: "", TextColor3: "#ffffff",
+      TextSize: 21, Font: "SourceSansBold", TextXAlignment: "Left", Visible: false,
+    });
+  const close = t.button("Zamknij", win, 0.36, 0.87, 0.28, 0.095, "✖ Zamknij", "#555a70", "#ffffff", { Action: { type: "close" } }, 26);
+  t.corner(close, 12);
+  return t.gui("Filmy", false, { modal: true });
+}
+
 function kinoGuis(): GuiDef[] {
   let id = 0;
   const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `ki${++id}`, type, name, x, y, w, h, ...o });
   const button = (name: string, x: number, y: number, w: number, h: number, text: string, bg: string, size = 18, o: Partial<GuiEl> = {}) =>
     el("button", name, x, y, w, h, { text, fontSize: size, bold: true, color: "#ffffff", bg, bg2: "#140d18", radius: 10, border: "#d4a01788", borderWidth: 2, align: "center", ...o });
-  const list: GuiEl[] = [];
-  for (let i = 0; i < KINO_LIST; i++) list.push(button("F" + (i + 1), 29, 28 + i * 6.6, 42, 5.8, "—", "#3a1526", 18, { align: "left" }));
   return [
     {
       id: "kiPilot", name: "Pilot", open: true,
@@ -298,26 +323,21 @@ function kinoGuis(): GuiDef[] {
         button("Stop", 80, 51.3, 18, 4.6, "⏹ Wyłącz film", "#3a3a44", 14),
       ],
     },
-    {
-      id: "kiFilmy", name: "Filmy", open: false, modal: true,
-      elements: [
-        el("frame", "Okno", 26, 14, 48, 78, { bg: "#1a1220", bg2: "#0e0a12", radius: 16, border: "#d4a017", borderWidth: 3 }),
-        el("text", "Tytul", 26, 15.5, 48, 6, { text: "🎬 Wybierz film", fontSize: 30, bold: true, color: "#ffd34d", align: "center" }),
-        el("text", "Info", 28, 21.5, 44, 5, { text: "Kliknij film - włączy się dla całej sali", fontSize: 15, color: "#cfc6d8", align: "center" }),
-        ...list,
-        button("Zamknij", 42, 82.5, 16, 6.5, "✖ Zamknij", "#555a70", 18, { action: { type: "close" } }),
-      ],
-    },
+    kinoList(),
   ];
 }
 
 /** skrypt serwera Kina (Lua) */
-export const KINO_SCRIPT = `-- Kino Predator: wspólne oglądanie filmów. Filmy wgrywa admin serwera (panel admina → Aplikacje → Filmy),
+export const KINO_SCRIPT = `-- Kino Predator: wspólne oglądanie filmów. Filmy i seriale wgrywa admin serwera (panel admina → Aplikacje → Filmy i seriale),
 -- a gra pokazuje tylko te, które są na serwerze. playVideo pilnuje, żeby wszyscy widzieli ten sam moment.
 local EKRAN = "Ekran"
 local NA_TABLICY = ${KINO_BOARD}
-local NA_LISCIE = ${KINO_LIST}
+local WIERSZE = ${KINO_ROWS}
 local films = {}
+local shows = {}   -- seriale: { {id=, title=, eps={filmy po kolei}} }
+local loose = {}   -- pojedyncze filmy
+local top = {}     -- pozycje tablicy: seriale, potem pojedyncze filmy
+local view = {}    -- per gracz: które seriale rozwinięte i co pokazują wiersze listy
 local light = {}
 local watched = {}
 
@@ -334,32 +354,105 @@ local function filmLine(f)
   return "▶ " .. f.title
 end
 
--- lista filmów w oknie wyboru (target = gracz albo nil = wszyscy)
-local function listGui(target)
-  for i = 1, NA_LISCIE do setGuiText(target, "Filmy", "F" .. i, filmLine(films[i])) end
-  if #films == 0 then
-    setGuiText(target, "Filmy", "Info", "Brak filmów - admin wgrywa je w panelu (Aplikacje → Filmy)")
-  elseif #films > NA_LISCIE then
-    setGuiText(target, "Filmy", "Info", "Pierwsze " .. NA_LISCIE .. " z " .. #films .. " filmów - kliknij, a włączy się dla całej sali")
-  else
-    setGuiText(target, "Filmy", "Info", "Kliknij film - włączy się dla całej sali")
+-- wiersz listy: napis i kolor; serial = nagłówek (klik rozwija odcinki), odcinek jest wcięty
+local function rowLook(v, e)
+  if e.kind == "show" then
+    local s = e.s
+    return (v.open[s.id] and "▾ " or "▸ ") .. "📺 " .. s.title .. "   ·   " .. #s.eps .. " odc.", "#5a1a34"
   end
+  if e.n then return "      " .. e.n .. ".  " .. filmLine(e.f), "#2e1a42" end
+  return "🎬 " .. e.f.title .. (e.f.duration and e.f.duration > 0 and ("  (" .. formatTime(math.floor(e.f.duration)) .. ")") or ""), "#3a1526"
+end
+
+local function entriesFor(v)
+  local out = {}
+  for _, s in ipairs(shows) do
+    out[#out + 1] = { kind = "show", s = s }
+    if v.open[s.id] then
+      for i, f in ipairs(s.eps) do out[#out + 1] = { kind = "film", f = f, n = i } end
+    end
+  end
+  for _, f in ipairs(loose) do out[#out + 1] = { kind = "film", f = f } end
+  return out
+end
+
+-- rysuje listę jednego gracza (wysyła tylko to, co się zmieniło)
+local function drawList(p)
+  local v = view[p]
+  if not v then return end
+  local entries = entriesFor(v)
+  v.entries = entries
+  local ui = PlayerGui(p)["Filmy"]
+  for i = 1, WIERSZE do
+    local e = entries[i]
+    local text, color = "", ""
+    if e then text, color = rowLook(v, e) end
+    local key = text .. "|" .. color
+    if v.cache[i] ~= key then
+      v.cache[i] = key
+      setGuiText(p, "Filmy", "R" .. i, text)
+      local node = ui:FindFirstChild("R" .. i, true)
+      if node then
+        node.Visible = e ~= nil
+        if e then node.BackgroundColor3 = color end
+      end
+    end
+  end
+  local info
+  if #films == 0 then
+    info = "Brak filmów - admin wgrywa je w panelu (Aplikacje → Filmy i seriale)"
+  elseif #entries > WIERSZE then
+    info = "Pierwsze " .. WIERSZE .. " z " .. #entries .. " pozycji - przewijaj listę"
+  elseif #shows > 0 then
+    info = "Kliknij serial, żeby zobaczyć odcinki · listę przewijasz kółkiem myszy albo palcem"
+  else
+    info = "Kliknij film - włączy się dla całej sali"
+  end
+  if v.info ~= info then
+    v.info = info
+    setGuiText(p, "Filmy", "Info", info)
+  end
+end
+
+local function newView(p)
+  local cache = {}
+  for i = 1, WIERSZE do cache[i] = "|" end
+  view[p] = { open = {}, entries = {}, cache = cache }
 end
 
 -- odświeża listę filmów z serwera (nowo wgrane pojawiają się same)
 local function refresh()
   films = getVideos()
+  shows, loose = {}, {}
+  local byId = {}
+  for _, f in ipairs(films) do
+    if f.show and f.show ~= "" then
+      local s = byId[f.show]
+      if not s then
+        s = { id = f.show, title = f.showTitle or f.show, eps = {} }
+        byId[f.show] = s
+        shows[#shows + 1] = s
+      end
+      s.eps[#s.eps + 1] = f
+    else
+      loose[#loose + 1] = f
+    end
+  end
+  top = {}
+  for _, s in ipairs(shows) do top[#top + 1] = { kind = "show", s = s } end
+  for _, f in ipairs(loose) do top[#top + 1] = { kind = "film", f = f } end
   for i = 1, NA_TABLICY do
-    local f = films[i]
-    if f then
-      setLabel("Film" .. i, "🎬 " .. f.title)
+    local e = top[i]
+    if e then
+      if e.kind == "show" then setLabel("Film" .. i, "📺 " .. e.s.title .. "\\n" .. #e.s.eps .. " odc.")
+      else setLabel("Film" .. i, "🎬 " .. e.f.title) end
       setVisible("Film" .. i, true)
     else
       setLabel("Film" .. i, "")
       setVisible("Film" .. i, false)
     end
   end
-  listGui(nil)
+  for _, p in ipairs(getPlayers()) do drawList(p) end
 end
 
 -- pilot: tytuł, czas i przycisk pauzy
@@ -393,12 +486,7 @@ local function canAct(p)
   return true
 end
 
-local function start(p, i)
-  local f = films[i]
-  if not f then
-    tell(p, "Na tej pozycji nie ma filmu")
-    return
-  end
+local function start(p, f)
   if not canAct(p) then return end
   if playVideo(EKRAN, f.id, 0) then
     say("🎬 " .. playerName(p) .. " włącza film „" .. f.title .. "” - zapraszamy na salę!")
@@ -457,12 +545,14 @@ every(15, refresh)
 every(1, function() status(nil) end)
 
 onPlayerJoin(function(p)
-  listGui(p)
+  newView(p)
+  drawList(p)
   status(p)
   tell(p, "🍿 Witaj w Kinie Predator! Wybierz film na tablicy w holu albo pilotem (po prawej), usiądź w fotelu i oglądaj razem z innymi.")
 end)
 
 onPlayerLeave(function(p)
+  view[p] = nil
   light[p] = nil
   watched[p] = nil
 end)
@@ -476,17 +566,33 @@ onGuiClick(function(p, gui, button)
     elseif button == "OdNowa" then restart(p)
     elseif button == "Stop" then stop(p) end
   elseif gui == "Filmy" then
-    local i = tonumber(string.match(button, "^F(%d+)$"))
-    if i then
+    local i = tonumber(string.match(button, "^R(%d+)$"))
+    local v = view[p]
+    local e = i and v and v.entries[i]
+    if not e then return end
+    if e.kind == "show" then
+      v.open[e.s.id] = not v.open[e.s.id] or nil
+      drawList(p)
+    else
       hideGui(p, "Filmy")
-      start(p, i)
+      start(p, e.f)
     end
   end
 end)
 
 onPartClick(function(p, name)
   local i = tonumber(string.match(name, "^Film(%d+)$"))
-  if i then return start(p, i) end
+  if i then
+    local e = top[i]
+    if not e then return end
+    if e.kind == "show" then
+      if view[p] then view[p].open[e.s.id] = true end
+      drawList(p)
+      showGui(p, "Filmy")
+      return
+    end
+    return start(p, e.f)
+  end
   if name == "Przycisk pauza" then return togglePause(p) end
   if name == "Przycisk od nowa" then return restart(p) end
   if name == "Przycisk stop" then return stop(p) end

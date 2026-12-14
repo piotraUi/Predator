@@ -438,10 +438,10 @@ function tinyMp4(seconds: number, pad = 4000): Buffer {
   mvhd.writeUInt32BE(Math.round(seconds * 1000), 16); // długość
   return Buffer.concat([boxOf("ftyp", Buffer.from("isom\0\0\0\0isomavc1", "latin1")), boxOf("moov", boxOf("mvhd", mvhd)), boxOf("mdat", Buffer.alloc(pad, 7))]);
 }
-async function putFilm(token: string | undefined, name: string, title: string, body: Buffer) {
+async function putFilm(token: string | undefined, name: string, title: string, body: Buffer, show?: string) {
   const r = await fetch(base + "/api/admin/films", {
     method: "PUT",
-    headers: { ...(token ? { authorization: "Bearer " + token } : {}), "x-file-name": encodeURIComponent(name), "x-film-title": encodeURIComponent(title), "content-type": "video/mp4" },
+    headers: { ...(token ? { authorization: "Bearer " + token } : {}), "x-file-name": encodeURIComponent(name), "x-film-title": encodeURIComponent(title), ...(show ? { "x-film-show": encodeURIComponent(show) } : {}), "content-type": "video/mp4" },
     body: new Uint8Array(body),
     signal: AbortSignal.timeout(10_000),
   });
@@ -486,6 +486,44 @@ test("filmy do Kina: wgrywa tylko admin, tylko mp4, lista, Range, zmiana tytułu
   assert.equal((await ok("GET", "/api/filmy")).length, 1);
 });
 
+test("filmy do Kina: seriale (show) - tworzenie, odcinki, przenoszenie, usuwanie serialu zostawia filmy", async () => {
+  await players();
+  const mp4 = tinyMp4(30);
+  assert.equal((await call("PUT", "/api/admin/shows", ala.token, { title: "Serial" })).status, 403);
+  assert.equal((await call("PUT", "/api/admin/shows", boss.token, { title: " " })).status, 400);
+  const sh = await ok("PUT", "/api/admin/shows", boss.token, { title: "Piotr w kosmosie" });
+  assert.deepEqual(sh.show, { id: "piotr-w-kosmosie", title: "Piotr w kosmosie", count: 0 });
+  assert.equal((await ok("PUT", "/api/admin/shows", boss.token, { title: "Piotr w kosmosie" })).show.id, "piotr-w-kosmosie-2");
+  // film do nieistniejącego serialu odpada
+  assert.equal((await putFilm(boss.token, "a.mp4", "Zły", mp4, "nie-ma")).status, 400);
+  // dowolnie dużo odcinków (tu 7 - więcej niż stare 6 miejsc)
+  for (let i = 1; i <= 7; i++) assert.equal((await putFilm(boss.token, `o${i}.mp4`, `Serial odc ${i}`, mp4, "piotr-w-kosmosie")).status, 200);
+  const lib = await ok("GET", "/api/filmy");
+  const eps = lib.filter((f: { show?: string }) => f.show === "piotr-w-kosmosie");
+  assert.equal(eps.length, 7);
+  assert.equal(eps[0].showTitle, "Piotr w kosmosie");
+  assert.deepEqual(eps.map((f: { title: string }) => f.title), [1, 2, 3, 4, 5, 6, 7].map((i) => `Serial odc ${i}`));
+  const admin = await ok("GET", "/api/admin/films", boss.token);
+  assert.equal(admin.shows.find((x: { id: string }) => x.id === "piotr-w-kosmosie").count, 7);
+  // przeniesienie odcinka do pojedynczych i z powrotem
+  await ok("POST", "/api/admin/films/serial-odc-1", boss.token, { show: "" });
+  assert.equal((await ok("GET", "/api/filmy")).find((f: { id: string }) => f.id === "serial-odc-1").show, undefined);
+  await ok("POST", "/api/admin/films/serial-odc-1", boss.token, { show: "piotr-w-kosmosie-2" });
+  assert.equal((await ok("GET", "/api/filmy")).find((f: { id: string }) => f.id === "serial-odc-1").showTitle, "Piotr w kosmosie");
+  assert.equal((await call("POST", "/api/admin/films/serial-odc-1", boss.token, { show: "nie-ma" })).status, 400);
+  // zmiana nazwy serialu widać na odcinkach; usunięcie serialu nie kasuje filmów
+  await ok("POST", "/api/admin/shows/piotr-w-kosmosie", boss.token, { title: "Kosmos" });
+  assert.equal((await ok("GET", "/api/filmy")).find((f: { id: string }) => f.id === "serial-odc-2").showTitle, "Kosmos");
+  assert.equal((await call("DELETE", "/api/admin/shows/piotr-w-kosmosie", ala.token)).status, 403);
+  await ok("DELETE", "/api/admin/shows/piotr-w-kosmosie", boss.token);
+  const after = await ok("GET", "/api/filmy");
+  assert.equal(after.find((f: { id: string }) => f.id === "serial-odc-2").show, undefined);
+  assert.equal((await call("GET", "/filmy/serial-odc-2.mp4")).status, 200);
+  assert.equal((await call("GET", "/filmy/shows.json")).status, 404);
+  for (const f of after) if (f.id.startsWith("serial-")) await ok("DELETE", "/api/admin/films/" + f.id, boss.token);
+  await ok("DELETE", "/api/admin/shows/piotr-w-kosmosie-2", boss.token);
+});
+
 test("Kino: film z biblioteki gra u wszystkich, dołączający dostaje bieżącą pozycję", async () => {
   await players();
   const list = (await ok("GET", "/api/worlds", ala.token)) as { id: number; name: string; ownerName: string }[];
@@ -500,10 +538,10 @@ test("Kino: film z biblioteki gra u wszystkich, dołączający dostaje bieżąc�
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const gui = (n: string) => init.world.guis.find((g: any) => g.name === n);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const el = (g: string, e: string) => ({ g: gui(g).id, e: gui(g).elements.find((x: any) => x.name === e).id });
+  const el = (g: string, e: string) => ({ g: gui(g).id, e: (gui(g).elements.find((x: any) => x.name === e) ?? gui(g).tree.find((x: any) => x.name === e)).id });
   a.r.send("gui", el("Pilot", "Wybierz"));
   await pause(300);
-  a.r.send("gui", el("Filmy", "F1"));
+  a.r.send("gui", el("Filmy", "R1"));
   await pause(1200);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const vb = b.got.filter(([t]) => t === "video").map(([, m]) => m as any);

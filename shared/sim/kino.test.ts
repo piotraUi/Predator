@@ -17,7 +17,8 @@ function setup(lib: VideoInfo[] = LIB) {
   const data = demoKino();
   const r = run(data, undefined, () => lib);
   const gui = (name: string) => data.guis!.find((g) => g.name === name)!;
-  const click = (sid: string, g: string, e: string) => r.sim.handle(sid, "gui", { g: gui(g).id, e: gui(g).elements.find((x) => x.name === e)!.id });
+  const node = (g: string, e: string) => gui(g).elements.find((x) => x.name === e) ?? gui(g).tree!.find((x) => x.name === e)!;
+  const click = (sid: string, g: string, e: string) => r.sim.handle(sid, "gui", { g: gui(g).id, e: node(g, e).id });
   const videoMsgs = () => r.sent.filter((m) => m.type === "video").map((m) => m.msg as ScreenVideoMsg);
   const lastVideo = () => videoMsgs().at(-1);
   /** gracz podchodzi i klika klocek */
@@ -55,7 +56,7 @@ test("Kino: film dla całej sali, dołączający widzi ten sam moment, pauza i o
   assert.equal(r.part("Film1").label, "🎬 " + LIB[0].title);
   assert.equal(r.part("Film3").transparency, 1);
   click("a", "Pilot", "Wybierz");
-  click("a", "Filmy", "F2");
+  click("a", "Filmy", "R2");
   r.advance(0.2);
   const m = lastVideo()!;
   assert.equal(m.part, "Ekran");
@@ -87,10 +88,10 @@ test("Kino: przerwa pilota, koniec filmu, ściemnianie sali i odznaka za ogląda
   const { r, click, lastVideo, videoMsgs } = setup();
   r.join("a");
   r.advance(1);
-  click("a", "Filmy", "F1"); // okno zamknięte - kliknięcie się nie liczy
+  click("a", "Filmy", "R1"); // okno zamknięte - kliknięcie się nie liczy
   assert.equal(videoMsgs().length, 0);
   click("a", "Pilot", "Wybierz");
-  click("a", "Filmy", "F1");
+  click("a", "Filmy", "R1");
   const n = videoMsgs().length;
   click("a", "Pilot", "Stop"); // za szybko po poprzednim poleceniu
   assert.equal(videoMsgs().length, n);
@@ -115,7 +116,7 @@ test("Kino: 5 minut na fotelu = odznaka Kinomaniak", () => {
   r.join("a");
   r.advance(1);
   click("a", "Pilot", "Wybierz");
-  click("a", "Filmy", "F2");
+  click("a", "Filmy", "R2");
   const seat = r.part("Fotel 1-1");
   r.sim.handle("a", "m", { x: seat.x, y: seat.y + 1, z: seat.z + 2, ry: 0, a: "idle" });
   r.sim.handle("a", "sit", seat.id);
@@ -143,4 +144,41 @@ test("Kino: tylko filmy z biblioteki serwera (biała lista), pusta biblioteka ni
   // start dalej niż długość filmu = koniec filmu
   const v = r2.sent.filter((s) => s.type === "video").at(-1)!.msg as ScreenVideoMsg;
   assert.equal(v.t, 600);
+});
+
+test("Kino: seriale - lista z przewijaniem, rozwijanie odcinków, tablica otwiera serial", () => {
+  const lib: VideoInfo[] = [
+    { id: "s-1", title: "Odcinek 1", duration: 60, show: "serial", showTitle: "Piotr w kosmosie" },
+    { id: "s-2", title: "Odcinek 2", duration: 70, show: "serial", showTitle: "Piotr w kosmosie" },
+    { id: "pf", title: "Predator – film", duration: 600 },
+  ];
+  const { r, click, lastVideo, clickPart, gui } = setup(lib);
+  r.join("a");
+  r.advance(1);
+  // tablica: serial i pojedynczy film
+  assert.ok(r.part("Film1").label?.includes("Piotr w kosmosie"));
+  assert.equal(r.part("Film2").label, "🎬 Predator – film");
+  // lista jest przewijana (ScrollingFrame) i ma dużo wierszy
+  const scroll = gui("Filmy").tree!.find((n) => n.cls === "ScrollingFrame")!;
+  assert.equal(scroll.props.AutomaticCanvasSize, "Y");
+  assert.ok(gui("Filmy").tree!.filter((n) => /^R\d+$/.test(n.name)).length >= 400);
+  // klik w serial na tablicy otwiera okno z rozwiniętym serialem (nic jeszcze nie gra)
+  clickPart("a", "Film1");
+  assert.equal(lastVideo(), undefined);
+  assert.ok(r.sent.some((s) => s.sid === "a" && s.type === "gui"));
+  // R1 = serial (nagłówek), R2/R3 = odcinki, R4 = pojedynczy film
+  click("a", "Filmy", "R2");
+  r.advance(0.2);
+  assert.equal(lastVideo()!.video, "s-1");
+  r.advance(4);
+  clickPart("a", "Przycisk stop");
+  // zwinięcie serialu: R1 zwija, więc R2 to już pojedynczy film
+  click("a", "Pilot", "Wybierz");
+  click("a", "Filmy", "R1");
+  r.advance(4);
+  click("a", "Filmy", "R2");
+  r.advance(0.2);
+  assert.equal(lastVideo()!.video, "pf");
+  r.done();
+  assert.deepEqual(r.errors, []);
 });

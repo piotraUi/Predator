@@ -6,11 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { config } from "./config.ts";
-import { isVideoId, videoIdFrom, type VideoInfo } from "../../shared/video.ts";
+import { isVideoId, videoIdFrom, type ShowInfo, type VideoInfo } from "../../shared/video.ts";
 
 /** największy film (bajty) - odcinki mają ok. 50-200 MB */
 export const MAX_FILM_BYTES = 700 * 1024 * 1024;
-export const MAX_FILMS = 60;
+/** "ile się chce" - to tylko bezpiecznik przed zapełnieniem dysku przez pomyłkę */
+export const MAX_FILMS = 5000;
+export const MAX_SHOWS = 500;
 const MAX_TITLE = 80;
 
 const dir = () => path.join(config.dataDir, "filmy");
@@ -21,7 +23,33 @@ interface Meta {
   title: string;
   duration: number;
   at: number;
+  /** id serialu (z shows.json); brak = pojedynczy film */
+  show?: string;
 }
+interface ShowMeta {
+  title: string;
+  at: number;
+}
+const showsFile = () => path.join(dir(), "shows.json");
+
+function readShows(): Record<string, ShowMeta> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(showsFile(), "utf8")) as Record<string, Partial<ShowMeta>>;
+    const out: Record<string, ShowMeta> = {};
+    for (const [id, m] of Object.entries(raw ?? {}))
+      if (isVideoId(id) && m && typeof m === "object") out[id] = { title: typeof m.title === "string" && m.title ? m.title.slice(0, MAX_TITLE) : id, at: typeof m.at === "number" ? m.at : 0 };
+    return out;
+  } catch {
+    return {};
+  }
+}
+function writeShows(m: Record<string, ShowMeta>) {
+  fs.mkdirSync(dir(), { recursive: true });
+  const tmp = showsFile() + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(m, null, 2));
+  fs.renameSync(tmp, showsFile());
+}
+const cleanTitle = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, MAX_TITLE) : "");
 
 function readMeta(): Record<string, Meta> {
   try {
@@ -29,7 +57,7 @@ function readMeta(): Record<string, Meta> {
     const out: Record<string, Meta> = {};
     for (const [id, m] of Object.entries(raw ?? {}))
       if (isVideoId(id) && m && typeof m === "object")
-        out[id] = { title: typeof m.title === "string" ? m.title.slice(0, MAX_TITLE) : id, duration: typeof m.duration === "number" && m.duration > 0 ? m.duration : 0, at: typeof m.at === "number" ? m.at : 0 };
+        out[id] = { title: typeof m.title === "string" ? m.title.slice(0, MAX_TITLE) : id, duration: typeof m.duration === "number" && m.duration > 0 ? m.duration : 0, at: typeof m.at === "number" ? m.at : 0, ...(isVideoId(m.show) ? { show: m.show } : {}) };
     return out;
   } catch {
     return {};
@@ -110,15 +138,17 @@ function looksLikeMp4(file: string): boolean {
 
 // ---------- biblioteka ----------
 
-let cache: { at: number; list: (VideoInfo & { size: number; at: number })[] } | null = null;
+type FilmRow = VideoInfo & { size: number; at: number };
+let cache: { at: number; list: FilmRow[] } | null = null;
 const invalidate = () => (cache = null);
 
 /** filmy, których plik jest na dysku (z tytułami); lista odświeża się co 2 s */
-export function listFilms(): (VideoInfo & { size: number; at: number })[] {
+export function listFilms(): FilmRow[] {
   if (cache && Date.now() - cache.at < 2000) return cache.list;
   const meta = readMeta();
   let changed = false;
-  const list: (VideoInfo & { size: number; at: number })[] = [];
+  const list: FilmRow[] = [];
+  const shows = readShows();
   let names: string[] = [];
   try {
     names = fs.readdirSync(dir());
@@ -134,11 +164,13 @@ export function listFilms(): (VideoInfo & { size: number; at: number })[] {
     let info = meta[id];
     // plik skopiowany ręcznie (bez wpisu): tytuł = id, długość z nagłówka - zapamiętujemy
     if (!info || !info.duration) {
-      info = { title: info?.title ?? id, duration: mp4Duration(path.join(dir(), name)), at: info?.at || st.mtimeMs };
+      info = { ...info, title: info?.title ?? id, duration: mp4Duration(path.join(dir(), name)), at: info?.at || st.mtimeMs };
       meta[id] = info;
       changed = true;
     }
-    list.push({ id, title: info.title, duration: info.duration, size: st.size, at: info.at });
+    // serial, który został usunięty, nie zostawia odcinków "w próżni" - to znowu pojedyncze filmy
+    const show = info.show && shows[info.show] ? info.show : undefined;
+    list.push({ id, title: info.title, duration: info.duration, size: st.size, at: info.at, ...(show ? { show, showTitle: shows[show].title } : {}) });
   }
   list.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   if (changed) {
@@ -153,7 +185,15 @@ export function listFilms(): (VideoInfo & { size: number; at: number })[] {
 }
 
 /** biała lista dla gier (playVideo / getVideos) */
-export const filmLibrary = (): VideoInfo[] => listFilms().map(({ id, title, duration }) => ({ id, title, duration }));
+export const filmLibrary = (): VideoInfo[] => listFilms().map(({ id, title, duration, show, showTitle }) => ({ id, title, duration, ...(show ? { show, showTitle } : {}) }));
+
+/** seriale (też puste - admin dopiero je zaczyna), od najstarszego */
+export function listShows(): ShowInfo[] {
+  const films = listFilms();
+  return Object.entries(readShows())
+    .sort(([a, x], [b, y]) => x.at - y.at || a.localeCompare(b))
+    .map(([id, m]) => ({ id, title: m.title, count: films.filter((f) => f.show === id).length }));
+}
 
 /** publiczne: lista filmów i same pliki (Range - przewijanie i dołączanie w środku seansu) */
 export function filmsRouter() {
@@ -177,10 +217,51 @@ export function filmsRouter() {
 
 /** panel admina (zakładka "Aplikacje"): wgrywanie (strumieniowo na dysk), zmiana tytułu i usuwanie filmów */
 export function mountFilmsAdmin(admin: express.Router, log: (req: express.Request, action: string, target?: string, details?: string) => void) {
-  admin.get("/films", (_req, res) => res.json({ films: listFilms(), max: MAX_FILM_BYTES }));
+  admin.get("/films", (_req, res) => res.json({ films: listFilms(), shows: listShows(), max: MAX_FILM_BYTES }));
+  // seriale (show): nazwa + odcinki wgrywane do niego
+  admin.put("/shows", (req, res) => {
+    const title = cleanTitle(req.body?.title);
+    if (!title) return void res.status(400).json({ error: "Podaj nazwę serialu" });
+    const shows = readShows();
+    if (Object.keys(shows).length >= MAX_SHOWS) return void res.status(400).json({ error: `Najwyżej ${MAX_SHOWS} seriali` });
+    const base = videoIdFrom(title);
+    let id = base;
+    for (let i = 2; shows[id]; i++) id = `${base}-${i}`;
+    shows[id] = { title, at: Date.now() };
+    writeShows(shows);
+    invalidate();
+    log(req, "Dodano serial do Kina", title);
+    res.json({ ok: true, show: { id, title, count: 0 } });
+  });
+  admin.post("/shows/:id", (req, res) => {
+    const id = req.params.id;
+    const title = cleanTitle(req.body?.title);
+    const shows = readShows();
+    if (!isVideoId(id) || !shows[id]) return void res.status(404).json({ error: "Nie ma takiego serialu" });
+    if (!title) return void res.status(400).json({ error: "Podaj nazwę" });
+    shows[id].title = title;
+    writeShows(shows);
+    invalidate();
+    log(req, "Zmieniono nazwę serialu", id, title);
+    res.json({ ok: true });
+  });
+  // usunięcie serialu NIE kasuje filmów - zostają jako pojedyncze (bezpieczniej; film usuwa się osobno)
+  admin.delete("/shows/:id", (req, res) => {
+    const id = req.params.id;
+    const shows = readShows();
+    if (!isVideoId(id) || !shows[id]) return void res.status(404).json({ error: "Nie ma takiego serialu" });
+    const title = shows[id].title;
+    delete shows[id];
+    writeShows(shows);
+    invalidate();
+    log(req, "Usunięto serial z Kina", title);
+    res.json({ ok: true });
+  });
   admin.put("/films", async (req, res) => {
     const name = safeDecode(req.headers["x-file-name"]);
     const title = safeDecode(req.headers["x-film-title"]).replace(/[\u0000-\u001f]/g, "").trim().slice(0, MAX_TITLE) || name.replace(/\.mp4$/i, "").slice(0, MAX_TITLE);
+    const showId = safeDecode(req.headers["x-film-show"]);
+    if (showId && !readShows()[showId]) return void res.status(400).json({ error: "Nie ma takiego serialu" });
     if (!/\.mp4$/i.test(name)) return void res.status(400).json({ error: "Film musi być plikiem .mp4" });
     const len = Number(req.headers["content-length"] ?? 0);
     if (len > MAX_FILM_BYTES) return void res.status(413).json({ error: `Film jest za duży (najwyżej ${MAX_FILM_BYTES / 1048576} MB)` });
@@ -205,7 +286,7 @@ export function mountFilmsAdmin(admin: express.Router, log: (req: express.Reques
       const final = path.join(dir(), id + ".mp4");
       fs.renameSync(tmp, final);
       const meta = readMeta();
-      meta[id] = { title, duration: mp4Duration(final), at: Date.now() };
+      meta[id] = { title, duration: mp4Duration(final), at: Date.now(), ...(showId ? { show: showId } : {}) };
       writeMeta(meta);
       invalidate();
       log(req, "Wgrano film do Kina", title, `${(bytes / 1048576).toFixed(1)} MB`);
@@ -217,14 +298,22 @@ export function mountFilmsAdmin(admin: express.Router, log: (req: express.Reques
   });
   admin.post("/films/:id", (req, res) => {
     const id = req.params.id;
-    const title = typeof req.body?.title === "string" ? req.body.title.replace(/[\u0000-\u001f]/g, "").trim().slice(0, MAX_TITLE) : "";
+    const title = cleanTitle(req.body?.title);
+    // show: id serialu albo "" (pojedynczy film); brak pola = bez zmian
+    const moveShow = typeof req.body?.show === "string";
     if (!isVideoId(id) || !listFilms().some((f) => f.id === id)) return void res.status(404).json({ error: "Nie ma takiego filmu" });
-    if (!title) return void res.status(400).json({ error: "Podaj tytuł" });
+    if (!title && !moveShow) return void res.status(400).json({ error: "Podaj tytuł" });
+    if (moveShow && req.body.show && !readShows()[req.body.show]) return void res.status(400).json({ error: "Nie ma takiego serialu" });
     const meta = readMeta();
-    meta[id] = { ...(meta[id] ?? { duration: 0, at: Date.now() }), title };
+    const next: Meta = { ...(meta[id] ?? { title: id, duration: 0, at: Date.now() }), ...(title ? { title } : {}) };
+    if (moveShow) {
+      if (req.body.show) next.show = req.body.show;
+      else delete next.show;
+    }
+    meta[id] = next;
     writeMeta(meta);
     invalidate();
-    log(req, "Zmieniono tytuł filmu", id, title);
+    log(req, moveShow ? "Zmieniono film w Kinie" : "Zmieniono tytuł filmu", id, title || String(req.body.show || "pojedynczy"));
     res.json({ ok: true });
   });
   admin.delete("/films/:id", (req, res) => {

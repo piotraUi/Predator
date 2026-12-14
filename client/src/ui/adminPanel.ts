@@ -1028,12 +1028,14 @@ function appsTab(el: HTMLElement) {
   filmsBox(el);
 }
 
-/** filmy do Kina (i innych gier z playVideo): wgrywanie mp4 z tytułem, lista, zmiana tytułu i usuwanie */
+/** filmy do Kina (i innych gier z playVideo): seriale (show) z odcinkami i pojedyncze filmy - wgrywanie mp4, tytuły, przenoszenie, usuwanie */
 function filmsBox(el: HTMLElement) {
-  type Film = { id: string; title: string; duration: number; size: number; at: number };
+  type Film = { id: string; title: string; duration: number; size: number; at: number; show?: string };
+  type Show = { id: string; title: string; count: number };
   const box = h("div", { class: "adm-box" });
   el.append(box);
   const auth = (): Record<string, string> => (getToken() ? { authorization: "Bearer " + getToken() } : {});
+  const json = { ...auth(), "content-type": "application/json" };
   const mb = (b: number) => (b / 1048576).toFixed(1) + " MB";
   const time = (s: number) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "?");
   const fail = async (r: Response) => {
@@ -1045,13 +1047,14 @@ function filmsBox(el: HTMLElement) {
     }
     toast(msg, "error");
   };
-  const upload = (file: File, title: string, onProgress: (p: number) => void) =>
+  const upload = (file: File, title: string, show: string, onProgress: (p: number) => void) =>
     new Promise<void>((resolve, reject) => {
       const x = new XMLHttpRequest();
       x.open("PUT", `${getServerUrl()}/api/admin/films`);
       for (const [k, v] of Object.entries(auth())) x.setRequestHeader(k, v);
       x.setRequestHeader("x-file-name", encodeURIComponent(file.name));
       x.setRequestHeader("x-film-title", encodeURIComponent(title));
+      if (show) x.setRequestHeader("x-film-show", encodeURIComponent(show));
       x.setRequestHeader("content-type", "video/mp4");
       x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
       x.onload = () => {
@@ -1067,89 +1070,181 @@ function filmsBox(el: HTMLElement) {
       x.onerror = () => reject(new Error("Brak połączenia z serwerem"));
       x.send(file);
     });
+  let max = 0;
+  // przycisk "wgraj" (jeden albo wiele plików naraz) do serialu (show = id) albo jako pojedyncze filmy (show = "")
+  const uploader = (show: string, label: string, redraw: () => void, titleBox?: HTMLInputElement) => {
+    const file = h("input", { type: "file", accept: ".mp4,video/mp4", multiple: "", class: "hidden" }) as HTMLInputElement;
+    const bar = h("progress", { max: "1", value: "0", class: "hidden", style: "width:100%" }) as HTMLProgressElement;
+    const info = h("span", { class: "muted small" });
+    file.addEventListener("change", async () => {
+      const files = [...(file.files ?? [])].sort((a, b) => a.name.localeCompare(b.name, "pl", { numeric: true }));
+      file.value = "";
+      if (!files.length) return;
+      const big = files.find((f) => max && f.size > max);
+      if (big) return void toast(`Film „${big.name}” jest za duży (${mb(big.size)}, najwyżej ${mb(max)})`, "error");
+      bar.classList.remove("hidden");
+      let done = 0;
+      for (const f of files) {
+        // jeden plik: tytuł z pola (jeśli wpisany); wiele: tytuły z nazw plików
+        const t = (files.length === 1 && titleBox?.value.trim()) || f.name.replace(/\.mp4$/i, "");
+        info.textContent = `Wgrywam ${done + 1} z ${files.length}: ${t}`;
+        try {
+          await upload(f, t, show, (p) => (bar.value = p));
+          done++;
+        } catch (e) {
+          toast(`„${t}”: ${(e as Error).message}`, "error");
+          break;
+        }
+      }
+      if (done) toast(done === 1 ? "Wgrano film" : `Wgrano ${done} filmów`, "good");
+      redraw();
+    });
+    return h("div", { style: "display:flex;flex-direction:column;gap:6px;width:100%" }, file, h("button", { class: "btn small primary", style: "align-self:flex-start", onClick: () => file.click() }, label), info, bar);
+  };
   const draw = async () => {
     let films: Film[] = [];
-    let max = 0;
+    let shows: Show[] = [];
     try {
       const r = await fetch(`${getServerUrl()}/api/admin/films`, { headers: auth() });
       const j = await r.json();
       films = j.films ?? [];
+      shows = j.shows ?? [];
       max = j.max ?? 0;
     } catch {
       /* brak */
     }
-    const title = h("input", { type: "text", placeholder: "Tytuł, np. Piotr w kosmosie – odc. 1", maxlength: "80", style: "flex:1;min-width:200px" }) as HTMLInputElement;
-    const file = h("input", { type: "file", accept: ".mp4,video/mp4", class: "hidden" }) as HTMLInputElement;
-    const bar = h("progress", { max: "1", value: "0", class: "hidden", style: "width:100%" }) as HTMLProgressElement;
-    file.addEventListener("change", async () => {
-      const f = file.files?.[0];
-      if (!f) return;
-      if (max && f.size > max) return void toast(`Film jest za duży (${mb(f.size)}, najwyżej ${mb(max)})`, "error");
-      bar.classList.remove("hidden");
-      try {
-        await upload(f, title.value.trim() || f.name.replace(/\.mp4$/i, ""), (p) => (bar.value = p));
-        toast("Wgrano film: " + (title.value.trim() || f.name), "good");
-      } catch (e) {
-        toast((e as Error).message, "error");
-      }
-      draw();
-    });
+    const filmRow = (f: Film) => {
+      const name = h("input", { type: "text", value: f.title, maxlength: "80", style: "flex:1;min-width:160px" }) as HTMLInputElement;
+      const move = h(
+        "select",
+        { title: "Do jakiego serialu należy" },
+        h("option", { value: "" }, "(pojedynczy film)"),
+        ...shows.map((s) => h("option", { value: s.id, ...(s.id === f.show ? { selected: "" } : {}) }, "📺 " + s.title)),
+      ) as HTMLSelectElement;
+      return h(
+        "div",
+        { class: "adm-row", style: "flex-wrap:wrap;gap:8px" },
+        h("div", { class: "adm-row-main" }, h("b", null, "🎬 " + f.title), h("span", { class: "muted small" }, ` · ${time(f.duration)} · ${mb(f.size)}`)),
+        h(
+          "div",
+          { class: "row", style: "gap:6px;flex-wrap:wrap" },
+          name,
+          h(
+            "button",
+            {
+              class: "btn small",
+              onClick: async () => {
+                const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "POST", headers: json, body: JSON.stringify({ title: name.value }) });
+                if (r.ok) toast("Zmieniono tytuł", "good"), draw();
+                else await fail(r);
+              },
+            },
+            "Zmień tytuł",
+          ),
+          move,
+          h(
+            "button",
+            {
+              class: "btn small",
+              onClick: async () => {
+                const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "POST", headers: json, body: JSON.stringify({ show: move.value }) });
+                if (r.ok) toast("Przeniesiono", "good"), draw();
+                else await fail(r);
+              },
+            },
+            "Przenieś",
+          ),
+          h("a", { class: "btn small", href: `${getServerUrl()}/filmy/${f.id}.mp4`, target: "_blank", rel: "noopener" }, "Podgląd"),
+          h(
+            "button",
+            {
+              class: "btn small danger",
+              onClick: async () => {
+                if (!(await ask(`Usunąć film „${f.title}” z serwera?`, "Usuń", "Anuluj", true))) return;
+                const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "DELETE", headers: auth() });
+                if (r.ok) toast("Usunięto film", "good"), draw();
+                else await fail(r);
+              },
+            },
+            "Usuń",
+          ),
+        ),
+      );
+    };
+    const showTitle = h("input", { type: "text", placeholder: "Nazwa nowego serialu, np. Piotr w kosmosie", maxlength: "80", style: "flex:1;min-width:200px" }) as HTMLInputElement;
+    const single = films.filter((f) => !f.show);
+    const oneTitle = h("input", { type: "text", placeholder: "Tytuł (przy jednym pliku; przy wielu - z nazw plików)", maxlength: "80", style: "flex:1;min-width:200px" }) as HTMLInputElement;
     box.replaceChildren(
-      h("h3", null, icon("video", 16), " Filmy do Kina"),
+      h("h3", null, icon("video", 16), " Filmy i seriale do Kina"),
       h(
         "p",
         { class: "muted small" },
-        "Gra „Kino” (i każda gra z playVideo) pokazuje tylko te filmy - to biała lista. Plik .mp4 (najlepiej H.264 + AAC" +
+        "Gra „Kino” (i każda gra z playVideo) pokazuje tylko te filmy - to biała lista. Możesz zrobić serial (show) i wgrać do niego dowolnie dużo odcinków - gracze zobaczą serial na liście z przewijaniem. Plik .mp4 (najlepiej H.264 + AAC" +
           (max ? `, najwyżej ${Math.round(max / 1048576)} MB` : "") +
-          "), leży na serwerze w data/filmy. Nowy film pojawia się w Kinie po kilkunastu sekundach.",
+          "), leży na serwerze w data/filmy. Nowy film pojawia się w Kinie po kilkunastu sekundach. Odcinki są w kolejności wgrania - przy wielu plikach naraz wgrywają się po nazwach (odc 1, 2, 3...).",
       ),
-      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, title, file, h("button", { class: "btn small primary", onClick: () => file.click() }, "Wgraj film (.mp4)")),
-      bar,
       h(
         "div",
-        { class: "adm-list" },
-        films.length
-          ? films.map((f) => {
-              const name = h("input", { type: "text", value: f.title, maxlength: "80", style: "flex:1;min-width:160px" }) as HTMLInputElement;
-              return h(
-                "div",
-                { class: "adm-row", style: "flex-wrap:wrap;gap:8px" },
-                h("div", { class: "adm-row-main" }, h("b", null, "🎬 " + f.title), h("span", { class: "muted small" }, ` · ${f.id} · ${time(f.duration)} · ${mb(f.size)}`)),
-                h(
-                  "div",
-                  { class: "row", style: "gap:6px;flex-wrap:wrap" },
-                  name,
-                  h(
-                    "button",
-                    {
-                      class: "btn small",
-                      onClick: async () => {
-                        const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "POST", headers: { ...auth(), "content-type": "application/json" }, body: JSON.stringify({ title: name.value }) });
-                        if (r.ok) toast("Zmieniono tytuł", "good"), draw();
-                        else await fail(r);
-                      },
-                    },
-                    "Zmień tytuł",
-                  ),
-                  h("a", { class: "btn small", href: `${getServerUrl()}/filmy/${f.id}.mp4`, target: "_blank", rel: "noopener" }, "Podgląd"),
-                  h(
-                    "button",
-                    {
-                      class: "btn small danger",
-                      onClick: async () => {
-                        if (!(await ask(`Usunąć film „${f.title}” z serwera?`, "Usuń", "Anuluj", true))) return;
-                        const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "DELETE", headers: auth() });
-                        if (r.ok) toast("Usunięto film", "good"), draw();
-                        else await fail(r);
-                      },
-                    },
-                    "Usuń",
-                  ),
-                ),
-              );
-            })
-          : [h("p", { class: "muted" }, "Nie ma jeszcze filmów - wgraj pierwszy.")],
+        { class: "row", style: "gap:8px;flex-wrap:wrap" },
+        showTitle,
+        h(
+          "button",
+          {
+            class: "btn small primary",
+            onClick: async () => {
+              const r = await fetch(`${getServerUrl()}/api/admin/shows`, { method: "PUT", headers: json, body: JSON.stringify({ title: showTitle.value }) });
+              if (r.ok) toast("Dodano serial", "good"), draw();
+              else await fail(r);
+            },
+          },
+          "Dodaj serial (show)",
+        ),
       ),
+      ...shows.map((s) => {
+        const eps = films.filter((f) => f.show === s.id);
+        const name = h("input", { type: "text", value: s.title, maxlength: "80", style: "flex:1;min-width:160px" }) as HTMLInputElement;
+        return h(
+          "div",
+          { class: "adm-box", style: "margin-top:10px" },
+          h("h4", null, `📺 ${s.title} · odcinków: ${eps.length}`),
+          h(
+            "div",
+            { class: "row", style: "gap:6px;flex-wrap:wrap" },
+            name,
+            h(
+              "button",
+              {
+                class: "btn small",
+                onClick: async () => {
+                  const r = await fetch(`${getServerUrl()}/api/admin/shows/${s.id}`, { method: "POST", headers: json, body: JSON.stringify({ title: name.value }) });
+                  if (r.ok) toast("Zmieniono nazwę", "good"), draw();
+                  else await fail(r);
+                },
+              },
+              "Zmień nazwę",
+            ),
+            h(
+              "button",
+              {
+                class: "btn small danger",
+                onClick: async () => {
+                  if (!(await ask(`Usunąć serial „${s.title}”? Odcinki zostaną jako pojedyncze filmy (nie znikną).`, "Usuń serial", "Anuluj", true))) return;
+                  const r = await fetch(`${getServerUrl()}/api/admin/shows/${s.id}`, { method: "DELETE", headers: auth() });
+                  if (r.ok) toast("Usunięto serial", "good"), draw();
+                  else await fail(r);
+                },
+              },
+              "Usuń serial",
+            ),
+          ),
+          uploader(s.id, "Wgraj odcinki (.mp4, można wiele naraz)", draw),
+          h("div", { class: "adm-list" }, eps.length ? eps.map(filmRow) : [h("p", { class: "muted" }, "Serial jest pusty - wgraj pierwszy odcinek.")]),
+        );
+      }),
+      h("h4", { style: "margin-top:12px" }, `🎬 Pojedyncze filmy (${single.length})`),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, oneTitle),
+      uploader("", "Wgraj film (.mp4)", draw, oneTitle),
+      h("div", { class: "adm-list" }, single.length ? single.map(filmRow) : [h("p", { class: "muted" }, "Nie ma pojedynczych filmów.")]),
     );
   };
   draw();
