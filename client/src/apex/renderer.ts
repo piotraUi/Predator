@@ -11,6 +11,8 @@ import { partTextureCanvas } from "../engine/partTextures.ts";
 import type { VoxBucket, VoxGeo } from "../engine/voxelAtlas.ts";
 import { invert, lookAt, multiply, ortho, perspective, type Mat4, type V3 } from "./math.ts";
 import { TIERS, detectTier, type QualityTier } from "./quality.ts";
+import { cameraUp, mergeGrade, type ColorGrade } from "./cinema.ts";
+import { fitTileCode } from "./textureFit.ts";
 
 void SKYBOXES;
 
@@ -76,6 +78,14 @@ void main(){
     else uv = vec2(an.z > 0.5 ? uv.x * 0.5 : 0.625 + uv.x * 0.25, (1.0 + 2.0 * uv.y) / 3.0);
   } else if (uTile < -2.5 && uTile > -3.5) uv.y = aNrm.y > 0.5 ? 0.25 * uv.y : (aNrm.y < -0.5 ? 0.25 + 0.25 * uv.y : 0.5 + 0.5 * uv.y);
   vT = uTile > 0.0 ? tp / uTile : uv;
+  // uTile <= -100 (textureFit.ts): całe zdjęcie na każdej ścianie, powtórzone round(bok ściany / kafelek) razy, prosto i bez lustra
+  if (uTile < -99.5) {
+    vec2 fs = max(an.x > 0.5 ? s.zy : (an.y > 0.5 ? s.xz : s.xy), vec2(1e-3));
+    vec2 f = tp / fs + 0.5;
+    if (aNrm.x > 0.5 || aNrm.z < -0.5) f.x = 1.0 - f.x;
+    vec2 rep = max(vec2(1.0), floor(fs / (-uTile - 100.0) + 0.5));
+    vT = vec2(f.x, 1.0 - f.y) * rep;
+  }
   // przesunięcie wzdłuż normalnej przy liczeniu cienia - mniej plam na ścianach ustawionych bokiem do słońca
   vL = uLightVP * vec4(w.xyz + normalize(vN) * 0.4, 1.0);
   vL2 = uLightVP2 * vec4(w.xyz + normalize(vN) * 1.1, 1.0);
@@ -406,6 +416,7 @@ precision highp float;
 in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uB1; uniform sampler2D uB2; uniform float uAmount;
 uniform sampler2D uDepth; uniform float uSsao; uniform float uDof; uniform vec2 uNF; uniform vec2 uTexel; uniform float uFocus;
 uniform vec3 uSunScr; uniform vec3 uSunCol; uniform vec4 uGrade; uniform vec3 uTint;
+uniform vec3 uLens; uniform vec3 uLift; uniform vec3 uGain;
 out vec4 o;
 float lin(float d){ return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
 float h12(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
@@ -413,8 +424,29 @@ void main(){
   float d0 = texture(uDepth, vUv).r;
   float z0 = lin(d0);
   vec3 c = texture(uScene, vUv).rgb;
-  // głębia ostrości: dalekie tło lekko rozmyte (krążek próbek, promień rośnie z odległością)
-  if (uDof > 0.5 && d0 < 0.99999) {
+  // głębia ostrości jak w obiektywie (uLens.x = przysłona, uLens.y = największy promień w pikselach): rozmyte to,
+  // co przed i za płaszczyzną ostrości; ostre krawędzie bliższych rzeczy nie rozlewają się na rozmyte tło
+  if (uDof > 0.5 && uLens.x > 0.0) {
+    float coc = clamp(uLens.x * abs(z0 - uFocus) / max(z0, 0.01), 0.0, 1.0);
+    if (coc > 0.03) {
+      vec3 acc = c; float wsum = 1.0;
+      float rot = h12(gl_FragCoord.xy) * 6.2832;
+      bool behind = z0 > uFocus;
+      for (int i = 0; i < 16; i++) {
+        float a = rot + float(i) * 2.39996;
+        float r = sqrt((float(i) + 0.5) / 16.0) * coc * uLens.y;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uTexel;
+        float zs = lin(texture(uDepth, uv).r);
+        float cs = clamp(uLens.x * abs(zs - uFocus) / max(zs, 0.01), 0.0, 1.0);
+        // tło: tylko próbki też rozmyte i niebliższe; przód: wszystko (rozmyty przód zachodzi na ostre)
+        float w = behind ? (zs > z0 * 0.7 ? 1.0 : cs) : 1.0;
+        acc += texture(uScene, uv).rgb * w; wsum += w;
+      }
+      c = acc / wsum;
+    }
+  }
+  // głębia ostrości "gry": dalekie tło lekko rozmyte (krążek próbek, promień rośnie z odległością)
+  else if (uDof > 0.5 && d0 < 0.99999) {
     float coc = clamp((z0 - uFocus * 5.0) / (uFocus * 25.0), 0.0, 1.0);
     if (coc > 0.02) {
       vec3 acc = c; float wsum = 1.0;
@@ -472,7 +504,9 @@ void main(){
   }
   // błysk pioruna
   c += vec3(0.7, 0.75, 0.95) * uGrade.w * 0.25;
-  // korekcja kolorów
+  // korekcja kolorów: ekspozycja, cienie (lift) i światła (gain), nasycenie, kontrast, odcień
+  c *= uLens.z;
+  c = c * uGain + uLift * (1.0 - min(c, vec3(1.0)));
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   c = mix(vec3(l), c, uGrade.y);
   c = (c - 0.5) * uGrade.x + 0.5;
@@ -658,6 +692,16 @@ export interface Look {
   fov: number;
   near?: number;
   far?: number;
+  /** przechył kamery wokół osi patrzenia w radianach (0 = poziomo) */
+  roll?: number;
+  /** odległość ostrości dla głębi ostrości (domyślnie odległość do `target`) */
+  focus?: number;
+  /** przysłona: 0 / brak = zwykłe lekkie rozmycie dalekiego tła, >0 = obiektyw (rozmycie przed i za ostrością, patrz cinema.ts) */
+  aperture?: number;
+  /** korekcja kolorów nadpisująca automatyczną (pora dnia, pogoda) */
+  grade?: Partial<ColorGrade>;
+  /** stały krok czasu tej klatki w sekundach (render klatka po klatce, np. film); domyślnie zegar przeglądarki */
+  dt?: number;
   /** tryb VR (WebXR): rysujemy każdą parę oko/viewport osobno prosto do ramki zestawu, bez efektów końcowych */
   xr?: { fbo: WebGLFramebuffer | null; views: XrView[] };
 }
@@ -683,7 +727,7 @@ export interface ApexStats { draws: number; instances: number; tris: number; ms:
 /** wspólny interfejs silników rysujących (WebGL2: ApexRenderer, WebGPU: GpuRenderer) - reszta Apexa zna tylko to */
 export type Renderer = Pick<
   ApexRenderer,
-  | "drawBox" | "drawDecal" | "addWorldDecal" | "makeTexture" | "deleteTexture" | "registerMesh" | "deleteMeshes" | "registerSkinMesh" | "deleteSkinMeshes" | "drawSkinned" | "texFor"
+  | "drawBox" | "drawDecal" | "addWorldDecal" | "makeTexture" | "streamTexture" | "deleteTexture" | "registerMesh" | "deleteMeshes" | "registerSkinMesh" | "deleteSkinMeshes" | "drawSkinned" | "texFor"
   | "addPart" | "updatePart" | "removePart" | "registerColors" | "clearParts" | "setTerrain" | "setGrass" | "setSky" | "setAtmosphere" | "setIndoor" | "indoorLevel" | "setLight" | "addLight"
   | "followShadows" | "setQuality" | "resize" | "render" | "ray" | "project" | "inView" | "dispose" | "setVoxelAtlas" | "setVoxelChunk" | "removeVoxelChunk" | "clearVoxels"
   | "setVoxelBrightness" | "tierHint" | "width" | "height" | "time" | "stats" | "onThunder" | "extent" | "reflActive" | "fxInfo" | "canvas"
@@ -1044,12 +1088,18 @@ export class ApexRenderer {
     const g = this.grade;
     gl.uniform4f(pg.loc("uGrade"), g.contrast, g.saturation, g.vignette, this.flash);
     gl.uniform3f(pg.loc("uTint"), g.tint[0], g.tint[1], g.tint[2]);
+    // największy promień rozmycia obiektywu: ok. 1,3% szerokości obrazu
+    gl.uniform3f(pg.loc("uLens"), this.aperture, Math.max(4, p.w * 0.013), g.exposure);
+    gl.uniform3f(pg.loc("uLift"), g.lift[0], g.lift[1], g.lift[2]);
+    gl.uniform3f(pg.loc("uGain"), g.gain[0], g.gain[1], g.gain[2]);
   }
 
   /** odległość do ostrego punktu (gracza) - do głębi ostrości */
   focus = 14;
+  /** przysłona bieżącej klatki (Look.aperture) */
+  private aperture = 0;
   private nearFar: [number, number] = [0.2, 2000];
-  private grade = { contrast: 1.06, saturation: 1.08, vignette: 0.22, tint: [1, 1, 1] as number[] };
+  private grade: ColorGrade = mergeGrade({ contrast: 1.06, saturation: 1.08, vignette: 0.22 });
 
   /** poświata: jasne miejsca sceny (neon, słońce, odblaski) rozmyte i dodane do obrazu */
   private applyBloom() {
@@ -1239,6 +1289,23 @@ export class ApexRenderer {
     return id;
   }
 
+  /** tekstury klocków w trybie "całe zdjęcie na ścianie": id tekstury -> bok kafelka */
+  private texFit = new Map<string, number>();
+
+  /**
+   * Tekstura `id` (np. "img:scary") na klockach: całe zdjęcie na każdej ścianie, powtórzone tyle razy, ile mieści się
+   * kafelków o boku `size` (null = zwykłe kafelkowanie co 8 jednostek). Działa dla klocków dodanych po wywołaniu.
+   */
+  setTextureFit(id: string, size: number | null) {
+    if (size === null) this.texFit.delete(id);
+    else this.texFit.set(id, size);
+  }
+
+  private tileFor(id: string | undefined): number {
+    const fit = id ? this.texFit.get(id) : undefined;
+    return fit === undefined ? PART_TILE : fitTileCode(fit);
+  }
+
   /** tekstura wzoru klocka (Part.texture) - tworzona raz, powtarzana na ścianach */
   texFor(id: string): WebGLTexture | null {
     let t = this.partTex.get(id);
@@ -1329,10 +1396,11 @@ export class ApexRenderer {
     if (p.transparency >= 0.999) return;
     const t = this.isTransparent(p);
     const tex = p.texture ? this.texFor(p.texture) : null;
-    const batch = this.batchFor(this.staticBatches, p.shape, t, tex, PART_TILE);
+    const tile = this.tileFor(p.texture);
+    const batch = this.batchFor(this.staticBatches, p.shape, t, tex, tile);
     const index = batch.add();
     this.writePart(batch.data, index * STRIDE, p, rot);
-    this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? this.texId(tex) : 0) + (t ? "|t" : "") });
+    this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? this.texId(tex) + "/" + tile : 0) + (t ? "|t" : "") });
   }
 
   private updateOne(part: Part, rot: number[]) {
@@ -1340,7 +1408,7 @@ export class ApexRenderer {
     const s = this.statics.get(p.id);
     const t = this.isTransparent(p);
     const tex = p.texture ? this.texFor(p.texture) : null;
-    if (!s || s.key !== p.shape + "|" + (tex ? this.texId(tex) : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addOne(part, rot);
+    if (!s || s.key !== p.shape + "|" + (tex ? this.texId(tex) + "/" + this.tileFor(p.texture) : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addOne(part, rot);
     this.writePart(s.batch.data, s.index * STRIDE, p, rot);
     s.batch.dirty = true;
   }
@@ -1560,6 +1628,32 @@ export class ApexRenderer {
     this.gl.deleteTexture(t);
   }
 
+  /**
+   * Tekstura odświeżana co klatkę - np. obraz filmu (HTMLVideoElement) na ekranie kinowym. `t` = null tworzy nową;
+   * zwraca teksturę do rysowania (drawDecal). Bez mipmap (obraz zmienia się co klatkę). Źródło musi pozwalać na odczyt
+   * (ten sam serwer albo CORS), inaczej przeglądarka zgłasza błąd bezpieczeństwa - wtedy zostaje poprzedni obraz.
+   */
+  streamTexture(t: WebGLTexture | null, src: TexImageSource, _w: number, _h: number): WebGLTexture {
+    const gl = this.gl;
+    if (!t) {
+      t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    try {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    } catch {
+      /* obraz z innej strony bez CORS albo jeszcze bez klatki */
+    }
+    return t;
+  }
+
   // ---------- teren i woda ----------
 
   setTerrain(g: TerrainGrid | null) {
@@ -1707,10 +1801,10 @@ export class ApexRenderer {
     return this.atm;
   }
 
-  /** przelicza niebo, mgłę i błyski burzy na bieżącą klatkę */
-  private stepAtmosphere() {
+  /** przelicza niebo, mgłę i błyski burzy na bieżącą klatkę (`fixedDt` = stały krok zamiast zegara) */
+  private stepAtmosphere(fixedDt?: number) {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - (this.lastRender || now)) / 1000);
+    const dt = fixedDt !== undefined ? Math.max(0, Math.min(0.1, fixedDt)) : Math.min(0.1, (now - (this.lastRender || now)) / 1000);
     this.lastRender = now;
     this.indoor += (this.indoorGoal - this.indoor) * Math.min(1, dt * 3);
     const a = this.atm;
@@ -1975,22 +2069,26 @@ export class ApexRenderer {
     this.stats = { draws: 0, instances: 0, tris: 0, ms: 0 };
     this.ensurePost();
     this.nearFar = [look.near ?? 0.2, look.far ?? 2000];
-    this.focus = Math.max(6, Math.hypot(look.eye[0] - look.target[0], look.eye[1] - look.target[1], look.eye[2] - look.target[2]));
+    this.aperture = Math.max(0, look.aperture ?? 0);
+    const dist = Math.hypot(look.eye[0] - look.target[0], look.eye[1] - look.target[1], look.eye[2] - look.target[2]);
+    this.focus = this.aperture > 0 ? Math.max(0.1, look.focus ?? dist) : Math.max(6, look.focus ?? dist);
+    const up = cameraUp(look.eye, look.target, look.roll ?? 0);
     perspective(look.fov, this.width / this.height, look.near ?? 0.2, look.far ?? 2000, this.proj);
-    lookAt(look.eye, look.target, [0, 1, 0], this.view);
+    lookAt(look.eye, look.target, up, this.view);
     multiply(this.proj, this.view, this.vp);
     invert(this.vp, this.invVp);
-    this.stepAtmosphere();
+    this.stepAtmosphere(look.dt);
     const wCover = this.cover;
     const fogK = 1 - 0.55 * wCover;
     this.fogS = this.fogStart * fogK * fogK;
     this.fogE = this.fogEnd * fogK;
     {
-      // barwa końcowa zależy od nieba: ciepła przy zachodzie słońca, chłodna w nocy
-      const t = this.sky.tint, g = this.grade;
-      g.tint = [0.85 + 0.15 * t[0], 0.9 + 0.1 * t[1], 0.92 + 0.08 * t[2]];
-      g.contrast = 1.05 + 0.05 * (1 - this.cover);
-      g.saturation = 1.1 - 0.25 * this.cover;
+      // barwa końcowa zależy od nieba: ciepła przy zachodzie słońca, chłodna w nocy (Look.grade może ją nadpisać)
+      const t = this.sky.tint;
+      this.grade = mergeGrade(
+        { contrast: 1.05 + 0.05 * (1 - this.cover), saturation: 1.1 - 0.25 * this.cover, vignette: 0.22, tint: [0.85 + 0.15 * t[0], 0.9 + 0.1 * t[1], 0.92 + 0.08 * t[2]] },
+        look.grade,
+      );
     }
     const sky = this.sky;
     const light = this.brightness * this.skyLight * (1 + this.flash * 1.6);
@@ -2015,7 +2113,7 @@ export class ApexRenderer {
     const refreshFar = !casc2 || !this.farShadowOk || (this.frameNo & 1) === 0;
     if (refreshFar) lightMatrix(extFar, this.lightVp2);
     if (casc2) lightMatrix(Math.min(34, this.extent * 0.4), this.lightVp);
-    lookAt(look.eye, look.target, [0, 1, 0], this.view);
+    lookAt(look.eye, look.target, up, this.view);
 
     for (const b of this.staticBatches.values()) b.upload(gl);
     for (const b of this.frameBatches.values()) b.upload(gl);

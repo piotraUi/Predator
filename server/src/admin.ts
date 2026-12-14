@@ -19,6 +19,7 @@ import { cancelLogin, claudePing, claudeStatus, claudeUsers, installClaude, isMo
 import { gutoSettings } from "./gutokid.ts";
 import { targetPlayer, unknownSettings } from "./unknownBot.ts";
 import { mountMediaAdmin } from "./downloads.ts";
+import { mountFilmsAdmin } from "./films.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
 
 export const admin = express.Router();
@@ -43,6 +44,7 @@ const log = (req: express.Request, action: string, target = "", details = "") =>
   adminLog.add(a.id, a.username, action, target, details);
 };
 mountMediaAdmin(admin, log);
+mountFilmsAdmin(admin, log);
 const userOut = (u: ReturnType<typeof users.byId> & object) => ({
   id: u.id,
   username: u.username,

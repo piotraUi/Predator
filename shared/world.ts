@@ -36,7 +36,7 @@ import type {
   WorldSound,
 } from "./types.ts";
 import { PART_EMITTERS, PART_TEXTURES, WEATHERS } from "./types.ts";
-import type { GuiFace, PartGui } from "./types.ts";
+import type { GuiFace, PartGui, PartScreen } from "./types.ts";
 import { findGenre, VEHICLE_TYPES, type VehicleType, JOINTS, MAX_BADGE_REWARD, MAX_PRODUCT_PRICE, type ProductDef } from "./types.ts";
 
 /** praktycznie bez limitu - ogranicza tylko rozmiar zapisu gry (60 MB) i pamięć urządzenia */
@@ -190,6 +190,7 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(Array.isArray(p.piston) && p.piston.length === 3 ? { piston: p.piston.map((n) => num(n, -60, 60, 0)) as [number, number, number] } : {}),
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
       ...(p.gui && typeof p.gui === "object" ? sanitizePartGui(p.gui as Record<string, unknown>) : {}),
+      ...(p.screen && typeof p.screen === "object" ? sanitizePartScreen(p.screen as Record<string, unknown>) : {}),
       ...(p.locked === true ? { locked: true } : {}),
       ...(typeof p.place === "string" && placeIds.has(p.place) ? { place: p.place } : {}),
     };
@@ -566,6 +567,18 @@ function sanitizePartGui(g: Record<string, unknown>): { gui?: PartGui } {
       textSize: num(g.textSize, 5, 100, 20),
       ...(bg ? { bg } : {}),
       ...(image ? { image } : {}),
+    },
+  };
+}
+
+/** ekran na film (Part.screen): ściana, zasięg dźwięku i głośność */
+function sanitizePartScreen(s: Record<string, unknown>): { screen: PartScreen } {
+  const face = (GUI_FACES as readonly string[]).includes(s.face as string) ? (s.face as GuiFace) : "front";
+  return {
+    screen: {
+      face,
+      ...(typeof s.range === "number" ? { range: num(s.range, 5, 500, 60) } : {}),
+      ...(typeof s.volume === "number" ? { volume: num(s.volume, 0, 1, 1) } : {}),
     },
   };
 }

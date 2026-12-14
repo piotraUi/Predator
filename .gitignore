@@ -8,3 +8,6 @@ client/ios/
 desktop/app/
 desktop/release/
 client/dist-app/
+
+# filmy do Kina (wgrywane w Panelu admina -> Aplikacje; duze pliki, nie do gita)
+data/filmy/

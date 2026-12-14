@@ -10,6 +10,10 @@ import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Rid
 import { FlightHud } from "../game/flightHud.ts";
 import { crashMessage, heightAboveGround, KMH, type CrashReason } from "../../../shared/flight.ts";
 import { SurfaceGuis } from "./surfaceGui.ts";
+import { VideoScreens } from "./videoScreen.ts";
+import type { ScreenVideoMsg } from "../../../shared/video.ts";
+import { getServerUrl } from "../api.ts";
+import { volume } from "../volume.ts";
 import { CollisionWorld, PLAYER_HEIGHT, PLAYER_RADIUS, rayBox, raycastParts, rotationMatrix, stepBody, SWIM_CHEST, waterAt, type Body, type SwimInput } from "../../../shared/physics.ts";
 import { WeatherAudio } from "./weatherAudio.ts";
 import { SpatialAudio } from "./spatialAudio.ts";
@@ -157,6 +161,18 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const lamps = new Map<string, Part>();
   const guis = new Map<string, Part>();
   const surfaceGuis = new SurfaceGuis(rend);
+  // filmy na ekranach (np. Kino): obraz i dźwięk z serwera Predatora, zsynchronizowane z innymi graczami
+  const videoScreens = new VideoScreens(rend, { server: getServerUrl, volume: () => volume, onMuted: () => toast("🔈 Kliknij w grę, żeby włączyć dźwięk filmu") });
+  cleanups.push(() => videoScreens.dispose());
+  for (const v of init.videos ?? []) videoScreens.set(v);
+  if (localStorage.getItem("apexDebug")) (window as unknown as Record<string, unknown>).__videoScreens = videoScreens;
+  /** klocek-ekran po nazwie (z zapamiętanym id, żeby nie szukać co klatkę) */
+  const partByName = (name: string, id: string | null): Part | null => {
+    const c = id ? parts.get(id) : undefined;
+    if (c && c.name === name) return c;
+    for (const p of parts.values()) if (p.name === name) return p;
+    return null;
+  };
   const clickables = new Map<string, Part>();
   const tweens = new Map<string, { fx: number; fy: number; fz: number; t0: number; dur: number }>();
   const shownPos = (p: Part): [number, number, number] => {
@@ -1240,6 +1256,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (typeof l.fog === "number") light.fog = l.fog;
     rend.setLight(light.brightness, light.fog);
   });
+  r.onMessage("video", (m: ScreenVideoMsg) => videoScreens.set(m));
   r.onMessage("sound", (m: { name: string }) => audio.play(m.name));
   r.onMessage("sound3d", (m: { name: string; x: number; y: number; z: number; v?: number }) => void spatial.playAt(m.name, [m.x, m.y, m.z], m.v ?? 1));
   r.onMessage("music", (m: { name: string }) => audio.setMusic(m.name));
@@ -1733,6 +1750,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       else if (rend.inView(p.x, p.y, p.z, Math.max(p.sx, p.sy, p.sz), 220)) surfaceGuis.draw(p, rot(p), shownPos(p));
     }
     surfaceGuis.end();
+    videoScreens.update(partByName, rot, shownPos, eye);
     fx.update(dt);
     fx.draw(rend);
     vox?.draw();

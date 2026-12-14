@@ -38,6 +38,8 @@ import { StudioRoom } from "./rooms/StudioRoom.ts";
 import { startBackups, updateState } from "./maintenance.ts";
 import { appUpdateRouter } from "./appUpdate.ts";
 import { downloadsRouter } from "./downloads.ts";
+import { filmsRouter } from "./films.ts";
+import { demoKino } from "../../shared/demos/kino.ts";
 import { WorldRoom } from "./rooms/WorldRoom.ts";
 import { GAME_CREATORS, giveGamesToCreator } from "./creators.ts";
 import { initGutoKid } from "./gutokid.ts";
@@ -70,6 +72,8 @@ app.get("/api/version", (_req, res) => {
 app.use("/app-update", cors(), appUpdateRouter(SERVER_HASH));
 // muzyka i dźwięki przykładowych gier (za duże, żeby trzymać je w danych gry)
 app.use("/game-assets", express.static(path.join(config.assetsDir, "games"), { maxAge: "7d", fallthrough: false }));
+// filmy do Kina wgrane przez admina (data/filmy): lista i pliki z obsługą Range
+app.use(filmsRouter());
 
 // gra w przeglądarce - serwujemy zbudowanego klienta
 if (fs.existsSync(config.clientDist)) {
@@ -153,6 +157,19 @@ for (const [name, make] of [["Tor przeszkód", demoObby], ["Arena", demoArena]] 
   const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.tools, d.badges], (k, v) => (k === "id" || k === "toolId" ? undefined : v));
   fileHashes.set(name, crypto.createHash("sha1").update("v2:" + stable).digest("hex"));
 }
+// Predator City i minigry (Pizzeria, Wyścigi, Chowany, Wieża Piekieł, Hard Obby...): nowa wersja kodu podmienia grę na koncie Predator
+for (const [name, make] of [["Predator City", demoCity] as const, ...MINIGAMES.map((m) => [m.name, m.make] as const)]) {
+  const d = make();
+  const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.tools, d.badges, d.sounds], (k, v) => (k === "id" || k === "toolId" || k === "group" || k === "characterId" || k === "animId" ? undefined : v));
+  fileHashes.set(name, crypto.createHash("sha1").update("v3:" + stable).digest("hex"));
+}
+// Kino: wspólne oglądanie filmów wgranych przez admina (panel → Aplikacje → Filmy); nowa wersja kodu podmienia grę na koncie Predator
+{
+  const d = demoKino();
+  const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.sounds, d.light], (k, v) => (k === "id" || k === "group" ? undefined : v));
+  fileHashes.set("Kino", crypto.createHash("sha1").update("kino1:" + stable).digest("hex"));
+  demos.push(["Kino", "Kino Predator: kup popcorn, zajmij fotel i oglądaj filmy razem ze znajomymi! Wszyscy widzą i słyszą to samo w tej samej chwili - wybierz film na tablicy albo pilotem, pauza i od nowa dla całej sali. 🍿🎬", demoKino, "kino"]);
+}
 // gry przeniesione z paczki GamesToadd (npm run port-games)
 for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"]]) {
   const f = path.join(config.gamesDir, file + ".pgame");
@@ -183,7 +200,7 @@ const DEMO_GENRES: Record<string, string> = {
   "Pizzeria Tycoon": "tycoon", "Fabryka Słodyczy Tycoon": "tycoon", Chowany: "minigames", "Wyścigi": "race", "Wieża Piekieł": "obby", "Hard Obby": "obby",
   "Tacos World": "adventure", "Tunnel Escape": "horror", "Spelling Bee": "puzzle",
   "Symulator Latania": "adventure", "Kolorowy Parkiet": "minigames", "Zamek Zagadek": "puzzle",
-  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle",
+  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle", Kino: "hangout",
 };
 // konto Predator: zawsze jest, ma swój wygląd, wszystkie przedmioty i jest adminem
 const owner = setupPredatorAccount();

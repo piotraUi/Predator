@@ -424,3 +424,95 @@ test("złośliwe wiadomości w grze nie wywracają serwera", async () => {
   const crashes = output.split("\n").filter((l) => /uncaughtException|unhandledRejection/i.test(l));
   assert.deepEqual([...new Set(crashes)].slice(0, 15), []);
 });
+
+/** najmniejszy poprawny plik MP4: ftyp + moov/mvhd (długość) + mdat z wypełnieniem */
+function tinyMp4(seconds: number, pad = 4000): Buffer {
+  const boxOf = (type: string, body: Buffer) => {
+    const h = Buffer.alloc(8);
+    h.writeUInt32BE(8 + body.length, 0);
+    h.write(type, 4, "latin1");
+    return Buffer.concat([h, body]);
+  };
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12); // skala czasu
+  mvhd.writeUInt32BE(Math.round(seconds * 1000), 16); // długość
+  return Buffer.concat([boxOf("ftyp", Buffer.from("isom\0\0\0\0isomavc1", "latin1")), boxOf("moov", boxOf("mvhd", mvhd)), boxOf("mdat", Buffer.alloc(pad, 7))]);
+}
+async function putFilm(token: string | undefined, name: string, title: string, body: Buffer) {
+  const r = await fetch(base + "/api/admin/films", {
+    method: "PUT",
+    headers: { ...(token ? { authorization: "Bearer " + token } : {}), "x-file-name": encodeURIComponent(name), "x-film-title": encodeURIComponent(title), "content-type": "video/mp4" },
+    body: new Uint8Array(body),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}
+
+test("filmy do Kina: wgrywa tylko admin, tylko mp4, lista, Range, zmiana tytułu i usuwanie", async () => {
+  await players();
+  const mp4 = tinyMp4(90.5);
+  assert.equal((await putFilm(ala.token, "a.mp4", "Film", mp4)).status, 403);
+  assert.equal((await putFilm(undefined, "a.mp4", "Film", mp4)).status, 401);
+  assert.equal((await putFilm(boss.token, "a.exe", "Film", mp4)).status, 400);
+  assert.equal((await putFilm(boss.token, "a.mp4", "Zły", Buffer.alloc(5000, 1))).status, 400, "to nie jest mp4");
+  const up = await putFilm(boss.token, "odc1.mp4", "Piotr w kosmosie – odc. 1", mp4);
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  assert.deepEqual([up.body.film.id, up.body.film.title, up.body.film.duration], ["piotr-w-kosmosie-odc-1", "Piotr w kosmosie – odc. 1", 90.5]);
+  // ten sam tytuł = nowy plik z numerem (nic nie nadpisuje)
+  assert.equal((await putFilm(boss.token, "x.mp4", "Piotr w kosmosie – odc. 1", mp4)).body.film.id, "piotr-w-kosmosie-odc-1-2");
+  // lista publiczna (dla gier) i dla admina
+  const pub = await ok("GET", "/api/filmy");
+  assert.deepEqual(pub.map((f: { id: string }) => f.id), ["piotr-w-kosmosie-odc-1", "piotr-w-kosmosie-odc-1-2"]);
+  assert.equal((await call("GET", "/api/admin/films", ala.token)).status, 403);
+  assert.equal((await ok("GET", "/api/admin/films", boss.token)).films.length, 2);
+  // plik z obsługą Range (przewijanie / dołączenie w środku seansu)
+  const whole = await fetch(base + "/filmy/piotr-w-kosmosie-odc-1.mp4");
+  assert.equal(whole.status, 200);
+  assert.equal(whole.headers.get("content-type"), "video/mp4");
+  assert.equal(Number(whole.headers.get("content-length")), mp4.length);
+  await whole.arrayBuffer();
+  const part = await fetch(base + "/filmy/piotr-w-kosmosie-odc-1.mp4", { headers: { range: "bytes=100-199" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 100-199/${mp4.length}`);
+  assert.equal((await part.arrayBuffer()).byteLength, 100);
+  for (const bad of ["/filmy/nie-ma.mp4", "/filmy/..%2Fpredator.db", "/filmy/filmy.json", "/filmy/Piotr.mp4"]) assert.equal((await call("GET", bad)).status, 404, bad);
+  // tytuł i usuwanie
+  assert.equal((await call("POST", "/api/admin/films/piotr-w-kosmosie-odc-1-2", ala.token, { title: "x" })).status, 403);
+  await ok("POST", "/api/admin/films/piotr-w-kosmosie-odc-1-2", boss.token, { title: "Odcinek 2" });
+  await pause(2100);
+  assert.equal((await ok("GET", "/api/filmy")).find((f: { id: string }) => f.id === "piotr-w-kosmosie-odc-1-2").title, "Odcinek 2");
+  await ok("DELETE", "/api/admin/films/piotr-w-kosmosie-odc-1-2", boss.token);
+  assert.equal((await call("GET", "/filmy/piotr-w-kosmosie-odc-1-2.mp4")).status, 404);
+  assert.equal((await ok("GET", "/api/filmy")).length, 1);
+});
+
+test("Kino: film z biblioteki gra u wszystkich, dołączający dostaje bieżącą pozycję", async () => {
+  await players();
+  const list = (await ok("GET", "/api/worlds", ala.token)) as { id: number; name: string; ownerName: string }[];
+  const kino = list.find((w) => w.name === "Kino" && w.ownerName === "Predator");
+  assert.ok(kino, "brak gry Kino na koncie Predator");
+  await pause(2100); // lista filmów odświeża się co 2 s
+  const a = await join("world", ala, { worldId: kino.id });
+  const b = await join("world", bob, { worldId: kino.id });
+  await pause(700);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const init = a.got.find(([t]) => t === "init")![1] as any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gui = (n: string) => init.world.guis.find((g: any) => g.name === n);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const el = (g: string, e: string) => ({ g: gui(g).id, e: gui(g).elements.find((x: any) => x.name === e).id });
+  a.r.send("gui", el("Pilot", "Wybierz"));
+  await pause(300);
+  a.r.send("gui", el("Filmy", "F1"));
+  await pause(1200);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const vb = b.got.filter(([t]) => t === "video").map(([, m]) => m as any);
+  assert.equal(vb.at(-1)?.video, "piotr-w-kosmosie-odc-1", JSON.stringify(b.got.slice(-5)));
+  const c = await join("world", eve, { worldId: kino.id });
+  await pause(500);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ci = c.got.find(([t]) => t === "init")![1] as any;
+  assert.equal(ci.videos?.[0]?.video, "piotr-w-kosmosie-odc-1");
+  assert.ok(ci.videos[0].t > 0.5 && ci.videos[0].t < 10, "pozycja " + ci.videos[0].t);
+  for (const x of [a, b, c]) await x.r.leave();
+});

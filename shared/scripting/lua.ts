@@ -144,7 +144,7 @@ const HOOK_EVERY = 1000;
 const MAX_HOOKS = 300;
 
 const PRELUDE = `
-local handlers = { join = {}, leave = {}, chat = {}, touch = {}, respawn = {}, died = {}, tool = {}, level = {}, answer = {}, purchase = {}, sit = {}, unsit = {}, crash = {}, gui = {}, blockBreak = {}, blockPlace = {}, npcHit = {}, npcDied = {}, partClick = {} }
+local handlers = { join = {}, leave = {}, chat = {}, touch = {}, respawn = {}, died = {}, tool = {}, level = {}, answer = {}, purchase = {}, sit = {}, unsit = {}, crash = {}, videoEnd = {}, gui = {}, blockBreak = {}, blockPlace = {}, npcHit = {}, npcDied = {}, partClick = {} }
 local tasks = {}
 local now = 0
 
@@ -184,6 +184,8 @@ function onSit(fn) table.insert(handlers.sit, fn) end
 function onUnsit(fn) table.insert(handlers.unsit, fn) end
 -- samolot: onCrash(function(player, reason) ... end) - pilot rozbił samolot ("ground", "wall", "water", "roll")
 function onCrash(fn) table.insert(handlers.crash, fn) end
+-- filmy: onVideoEnd(function(screenName, videoId) ... end) - film na ekranie dobiegł końca
+function onVideoEnd(fn) table.insert(handlers.videoEnd, fn) end
 -- sklep: onPurchase(function(player, productName) ... end) - gracz właśnie coś kupił
 function onPurchase(fn) table.insert(handlers.purchase, fn) end
 -- GUI: onGuiClick(function(player, guiName, buttonName) ... end) - gracz kliknął przycisk w GUI

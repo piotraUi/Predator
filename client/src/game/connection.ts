@@ -5,6 +5,8 @@ import { Sim2D } from "../../../shared/sim/sim2d.ts";
 import { browserStorage } from "../../../shared/sim/playerData.ts";
 import { placeData } from "../../../shared/places.ts";
 import type { Avatar, WorldData } from "../../../shared/types.ts";
+import { isVideoId, type VideoInfo } from "../../../shared/video.ts";
+import { getServerUrl } from "../api.ts";
 
 export interface GameConnection {
   onMessage(type: string, cb: (msg: never) => void): void;
@@ -12,6 +14,16 @@ export interface GameConnection {
   onLeave(cb: (code: number) => void): void;
   onError(cb: (code: number, message?: string) => void): void;
   leave(): void;
+}
+
+/** biblioteka filmów serwera dla testu offline (playVideo / getVideos) - wczytywana raz, w tle */
+let filmCache: VideoInfo[] | null = null;
+function loadFilms() {
+  if (filmCache) return;
+  fetch(getServerUrl().replace(/\/$/, "") + "/api/filmy")
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list: unknown) => (filmCache = Array.isArray(list) ? (list as VideoInfo[]).filter((v) => isVideoId(v?.id)) : []))
+    .catch(() => {});
 }
 
 /**
@@ -27,6 +39,7 @@ export class LocalRoom implements GameConnection {
   private readonly sid = "local";
 
   constructor(data: WorldData, name: string, user: { username: string; avatar?: Avatar }, placeId?: string) {
+    loadFilms();
     // kopia, żeby skrypty w teście nie zmieniały edytowanego świata; gra z miejscami - tylko jedno miejsce
     const copy = placeData(structuredClone(data), placeId);
     const Sim = copy.mode === "2d" ? Sim2D : GameSim;
@@ -39,6 +52,8 @@ export class LocalRoom implements GameConnection {
         badge: (_sid, name) => this.testBadge(copy, name),
         // zapisy saveData w teście - w przeglądarce (osobno dla każdej gry)
         storage: browserStorage(name),
+        // filmy (playVideo) - ta sama biblioteka co na serwerze
+        videos: () => filmCache ?? [],
       },
       { id: 0, name, ownerName: user.username },
     );

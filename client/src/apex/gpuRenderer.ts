@@ -13,6 +13,8 @@ import { TIERS, type QualityTier, type TierId } from "./quality.ts";
 import { GRASS_CHUNK } from "./nature.ts";
 import { GpuPost, gpuPostSources } from "./gpuPost.ts";
 import { MAT, rgb, type ApexStats, type DynLight, type Look } from "./renderer.ts";
+import { cameraUp, mergeGrade } from "./cinema.ts";
+import { fitTileCode } from "./textureFit.ts";
 import type { VoxBucket, VoxGeo } from "../engine/voxelAtlas.ts";
 
 void SKYBOXES;
@@ -106,6 +108,16 @@ fn shade_vs(pos: vec3<f32>, nrm: vec3<f32>, uv0: vec2<f32>, M: mat4x4<f32>, col:
     if (nrm.y > 0.5) { uv.y = 0.25 * uv.y; } else if (nrm.y < -0.5) { uv.y = 0.25 + 0.25 * uv.y; } else { uv.y = 0.5 + 0.5 * uv.y; }
   }
   if (tile > 0.0) { o.t = tp / tile; } else { o.t = uv; }
+  // tile <= -100 (textureFit.ts): całe zdjęcie na każdej ścianie, powtórzone round(bok ściany / kafelek) razy, prosto i bez lustra
+  if (tile < -99.5) {
+    var fs = s.xy;
+    if (an.x > 0.5) { fs = s.zy; } else if (an.y > 0.5) { fs = s.xz; }
+    fs = max(fs, vec2<f32>(0.001));
+    var f = tp / fs + vec2<f32>(0.5);
+    if (nrm.x > 0.5 || nrm.z < -0.5) { f.x = 1.0 - f.x; }
+    let rep = max(vec2<f32>(1.0), floor(fs / (-tile - 100.0) + vec2<f32>(0.5)));
+    o.t = vec2<f32>(f.x, 1.0 - f.y) * rep;
+  }
   o.l = F.lvp * vec4<f32>(w.xyz + normalize(n) * 0.5, 1.0);
   o.pos = F.vp * w;
   return o;
@@ -909,6 +921,23 @@ export class GpuRenderer {
   deleteTexture(t: WebGLTexture) {
     (t as unknown as GTex).tex.destroy();
   }
+  /** tekstura odświeżana co klatkę (np. obraz filmu) - jak ApexRenderer.streamTexture; nowa, gdy zmienia się rozmiar */
+  streamTexture(t: WebGLTexture | null, src: TexImageSource, w: number, h: number): WebGLTexture {
+    const d = this.device;
+    const tw = Math.max(1, Math.round(w)), th = Math.max(1, Math.round(h));
+    let g = t as unknown as GTex | null;
+    if (!g || g.tex.width !== tw || g.tex.height !== th) {
+      if (g) g.tex.destroy();
+      const tex = d.createTexture({ size: [tw, th], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+      g = { tex, view: tex.createView(), repeat: false, id: ++this.texCounter };
+    }
+    try {
+      d.queue.copyExternalImageToTexture({ source: src as HTMLVideoElement }, { texture: g.tex }, [tw, th]);
+    } catch {
+      /* obraz z innej strony bez CORS albo jeszcze bez klatki - zostaje poprzedni */
+    }
+    return g as unknown as WebGLTexture;
+  }
   private mips(tex: GPUTexture, levels: number) {
     if (levels < 2) return;
     const d = this.device;
@@ -929,6 +958,16 @@ export class GpuRenderer {
       pass.end();
     }
     d.queue.submit([enc.finish()]);
+  }
+  /** tekstury klocków w trybie "całe zdjęcie na ścianie": id tekstury -> bok kafelka (jak w ApexRenderer) */
+  private texFit = new Map<string, number>();
+  setTextureFit(id: string, size: number | null) {
+    if (size === null) this.texFit.delete(id);
+    else this.texFit.set(id, size);
+  }
+  private tileFor(id: string | undefined): number {
+    const fit = id ? this.texFit.get(id) : undefined;
+    return fit === undefined ? PART_TILE : fitTileCode(fit);
   }
   texFor(id: string): WebGLTexture | null {
     let t = this.partTex.get(id);
@@ -1179,17 +1218,18 @@ export class GpuRenderer {
     if (p.transparency >= 0.999) return;
     const t = this.isTransparent(p);
     const tex = p.texture ? (this.texFor(p.texture) as unknown as GTex | null) : null;
-    const batch = this.batchFor(this.staticBatches, p.shape, t, tex, PART_TILE);
+    const tile = this.tileFor(p.texture);
+    const batch = this.batchFor(this.staticBatches, p.shape, t, tex, tile);
     const index = batch.add();
     this.writePart(batch.data, index * STRIDE, p, rot);
-    this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") });
+    this.statics.set(p.id, { batch, index, key: p.shape + "|" + (tex ? tex.id + "/" + tile : 0) + (t ? "|t" : "") });
   }
   private updateOne(part: Part, rot: number[]) {
     const p = this.shaped(part);
     const s = this.statics.get(p.id);
     const t = this.isTransparent(p);
     const tex = p.texture ? (this.texFor(p.texture) as unknown as GTex | null) : null;
-    if (!s || s.key !== p.shape + "|" + (tex ? tex.id : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addOne(part, rot);
+    if (!s || s.key !== p.shape + "|" + (tex ? tex.id + "/" + this.tileFor(p.texture) : 0) + (t ? "|t" : "") || p.transparency >= 0.999) return this.addOne(part, rot);
     this.writePart(s.batch.data, s.index * STRIDE, p, rot);
     s.batch.dirty = true;
   }
@@ -1533,9 +1573,9 @@ export class GpuRenderer {
   // ---------- rysowanie klatki ----------
 
   /** przelicza niebo, mgłę, błyski burzy i wnętrze na bieżącą klatkę */
-  private stepAtmosphere() {
+  private stepAtmosphere(fixedDt?: number) {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - (this.lastRender || now)) / 1000);
+    const dt = fixedDt !== undefined ? Math.max(0, Math.min(0.1, fixedDt)) : Math.min(0.1, (now - (this.lastRender || now)) / 1000);
     this.lastRender = now;
     this.indoor += (this.indoorGoal - this.indoor) * Math.min(1, dt * 3);
     const a = this.atm;
@@ -1663,14 +1703,16 @@ export class GpuRenderer {
     if (!this.sceneTex || !this.depthTex) this.resize(this.canvas.clientWidth || 640, this.canvas.clientHeight || 360, 1);
     const near = look.near ?? 0.2, far = look.far ?? 2000;
     perspective(look.fov, this.width / this.height, near, far, this.proj);
-    lookAt(look.eye, look.target, [0, 1, 0], this.view);
+    lookAt(look.eye, look.target, cameraUp(look.eye, look.target, look.roll ?? 0), this.view);
     multiply(this.proj, this.view, this.vp);
     invert(this.vp, this.invVp);
     this.extractPlanes();
-    this.focus = Math.max(6, Math.hypot(look.eye[0] - look.target[0], look.eye[1] - look.target[1], look.eye[2] - look.target[2]));
+    const aperture = Math.max(0, look.aperture ?? 0);
+    const dist = Math.hypot(look.eye[0] - look.target[0], look.eye[1] - look.target[1], look.eye[2] - look.target[2]);
+    this.focus = aperture > 0 ? Math.max(0.1, look.focus ?? dist) : Math.max(6, look.focus ?? dist);
     const vpGpu = multiply(CLIP, this.vp, new Float32Array(16));
 
-    this.stepAtmosphere();
+    this.stepAtmosphere(look.dt);
     const fogK = 1 - 0.55 * this.cover;
     const fogS = this.fogStart * fogK * fogK, fogE = this.fogEnd * fogK;
     const sky = this.sky;
@@ -1853,16 +1895,25 @@ export class GpuRenderer {
     const vis = rays && cw > 0 ? sky.sunDisc[3] * (1 - this.cover) : 0;
     const tint = sky.tint;
     this.fxInfo = { ssao: fxZ ? q.ssao : 0, dof: fxZ && q.dof, rays };
+    // korekcja automatyczna (pora dnia, pogoda), Look.grade może ją nadpisać
+    const g = mergeGrade(
+      { contrast: 1.05 + 0.05 * (1 - this.cover), saturation: 1.1 - 0.25 * this.cover, vignette: 0.22, tint: [0.85 + 0.15 * tint[0], 0.9 + 0.1 * tint[1], 0.92 + 0.08 * tint[2]] },
+      look.grade,
+    );
     this.post!.run(enc, cur.createView(), {
       bloom: q.bloom && this.bloomUser,
       ssao: this.fxInfo.ssao,
       dof: this.fxInfo.dof,
       rays,
       focus: this.focus,
+      aperture,
       sun: [cw > 0 ? (cx / cw) * 0.5 + 0.5 : 0.5, cw > 0 ? 0.5 - (cy / cw) * 0.5 : 0.5, vis],
       sunCol: [sky.sunDisc[0], sky.sunDisc[1], sky.sunDisc[2]],
-      grade: [1.05 + 0.05 * (1 - this.cover), 1.1 - 0.25 * this.cover, 0.22, this.flash],
-      tint: [0.85 + 0.15 * tint[0], 0.9 + 0.1 * tint[1], 0.92 + 0.08 * tint[2]],
+      grade: [g.contrast, g.saturation, g.vignette, this.flash],
+      tint: g.tint,
+      exposure: g.exposure,
+      lift: g.lift,
+      gain: g.gain,
     });
 
     if (this.offscreen && this.overlay && !this.debugBusy && ++this.frameNo % 2 === 0) {

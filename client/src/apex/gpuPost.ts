@@ -31,7 +31,7 @@ struct BU { dir: vec2<f32>, thr: f32, pad: f32 };
 `;
 
 const COMPOSE_WGSL = /* wgsl */ `
-struct CU { a: vec4<f32>, b: vec4<f32>, sun: vec4<f32>, sunCol: vec4<f32>, grade: vec4<f32>, tint: vec4<f32> };
+struct CU { a: vec4<f32>, b: vec4<f32>, sun: vec4<f32>, sunCol: vec4<f32>, grade: vec4<f32>, tint: vec4<f32>, lift: vec4<f32>, gain: vec4<f32> };
 @group(0) @binding(0) var scene: texture_2d<f32>;
 @group(0) @binding(1) var b1: texture_2d<f32>;
 @group(0) @binding(2) var b2: texture_2d<f32>;
@@ -47,8 +47,31 @@ fn zAt(uv: vec2<f32>) -> f32 { return textureSampleLevel(zt, nn, uv, 0.0).r; }
   let z0 = zAt(uv);
   let isSky = z0 > 30000.0;
   var c = textureSampleLevel(scene, lin, uv, 0.0).rgb;
-  // głębia ostrości: dalekie tło lekko rozmyte
-  if (U.a.w > 0.5 && !isSky) {
+  // głębia ostrości jak w obiektywie (b.z = przysłona, b.w = największy promień w pikselach): rozmyte to, co przed
+  // i za płaszczyzną ostrości; ostre krawędzie bliższych rzeczy nie rozlewają się na rozmyte tło
+  if (U.a.w > 0.5 && U.b.z > 0.0) {
+    let focus = U.b.x;
+    let coc = clamp(U.b.z * abs(z0 - focus) / max(z0, 0.01), 0.0, 1.0);
+    if (coc > 0.03) {
+      var acc = c;
+      var wsum = 1.0;
+      let rot = h12(in.pos.xy) * 6.2832;
+      let behind = z0 > focus;
+      for (var i = 0; i < 16; i++) {
+        let a = rot + f32(i) * 2.39996;
+        let r = sqrt((f32(i) + 0.5) / 16.0) * coc * U.b.w;
+        let suv = uv + vec2<f32>(cos(a), sin(a)) * r * texel;
+        let zs = zAt(suv);
+        let cs = clamp(U.b.z * abs(zs - focus) / max(zs, 0.01), 0.0, 1.0);
+        let w = select(1.0, select(cs, 1.0, zs > z0 * 0.7), behind);
+        acc += textureSampleLevel(scene, lin, suv, 0.0).rgb * w;
+        wsum += w;
+      }
+      c = acc / wsum;
+    }
+  }
+  // głębia ostrości "gry": dalekie tło lekko rozmyte
+  else if (U.a.w > 0.5 && !isSky) {
     let focus = U.b.x;
     let coc = clamp((z0 - focus * 5.0) / (focus * 25.0), 0.0, 1.0);
     if (coc > 0.02) {
@@ -111,7 +134,9 @@ fn zAt(uv: vec2<f32>) -> f32 { return textureSampleLevel(zt, nn, uv, 0.0).r; }
   }
   // błysk pioruna
   c += vec3<f32>(0.7, 0.75, 0.95) * U.grade.w * 0.25;
-  // korekcja kolorów: kontrast, nasycenie, odcień, winieta
+  // korekcja kolorów: ekspozycja, cienie (lift) i światła (gain), nasycenie, kontrast, odcień, winieta
+  c *= U.tint.w;
+  c = c * U.gain.xyz + U.lift.xyz * (vec3<f32>(1.0) - min(c, vec3<f32>(1.0)));
   let l = dot(c, vec3<f32>(0.299, 0.587, 0.114));
   c = mix(vec3<f32>(l), c, U.grade.y);
   c = (c - 0.5) * U.grade.x + 0.5;
@@ -131,12 +156,18 @@ export interface PostParams {
   dof: boolean;
   rays: boolean;
   focus: number;
+  /** przysłona obiektywu (0 / brak = zwykłe lekkie rozmycie dalekiego tła) */
+  aperture?: number;
   /** słońce na ekranie (uv, 0..1) i jego widoczność */
   sun: [number, number, number];
   sunCol: [number, number, number];
   /** kontrast, nasycenie, winieta, błysk pioruna */
   grade: [number, number, number, number];
   tint: [number, number, number];
+  /** ekspozycja, cienie i światła (patrz cinema.ts: ColorGrade) */
+  exposure?: number;
+  lift?: [number, number, number];
+  gain?: [number, number, number];
 }
 
 interface Tgt { tex: GPUTexture; view: GPUTextureView; w: number; h: number }
@@ -166,7 +197,7 @@ export class GpuPost {
     this.compose = mk(cs, "fs", outFormat);
     this.lin = d.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
     this.nn = d.createSampler({ magFilter: "nearest", minFilter: "nearest", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
-    this.composeBuf = d.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.composeBuf = d.createBuffer({ size: 128, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
   private target(w: number, h: number): Tgt {
@@ -233,13 +264,17 @@ export class GpuPost {
       this.pass(enc, this.blur, g.h2, t.b2.view);
       this.pass(enc, this.blur, g.v2, t.b1.view);
     }
-    const u = new Float32Array(24);
+    const u = new Float32Array(32);
     u.set([1 / this.w, 1 / this.h, p.ssao, p.dof ? 1 : 0], 0);
-    u.set([p.focus, p.bloom ? 0.6 : 0, 0, 0], 4);
+    // największy promień rozmycia obiektywu: ok. 1,3% szerokości obrazu
+    u.set([p.focus, p.bloom ? 0.6 : 0, p.aperture ?? 0, Math.max(4, this.w * 0.013)], 4);
     u.set([p.sun[0], p.sun[1], p.rays ? p.sun[2] : 0, 0], 8);
     u.set([p.sunCol[0], p.sunCol[1], p.sunCol[2], 0], 12);
     u.set(p.grade, 16);
-    u.set([p.tint[0], p.tint[1], p.tint[2], 0], 20);
+    u.set([p.tint[0], p.tint[1], p.tint[2], p.exposure ?? 1], 20);
+    const lift = p.lift ?? [0, 0, 0], gain = p.gain ?? [1, 1, 1];
+    u.set([lift[0], lift[1], lift[2], 0], 24);
+    u.set([gain[0], gain[1], gain[2], 0], 28);
     this.device.queue.writeBuffer(this.composeBuf, 0, u);
     this.pass(enc, this.compose, g.compose, out);
   }

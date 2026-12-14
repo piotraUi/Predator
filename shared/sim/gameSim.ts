@@ -23,6 +23,7 @@ import { VoxelGame } from "./voxelSim.ts";
 import { RigidWorld, dirToLocal, toLocal, type JointType } from "../rigid.ts";
 import { Ragdoll } from "../ragdoll.ts";
 import { heightAboveGround } from "../flight.ts";
+import { isVideoId, videoEnded, videoMsg, videoPosition, type ScreenVideoState, type VideoInfo } from "../video.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -46,6 +47,8 @@ export interface SimTransport {
   storage?: GameStorage;
   /** wykryto oszukiwanie ruchem (kick = wyrzucić z gry) */
   cheat?(sid: string, reason: string, kick: boolean): void;
+  /** biblioteka filmów serwera (biała lista dla playVideo); brak = test offline, każde poprawne id */
+  videos?(): VideoInfo[];
   /** skrypt wyrzuca gracza z gry (kick) */
   kick?(sid: string, reason: string): void;
   /** zapis świata z bloków (to, co zbudowali gracze) */
@@ -156,6 +159,8 @@ export class GameSim {
   readonly shop: GameShop;
   /** gotowe niebo (skybox) - pusty = zwykły kolor */
   private skybox: string;
+  /** filmy na ekranach: nazwa klocka-ekranu -> co gra i od kiedy (skrypty: playVideo, pauseVideo...) */
+  private screens = new Map<string, ScreenVideoState>();
   /** pora dnia i pogoda (Apex): godzina liczona od chwili `atmAt` */
   private atm: Required<Atmosphere> & { has: boolean };
   private atmAt = Date.now();
@@ -273,6 +278,8 @@ export class GameSim {
       inventory: p.tools,
       // skrypty gracza (działają w przeglądarce): kod jest jawny jak w LocalScript
       clientScripts: this.data.scripts.filter((s) => s.enabled && s.side === "client" && s.source.trim()).map((s) => ({ name: s.name, source: s.source })),
+      // filmy na ekranach: gracz wchodzący w trakcie seansu widzi ten sam moment co reszta
+      ...(this.screens.size ? { videos: [...this.screens].map(([name, s]) => videoMsg(name, s, Date.now())) } : {}),
     });
     this.gui.enter(sid, this.data.currentPlace?.id ?? MAIN_PLACE);
     if (this.chaos) this.t.send(sid, "chaos", { on: true, x: this.chaos.cx, z: this.chaos.cz });
@@ -1562,6 +1569,7 @@ export class GameSim {
 
   tick() {
     this.lua?.tick();
+    this.stepVideos();
     this.gui.flush();
     this.vox?.tick(0.05);
     this.stepRigid();
@@ -2106,7 +2114,102 @@ export class GameSim {
           ...(typeof fog === "number" ? { fog: Math.min(2000, Math.max(0, fog)) } : {}),
         }),
     });
+    this.lua.defineFunctions(this.videoFunctions());
     for (const s of scripts) this.lua.runScript(s.name, s.source, s.parent);
+  }
+
+  // ---------- filmy na ekranach ----------
+
+  /** biblioteka filmów (null = test offline bez listy: wystarczy poprawne id) */
+  private videoLibrary(): VideoInfo[] | null {
+    try {
+      return this.t.videos ? this.t.videos() : null;
+    } catch {
+      return [];
+    }
+  }
+
+  private sendVideo(name: string) {
+    this.t.broadcast("video", videoMsg(name, this.screens.get(name) ?? null, Date.now()));
+  }
+
+  /** koniec filmu: zatrzymuje go na ostatniej klatce i daje znać skryptom (onVideoEnd) */
+  private stepVideos() {
+    if (!this.screens.size) return;
+    const now = Date.now();
+    for (const [name, s] of this.screens)
+      if (videoEnded(s, now)) {
+        s.pausedAt = s.duration;
+        this.sendVideo(name);
+        this.lua?.fire("videoEnd", name, s.video);
+      }
+  }
+
+  private videoFunctions(): Record<string, (...a: LuaValue[]) => LuaValue | void> {
+    const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+    const screen = (n: unknown, fn: string) => {
+      const name = String(n ?? "");
+      if (![...this.partsById.values()].some((p) => p.name === name)) {
+        this.log(`${fn}: nie ma klocka-ekranu „${name}”`, true);
+        return null;
+      }
+      return name;
+    };
+    return {
+      // lista filmów z biblioteki serwera: { {id=, title=, duration=}, ... }
+      getVideos: () => (this.videoLibrary() ?? []).map((v) => ({ id: v.id, title: v.title, duration: v.duration })),
+      // playVideo("Ekran", "film4", od_sekundy, petla) - wszyscy gracze widzą ten sam moment
+      playVideo: (n, id, from, loop) => {
+        const name = screen(n, "playVideo");
+        if (!name) return false;
+        const lib = this.videoLibrary();
+        const info = lib?.find((v) => v.id === id);
+        if (!isVideoId(id) || (lib && !info)) {
+          this.log(`playVideo: nie ma filmu „${String(id)}” w bibliotece serwera (panel admina → Aplikacje → Filmy)`, true);
+          return false;
+        }
+        const duration = info?.duration ?? 0;
+        const start = Math.max(0, Math.min(duration || Infinity, num(from)));
+        this.screens.set(name, { video: id, startAt: Date.now() - start * 1000, pausedAt: null, duration, loop: loop === true });
+        this.sendVideo(name);
+        return true;
+      },
+      pauseVideo: (n) => {
+        const s = this.screens.get(String(n ?? ""));
+        if (!s || s.pausedAt !== null) return;
+        s.pausedAt = videoPosition(s, Date.now());
+        this.sendVideo(String(n));
+      },
+      resumeVideo: (n) => {
+        const s = this.screens.get(String(n ?? ""));
+        if (!s || s.pausedAt === null) return;
+        // po końcu filmu "wznów" = od początku
+        const at = s.duration > 0 && s.pausedAt >= s.duration - 0.05 ? 0 : s.pausedAt;
+        s.startAt = Date.now() - at * 1000;
+        s.pausedAt = null;
+        this.sendVideo(String(n));
+      },
+      seekVideo: (n, secs) => {
+        const s = this.screens.get(String(n ?? ""));
+        if (!s) return;
+        const at = Math.max(0, Math.min(s.duration || Infinity, num(secs)));
+        if (s.pausedAt !== null) s.pausedAt = at;
+        else s.startAt = Date.now() - at * 1000;
+        this.sendVideo(String(n));
+      },
+      stopVideo: (n) => {
+        const name = String(n ?? "");
+        if (!this.screens.delete(name)) return;
+        this.sendVideo(name);
+      },
+      // stan ekranu: { id=, time=, paused=, duration= } albo nil, gdy nic nie gra
+      getVideo: (n) => {
+        const s = this.screens.get(String(n ?? ""));
+        if (!s) return null;
+        const now = Date.now();
+        return { id: s.video, time: Math.round(videoPosition(s, now) * 10) / 10, paused: s.pausedAt !== null || videoEnded(s, now), duration: s.duration };
+      },
+    };
   }
 
   /** aktualna godzina (0-24) */

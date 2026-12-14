@@ -48,6 +48,8 @@ const SPECS: Record<FxKind, Spec> = {
 const MAX = 1400;
 
 export class Particles {
+  /** `rand` = źródło liczb losowych 0..1 (np. z ziarnem, żeby powtórka/film wyglądały za każdym razem tak samo) */
+  constructor(private rand: () => number = Math.random) {}
   private list: P[] = [];
   private emitters = new Map<string, { kind: FxKind; pos: V3; size: V3; acc: number; cfg?: EmitterCfg }>();
 
@@ -61,15 +63,15 @@ export class Particles {
     if (!kind || !pos || !size) return void this.emitters.delete(id);
     const e = this.emitters.get(id);
     if (e) { e.kind = kind; e.pos = pos; e.size = size; e.cfg = cfg; }
-    else this.emitters.set(id, { kind, pos, size, acc: Math.random(), cfg });
+    else this.emitters.set(id, { kind, pos, size, acc: this.rand(), cfg });
   }
 
   private spawn(kind: FxKind, x: number, y: number, z: number, dir?: V3, cfg?: EmitterCfg) {
     if (this.list.length >= MAX) return;
     const sp = SPECS[kind];
-    const r = (a: number, b: number) => a + Math.random() * (b - a);
+    const r = (a: number, b: number) => a + this.rand() * (b - a);
     // kierunek: losowy na kuli, przechylony ku `up` (lub ku `dir`)
-    let dx = Math.random() * 2 - 1, dy = Math.random() * 2 - 1, dz = Math.random() * 2 - 1;
+    let dx = this.rand() * 2 - 1, dy = this.rand() * 2 - 1, dz = this.rand() * 2 - 1;
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l; dy /= l; dz /= l;
     const base: V3 = dir ?? [0, 1, 0];
@@ -94,7 +96,7 @@ export class Particles {
       e.acc += rate * (e.cfg?.rate ?? 1) * dt;
       while (e.acc >= 1) {
         e.acc -= 1;
-        this.spawn(e.kind, e.pos[0] + (Math.random() - 0.5) * e.size[0], e.pos[1] + e.size[1] / 2, e.pos[2] + (Math.random() - 0.5) * e.size[2], undefined, e.cfg);
+        this.spawn(e.kind, e.pos[0] + (this.rand() - 0.5) * e.size[0], e.pos[1] + e.size[1] / 2, e.pos[2] + (this.rand() - 0.5) * e.size[2], undefined, e.cfg);
       }
     }
     for (let i = this.list.length - 1; i >= 0; i--) {

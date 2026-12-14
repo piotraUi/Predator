@@ -160,6 +160,17 @@ export interface Part {
   respawn?: number;
   /** napis i / lub obraz na ścianie klocka (jak SurfaceGui w Robloxie) */
   gui?: PartGui;
+  /** ekran na film (skrypt: playVideo("Nazwa", "id filmu")) - na której ścianie i jak daleko słychać dźwięk */
+  screen?: PartScreen;
+}
+
+/** Ekran kinowy na ścianie klocka. Bez tego pola playVideo i tak działa (ściana "front", zasięg 60). */
+export interface PartScreen {
+  face: GuiFace;
+  /** do tej odległości dźwięk filmu jest pełny, dalej cichnie (do 2x zasięgu) */
+  range?: number;
+  /** głośność 0-1 */
+  volume?: number;
 }
 
 export interface PartLight {

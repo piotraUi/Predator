@@ -1025,6 +1025,134 @@ function appsTab(el: HTMLElement) {
     );
   };
   draw();
+  filmsBox(el);
+}
+
+/** filmy do Kina (i innych gier z playVideo): wgrywanie mp4 z tytułem, lista, zmiana tytułu i usuwanie */
+function filmsBox(el: HTMLElement) {
+  type Film = { id: string; title: string; duration: number; size: number; at: number };
+  const box = h("div", { class: "adm-box" });
+  el.append(box);
+  const auth = (): Record<string, string> => (getToken() ? { authorization: "Bearer " + getToken() } : {});
+  const mb = (b: number) => (b / 1048576).toFixed(1) + " MB";
+  const time = (s: number) => (s > 0 ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "?");
+  const fail = async (r: Response) => {
+    let msg = "Błąd " + r.status;
+    try {
+      msg = (await r.json()).error ?? msg;
+    } catch {
+      /* brak */
+    }
+    toast(msg, "error");
+  };
+  const upload = (file: File, title: string, onProgress: (p: number) => void) =>
+    new Promise<void>((resolve, reject) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", `${getServerUrl()}/api/admin/films`);
+      for (const [k, v] of Object.entries(auth())) x.setRequestHeader(k, v);
+      x.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+      x.setRequestHeader("x-film-title", encodeURIComponent(title));
+      x.setRequestHeader("content-type", "video/mp4");
+      x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+      x.onload = () => {
+        if (x.status >= 200 && x.status < 300) return resolve();
+        let msg = "Błąd " + x.status;
+        try {
+          msg = JSON.parse(x.responseText).error ?? msg;
+        } catch {
+          /* brak */
+        }
+        reject(new Error(x.status === 413 ? "Film jest za duży (limit serwera lub serwera pośredniczącego, np. nginx client_max_body_size)" : msg));
+      };
+      x.onerror = () => reject(new Error("Brak połączenia z serwerem"));
+      x.send(file);
+    });
+  const draw = async () => {
+    let films: Film[] = [];
+    let max = 0;
+    try {
+      const r = await fetch(`${getServerUrl()}/api/admin/films`, { headers: auth() });
+      const j = await r.json();
+      films = j.films ?? [];
+      max = j.max ?? 0;
+    } catch {
+      /* brak */
+    }
+    const title = h("input", { type: "text", placeholder: "Tytuł, np. Piotr w kosmosie – odc. 1", maxlength: "80", style: "flex:1;min-width:200px" }) as HTMLInputElement;
+    const file = h("input", { type: "file", accept: ".mp4,video/mp4", class: "hidden" }) as HTMLInputElement;
+    const bar = h("progress", { max: "1", value: "0", class: "hidden", style: "width:100%" }) as HTMLProgressElement;
+    file.addEventListener("change", async () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      if (max && f.size > max) return void toast(`Film jest za duży (${mb(f.size)}, najwyżej ${mb(max)})`, "error");
+      bar.classList.remove("hidden");
+      try {
+        await upload(f, title.value.trim() || f.name.replace(/\.mp4$/i, ""), (p) => (bar.value = p));
+        toast("Wgrano film: " + (title.value.trim() || f.name), "good");
+      } catch (e) {
+        toast((e as Error).message, "error");
+      }
+      draw();
+    });
+    box.replaceChildren(
+      h("h3", null, icon("video", 16), " Filmy do Kina"),
+      h(
+        "p",
+        { class: "muted small" },
+        "Gra „Kino” (i każda gra z playVideo) pokazuje tylko te filmy - to biała lista. Plik .mp4 (najlepiej H.264 + AAC" +
+          (max ? `, najwyżej ${Math.round(max / 1048576)} MB` : "") +
+          "), leży na serwerze w data/filmy. Nowy film pojawia się w Kinie po kilkunastu sekundach.",
+      ),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:wrap" }, title, file, h("button", { class: "btn small primary", onClick: () => file.click() }, "Wgraj film (.mp4)")),
+      bar,
+      h(
+        "div",
+        { class: "adm-list" },
+        films.length
+          ? films.map((f) => {
+              const name = h("input", { type: "text", value: f.title, maxlength: "80", style: "flex:1;min-width:160px" }) as HTMLInputElement;
+              return h(
+                "div",
+                { class: "adm-row", style: "flex-wrap:wrap;gap:8px" },
+                h("div", { class: "adm-row-main" }, h("b", null, "🎬 " + f.title), h("span", { class: "muted small" }, ` · ${f.id} · ${time(f.duration)} · ${mb(f.size)}`)),
+                h(
+                  "div",
+                  { class: "row", style: "gap:6px;flex-wrap:wrap" },
+                  name,
+                  h(
+                    "button",
+                    {
+                      class: "btn small",
+                      onClick: async () => {
+                        const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "POST", headers: { ...auth(), "content-type": "application/json" }, body: JSON.stringify({ title: name.value }) });
+                        if (r.ok) toast("Zmieniono tytuł", "good"), draw();
+                        else await fail(r);
+                      },
+                    },
+                    "Zmień tytuł",
+                  ),
+                  h("a", { class: "btn small", href: `${getServerUrl()}/filmy/${f.id}.mp4`, target: "_blank", rel: "noopener" }, "Podgląd"),
+                  h(
+                    "button",
+                    {
+                      class: "btn small danger",
+                      onClick: async () => {
+                        if (!(await ask(`Usunąć film „${f.title}” z serwera?`, "Usuń", "Anuluj", true))) return;
+                        const r = await fetch(`${getServerUrl()}/api/admin/films/${f.id}`, { method: "DELETE", headers: auth() });
+                        if (r.ok) toast("Usunięto film", "good"), draw();
+                        else await fail(r);
+                      },
+                    },
+                    "Usuń",
+                  ),
+                ),
+              );
+            })
+          : [h("p", { class: "muted" }, "Nie ma jeszcze filmów - wgraj pierwszy.")],
+      ),
+    );
+  };
+  draw();
 }
 
 function maintenanceBox() {

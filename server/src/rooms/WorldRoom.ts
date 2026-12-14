@@ -10,6 +10,7 @@ import { userFromToken } from "../auth.ts";
 import { config } from "../config.ts";
 import { alerts, badges, canEdit, friends, gameData, isModeratorName, isSuperAdmin, purchases, toPublicUser, users, worlds, worldBans, worldSaves, type UserRow, type WorldRow } from "../db.ts";
 import { presence } from "../presence.ts";
+import { filmLibrary } from "../films.ts";
 import { areFriends, blocks, mutes, privacy, privateServers, reports, type PrivateServerRow } from "../social.ts";
 import { filterChat } from "../../../shared/chatFilter.ts";
 import { PAID_EMOTES } from "../../../shared/catalog.ts";
@@ -142,6 +143,8 @@ export class WorldRoom extends Room {
               return { worldSave: { load: () => worldSaves.load(world.id, key), save: (d: string) => worldSaves.save(world.id, key, d) } };
             })()
           : {}),
+        // filmy wgrane przez admina (biała lista dla playVideo / getVideos)
+        videos: filmLibrary,
         // postęp graczy w tej grze zapisywany w bazie
         storage: {
           // userId 0 = dane całej gry (saveGlobal); goście (ujemne id) nic nie zapisują

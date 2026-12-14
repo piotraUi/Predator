@@ -123,6 +123,10 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `setWeather("rain")` — pogoda: clear, rain (deszcz), snow (śnieg), storm (burza z piorunami); getWeather()
 - `setWind(0.8)` — siła wiatru 0-1 (znosi deszcz, kołysze trawę i drzewa)
 - `setLight(0.2, 60, player)` — jasność i mgła (bez gracza = dla wszystkich)
+- `playVideo("Ekran", "film4", 0)` — film na ścianie klocka (kino), zsynchronizowany dla wszystkich graczy; id tylko z `getVideos()` (filmy wgrane przez admina na serwer); 4. argument `true` = pętla; ściana i zasięg dźwięku: pole klocka `screen = { face = "front", range = 60 }`
+- `pauseVideo("Ekran")` · `resumeVideo("Ekran")` · `seekVideo("Ekran", 90)` · `stopVideo("Ekran")` — pauza / wznów / przewiń / wyłącz
+- `getVideos()` · `getVideo("Ekran")` — lista `{id, title, duration}` / stan ekranu `{id, time, paused, duration}` albo nil
+- `onVideoEnd(function(screen, videoId) ... end)` — film się skończył
 
 ## Zapis i sklep
 

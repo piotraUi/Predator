@@ -70,6 +70,8 @@ export interface InitMsg {
   inventory: string[];
   /** skrypty gracza (Lua działające w przeglądarce) */
   clientScripts?: { name: string; source: string }[];
+  /** filmy grające na ekranach (Kino) - gracz dołączający w trakcie seansu widzi ten sam moment */
+  videos?: import("../../../shared/video.ts").ScreenVideoMsg[];
 }
 
 const WALK_SPEED = 16;

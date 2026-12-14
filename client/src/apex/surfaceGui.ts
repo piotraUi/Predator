@@ -21,6 +21,19 @@ const FACES: Record<GuiFace, { n: Axis; u: Axis; v: Axis }> = {
   bottom: { n: [1, -1], u: [0, -1], v: [2, 1] },
 };
 
+/**
+ * Prostokąt ściany klocka do naklejki: macierz obrotu (dla drawDecal), środek tuż przed ścianą (`gap` od niej)
+ * i rozmiar ściany. Używa tego też ekran z filmem (videoScreen.ts).
+ */
+export function faceFrame(p: Part, face: GuiFace, rot: number[], pos: V3, gap = 0.02): { m: number[]; center: V3; normal: V3; w: number; h: number } {
+  const f = FACES[face] ?? FACES.front;
+  const size = [Math.abs(p.sx), Math.abs(p.sy), Math.abs(p.sz)];
+  const axis = (a: Axis): V3 => [rot[a[0]] * a[1], rot[3 + a[0]] * a[1], rot[6 + a[0]] * a[1]];
+  const u = axis(f.u), v = axis(f.v), n = axis(f.n);
+  const off = size[f.n[0]] / 2 + gap;
+  return { m: [u[0], v[0], n[0], u[1], v[1], n[1], u[2], v[2], n[2]], center: [pos[0] + n[0] * off, pos[1] + n[1] * off, pos[2] + n[2] * off], normal: n, w: size[f.u[0]], h: size[f.v[0]] };
+}
+
 const images = new Map<string, HTMLImageElement | "fail">();
 let imageVersion = 0;
 function imageFor(url: string): HTMLImageElement | "fail" | null {
