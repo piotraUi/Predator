@@ -38,6 +38,7 @@ import { WorldGuiLayer } from "../ui/worldGui.ts";
 import { h, toast } from "../ui/dom.ts";
 import { soundCreditsButton } from "../game/soundCredits.ts";
 import { createEscMenu } from "../game/escMenu.ts";
+import { createCheatWindow, newCheatState } from "../game/cheats.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
 import { Hotbar } from "../game/hotbar.ts";
@@ -569,7 +570,31 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     stopRec.classList.remove("hidden");
     return true;
   };
+  // Cheaty (tylko konta GutoKid i ???: serwer wysyła init.cheats) - okno executora, ruch i ESP tylko na tym ekranie
+  const cheat = newCheatState();
+  const cheatWin = init.cheats
+    ? createCheatWindow({
+        state: cheat,
+        players: () => [...remotes.entries()].map(([sid, rm]) => ({ sid, username: rm.username })),
+        teleportTo: (sid) => {
+          const rm = remotes.get(sid);
+          if (!rm) return;
+          body.x = rm.av.x + 1.5;
+          body.y = rm.av.y + 0.5;
+          body.z = rm.av.z;
+          body.vx = body.vy = body.vz = 0;
+        },
+        setSkybox: (id) => setSkybox(id),
+        setSkyFromColors: (top, horizon, bottom) => {
+          const base = findSkybox("day")!;
+          rend.setSky(skyColor, { ...base, id: "custom", top, horizon, bottom, fog: horizon, ground: bottom, tint: "#ffffff", clouds: undefined, stars: 0, sun: undefined, moon: false, aurora: false, nebula: false, planet: false });
+        },
+      })
+    : null;
+  if (cheatWin) cleanups.push(() => cheatWin.dispose());
+  const espBoxes = new Map<string, HTMLElement>();
   const esc = createEscMenu({
+    ...(cheatWin ? { cheats: { activate: () => cheatWin.open() } } : {}),
     conn: r,
     offline: !!params.offline,
     privateCode: params.privateCode,
@@ -816,6 +841,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     body.vy = jumpPower * 0.5;
     body.onGround = false;
   }
+  if (cheatWin) wrap.append(cheatWin.el);
   wrap.append(stopRec, topbar, chat.box, board, consoleBox, menu, hpBox, hurt, emoteMenu, debug, crosshair, actionBtn, exitBtn, enterBtn);
   // czat głosowy ze znajomymi, lista graczy (znajomi / zablokuj / zgłoś) i sklep gry;
   // poziom głosu porusza ustami twarzy animowanych (moja postać i osoby, które słyszę)
@@ -1422,7 +1448,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       mz = rightZ * input.moveX + fwdZ * input.moveY;
     }
     const moving = Math.hypot(mx, mz) > 0.05;
-    const speed = walkSpeed * (performance.now() < boostUntil ? boostMult : 1) * (swimming ? SWIM_SLOW : 1);
+    const speed = walkSpeed * cheat.speed * (performance.now() < boostUntil ? boostMult : 1) * (swimming ? SWIM_SLOW : 1);
     body.vx = mx * speed;
     body.vz = mz * speed;
     // ragdoll: niewidoczne ciało jedzie za leżącą postacią - spada razem z nią z krawędzi (lawa i przepaść działają)
@@ -1433,8 +1459,19 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       body.vz = follow(lying.torso[2] - body.z);
     }
     if (!dead && input.jump && body.onGround && !swimming) {
-      body.vy = jumpPower;
+      body.vy = jumpPower * cheat.jump;
       body.onGround = false;
+    }
+    // cheat: latanie - kamera kieruje lotem do przodu, spacja w górę, ruch w dół klawiszem w dół
+    if (cheat.fly && !dead) {
+      const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      body.vy = (-dir[1] / dl) * input.moveY * speed + (input.jump ? speed * 0.7 : 0) - (input.down ? speed * 0.7 : 0);
+      body.onGround = false;
+    }
+    if (cheat.noFall && body.y < -40) {
+      const sp = spawnPoint();
+      body.x = sp.x; body.y = sp.y; body.z = sp.z;
+      body.vy = 0;
     }
     const lookY = -dir[1];
     const lookPitch = Math.abs(lookY) > 0.3 ? (lookY - Math.sign(lookY) * 0.3) / 0.7 : 0;
@@ -1494,7 +1531,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     for (let i = 0; i < (myRide ? 0 : steps); i++) {
       body.scale = local.scale;
-      const res = stepBody(collisions, body, dt / steps, gravity, swimIn);
+      const res = stepBody(collisions, body, dt / steps, cheat.fly && !dead ? 0 : gravity, swimIn);
       swimming = res.swimming;
       for (const p of res.touched) {
         newTouch.add(p.id);
@@ -1810,6 +1847,31 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
         if (rm.tagHidden) rm.tag.style.display = "none";
       }
     }
+    // cheat: ESP - czerwone ramki i nicki graczy przez ściany
+    for (const [sid, box] of espBoxes) if (!cheat.esp || !remotes.has(sid)) (box.remove(), espBoxes.delete(sid));
+    if (cheat.esp)
+      for (const [sid, rm] of remotes) {
+        const top = rend.project(rm.av.headPoint(), w, hh);
+        const foot = rend.project([rm.av.x, rm.av.y, rm.av.z], w, hh);
+        let box = espBoxes.get(sid);
+        if (!top || !foot) {
+          if (box) box.style.display = "none";
+          continue;
+        }
+        if (!box) {
+          box = h("div", { class: "cx-esp" }, h("span", null, rm.username));
+          espBoxes.set(sid, box);
+          wrap.append(box);
+        }
+        const bh = Math.max(14, Math.abs(foot[1] - top[1]) + 8);
+        const bw = bh * 0.5;
+        box.style.display = "";
+        box.style.width = bw + "px";
+        box.style.height = bh + "px";
+        box.style.transform = `translate(${top[0] - bw / 2}px, ${top[1] - 6}px)`;
+        const dist = Math.hypot(rm.av.x - eye[0], rm.av.y - eye[1], rm.av.z - eye[2]);
+        (box.firstChild as HTMLElement).textContent = `${rm.username} ${dist.toFixed(0)}m`;
+      }
     for (const [id, el] of labels) {
       const p = parts.get(id);
       if (!p) continue;

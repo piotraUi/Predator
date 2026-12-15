@@ -1942,3 +1942,28 @@ html.scary .g-title::after, html.scary .pv-game-top h1::after { content: "???"; 
 .plg-actions { display: flex; flex-direction: column; gap: 4px; }
 .plg-code { width: 100%; min-height: 240px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; box-sizing: border-box; }
 .plg-editor { display: flex; flex-direction: column; gap: 8px; min-width: min(560px, 80vw); }
+
+/* okno Cheaty (executor) dla kont GutoKid i ??? */
+.cx-win { position: fixed; top: 70px; right: 20px; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 100px); display: flex; flex-direction: column; z-index: 90; background: #0b0d12; color: #9dffb0; border: 1px solid #1f6f3c; border-radius: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; box-shadow: 0 8px 30px #000a; }
+.cx-win.hidden { display: none; }
+.cx-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #12261a; border-bottom: 1px solid #1f6f3c; border-radius: 8px 8px 0 0; cursor: move; user-select: none; touch-action: none; }
+.cx-title { font-weight: 700; flex: 1; }
+.cx-state { color: #5dff8a; font-size: 11px; }
+.cx-x { background: none; border: 0; color: #ff6b6b; cursor: pointer; font-size: 15px; }
+.cx-body { padding: 8px 10px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.cx-sec { margin-top: 6px; color: #5a8a68; font-size: 11px; letter-spacing: 2px; }
+.cx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cx-line { display: flex; gap: 6px; }
+.cx-line .cx-in { flex: 1; min-width: 0; }
+.cx-in { background: #05070a; color: #9dffb0; border: 1px solid #1f6f3c; border-radius: 4px; padding: 5px 6px; font: inherit; }
+.cx-btn { background: #102016; color: #9dffb0; border: 1px solid #1f6f3c; border-radius: 4px; padding: 5px 8px; font: inherit; cursor: pointer; }
+.cx-btn:hover { background: #1a3524; }
+.cx-btn.on { background: #1f6f3c; color: #fff; }
+.cx-row { display: flex; align-items: center; gap: 8px; }
+.cx-row span:first-child { width: 78px; }
+.cx-row input { flex: 1; }
+.cx-val { width: 34px; text-align: right; }
+.cx-log { margin-top: 6px; height: 74px; overflow-y: auto; background: #05070a; border: 1px solid #14301f; border-radius: 4px; padding: 4px 6px; font-size: 11px; color: #6fcf88; }
+.cx-log .bad { color: #ff7b7b; }
+.cx-esp { position: absolute; left: 0; top: 0; pointer-events: none; border: 2px solid #ff3b3b; box-shadow: 0 0 6px #ff3b3b88; z-index: 5; }
+.cx-esp span { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); white-space: nowrap; color: #fff; background: #000a; padding: 0 4px; font: 11px ui-monospace, Consolas, monospace; }

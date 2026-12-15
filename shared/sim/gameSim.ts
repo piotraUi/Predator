@@ -67,6 +67,8 @@ export interface SimUser {
   owned?: string[];
   /** administracja gry (właściciel, współtwórca, moderator Predatora) - może wyrzucać, banować, dawać narzędzia */
   admin?: boolean;
+  /** konto z zakładką Cheaty (shared/cheats.ts): strażnik ruchu go nie cofa i nie zgłasza */
+  cheats?: boolean;
 }
 
 export interface SimInfo {
@@ -81,6 +83,8 @@ export interface SimInfo {
 
 interface PlayerState extends NetPlayer {
   isOwner: boolean;
+  /** konto z zakładką Cheaty - ruch bez ograniczeń strażnika */
+  cheats?: boolean;
   /** administracja gry */
   admin: boolean;
   /** wygląd z konta (do przywrócenia po przymierzaniu ubrań przez skrypt) */
@@ -241,6 +245,7 @@ export class GameSim {
       avatar: user.avatar,
       isOwner: user.isOwner,
       admin: !!user.admin || user.isOwner,
+      ...(user.cheats ? { cheats: true } : {}),
       baseAvatar: { ...user.avatar },
       emotes: user.emotes ? new Set(user.emotes) : undefined,
       ...spawn,
@@ -281,6 +286,7 @@ export class GameSim {
         ...(this.vox ? { blocks: { ...this.vox.cfg, edits: this.vox.editsForJoin() } } : {}),
       },
       info: { ...this.info, isOwner: user.isOwner },
+      ...(p.cheats ? { cheats: true } : {}),
       players: [...this.players.values()].map(this.netPlayer),
       spawn,
       inventory: p.tools,
@@ -722,7 +728,7 @@ export class GameSim {
       Object.assign(mv, { x, y, z, t: now });
       return true;
     };
-    if (p.dead || now < mv.graceUntil) return accept() && this.resetAir(p, y);
+    if (p.dead || p.cheats || now < mv.graceUntil) return accept() && this.resetAir(p, y);
     const dt = Math.min(2, Math.max(0.05, (now - mv.t) / 1000));
     const seat = p.seat ? this.partsById.get(p.seat) : undefined;
     // pod nogami: klocek / teren (albo woda, albo siedzenie)

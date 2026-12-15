@@ -11,6 +11,7 @@ import { config } from "../config.ts";
 import { alerts, badges, canEdit, friends, gameData, isModeratorName, isSuperAdmin, purchases, toPublicUser, users, worlds, worldBans, worldSaves, type UserRow, type WorldRow } from "../db.ts";
 import { presence } from "../presence.ts";
 import { filmLibrary } from "../films.ts";
+import { canUseCheats } from "../../../shared/cheats.ts";
 import { areFriends, blocks, mutes, privacy, privateServers, reports, type PrivateServerRow } from "../social.ts";
 import { filterChat } from "../../../shared/chatFilter.ts";
 import { PAID_EMOTES } from "../../../shared/catalog.ts";
@@ -265,6 +266,7 @@ export class WorldRoom extends Room {
       avatar: toPublicUser(user).avatar,
       isOwner: user.id === this.world.owner_id,
       admin: this.isStaff(user),
+      ...(canUseCheats(user.username) ? { cheats: true } : {}),
       emotes: (JSON.parse(user.inventory) as string[]).filter((id) => PAID_EMOTES.includes(id)),
       owned: this.products.length ? purchases.owned(this.world.id, user.id) : [],
     });

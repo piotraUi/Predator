@@ -33,11 +33,13 @@ export interface EscMenuHost {
   recording: () => boolean;
   /** zrzuty i filmy z tej gry */
   captures: () => { url: string; name: string; video: boolean }[];
+  /** konto z cheatami: zakładka Cheaty z przyciskiem "Aktywuj cheaty" (otwiera okno executora) */
+  cheats?: { activate: () => void };
   /** dodatkowe przyciski na dole zakładki Ustawienia (VR, statystyki, autorzy dźwięków) */
   extras: (HTMLElement | null)[];
 }
 
-type TabId = "people" | "settings" | "gallery" | "report" | "help";
+type TabId = "people" | "settings" | "gallery" | "report" | "help" | "cheats";
 const TABS: [TabId, string, IconName][] = [
   ["people", "Osoby", "users"],
   ["settings", "Ustawienia", "settings"],
@@ -45,6 +47,8 @@ const TABS: [TabId, string, IconName][] = [
   ["report", "Zgłoś", "flag"],
   ["help", "Pomoc", "help"],
 ];
+/** zakładka tylko dla kont z cheatami (GutoKid, ???) */
+const CHEAT_TAB: [TabId, string, IconName] = ["cheats", "Cheaty", "terminal"];
 
 const HELP: [string, [string, string][]][] = [
   ["Sterowanie awatarem", [["Chodzenie", "W A S D / strzałki"], ["Skok", "Spacja"], ["Ragdoll (upadek)", "R"], ["Emotki", "/e dance"]]],
@@ -231,10 +235,21 @@ export function createEscMenu(host: EscMenuHost) {
     ),
   ];
 
-  const PAGES: Record<TabId, () => (HTMLElement | null)[]> = { people, settings: settingsPage, gallery, report, help };
+  // ---------- Cheaty (tylko GutoKid i ???) ----------
+  const cheatsPage = () => [
+    h(
+      "div",
+      { class: "esc-help" },
+      h("section", null, h("h4", null, "Cheaty"), h("div", null, h("span", null, "Okno z przyciskami: latanie, szybkość, skok, ESP, zmiana nieba ze zdjęcia, muzyka i teleport. Działa tylko na Twoim ekranie."))),
+      h("button", { class: "btn primary", onClick: () => (close(), host.cheats?.activate()) }, "Aktywuj cheaty"),
+    ),
+  ];
+
+  const PAGES: Record<TabId, () => (HTMLElement | null)[]> = { people, settings: settingsPage, gallery, report, help, cheats: cheatsPage };
+  const allTabs = () => (host.cheats ? [...TABS, CHEAT_TAB] : TABS);
   function render() {
     tabs.replaceChildren(
-      ...TABS.map(([id, name, ic]) => h("button", { role: "tab", class: id === tab ? "active" : "", "aria-selected": String(id === tab), onClick: () => ((tab = id), render()) }, icon(ic, 20), h("span", null, name))),
+      ...allTabs().map(([id, name, ic]) => h("button", { role: "tab", class: id === tab ? "active" : "", "aria-selected": String(id === tab), onClick: () => ((tab = id), render()) }, icon(ic, 20), h("span", null, name))),
     );
     page.replaceChildren(...PAGES[tab]().filter((x): x is HTMLElement => !!x));
     page.scrollTop = 0;
