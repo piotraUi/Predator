@@ -1,4 +1,5 @@
-// Wbudowany pakiet "anime": animacje walki w powietrzu, Ban Hammer (przedmiot z części) i efekty (smugi, fale, znikanie).
+// Wbudowany pakiet "anime": animacje walki w powietrzu, Ban Hammer i mołotow (przedmioty z części) i efekty (smugi, fale,
+// znikanie, a dla wielkiej walki: lot mołotowa / kamienia, ogień, wybuch, krater, drgania ziemi, napis - tylko wygląd, krótko).
 // Nie są zapisane w żadnej grze - silnik zna je zawsze (id zaczyna się od "@"), więc działają w każdej grze 3D:
 // używa ich bot Predator w walce z GutoKid / ???, a skrypty mogą je włączyć przez playAnimation(player, "Anime: Dash").
 // Kąty w stopniach jak w edytorze animacji: ręce / nogi x+ = do przodu (90 = poziomo przed sobą, 180 = w górę),
@@ -40,6 +41,11 @@ const make = (id: string, name: string, duration: number, loop: boolean, list: [
 const READY: J = { leftArm: [75, 0, -20], rightArm: [60, 0, 22], leftLeg: [20, 0, 4], rightLeg: [-30, 0, -4], torso: [-8, -12, 0], head: [6, 12, 0] };
 const NEUTRAL: J = { leftArm: [0, 0, 0], rightArm: [0, 0, 0], leftLeg: [0, 0, 0], rightLeg: [0, 0, 0], torso: [0, 0, 0], head: [0, 0, 0] };
 const HAMMER_HOLD: J = { rightArm: [100, 0, 0], leftArm: [60, 0, -25], torso: [-6, 0, 0], head: [4, 0, 0] };
+/**
+ * leżenie na plecach: tułów obrócony o 90° wokół stóp kładzie ciało na wysokości stóp (środek grubości 1 jednostki),
+ * więc całe ciało podnosimy o pół grubości - plecy leżą NA podłodze, a nie w niej
+ */
+export const PINNED_Y = 0.5;
 
 export const ANIME_ANIMS: AnimDef[] = [
   make("pose-start", "poza startowa", 1.8, false, [
@@ -147,6 +153,70 @@ export const ANIME_ANIMS: AnimDef[] = [
     [0.5, pose({ leftArm: [170, 0, 20] })],
     [0.75, pose({ leftArm: [170, 0, 50] })],
   ]),
+  // ---- wielka walka (shared/sim/bigBattle.ts) ----
+  make("kick", "kopnięcie", 0.8, false, [
+    [0, pose(READY)],
+    [0.14, pose({ rightLeg: [35, 0, -4], leftLeg: [-8, 0, 4], torso: [-6, -10, 0], leftArm: [70, 0, -30], rightArm: [50, 0, 25], head: [6, 10, 0] })],
+    [0.3, pose({ rightLeg: [105, 0, -4], leftLeg: [-15, 0, 4], torso: [12, -15, 0], leftArm: [55, 0, -40], rightArm: [-15, 0, 30], head: [-6, 15, 0] }, 0.2)],
+    [0.5, pose({ rightLeg: [98, 0, -4] }, 0.2)],
+    [0.8, pose(READY)],
+  ], { priority: 3 }),
+  make("throw", "rzut (mołotow)", 1.0, false, [
+    [0, pose({ ...READY, rightArm: [40, 0, -10] })],
+    [0.3, pose({ rightArm: [200, 0, -15], leftArm: [75, 0, -20], torso: [10, -25, 0], head: [8, 20, 0], leftLeg: [25, 0, 4], rightLeg: [-30, 0, -4] })],
+    [0.5, pose({ rightArm: [85, 0, 5], leftArm: [30, 0, -25], torso: [-16, 22, 0], head: [2, -12, 0], leftLeg: [-10, 0, 4], rightLeg: [20, 0, -4] })],
+    [0.7, pose({ rightArm: [55, 0, 12] })],
+    [1.0, pose(READY)],
+  ], { priority: 3 }),
+  make("laugh", "śmiech", 1.6, false, [
+    [0, pose(NEUTRAL)],
+    [0.2, pose({ torso: [12, 0, 0], head: [28, 0, 0], leftArm: [35, 0, -32], rightArm: [35, 0, 32] }, 0.1)],
+    [0.4, pose({ torso: [4, 0, 0], head: [14, 0, 0] })],
+    [0.6, pose({ torso: [12, 0, 0], head: [28, 0, 0] }, 0.1)],
+    [0.8, pose({ torso: [4, 0, 0], head: [14, 0, 0] })],
+    [1.0, pose({ torso: [12, 0, 0], head: [28, 0, 0] }, 0.1)],
+    [1.3, pose({ torso: [-14, 0, 0], head: [-4, 0, 0], leftArm: [45, 0, -28], rightArm: [45, 0, 28] })],
+    [1.6, pose(NEUTRAL)],
+  ]),
+  make("point-laugh", "pokazuje palcem i się śmieje", 1.4, false, [
+    [0, pose(NEUTRAL)],
+    [0.25, pose({ rightArm: [95, 0, 4], leftArm: [35, 0, -32], torso: [8, 0, 0], head: [16, 0, 0] })],
+    [0.5, pose({ torso: [2, 0, 0], head: [6, 0, 0] })],
+    [0.75, pose({ torso: [9, 0, 0], head: [18, 0, 0] })],
+    [1.0, pose({ torso: [2, 0, 0], head: [6, 0, 0] })],
+    [1.4, pose(NEUTRAL)],
+  ]),
+  make("panel-look", "patrzy w panel", 2.0, true, [
+    [0, pose({ head: [-12, 0, 0], leftArm: [25, 0, -8], rightArm: [40, 0, 8], torso: [-4, 0, 0] })],
+    [1.0, pose({ head: [-8, 6, 0], rightArm: [44, 0, 10] })],
+  ]),
+  make("panel-tap", "klika w panel", 1.2, false, [
+    [0, pose({ head: [-10, 0, 0], rightArm: [60, 0, 6], leftArm: [20, 0, -8] })],
+    [0.25, pose({ rightArm: [88, 0, 8] })],
+    [0.4, pose({ rightArm: [96, 0, 8], torso: [-6, 0, 0] })],
+    [0.6, pose({ rightArm: [86, 0, 8], torso: [-2, 0, 0] })],
+    [0.8, pose({ rightArm: [97, 0, 4], torso: [-6, 0, 0] })],
+    [1.2, pose({ rightArm: [40, 0, 6], torso: [0, 0, 0], head: [-4, 0, 0] })],
+  ]),
+  make("grab", "łapie", 0.6, false, [
+    [0, pose(READY)],
+    [0.3, pose({ leftArm: [100, 0, -18], rightArm: [100, 0, 18], torso: [-22, 0, 0], head: [20, 0, 0], leftLeg: [-20, 0, 4], rightLeg: [10, 0, -4] })],
+    [0.6, pose({ leftArm: [92, 0, -8], rightArm: [92, 0, 8] })],
+  ]),
+  make("pin-down", "przytrzymuje na podłodze", 1.0, true, [
+    [0, pose({ torso: [-55, 0, 0], head: [38, 0, 0], leftArm: [55, 0, -10], rightArm: [55, 0, 10], leftLeg: [35, 0, 4], rightLeg: [-30, 0, -4] })],
+    [0.5, pose({ torso: [-58, 0, 0], leftArm: [50, 0, -12], rightArm: [60, 0, 12] })],
+  ]),
+  make("pinned", "przytrzymany - leży i się wyrywa", 0.8, true, [
+    [0, pose({ torso: [90, 0, 0], head: [-25, 18, 0], leftArm: [60, 0, 55], rightArm: [40, 0, -55], leftLeg: [18, 0, 8], rightLeg: [-4, 0, -8] }, PINNED_Y)],
+    [0.4, pose({ head: [-25, -18, 0], leftArm: [40, 0, 55], rightArm: [60, 0, -55], leftLeg: [-4, 0, 8], rightLeg: [18, 0, -8] }, PINNED_Y)],
+  ]),
+  make("thrown", "odrzucony", 1.0, false, [
+    [0, pose(READY)],
+    [0.12, pose({ torso: [45, 0, 18], head: [30, 0, 12], leftArm: [70, 0, 85], rightArm: [50, 0, -85], leftLeg: [50, 0, 12], rightLeg: [35, 0, -12] }, 0.6)],
+    [0.6, pose({ torso: [25, 0, -8], head: [12, 0, 0], leftArm: [30, 0, 40], rightArm: [30, 0, -40], leftLeg: [20, 0, 4], rightLeg: [10, 0, -4] }, 0.3)],
+    [1.0, pose(READY)],
+  ]),
 ];
 
 const ANIM_BY_ID = new Map(ANIME_ANIMS.map((a) => [a.id, a]));
@@ -192,7 +262,36 @@ export const BAN_HAMMER: ToolDef = {
   icon: "🔨",
 };
 
-export const BUILTIN_TOOLS: ToolDef[] = [BAN_HAMMER];
+/**
+ * Mołotow (tylko wygląd - rzucają nim boty w wielkiej walce): szklana butelka trzymana za brzuśca, szyjka,
+ * szmatka-knot i płomyk na górze. Wybuch i ogień po rzucie to efekty kosmetyczne (AnimeFx "boom" / "fire"), bez obrażeń.
+ */
+export const MOLOTOV: ToolDef = {
+  id: "@molotov",
+  name: "Mołotow",
+  type: "custom",
+  model: "potion",
+  color: "#2e7d32",
+  damage: 0,
+  range: 0,
+  cooldown: 1,
+  heal: 0,
+  boost: 0,
+  starter: false,
+  parts: [
+    { name: "Handle", shape: "cylinder", x: 0, y: 0.25, z: 0, sx: 0.5, sy: 0.9, sz: 0.5, color: "#2e7d32", material: "glass", transparency: 0.2 },
+    { name: "Płyn", shape: "cylinder", x: 0, y: 0.08, z: 0, sx: 0.42, sy: 0.5, sz: 0.42, color: "#ffb300", material: "glass", transparency: 0.3 },
+    { name: "Szyjka", shape: "cylinder", x: 0, y: 0.9, z: 0, sx: 0.22, sy: 0.45, sz: 0.22, color: "#2e7d32", material: "glass", transparency: 0.2 },
+    { name: "Knot", shape: "box", x: 0, y: 1.22, z: 0, sx: 0.18, sy: 0.32, sz: 0.18, color: "#efebe9" },
+    { name: "Płomień", shape: "sphere", x: 0, y: 1.5, z: 0, sx: 0.36, sy: 0.5, sz: 0.36, color: "#ff6d00", material: "neon" },
+    { name: "Płomień", shape: "sphere", x: 0, y: 1.52, z: 0, sx: 0.18, sy: 0.3, sz: 0.18, color: "#ffea00", material: "neon" },
+  ],
+  tip: [0, 1.5, 0],
+  anim: "none",
+  icon: "🔥",
+};
+
+export const BUILTIN_TOOLS: ToolDef[] = [BAN_HAMMER, MOLOTOV];
 const TOOL_BY_ID = new Map(BUILTIN_TOOLS.map((t) => [t.id, t]));
 
 /** wbudowane id zaczynają się od "@" - takich nie ma w zapisanych grach (sanitizeWorld nadaje zwykłe id) */
@@ -228,7 +327,50 @@ export type AnimeFx =
   /** postać znika od stóp do głowy w `secs` sekund (cząsteczki światła) */
   | { k: "dissolve"; sid: string; secs: number }
   /** przedmiot przywołany do ręki (magiczny błysk) */
-  | { k: "summon"; sid: string; c?: string };
+  | { k: "summon"; sid: string; c?: string }
+  // ---- wielka walka: wszystko tylko wygląd, krótko, bez obrażeń i bez zmian mapy ----
+  /** lecący przedmiot po łuku (mołotow z ręki bota, kamień z nieba) - `secs` lotu, `h` wysokość łuku */
+  | { k: "throw"; item: "molotov" | "rock"; from: [number, number, number]; to: [number, number, number]; secs: number; h?: number }
+  /** płonąca plama na ziemi przez `secs` sekund (sam ogień i dym z cząsteczek) */
+  | { k: "fire"; x: number; y: number; z: number; r?: number; secs: number }
+  /** wybuch: rozbłysk, ogień, dym, iskry; wstrząs kamery tylko blisko i delikatny */
+  | { k: "boom"; x: number; y: number; z: number; big?: boolean }
+  /** krater po kamieniu: ciemny ślad i kurz, znika po `secs` sekundach */
+  | { k: "crater"; x: number; y: number; z: number; r: number; secs: number }
+  /** drgająca ziemia: delikatny wstrząs kamery u graczy w promieniu `r` przez `secs` sekund */
+  | { k: "quake"; x: number; z: number; r: number; secs: number }
+  /** duży napis na środku ekranu na chwilę (początek wielkiej walki, wejście Predatora) */
+  | { k: "banner"; text: string; secs: number; c?: string };
+
+/** granice efektów (klient i tak je przycina - tu dla serwera i testów) */
+export const FX_LIMITS = { fireSecs: 8, craterSecs: 12, quakeSecs: 4, throwSecs: 3, radius: 20 };
+
+/** efekt z sensownymi wartościami (krótko, mały zasięg) albo null, gdy coś jest nie tak */
+export function cleanFx(f: AnimeFx): AnimeFx | null {
+  const ok = (...n: number[]) => n.every((v) => typeof v === "number" && Number.isFinite(v));
+  const cl = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  switch (f.k) {
+    case "throw":
+      if (!ok(...f.from, ...f.to, f.secs)) return null;
+      return { ...f, secs: cl(f.secs, 0.2, FX_LIMITS.throwSecs), h: cl(f.h ?? 4, 0, 40) };
+    case "fire":
+      if (!ok(f.x, f.y, f.z, f.secs)) return null;
+      return { ...f, r: cl(f.r ?? 2, 0.5, 6), secs: cl(f.secs, 0.5, FX_LIMITS.fireSecs) };
+    case "crater":
+      if (!ok(f.x, f.y, f.z, f.r, f.secs)) return null;
+      return { ...f, r: cl(f.r, 0.5, 6), secs: cl(f.secs, 1, FX_LIMITS.craterSecs) };
+    case "quake":
+      if (!ok(f.x, f.z, f.r, f.secs)) return null;
+      return { ...f, r: cl(f.r, 1, 80), secs: cl(f.secs, 0.2, FX_LIMITS.quakeSecs) };
+    case "banner": {
+      const text = typeof f.text === "string" ? f.text.trim().slice(0, 40) : "";
+      if (!text || !ok(f.secs)) return null;
+      return { ...f, text, secs: cl(f.secs, 0.5, 5) };
+    }
+    default:
+      return f;
+  }
+}
 
 /** wysokość postaci od stóp do czubka głowy (jednostki postaci) */
 export const BODY_HEIGHT = 5.2;

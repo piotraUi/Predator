@@ -1229,6 +1229,22 @@ canvas.fp-mouse { cursor: none; }
 .live-note { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: var(--radius); background: var(--bg2); border: 1px solid var(--edge); color: var(--text); box-shadow: 0 6px 18px #0008; transform: translateX(120%); opacity: 0; transition: transform .25s ease, opacity .25s ease; }
 .live-note.show { transform: none; opacity: 1; }
 .live-note.invite { border-left: 3px solid var(--good); }
+.live-note.battle { border-left: 3px solid #ffd54f; align-items: flex-start; }
+.live-note.battle .live-note-ic { font-size: 22px; }
+.live-battle-time { font-weight: 700; color: #ffd54f; }
+
+/* ---------- wielka walka (moderator w walce, przytrzymanie, napisy) ---------- */
+.battle-hud { position: absolute; left: 50%; bottom: calc(96px + var(--safe-bottom)); transform: translateX(-50%); z-index: 12; background: var(--hud); border: 1px solid #ffd54f88; color: #fff; padding: 6px 12px; border-radius: var(--radius-lg); font-size: 13px; pointer-events: none; text-align: center; max-width: 92vw; }
+.battle-btns { position: absolute; right: 124px; bottom: calc(150px + var(--safe-bottom)); display: flex; gap: 10px; z-index: 10; }
+.battle-btns button { width: 62px; height: 62px; border-radius: 50%; font-size: 28px; background: #1d1d24cc; border: 2px solid #ffd54f99; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+.battle-pin { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #0000 40%, #1a003355 100%); }
+.battle-pin-box { background: var(--bg2); border: 2px solid #b388ff; border-radius: var(--radius-lg); padding: 16px 20px; width: min(380px, 90vw); text-align: center; box-shadow: 0 10px 30px #000a; color: var(--text); }
+.battle-pin-title { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+.battle-pin-bar { height: 16px; border-radius: 8px; background: #ffffff1f; overflow: hidden; margin: 10px 0; }
+.battle-pin-fill { height: 100%; width: 0; background: linear-gradient(90deg, #80d8ff, #ffd54f); transition: width .08s linear; }
+.battle-pin-btn { font-size: 20px; font-weight: 800; padding: 14px 20px; width: 100%; touch-action: manipulation; }
+.battle-banner { position: absolute; left: 50%; top: 28%; transform: translate(-50%, -50%) scale(.9); z-index: 14; font-size: clamp(28px, 6vw, 64px); font-weight: 900; letter-spacing: 2px; color: #ffd54f; text-shadow: 0 4px 0 #0008, 0 0 18px #000c; pointer-events: none; opacity: 0; transition: opacity .35s ease, transform .35s ease; white-space: nowrap; }
+.battle-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .live-note-ic { display: flex; flex: none; color: var(--muted); }
 .live-note.online .live-note-ic { color: var(--good); }
 .live-note-text { flex: 1; min-width: 0; line-height: 1.3; }

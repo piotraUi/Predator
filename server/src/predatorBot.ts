@@ -197,6 +197,22 @@ let pendingDuel: { roomId: string; at: number } | null = null;
 const duels: { at: number; world: string; victims: string[] }[] = [];
 
 export const predatorBotUserId = () => account?.id ?? 0;
+/** konto Predator (bot) - wielka walka używa go tak samo jak pojedynek */
+export const predatorAccount = () => account;
+
+/**
+ * Wielka walka (bigBattle.ts) potrzebuje konta Predator: kończy zwykłą wizytę (pożegnanie), ale nie przerywa pojedynku.
+ * false = Predator jest zajęty (pojedynek albo człowiek zalogowany na konto Predator gra gdzieś indziej)
+ */
+export async function releasePredator(): Promise<boolean> {
+  if (!account || visit?.mode === "duel" || humanPredatorPlaying()) return false;
+  pendingDuel = null;
+  if (visit) await leaveVisit(pick(GOODBYES));
+  return true;
+}
+
+/** wielka walka trwa - bot Predator nie zaczyna wtedy wizyt ani pojedynków (ustawia bigBattle.ts) */
+export const predatorHold = { on: false };
 
 const call = <T>(roomId: string, method: string, args: unknown[] = []) => matchMaker.remoteRoomCall(roomId, method, args).catch(() => undefined) as Promise<T | undefined>;
 
@@ -286,6 +302,8 @@ async function tick() {
     if (visit) await leaveVisit();
     return;
   }
+  // trwa wielka walka (konto Predator jest w niej) - zwykły bot czeka
+  if (predatorHold.on) return;
   // trwa walka: czekamy na koniec
   if (visit?.mode === "duel") {
     if (!(await call<boolean>(visit.roomId, "duelRunning"))) {
@@ -381,6 +399,7 @@ export function predatorBotStatus() {
 export async function forceDuel(username = ""): Promise<{ ok: boolean; message: string }> {
   if (!account) return { ok: false, message: "Konto Predator nie jest gotowe" };
   if (visit?.mode === "duel") return { ok: false, message: "Walka już trwa" };
+  if (predatorHold.on) return { ok: false, message: "Trwa wielka walka" };
   if (humanPredatorPlaying()) return { ok: false, message: "Konto Predator jest teraz w grze (zalogowany człowiek)" };
   const rooms = ((await matchMaker.query({ name: "world" })) as RoomInfo[]).filter((r) => eligibleRoom(r, hidden()));
   const name = username.trim();

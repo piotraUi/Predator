@@ -1,6 +1,6 @@
 // Panel admina (tylko dla kont z listy adminów - serwer i tak sprawdza każde żądanie).
 import { CATALOG } from "../../../shared/catalog.ts";
-import { adminApi, getServerUrl, getToken, type AdminClaude, type AdminReport, type AdminUser, type AdminWorld, type PredatorBotStatus } from "../api.ts";
+import { adminApi, getServerUrl, getToken, type AdminClaude, type AdminReport, type AdminUser, type AdminWorld, type BigBattleStatus, type PredatorBotStatus } from "../api.ts";
 import { ask, h, modal, toast } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
@@ -1336,8 +1336,53 @@ function predatorBotBox(): HTMLElement {
   return box;
 }
 
+/** wielka walka: GutoKid i ??? razem, mołotowy, panel ???, kamienie, Predator i (dobrowolnie) moderatorzy */
+function bigBattleBox(): HTMLElement {
+  const box = h("div", { class: "adm-box" });
+  const time = (t: number) => new Date(t).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+  const draw = async () => {
+    const g: BigBattleStatus | null = await run(adminApi.bigBattle());
+    if (!g) return;
+    const set = async (b: { enabled?: boolean; invites?: boolean; worldGapMin?: number; globalGapMin?: number }) => (await run(adminApi.setBigBattle(b))) && draw();
+    const gapW = h("input", { type: "number", min: "10", max: "10080", value: String(g.worldGapMin), style: "width:80px" }) as HTMLInputElement;
+    const gapG = h("input", { type: "number", min: "10", max: "10080", value: String(g.globalGapMin), style: "width:80px" }) as HTMLInputElement;
+    const nick = h("input", { type: "text", placeholder: "Nick gracza (opcjonalnie)", style: "min-width:160px" }) as HTMLInputElement;
+    const online = g.moderators.filter((m) => m.online).map((m) => m.username);
+    box.replaceChildren(
+      h("h3", null, "Wielka walka"),
+      h("p", { class: "muted small" }, "Rzadka akcja (ok. 2 minuty): GutoKid i ??? wchodzą RAZEM do publicznej gry, latają, gadają, rzucają mołotowami, ??? otwiera w świecie panel, po którego zamknięciu z nieba lecą kamienie. Potem wchodzi Predator, zaprasza moderatorów (najwyżej 3, tylko online) i jest walka w powietrzu z Ban Hammerem na koniec. Ogień, wybuchy, kratery i przewrócone dekoracje są tylko na chwilę - po walce wszystko wraca. Prawdziwi gracze nic nie tracą: bez obrażeń, przenoszenia i wyrzucania."),
+      h("p", { class: "muted small" }, "Moderator dostaje okno „Dołącz / Nie teraz” (30 s). Dopiero po „Dołącz” wchodzi do gry z Ban Hammerem (LPM - młot, PPM - kopnięcie, latanie). Boty mogą go przygnieść do podłogi - wtedy klika, żeby się uwolnić (najwyżej kilka sekund). Nie dla prywatnych serwerów, pokojów ani ukrytych gier botów."),
+      h("p", null, g.enabled ? "Wielka walka jest włączona" : "Wielka walka jest wyłączona", g.enabled && !g.predatorBot ? " (ale bot Predator jest wyłączony - włącz go wyżej)" : "", g.invites ? " · zaproszenia dla moderatorów" : " · bez zaproszeń"),
+      g.now ? h("p", { class: "muted small" }, `⚡ Trwa w „${g.now.world}” od ${time(g.now.since)}${g.now.phase ? ` · faza: ${g.now.phase}` : ""}${g.now.invited.length ? ` · zaproszeni: ${g.now.invited.join(", ")}` : ""}${g.now.mods?.length ? ` · walczą: ${g.now.mods.join(", ")}` : ""}`) : h("span"),
+      h("div", { class: "row" },
+        h("button", { class: "btn small", onClick: () => set({ enabled: !g.enabled }) }, g.enabled ? "Wyłącz wielką walkę" : "Włącz wielką walkę"),
+        h("button", { class: "btn small", onClick: () => set({ invites: !g.invites }) }, g.invites ? "Bez zaproszeń" : "Zapraszaj moderatorów"),
+      ),
+      h("div", { class: "row", style: "margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center" },
+        h("span", { class: "small" }, "Ta sama gra najwcześniej co"), gapW, h("span", { class: "small" }, "min, gdziekolwiek co"), gapG, h("span", { class: "small" }, "min"),
+        h("button", { class: "btn small", onClick: () => set({ worldGapMin: Number(gapW.value), globalGapMin: Number(gapG.value) }) }, "Zapisz limity"),
+      ),
+      h("div", { class: "row", style: "margin-top:8px" },
+        nick,
+        h("button", { class: "btn small", onClick: async () => {
+          const r = await run(adminApi.startBigBattle(nick.value.trim()));
+          if (r) { toast(r.message, "good"); void draw(); }
+        } }, "Pokaż wielką walkę teraz"),
+        g.now ? h("button", { class: "btn small", onClick: async () => {
+          const r = await run(adminApi.stopBigBattle());
+          if (r) { toast(r.message, "good"); void draw(); }
+        } }, "Przerwij") : h("span"),
+      ),
+      h("p", { class: "muted small" }, `Moderatorzy na liście: ${g.moderators.length} (online: ${online.length ? online.join(", ") : "nikt"}) - zaproszenie dostaje najwyżej 3 z nich, raz na kilka minut.`),
+      g.last.length ? h("p", { class: "muted small" }, "Ostatnie: " + g.last.slice(0, 5).map((d) => `${time(d.at)} „${d.world}”${d.invited.length ? ` (zaproszeni: ${d.invited.join(", ")})` : ""}`).join(" · ")) : h("span"),
+    );
+  };
+  void draw();
+  return box;
+}
+
 function serverTab(el: HTMLElement) {
-  el.append(gutoBox(), predatorBotBox(), maintenanceBox());
+  el.append(gutoBox(), predatorBotBox(), bigBattleBox(), maintenanceBox());
   const upd = h("div", { class: "adm-box" });
   const backups = h("div", { class: "adm-box" });
   const size = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB");

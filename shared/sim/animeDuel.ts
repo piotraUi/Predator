@@ -2,10 +2,11 @@
 // Wszystko idzie przez symulację gry (GameSim: actorMove / actorAnimation / actorTool / animeFx), więc widzą to wszyscy
 // gracze w grze. Bez krwi i bez obrażeń: szybkie dashe, bloki, uniki, fale uderzeniowe, a na końcu Ban Hammer -
 // trafiony bot patrzy na ręce i nogi, znika od stóp do głowy (cząsteczki światła) i opuszcza grę; Predator macha i wychodzi.
-// Czas liczy sam pojedynek (step(dt)), więc test może przewinąć całą walkę w ułamku sekundy.
-import type { Anim, Avatar } from "../types.ts";
-import { animeId, BAN_HAMMER } from "../animePack.ts";
+// Ruch, odstępy między ciałami i stawianie stóp na powierzchni: shared/sim/choreo.ts.
+import type { Avatar } from "../types.ts";
+import { BAN_HAMMER } from "../animePack.ts";
 import type { GameSim } from "./gameSim.ts";
+import { Choreo, CLASH_GAP, MIN_GAP, type V3 } from "./choreo.ts";
 
 export interface DuelOptions {
   /** konto Predator - pojedynek sam dołącza je do gry jako bota */
@@ -17,17 +18,6 @@ export interface DuelOptions {
   /** bot opuścił grę (pokój sprząta swoje dane) */
   onLeave?(sid: string): void;
 }
-
-interface Mover {
-  sid: string;
-  gx: number; gy: number; gz: number;
-  speed: number;
-  /** na kogo patrzy (sid) albo kąt; null = w kierunku ruchu */
-  face: string | number | null;
-  anim: Anim;
-}
-
-type V3 = [number, number, number];
 
 /** linie botów - krótkie, po polsku, w stylu postaci (bez przemocy i bez danych osobowych) */
 const LINES = {
@@ -51,24 +41,12 @@ const LINES = {
 };
 
 /** kolory smug: Predator złoty, GutoKid czerwony, ??? fioletowy */
-const TRAIL = { predator: "#ffd54f", guto: "#ff5252", unknown: "#b388ff" };
+export const TRAIL = { predator: "#ffd54f", guto: "#ff5252", unknown: "#b388ff" };
 
-const rng = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
+/** odległość Predatora od trafianego przy zamachu młotem (obuch sięga przeciwnika, ciała się nie stykają) */
+export const HAMMER_REACH = MIN_GAP + 0.5;
 
-export class AnimeDuel {
-  /** czas od początku walki (s) */
-  t = 0;
-  done = false;
-  /** przebieg walki (do testów i logów): "join", "fly", "clash", "hammer", "hit:GutoKid", "fade:GutoKid", "left:GutoKid", "wave", "left:Predator" */
-  readonly events: string[] = [];
-  private queue: { at: number; fn: () => void }[] = [];
-  private movers = new Map<string, Mover>();
-  private rand: () => number;
+export class AnimeDuel extends Choreo {
   private center: V3 = [0, 0, 0];
   private ground = 0;
   private alt = 10;
@@ -76,56 +54,18 @@ export class AnimeDuel {
   private readonly P: string;
   private hammerOut = false;
 
-  constructor(private sim: GameSim, private o: DuelOptions) {
-    this.rand = rng(o.seed ?? Math.floor(Math.random() * 1e9));
+  constructor(sim: GameSim, private o: DuelOptions) {
+    super(sim, o.seed);
     this.P = o.predator.sid;
     this.plan();
-  }
-
-  /** całkowita długość walki (s) */
-  get length() {
-    return this.queue.length ? Math.max(...this.queue.map((q) => q.at)) : 0;
-  }
-
-  private pick<T>(a: T[]): T {
-    return a[Math.floor(this.rand() * a.length)];
   }
 
   private kind(sid: string): "guto" | "unknown" {
     return this.sim.players.get(sid)?.username === "???" ? "unknown" : "guto";
   }
 
-  private at(t: number, fn: () => void) {
-    this.queue.push({ at: t, fn });
-  }
-
-  private alive = (sid: string) => this.sim.players.has(sid);
-
-  private say(sid: string, text: string, v?: string) {
-    if (this.alive(sid)) this.sim.handle(sid, "chat", v ? text.replace("{v}", v) : text);
-  }
-
-  private anim(sid: string, name: string | null) {
-    if (this.alive(sid)) this.sim.actorAnimation(sid, name === null ? null : animeId(name));
-  }
-
-  private pos(sid: string): V3 {
-    const p = this.sim.players.get(sid);
-    return p ? [p.x, p.y, p.z] : this.center;
-  }
-
   private around(angle: number, r: number, dy = 0): V3 {
     return [this.center[0] + Math.cos(angle) * r, this.center[1] + dy, this.center[2] + Math.sin(angle) * r];
-  }
-
-  private go(sid: string, to: V3, speed: number, anim: Anim = "fly", face: Mover["face"] = null) {
-    const m = this.movers.get(sid);
-    if (!m) return;
-    Object.assign(m, { gx: to[0], gy: to[1], gz: to[2], speed, anim, face });
-  }
-
-  private fx(f: Parameters<GameSim["animeFx"]>[0]) {
-    this.sim.animeFx(f);
   }
 
   private trail(sid: string, on: boolean) {
@@ -138,12 +78,6 @@ export class AnimeDuel {
     return [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 + dy, (pa[2] + pb[2]) / 2];
   }
 
-  private addMover(sid: string, face: string | null) {
-    const p = this.sim.players.get(sid);
-    if (!p) return;
-    this.movers.set(sid, { sid, gx: p.x, gy: p.y, gz: p.z, speed: 0, face, anim: "idle" });
-  }
-
   // ---------- plan walki ----------
 
   private plan() {
@@ -154,7 +88,7 @@ export class AnimeDuel {
       return;
     }
     const [vx, vy, vz] = this.pos(first);
-    this.ground = this.sim.groundBelow(vx, vy, vz) ?? vy;
+    this.ground = this.surface(vx, vz, vy, vy);
     // walka nad głowami: do 14 jednostek w górę, niżej pod dachem
     this.alt = Math.max(5, Math.min(14, this.sim.clearanceAbove(vx, this.ground, vz, 30) - 4));
     this.center = [vx, this.ground + this.alt, vz];
@@ -167,10 +101,14 @@ export class AnimeDuel {
     this.at(0, () => {
       const p = this.sim.actorJoin(P, { userId: pr.userId, username: pr.username, avatar: pr.avatar, isOwner: false, admin: false, owned: [] });
       if (!p) return void (this.done = true);
-      const a = this.angle;
-      this.sim.actorMove(P, vx + Math.cos(a) * 16, this.ground, vz + Math.sin(a) * 16, 0, "idle");
       this.addMover(P, first);
-      for (const v of victims) this.addMover(v, P);
+      // pierwsze ustawienie: stopy na wierzchu tego, co jest pod Predatorem (nie na wysokości ziemi pod GutoKidem)
+      this.place(P, vx + Math.cos(this.angle) * 16, this.ground, vz + Math.sin(this.angle) * 16);
+      for (const v of victims) {
+        this.addMover(v, P);
+        const [x, y, z] = this.pos(v);
+        this.place(v, x, y, z, this.sim.players.get(v)!.ry);
+      }
       this.events.push("join");
       this.say(P, this.pick(LINES.greet), this.sim.players.get(first)?.username);
     });
@@ -228,7 +166,7 @@ export class AnimeDuel {
     return T + 2.4;
   }
 
-  /** wymiany ciosów: dash do środka, seria ciosów / blok, zderzenie, odskok w nowe miejsce */
+  /** wymiany ciosów: dash do siebie (na odległość CLASH_GAP - bez wchodzenia w siebie), seria ciosów / blok, zderzenie, odskok */
   private planExchanges(v: string, T: number, n: number) {
     const P = this.P;
     for (let i = 0; i < n; i++) {
@@ -237,8 +175,8 @@ export class AnimeDuel {
       this.at(t0, () => {
         if (!this.alive(v)) return;
         const dy = (this.rand() - 0.4) * 3;
-        this.go(P, this.around(this.angle, 1.6, dy), 55, "fly", v);
-        this.go(v, this.around(this.angle + Math.PI, 1.6, dy), 55, "fly", P);
+        this.go(P, this.around(this.angle, CLASH_GAP / 2, dy), 55, "fly", v);
+        this.go(v, this.around(this.angle + Math.PI, CLASH_GAP / 2, dy), 55, "fly", P);
         this.anim(P, "dash");
         this.anim(v, "dash");
         if (i === 0) this.events.push("clash");
@@ -266,7 +204,7 @@ export class AnimeDuel {
         this.go(P, this.around(this.angle, 9, dy), 40, "fly", v);
         this.go(v, this.around(this.angle + Math.PI, 9, dy + (this.rand() - 0.5) * 2), 40, "fly", P);
         this.anim(def, "dodge");
-        this.anim(att, "dash");
+        this.anim(att, "ready");
       });
       this.at(t0 + 2.5, () => {
         this.anim(P, "ready");
@@ -276,7 +214,7 @@ export class AnimeDuel {
     return T + n * 3.1;
   }
 
-  /** Ban Hammer: wyciągnięcie, zamachy (uniki), trafienie, znikanie trafionego i jego wyjście z gry */
+  /** Ban Hammer: wyciągnięcie (młot pojawia się w uniesionej dłoni), zamachy (uniki), trafienie, znikanie i wyjście z gry */
   private planHammer(v: string, T: number, swings: number) {
     const P = this.P;
     const draw = !this.hammerOut;
@@ -288,7 +226,8 @@ export class AnimeDuel {
         this.anim(P, "hammer-draw");
         this.events.push("hammer");
       });
-      this.at(T + 0.6, () => {
+      // dłoń jest wtedy w górze (klatka 0.4 animacji) - młot zjawia się w niej i razem z ręką schodzi do trzymania
+      this.at(T + 0.4, () => {
         this.sim.actorTool(P, BAN_HAMMER.id);
         this.fx({ k: "summon", sid: P, c: "#ff1744" });
       });
@@ -297,11 +236,11 @@ export class AnimeDuel {
       T += 2.2;
     } else T += 1.0;
     const near = (): V3 => {
-      // 3.5 jednostki przed trafianym, od strony Predatora
+      // HAMMER_REACH przed trafianym, od strony Predatora
       const pv = this.pos(v), pp = this.pos(P);
       const dx = pp[0] - pv[0], dz = pp[2] - pv[2];
       const d = Math.hypot(dx, dz) || 1;
-      return [pv[0] + (dx / d) * 3.5, pv[1], pv[2] + (dz / d) * 3.5];
+      return [pv[0] + (dx / d) * HAMMER_REACH, pv[1], pv[2] + (dz / d) * HAMMER_REACH];
     };
     let hitAt = T;
     for (let i = 0; i < swings; i++) {
@@ -311,6 +250,8 @@ export class AnimeDuel {
         if (!this.alive(v)) return;
         this.go(P, near(), 50, "fly", v);
         this.anim(P, null);
+        // młot ciągle w dłoni (także u gracza, który wszedł w trakcie walki)
+        this.sim.actorTool(P, BAN_HAMMER.id, true);
       });
       this.at(S + 0.3, () => {
         this.anim(P, last ? "hammer-smash" : "hammer-swing");
@@ -347,10 +288,9 @@ export class AnimeDuel {
         });
         this.at(hitAt + 0.9, () => {
           if (!this.alive(v)) return;
-          // powolne opadanie na ziemię
+          // powolne opadanie: lądowanie stopami na wierzchu tego, co jest pod spodem
           const pv = this.pos(v);
-          const g = this.sim.groundBelow(pv[0], pv[1], pv[2], 80) ?? this.ground;
-          this.go(v, [pv[0], g, pv[2]], 7, "fly", P);
+          this.go(v, [pv[0], this.surface(pv[0], pv[2], pv[1] - 2, this.ground), pv[2]], 7, "fly", P);
           this.trail(v, false);
           this.go(P, this.around(this.angle, 10, 2), 15, "fly", v);
         });
@@ -427,35 +367,12 @@ export class AnimeDuel {
 
   // ---------- krok ----------
 
-  step(dt: number) {
-    if (this.done) return;
-    this.t += dt;
-    this.queue.sort((a, b) => a.at - b.at);
-    while (this.queue.length && this.queue[0].at <= this.t && !this.done) this.queue.shift()!.fn();
-    if (this.done) return;
+  protected tick() {
     // Predator zniknął z gry (np. wyrzucony skryptem) - koniec pokazu
-    if (this.t > 0.1 && !this.alive(this.P) && !this.events.includes("left:Predator")) return this.stop();
-    for (const m of this.movers.values()) this.move(m, dt);
+    if (this.t > 0.1 && !this.alive(this.P) && !this.events.includes("left:Predator")) this.stop();
   }
 
-  private move(m: Mover, dt: number) {
-    const p = this.sim.players.get(m.sid);
-    if (!p) return void this.movers.delete(m.sid);
-    const dx = m.gx - p.x, dy = m.gy - p.y, dz = m.gz - p.z;
-    const d = Math.hypot(dx, dy, dz);
-    // szybko, ale z wyhamowaniem przy celu (dash wygląda jak w anime: start z miejsca, miękkie zatrzymanie)
-    const v = Math.min(m.speed, 3 + d * 6);
-    const k = d > 1e-3 ? Math.min(1, (v * dt) / d) : 1;
-    const x = p.x + dx * k, y = p.y + dy * k, z = p.z + dz * k;
-    let ry = p.ry;
-    const f = typeof m.face === "string" ? this.sim.players.get(m.face) : null;
-    if (f) ry = Math.atan2(-(f.x - x), -(f.z - z));
-    else if (typeof m.face === "number") ry = m.face;
-    else if (Math.hypot(dx, dz) > 0.3) ry = Math.atan2(-dx, -dz);
-    this.sim.actorMove(m.sid, x, y, z, ry, m.anim);
-  }
-
-  /** przerwanie (bot wyłączony w panelu, pokój się zamyka): Predator wychodzi, boty wracają na ziemię */
+  /** przerwanie (bot wyłączony w panelu, pokój się zamyka): Predator wychodzi, boty wracają na ziemię (stopy na powierzchni) */
   stop() {
     if (this.done) return;
     this.done = true;
@@ -465,7 +382,7 @@ export class AnimeDuel {
       if (!p) continue;
       this.trail(sid, false);
       this.sim.actorAnimation(sid, null);
-      this.sim.actorMove(sid, p.x, this.sim.groundBelow(p.x, p.y, p.z, 80) ?? this.ground, p.z, p.ry, "idle");
+      this.sim.actorMove(sid, p.x, this.surface(p.x, p.z, p.y, this.ground), p.z, p.ry, "idle");
     }
     this.movers.clear();
     if (this.alive(this.P)) {

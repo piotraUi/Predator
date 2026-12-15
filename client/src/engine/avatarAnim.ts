@@ -671,3 +671,17 @@ export function rigFrames(p: RigPose): RigFrames {
     rl: limb(Rb, inBody([-0.5, 2, 0]), p.rl),
   };
 }
+
+/** gdzie w układzie prawej ręki jest dłoń trzymająca narzędzie (koniec ręki, lekko z przodu) - ten sam punkt w obu silnikach */
+export const HAND_GRIP: V3 = [0, -1, -0.1];
+
+/**
+ * Uchwyt narzędzia w układzie postaci: punkt (0,0,0) narzędzia (rączka, ToolPart "Handle") leży w dłoni na końcu prawej ręki,
+ * narzędzie jest wyprostowane względem ręki (-HOLD: przy ręce wyciągniętej przed siebie stoi pionowo) i obrócone
+ * o obrót z animacji (`tool`, np. przechylenie kubka przy piciu). Apex rysuje narzędzie dokładnie tak (apex/avatar.ts).
+ */
+export function toolGrip(ra: PartFrame, tool: Rot3): PartFrame {
+  const p = add(ra.p, app(ra.R, HAND_GRIP));
+  const R = mulM(ra.R, rx3(-HOLD));
+  return { p, R: tool.x || tool.y || tool.z ? mulM(R, eulerM(tool)) : R };
+}

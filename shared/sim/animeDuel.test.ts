@@ -7,6 +7,7 @@ import { ANIME_ANIMS, BAN_HAMMER, builtinAnimation, findAnimation, findTool } fr
 import { isBotAccount } from "../cheats.ts";
 import { baseplate, sanitizeWorld } from "../world.ts";
 import { AnimeDuel } from "./animeDuel.ts";
+import { bodyGap, bodyPush, MIN_GAP } from "./choreo.ts";
 import { run } from "./simHarness.ts";
 
 const PRED = { sid: "bot-1", userId: 1, username: "Predator", avatar: DEFAULT_AVATAR };
@@ -130,6 +131,123 @@ test("przerwanie walki: Predator wychodzi, GutoKid wraca na ziemię i zostaje w 
   assert.ok(!r.sim.players.has("bot-1"));
   const g = r.sim.players.get("bot-g")!;
   assert.ok(Math.abs(g.y - ground) < 1.5, `na ziemi (${g.y} vs ${ground})`);
+  r.done();
+});
+
+test("walka bez przenikania: ciała trzymają odstęp, dash kończy się przed przeciwnikiem", () => {
+  for (const seed of [1, 2, 3, 7, 11]) {
+    const r = setup([{ sid: "bot-g", name: "GutoKid" }, { sid: "bot-u", name: "???" }]);
+    const d = new AnimeDuel(r.sim, { predator: PRED, victims: ["bot-g", "bot-u"], seed });
+    const playing = new Map<string, string | null>();
+    let seen = 0;
+    for (let i = 0; i < 1200 && !d.done; i++) {
+      d.step(0.1);
+      r.advance(0.1);
+      for (const s of r.sent.slice(seen)) if (s.type === "panim") playing.set((s.msg as { sid: string }).sid, (s.msg as { anim: string | null }).anim);
+      seen = r.sent.length;
+      const list = [...r.sim.players.values()];
+      for (const a of list)
+        for (const b of list) {
+          if (a.sid >= b.sid || (!a.actor && !b.actor)) continue;
+          const gap = bodyGap([a.x, a.y, a.z], [b.x, b.y, b.z]);
+          assert.ok(gap >= MIN_GAP - 0.05, `seed ${seed}, t=${d.t.toFixed(1)}: ${a.username} i ${b.username} za blisko (${gap.toFixed(2)})`);
+        }
+      // pochylony dash tylko z daleka (głowy pochylonych postaci nie wchodzą w siebie)
+      for (const a of list.filter((p) => p.actor && playing.get(p.sid) === "@anime-dash"))
+        for (const b of list.filter((p) => p.actor && p !== a)) {
+          const dist = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+          assert.ok(dist > 6, `seed ${seed}, t=${d.t.toFixed(1)}: dash ${a.username} tuż przy ${b.username} (${dist.toFixed(2)})`);
+        }
+    }
+    assert.ok(d.done);
+    r.done();
+  }
+});
+
+test("bodyPush / bodyGap: odstęp tylko, gdy ciała są na tej samej wysokości", () => {
+  assert.equal(bodyPush([0, 0, 0], [5, 0, 0]), null);
+  const p = bodyPush([1, 0, 0], [0, 0, 0])!;
+  assert.ok(Math.abs(p[0] - (MIN_GAP - 1)) < 1e-9 && p[1] === 0);
+  assert.equal(bodyPush([0, 10, 0], [0, 0, 0]), null, "jeden wysoko nad drugim");
+  assert.ok(bodyPush([0, 0, 0], [0, 0, 0]), "w tym samym miejscu - rozsuwa");
+  assert.equal(bodyGap([0, 6, 0], [0, 0, 0]), Infinity);
+});
+
+test("stopy na powierzchni: grube klocki, podwórko otoczone budynkami, lądowanie po trafieniu", () => {
+  // podwórko 12×12 na płycie, dookoła wysokie "budynki" (bloki wysokości 6) - Predator zaczyna 16 jednostek dalej, czyli NA budynku
+  const top = 6;
+  const blocks = [
+    { x: 0, z: 26, sx: 64, sz: 40 },
+    { x: 0, z: -26, sx: 64, sz: 40 },
+    { x: 26, z: 0, sx: 40, sz: 12 },
+    { x: -26, z: 0, sx: 40, sz: 12 },
+  ].map((b, i) => ({ id: "dom" + i, name: "Dom" + i, shape: "box" as const, kind: "normal" as const, x: b.x, y: top / 2, z: b.z, sx: b.sx, sy: top, sz: b.sz, ry: 0, color: "#888888", transparency: 0, collide: true }));
+  const world = sanitizeWorld({ parts: [baseplate(), ...blocks] });
+  const r = run(world);
+  r.join("h");
+  r.advance(1);
+  const base = r.sim.standHeight(0, 0, 3)!;
+  // standHeight: w środku grubego klocka nie stoimy na płycie pod nim, tylko na jego wierzchu
+  assert.ok(Math.abs(r.sim.standHeight(0, 26, base + 1)! - (base + top)) < 0.01, "na wierzchu budynku");
+  assert.ok(Math.abs(r.sim.standHeight(0, 0, base + 2)! - base) < 0.01, "na podwórku");
+  assert.equal(r.sim.bodyFree(0, base + 1, 26), false);
+  assert.equal(r.sim.bodyFree(0, base + top, 26), true);
+  const g = r.sim.actorJoin("bot-g", { userId: 20, username: "GutoKid", avatar: DEFAULT_AVATAR, isOwner: false, admin: false, owned: [] })!;
+  for (const seed of [1, 4, 9]) {
+    // bot "wisi" trochę nad podwórkiem (jak po wejściu na spawn) - walka stawia go na ziemi
+    r.sim.actorMove("bot-g", 0, base + 2.5, 0, 0, "idle");
+    const d = new AnimeDuel(r.sim, { predator: PRED, victims: ["bot-g"], seed });
+    d.step(0.05);
+    const p = r.sim.players.get("bot-1")!;
+    const expect = r.sim.standHeight(p.x, p.z, p.y)!;
+    assert.ok(Math.abs(p.y - expect) < 0.01, `seed ${seed}: Predator stoi na wierzchu (${p.y} vs ${expect})`);
+    assert.ok(r.sim.bodyFree(p.x, p.y, p.z), `seed ${seed}: Predator nie jest w klocku`);
+    assert.ok(Math.abs(g.y - base) < 0.01, `seed ${seed}: GutoKid na podwórku (${g.y})`);
+    // cała walka do lądowania trafionego: zawsze nad podłogą, a po lądowaniu stopy na wierzchu
+    let landed = false;
+    for (let i = 0; i < 900 && !d.events.some((e) => e.startsWith("fade:")); i++) {
+      d.step(0.1);
+      r.advance(0.1);
+      for (const q of [g, r.sim.players.get("bot-1")]) {
+        if (!q) continue;
+        const floor = r.sim.groundBelow(q.x, q.y - 0.5, q.z, 3);
+        assert.ok(floor === null || q.y >= floor - 0.01, `seed ${seed}, t=${d.t.toFixed(1)}: ${q.username} w podłodze`);
+      }
+      landed = true;
+    }
+    assert.ok(landed);
+    const land = r.sim.standHeight(g.x, g.z, g.y)!;
+    assert.ok(Math.abs(g.y - land) < 0.05, `seed ${seed}: trafiony GutoKid wylądował stopami na wierzchu (${g.y.toFixed(2)} vs ${land.toFixed(2)})`);
+    assert.ok(r.sim.bodyFree(g.x, g.y, g.z), `seed ${seed}: GutoKid nie jest w klocku`);
+    d.stop();
+    // przerwana walka: GutoKid zostaje w grze, na powierzchni
+    if (r.sim.players.has("bot-g")) assert.ok(r.sim.bodyFree(g.x, g.y, g.z));
+    else break;
+  }
+  r.done();
+});
+
+test("Ban Hammer w dłoni: pojawia się przy uniesionej ręce i jest w ręce przy każdym zamachu do końca walki", () => {
+  const r = setup([{ sid: "bot-g", name: "GutoKid" }]);
+  const d = new AnimeDuel(r.sim, { predator: PRED, victims: ["bot-g"], seed: 5 });
+  const at = (type: string, pred: (m: Record<string, unknown>) => boolean) => r.sent.filter((s) => s.type === type && pred(s.msg as Record<string, unknown>));
+  let drawAt = -1, eqAt = -1;
+  const swingsWithHammer: boolean[] = [];
+  for (let i = 0; i < 900 && !d.done; i++) {
+    const before = r.sent.length;
+    d.step(0.1);
+    r.advance(0.1);
+    const now = r.sent.slice(before);
+    if (drawAt < 0 && now.some((s) => s.type === "panim" && (s.msg as { anim: string }).anim === "@anime-hammer-draw")) drawAt = d.t;
+    if (eqAt < 0 && now.some((s) => s.type === "eq" && (s.msg as { tool: string }).tool === BAN_HAMMER.id)) eqAt = d.t;
+    for (const s of now) if (s.type === "act" && (s.msg as { sid: string }).sid === "bot-1") swingsWithHammer.push((s.msg as { tool: string }).tool === BAN_HAMMER.id && r.sim.players.get("bot-1")?.tool === BAN_HAMMER.id);
+  }
+  assert.ok(drawAt > 0 && eqAt > 0);
+  // ręka jest w górze w 0.4 s animacji wyciągnięcia - wtedy młot pojawia się w dłoni (nie wcześniej i nie dużo później)
+  assert.ok(eqAt - drawAt >= 0.3 && eqAt - drawAt <= 0.6, `młot w dłoni ${(eqAt - drawAt).toFixed(2)} s po starcie wyciągania`);
+  assert.ok(swingsWithHammer.length >= 3 && swingsWithHammer.every(Boolean), "każdy zamach z młotem w ręce");
+  // przed każdym zamachem serwer przypomina graczom, co Predator trzyma (np. ktoś wszedł w trakcie walki)
+  assert.ok(at("eq", (m) => m.sid === "bot-1" && m.tool === BAN_HAMMER.id).length >= 3);
   r.done();
 });
 

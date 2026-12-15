@@ -7,7 +7,9 @@ import { privacy } from "./social.ts";
 export type LiveEvent =
   | { kind: "online"; fromId: number; from: string; at: number }
   | { kind: "playing"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; at: number }
-  | { kind: "invite"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; privateCode?: string; at: number };
+  | { kind: "invite"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; privateCode?: string; at: number }
+  /** wielka walka: Predator zaprasza moderatora (server/src/bigBattle.ts) - okno "Dołącz / Nie teraz", wygasa w `expires` */
+  | { kind: "battle"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; inviteId: string; expires: number; at: number };
 
 type NewEvent = LiveEvent extends infer E ? (E extends LiveEvent ? Omit<E, "at"> : never) : never;
 
@@ -16,7 +18,7 @@ const MAX_QUEUE = 20;
 const KEEP_MS = 5 * 60_000;
 /** żeby nie zasypać znajomych: to samo zdarzenie od tej samej osoby najwyżej raz na jakiś czas */
 const lastSent = new Map<string, number>();
-const COOLDOWN: Record<LiveEvent["kind"], number> = { online: 10 * 60_000, playing: 2 * 60_000, invite: 10_000 };
+const COOLDOWN: Record<LiveEvent["kind"], number> = { online: 10 * 60_000, playing: 2 * 60_000, invite: 10_000, battle: 0 };
 
 export const live = {
   push(userId: number, ev: NewEvent) {

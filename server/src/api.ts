@@ -25,6 +25,7 @@ import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmi
 import { presence } from "./presence.ts";
 import { blood } from "./gutokid.ts";
 import { scary } from "./unknownBot.ts";
+import { answerInvite } from "./bigBattle.ts";
 import { blocks, mutes, privacy, sanitizePrivacy, stock, trades } from "./social.ts";
 import { beforePublish, moderateMessage, moderateName, queueWorldScan } from "./moderation.ts";
 
@@ -706,6 +707,14 @@ api.get("/live", requireAuth, (req, res) => {
   const me = (req as AuthedRequest).user;
   presence.touch(me.id);
   res.json(live.drain(me.id));
+});
+
+/** zaproszenie moderatora do wielkiej walki: "Dołącz" (join = true) albo "Nie teraz" - tylko adresat, tylko przez 30 s */
+api.post("/battle/answer", requireAuth, async (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const r = await answerInvite(me.id, String(req.body?.id ?? "").slice(0, 40), req.body?.join === true);
+  if (!r.ok) return fail(res, 400, r.message ?? "Nie udało się");
+  res.json(r);
 });
 
 /** zaproszenie znajomego do gry, w której właśnie jestem */

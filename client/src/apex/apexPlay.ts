@@ -42,6 +42,9 @@ import { createCheatWindow, newCheatState } from "../game/cheats.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
 import { AnimeFxPlayer } from "./animeFx.ts";
+import { setupBattleMode } from "./battleMode.ts";
+import { isBotAccount } from "../../../shared/cheats.ts";
+import { MIN_GAP } from "../../../shared/sim/choreo.ts";
 import { BUILTIN_TOOLS, findAnimation, type AnimeFx } from "../../../shared/animePack.ts";
 import { Hotbar } from "../game/hotbar.ts";
 import { toolAction } from "../../../shared/toolAnim.ts";
@@ -595,6 +598,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       })
     : null;
   if (cheatWin) cleanups.push(() => cheatWin.dispose());
+  // wielka walka: moderator, który kliknął "Dołącz" - Ban Hammer, kopnięcie, latanie i przytrzymanie (battleMode.ts)
+  const battle = setupBattleMode({ room: r, wrap, canvas, cheat, setTool: (id) => local.setTool(id ? (toolsById.get(id) ?? null) : null), body: () => body, touch: isTouch() });
+  cleanups.push(() => battle.dispose());
   const espBoxes = new Map<string, HTMLElement>();
   const esc = createEscMenu({
     ...(cheatWin ? { cheats: { activate: () => cheatWin.open() } } : {}),
@@ -1241,6 +1247,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     (sid) => (sid === init.you ? local : (remotes.get(sid)?.av ?? null)),
     (k) => (shakeAmt = Math.max(shakeAmt, k)),
     () => eye,
+    { banner: battle.banner },
   );
   r.onMessage("afx", (m: AnimeFx) => animeFx.handle(m));
   r.onMessage("gui", (m: { open: string[]; text: Record<string, string> }) => guiLayer.setState(m));
@@ -1564,9 +1571,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     // gracze nie przenikają przez siebie
     if (!dead) {
-      const minDist = PLAYER_RADIUS * 2 * 0.9;
       for (const rm of remotes.values()) {
         if (rm.av.anim === "dead" || rm.av.anim === "ragdoll" || Math.abs(rm.av.y - body.y) > 4.5) continue;
+        // od botów (walka w powietrzu, ręce i nogi w ruchu) większy odstęp - ten sam co między botami (shared/sim/choreo.ts)
+        const minDist = isBotAccount(rm.username) ? MIN_GAP : PLAYER_RADIUS * 2 * 0.9;
         const dx = body.x - rm.av.x, dz = body.z - rm.av.z;
         const d = Math.hypot(dx, dz);
         if (d >= minDist) continue;
@@ -1590,6 +1598,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       ry += d * Math.min(1, dt * 14);
     }
     if (!dead) anim = myRide ? (myRide.type === "skate" ? (drv?.vb.onGround === false ? "jump" : "skate") : myRide.type ? "drive" : "seated") : swimming ? (moving ? "swim" : "tread") : !body.onGround ? (body.vy > 0 ? "jump" : "fall") : moving ? "walk" : "idle";
+    // moderator w wielkiej walce lata jak boty (ta sama animacja lotu)
+    if (!dead && !myRide && !body.onGround && battle.flying()) anim = "fly";
     // ruch albo skok przerywa emotkę
     if (!dead) {
       if (anim !== "idle") {
@@ -1802,6 +1812,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     surfaceGuis.end();
     videoScreens.update(partByName, rot, shownPos, eye);
     animeFx.update(dt);
+    // lecące mołotowy / kamienie i kratery (wielka walka)
+    animeFx.draw((shape, rot, pos, size, color, alpha, glow) => rend.drawBox(shape, rot, pos, size, color, alpha, glow ? MAT.neon : MAT.plastic));
     fx.update(dt);
     fx.draw(rend);
     vox?.draw();

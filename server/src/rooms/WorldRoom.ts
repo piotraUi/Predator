@@ -13,7 +13,9 @@ import { presence } from "../presence.ts";
 import { filmLibrary } from "../films.ts";
 import { canUseCheats, CHEAT_ACCOUNTS, isBotAccount } from "../../../shared/cheats.ts";
 import { AnimeDuel } from "../../../shared/sim/animeDuel.ts";
+import { BigBattle, type BotInfo } from "../../../shared/sim/bigBattle.ts";
 import { predatorBotUserId, predatorHeard, type DuelInfo } from "../predatorBot.ts";
+import { battleEnded, inviteModerators, takeBattleSeat, type BattleRoomInfo } from "../bigBattle.ts";
 import { areFriends, blocks, mutes, privacy, privateServers, reports, type PrivateServerRow } from "../social.ts";
 import { filterChat } from "../../../shared/chatFilter.ts";
 import { PAID_EMOTES } from "../../../shared/catalog.ts";
@@ -193,6 +195,9 @@ export class WorldRoom extends Room {
         if (type === "chat" && typeof msg === "string") this.heard(client.sessionId, msg);
       });
     this.onMessage("buy", (client, m: { id?: unknown }) => this.buy(client, String(m?.id ?? "")));
+    // wielka walka: ciosy moderatora (lewy przycisk = młot, prawy = kopnięcie) i klikanie przy przytrzymaniu
+    this.onMessage("bhit", (client, m: { kind?: unknown } | null) => void this.battle?.modAttack(client.sessionId, m?.kind === "kick" ? "kick" : "hammer"));
+    this.onMessage("mash", (client) => void this.battle?.mash(client.sessionId));
     // administracja gry: wyrzucanie, bany, restart serwera, narzędzia, ogłoszenia
     this.onMessage("gadmin", (client, m: Record<string, unknown>) => this.gameAdmin(client, m));
     // gracz z tego serwera: zgłoś / zablokuj / dodaj do znajomych
@@ -226,6 +231,7 @@ export class WorldRoom extends Room {
     this.clock.setInterval(() => this.sim.tick(), TICK_MS);
     this.clock.setInterval(() => this.botStep(0.1), 100);
     this.clock.setInterval(() => this.duelStep(0.1), 100);
+    this.clock.setInterval(() => this.battleStep(0.1), 100);
     this.clock.setInterval(() => this.payCoins(), 60_000);
   }
 
@@ -277,6 +283,8 @@ export class WorldRoom extends Room {
       owned: this.products.length ? purchases.owned(this.world.id, user.id) : [],
     });
     if (this.isStaff(user)) this.clock.setTimeout(() => client.send("gadmin", { on: true, tools: this.sim instanceof GameSim ? this.sim.toolNames() : [] }), 1500);
+    // moderator, który sam kliknął "Dołącz" w zaproszeniu do wielkiej walki: dostaje młot i latanie (tylko na czas walki)
+    if (this.battle && isModeratorName(user.username) && takeBattleSeat(user.id, this.roomId)) this.clock.setTimeout(() => void this.battle?.addModerator(client.sessionId), 1500);
     // odznaki za samo wejście do gry (chwilę później, żeby gra zdążyła się wczytać)
     for (const def of this.badgeDefs)
       if (def.trigger === "join") this.clock.setTimeout(() => this.giveBadge(client.sessionId, user.id, def), 2500);
@@ -308,25 +316,26 @@ export class WorldRoom extends Room {
 
   /** bot dołącza do gry jak zwykły gracz (tylko gry 3D, publiczne serwery, tylko konta botów) */
   addBot(info: { userId: number; username: string; avatar: Avatar }): boolean {
-    if (!(this.sim instanceof GameSim) || this.haunt || this.scary || this.priv || this.lobby || this.duel || !isBotAccount(info.username)) return false;
+    if (!(this.sim instanceof GameSim) || this.haunt || this.scary || this.priv || this.lobby || this.duel || this.battle || !isBotAccount(info.username)) return false;
     const sid = `bot-${info.userId}`;
     if (this.bots.has(sid)) return true;
-    // dwa boty naraz w jednej grze byłyby dziwne
+    // dwa boty naraz w jednej grze byłyby dziwne (razem wchodzą tylko w wielkiej walce - startBigBattle)
     if (this.bots.size) return false;
     // postać sterowana przez serwer: strażnik ruchu jej nie cofa, nie dostaje obrażeń
     const p = this.sim.actorJoin(sid, { userId: info.userId, username: info.username, avatar: info.avatar, isOwner: false, admin: false, owned: [] });
     if (!p) return false;
-    // zaczyna kawałek od spawnu, jakby dopiero wszedł
+    // zaczyna kawałek od spawnu, jakby dopiero wszedł - stopami na podłodze (spawn jest 3 jednostki nad klockiem)
     p.x += (Math.random() - 0.5) * 6;
     p.z += (Math.random() - 0.5) * 6;
+    p.y = this.sim.standHeight(p.x, p.z, p.y) ?? p.y;
     this.bots.set(sid, { userId: info.userId, sid, tx: p.x, tz: p.z, wait: 1 + Math.random() * 3, hx: p.x, hz: p.z, chase: null, caught: false });
     return true;
   }
 
   removeBot(userId: number) {
     const sid = `bot-${userId}`;
-    // bot w trakcie walki zostaje do jej końca (pojedynek sam go wyprowadzi)
-    if (this.duelSids.has(sid)) return;
+    // bot w trakcie walki zostaje do jej końca (pojedynek / wielka walka sama go wyprowadzi)
+    if (this.duelSids.has(sid) || this.battleSids.has(sid)) return;
     if (!this.bots.delete(sid)) return;
     this.sim.leave(sid);
   }
@@ -345,7 +354,7 @@ export class WorldRoom extends Room {
           .filter((b) => !b.caught && (CHEAT_ACCOUNTS as readonly string[]).includes((this.sim.players.get(b.sid)?.username ?? "").toLowerCase()))
           .map((b) => ({ userId: b.userId, username: this.sim.players.get(b.sid)!.username }))
       : [];
-    return { victims, humans: this.clients.length, duel: !!this.duel, worldId: this.world.id, name: this.world.name };
+    return { victims, humans: this.clients.length, duel: !!this.duel || !!this.battle, worldId: this.world.id, name: this.world.name };
   }
 
   duelRunning() {
@@ -354,7 +363,7 @@ export class WorldRoom extends Room {
 
   /** bot Predator zaczyna walkę z botami GutoKid / ??? w tej grze (publiczna gra 3D, ktoś w niej gra) */
   startDuel(pred: { userId: number; username: string; avatar: Avatar }): boolean {
-    if (this.duel || !(this.sim instanceof GameSim) || pred.username !== "Predator" || !this.clients.length) return false;
+    if (this.duel || this.battle || !(this.sim instanceof GameSim) || pred.username !== "Predator" || !this.clients.length) return false;
     const victims = this.duelInfo().victims.map((v) => `bot-${v.userId}`);
     if (!victims.length) return false;
     const psid = `bot-${pred.userId}`;
@@ -391,11 +400,94 @@ export class WorldRoom extends Room {
     }
   }
 
+  // ---------- wielka walka: GutoKid i ??? razem, panel, kamienie, Predator i moderatorzy (shared/sim/bigBattle.ts) ----------
+
+  private battle: BigBattle | null = null;
+  /** boty, którymi steruje wielka walka */
+  private battleSids = new Set<string>();
+
+  /** czy tu można zrobić wielką walkę (publiczna gra 3D, ktoś gra, nic innego nie trwa) */
+  bigBattleInfo(): BattleRoomInfo {
+    const ok = this.sim instanceof GameSim && !this.haunt && !this.scary && !this.priv && !this.lobby;
+    return { ok, humans: this.clients.length, busy: !!this.duel || !!this.battle, worldId: this.world.id, name: this.world.name };
+  }
+
+  bigBattleRunning() {
+    return !!this.battle;
+  }
+
+  bigBattleStatus() {
+    return this.battle?.status() ?? null;
+  }
+
+  /** serwer zaczyna wielką walkę: oba boty wchodzą RAZEM (wyjątek od zasady "jeden bot na grę") */
+  startBigBattle(p: { predator: Omit<BotInfo, "sid">; guto: Omit<BotInfo, "sid">; unknown: Omit<BotInfo, "sid"> }): boolean {
+    const info = this.bigBattleInfo();
+    if (!info.ok || info.busy || !this.clients.length || !(this.sim instanceof GameSim)) return false;
+    if (p.predator.username !== "Predator" || !isBotAccount(p.guto.username) || !isBotAccount(p.unknown.username)) return false;
+    const sid = (b: Omit<BotInfo, "sid">) => ({ ...b, sid: `bot-${b.userId}` });
+    const bots = { predator: sid(p.predator), guto: sid(p.guto), unknown: sid(p.unknown) };
+    for (const b of Object.values(bots)) {
+      // bot, który już spacerował po tej grze, przechodzi pod sterowanie walki
+      this.bots.delete(b.sid);
+      this.battleSids.add(b.sid);
+    }
+    const world = this.world;
+    this.battle = new BigBattle(this.sim, {
+      ...bots,
+      onInvite: () => {
+        const names = inviteModerators(this.roomId, world.id, world.name);
+        console.log(`  🛡️ Wielka walka w „${world.name}”: zaproszeni moderatorzy: ${names.join(", ") || "nikt (nikogo nie ma online)"}`);
+      },
+      onLeave: (s) => {
+        this.battleSids.delete(s);
+        this.bots.delete(s);
+      },
+    });
+    if (this.battle.done) {
+      this.battle = null;
+      this.battleSids.clear();
+      return false;
+    }
+    return true;
+  }
+
+  /** przerwanie z panelu (albo wyłączenie): boty wychodzą, mapa i moderatorzy wracają do normy */
+  stopBigBattle() {
+    this.battle?.stop();
+    this.endBattle();
+  }
+
+  /** moderator jest już w tej grze i kliknął "Dołącz" */
+  battleSeatNow(userId: number): boolean {
+    const c = this.clients.find((x) => this.joinedAt.get(x.sessionId)?.userId === userId);
+    const u = users.byId(userId);
+    if (!c || !u || !isModeratorName(u.username) || !this.battle) return false;
+    takeBattleSeat(userId, this.roomId);
+    return this.battle.addModerator(c.sessionId);
+  }
+
+  private endBattle() {
+    const b = this.battle;
+    if (!b) return;
+    this.battle = null;
+    this.battleSids.clear();
+    if (b.events.length) console.log(`  ⚡ Wielka walka w „${this.world.name}”: ${b.events.filter((e) => !["clash", "topple", "rock", "molotov"].includes(e)).join(" → ")}`);
+    battleEnded(this.roomId);
+  }
+
+  private battleStep(dt: number) {
+    const b = this.battle;
+    if (!b) return;
+    b.step(dt);
+    if (b.done) this.endBattle();
+  }
+
   /** wiadomość na czacie gry: bot Predator (gdy jest w tej grze) może odpowiedzieć */
   private heard(sid: string, text: string) {
     const from = this.sim.players.get(sid)?.username;
     const id = predatorBotUserId();
-    if (from && text.trim() && id && this.bots.has(`bot-${id}`) && !this.duel) predatorHeard(this.roomId, from, text.slice(0, 300), this.clients.length);
+    if (from && text.trim() && id && this.bots.has(`bot-${id}`) && !this.duel && !this.battle) predatorHeard(this.roomId, from, text.slice(0, 300), this.clients.length);
   }
 
   /** ręczne przeniesienie wskazanego gracza do ukrytej gry */
@@ -413,7 +505,7 @@ export class WorldRoom extends Room {
 
   botSay(userId: number, text: string) {
     // w trakcie walki boty mówią tylko swoje kwestie z pojedynku
-    if (this.bots.has(`bot-${userId}`) && !this.duelSids.has(`bot-${userId}`)) this.sim.handle(`bot-${userId}`, "chat", text);
+    if (this.bots.has(`bot-${userId}`) && !this.duelSids.has(`bot-${userId}`) && !this.battleSids.has(`bot-${userId}`)) this.sim.handle(`bot-${userId}`, "chat", text);
   }
 
   /** jedyny człowiek na serwerze (0 = nie ma albo jest ich kilku) */
@@ -425,7 +517,7 @@ export class WorldRoom extends Room {
   /** "hak": zakłócenie ekranu, dziwna wiadomość i przeniesienie gracza do ukrytej gry */
   hauntSend(botUserId: number, worldId: number, line?: string): boolean {
     const c = this.clients[0];
-    if (this.clients.length !== 1 || !c || !worldId || !(this.sim instanceof GameSim) || this.duel) return false;
+    if (this.clients.length !== 1 || !c || !worldId || !(this.sim instanceof GameSim) || this.duel || this.battle) return false;
     this.botSay(botUserId, line ?? pick(HAUNT_LINES));
     this.clock.setTimeout(() => c.send("haunt", { kind: "glitch" }), 1500);
     this.clock.setTimeout(() => c.send("travel", { worldId }), 4200);
@@ -513,8 +605,8 @@ export class WorldRoom extends Room {
     if (!this.bots.size || !(this.sim instanceof GameSim)) return;
     for (const b of this.bots.values()) {
       const p = this.sim.players.get(b.sid);
-      // botami w walce steruje pojedynek
-      if (!p || this.duelSids.has(b.sid)) continue;
+      // botami w walce steruje pojedynek / wielka walka
+      if (!p || this.duelSids.has(b.sid) || this.battleSids.has(b.sid)) continue;
       let speed = 8;
       if (b.scp) {
         this.scpStep(b, p, dt);
@@ -563,6 +655,8 @@ export class WorldRoom extends Room {
       const step = Math.min(d, speed * dt);
       p.x += (dx / d) * step;
       p.z += (dz / d) * step;
+      // stopy na tym, po czym idzie (schodek, krawężnik) - a nie w środku klocka ani w powietrzu
+      if (!b.chase) p.y = this.sim.standHeight(p.x, p.z, p.y) ?? p.y;
       p.ry = Math.atan2(-dx, -dz);
       p.anim = "walk";
     }
@@ -761,6 +855,7 @@ export class WorldRoom extends Room {
     if (!j) return;
     this.joinedAt.delete(client.sessionId);
     this.lastBuy.delete(client.sessionId);
+    this.battle?.removeModerator(client.sessionId);
     this.sim.leave(client.sessionId);
     presence.setPlaying(j.userId, null);
     presence.setWorldCount(this.world.id, -1);
@@ -840,6 +935,7 @@ export class WorldRoom extends Room {
     this.duel?.stop();
     this.duel = null;
     this.duelSids.clear();
+    this.stopBigBattle();
     this.bots.clear();
     this.sim.dispose();
   }

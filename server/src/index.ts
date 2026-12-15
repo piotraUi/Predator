@@ -45,6 +45,7 @@ import { GAME_CREATORS, giveGamesToCreator } from "./creators.ts";
 import { initGutoKid } from "./gutokid.ts";
 import { initUnknown } from "./unknownBot.ts";
 import { initPredatorBot } from "./predatorBot.ts";
+import { initBigBattle } from "./bigBattle.ts";
 import { setupPredatorAccount } from "./predatorAccount.ts";
 
 const app = express();
@@ -281,6 +282,7 @@ initGutoKid();
 initUnknown();
 // bot Predator (domyślnie wyłączony - włącza się w panelu admina)
 initPredatorBot();
+initBigBattle();
 // codzienne kopie zapasowe bazy (data/backups)
 startBackups();
 

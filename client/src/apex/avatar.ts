@@ -1,7 +1,7 @@
 // Apex: postać złożona z klocków (jak awatar Predatora). Animacje chodu, skoku, pływania i emotek liczone na bieżąco,
 // twarz jako naklejka z płótna `drawFace`. Rysowana co klatkę przez renderer (bez własnych obiektów w scenie).
 import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose } from "../../../shared/types.ts";
-import { AvatarAnimator, eulerM, HOLD, rigFrames, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
+import { AvatarAnimator, rigFrames, toolGrip, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
 import { loadGlb, type GlbModel } from "./glb.ts";
 import { drawFace } from "../engine/face.ts";
 import { faceAnimatorFor, type FaceAnimator } from "../engine/faceAnim.ts";
@@ -257,13 +257,9 @@ export class ApexAvatar {
 
   /** położenie i obrót uchwytu narzędzia w świecie dla obrotu postaci `ry` (do liczenia początku strzału) */
   private toolFrame(ry: number) {
-    const s = this.scale;
-    const arm = this.toWorld(this.rig.ra, ry);
-    const v = apply3(arm.rot, [0, -1 * s, -0.1 * s]);
-    // obrót narzędzia w dłoni z animacji (picie: przechylenie kubka do ust)
-    const tr = this.animator.pose.tool;
-    const rot = mul3(arm.rot, rotX(-HOLD));
-    return { pos: [arm.pos[0] + v[0], arm.pos[1] + v[1], arm.pos[2] + v[2]] as V3, rot: tr.x || tr.y || tr.z ? mul3(rot, eulerM(tr)) : rot };
+    // rączka w dłoni na końcu prawej ręki, obrót narzędzia z animacji (picie: przechylenie kubka do ust) - engine/avatarAnim.ts toolGrip
+    const w = this.toWorld(toolGrip(this.rig.ra, this.animator.pose.tool), ry);
+    return { pos: w.pos, rot: w.rot };
   }
 
   /** koniec lufy / ostrza w świecie, gdyby postać stała zwrócona w stronę `ry` (null = brak narzędzia) */

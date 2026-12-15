@@ -19,6 +19,7 @@ import { cancelLogin, claudePing, claudeStatus, claudeUsers, installClaude, isMo
 import { gutoSettings } from "./gutokid.ts";
 import { targetPlayer, unknownSettings } from "./unknownBot.ts";
 import { forceDuel, predatorBotSettings, predatorBotStatus } from "./predatorBot.ts";
+import { bigBattleSettings, bigBattleStatus, forceBigBattle, stopBigBattle } from "./bigBattle.ts";
 import { mountMediaAdmin } from "./downloads.ts";
 import { mountFilmsAdmin } from "./films.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
@@ -504,6 +505,30 @@ admin.put("/predator-bot", (req, res) => {
 admin.post("/predator-bot/duel", async (req, res) => {
   const r = await forceDuel(String(req.body?.username ?? "").slice(0, 30));
   log(req, "Bot Predator: walka", String(req.body?.username ?? ""), r.message);
+  if (!r.ok) return fail(res, 400, r.message);
+  res.json(r);
+});
+
+/** wielka walka (GutoKid + ??? razem, panel, kamienie, Predator i moderatorzy): przełącznik (domyślnie wyłączona) i limity */
+admin.get("/big-battle", async (_req, res) => res.json(await bigBattleStatus()));
+admin.put("/big-battle", async (req, res) => {
+  const b = req.body ?? {};
+  const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+  const minutes = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  bigBattleSettings.set({ enabled: flag(b.enabled), invites: flag(b.invites), worldGapMin: minutes(b.worldGapMin), globalGapMin: minutes(b.globalGapMin) });
+  log(req, "Wielka walka: ustawienia", "", JSON.stringify({ enabled: b.enabled, invites: b.invites, worldGapMin: b.worldGapMin, globalGapMin: b.globalGapMin }));
+  res.json(await bigBattleStatus());
+});
+/** pokaż wielką walkę teraz (bez czekania na przerwy) - tylko w publicznych grach z ludźmi */
+admin.post("/big-battle/start", async (req, res) => {
+  const r = await forceBigBattle(String(req.body?.username ?? "").slice(0, 30));
+  log(req, "Wielka walka: start", String(req.body?.username ?? ""), r.message);
+  if (!r.ok) return fail(res, 400, r.message);
+  res.json(r);
+});
+admin.post("/big-battle/stop", async (req, res) => {
+  const r = await stopBigBattle();
+  log(req, "Wielka walka: przerwanie", "", r.message);
   if (!r.ok) return fail(res, 400, r.message);
   res.json(r);
 });

@@ -207,6 +207,8 @@ export const api = {
     ),
   readAlerts: () => req("POST", "/notifications/read"),
   live: () => req<LiveEvent[]>("GET", "/live"),
+  /** odpowiedź moderatora na zaproszenie do wielkiej walki (join = "Dołącz") */
+  battleAnswer: (id: string, join: boolean) => req<{ ok: true; roomId?: string; worldId?: number; here?: boolean }>("POST", "/battle/answer", { id, join }),
   // biblioteka modeli
   models: (q = "", mine = false) => req<LibraryModel[]>("GET", `/models?q=${encodeURIComponent(q)}${mine ? "&mine=1" : ""}`),
   model: (id: number) => req<{ name: string; parts: Part[]; tools: ToolDef[]; characters: CharacterDef[]; animations: AnimDef[]; behaviors: string[] }>("GET", `/models/${id}`),
@@ -267,6 +269,18 @@ export interface PredatorBotStatus {
   aiReady: boolean;
   now: { mode: "visit" | "duel"; world: string; since: number } | null;
   lastDuels: { at: number; world: string; victims: string[] }[];
+}
+
+/** wielka walka (server/src/bigBattle.ts) */
+export interface BigBattleStatus {
+  enabled: boolean;
+  predatorBot: boolean;
+  worldGapMin: number;
+  globalGapMin: number;
+  invites: boolean;
+  moderators: { username: string; online: boolean }[];
+  now: { world: string; since: number; invited: string[]; t?: number; phase?: string; mods?: string[]; pinned?: string | null } | null;
+  last: { at: number; world: string; invited: string[] }[];
 }
 
 export interface AdminUser {
@@ -435,6 +449,10 @@ export const adminApi = {
   predatorBot: () => req<PredatorBotStatus>("GET", "/admin/predator-bot"),
   setPredatorBot: (b: { enabled?: boolean; duels?: boolean; ai?: boolean }) => req<PredatorBotStatus>("PUT", "/admin/predator-bot", b),
   predatorDuel: (username: string) => req<{ ok: true; message: string }>("POST", "/admin/predator-bot/duel", { username }),
+  bigBattle: () => req<BigBattleStatus>("GET", "/admin/big-battle"),
+  setBigBattle: (b: { enabled?: boolean; invites?: boolean; worldGapMin?: number; globalGapMin?: number }) => req<BigBattleStatus>("PUT", "/admin/big-battle", b),
+  startBigBattle: (username: string) => req<{ ok: true; message: string }>("POST", "/admin/big-battle/start", { username }),
+  stopBigBattle: () => req<{ ok: true; message: string }>("POST", "/admin/big-battle/stop"),
   targetBot: (username: string, bot: "guto" | "unknown") => req<{ ok: true; message: string }>("POST", "/admin/gutokid/target", { username, bot }),
   claude: () => req<AdminClaude>("GET", "/admin/claude"),
   setClaude: (b: { enabled?: boolean; model?: string; access?: "all" | "selected" }) => req<AdminClaude>("PUT", "/admin/claude", b),
@@ -483,7 +501,9 @@ export const thumbnailUrl = (w: Pick<WorldInfo, "id" | "hasThumbnail" | "updated
 export type LiveEvent =
   | { kind: "online"; fromId: number; from: string; at: number }
   | { kind: "playing"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; at: number }
-  | { kind: "invite"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; privateCode?: string; at: number };
+  | { kind: "invite"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; privateCode?: string; at: number }
+  /** wielka walka: Predator zaprasza moderatora (Dołącz / Nie teraz, wygasa w `expires`) */
+  | { kind: "battle"; fromId: number; from: string; worldId: number; worldName: string; roomId: string; inviteId: string; expires: number; at: number };
 
 export interface LibraryPlugin {
   id: number;

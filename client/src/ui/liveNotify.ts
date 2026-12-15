@@ -2,7 +2,7 @@
 import { api, type LiveEvent } from "../api.ts";
 import { settings } from "../settings.ts";
 import { session } from "../state.ts";
-import { h } from "./dom.ts";
+import { h, toast } from "./dom.ts";
 import { icon } from "./icons.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
@@ -18,7 +18,61 @@ function container() {
   return box;
 }
 
+/**
+ * Zaproszenie moderatora do wielkiej walki (od Predatora): okno z wyborem - "Dołącz" (zagrasz sam: Ban Hammer, kopnięcie,
+ * latanie) albo "Nie teraz" (walkę dokończy bot). Bez kliknięcia "Dołącz" nic się nie dzieje; po ok. 30 s okno znika.
+ */
+function showBattle(ev: Extract<LiveEvent, { kind: "battle" }>, go: Go) {
+  const left = () => Math.max(0, Math.ceil((ev.expires - ev.at) / 1000 - (performance.now() - shownAt) / 1000));
+  const shownAt = performance.now();
+  const timer = h("span", { class: "live-battle-time" }, `${left()} s`);
+  const close = () => {
+    clearInterval(tick);
+    card.classList.remove("show");
+    setTimeout(() => card.remove(), 350);
+  };
+  const answer = (join: boolean) => async () => {
+    for (const b of card.querySelectorAll("button")) (b as HTMLButtonElement).disabled = true;
+    try {
+      const r = await api.battleAnswer(ev.inviteId, join);
+      close();
+      if (!join) return;
+      if (r.here) toast("🔨 Masz Ban Hammer! Lewy przycisk - młot, prawy - kopnięcie, spacja - w górę", "good");
+      else go("play", { worldId: r.worldId ?? ev.worldId, roomId: r.roomId ?? ev.roomId, back: { screen: "home" } });
+    } catch (e) {
+      close();
+      toast((e as Error).message || "Nie udało się", "error");
+    }
+  };
+  const card: HTMLElement = h(
+    "div",
+    { class: "live-note battle" },
+    h("div", { class: "live-note-ic" }, "🛡"),
+    h(
+      "div",
+      { class: "live-note-text" },
+      h("span", null, h("b", null, ev.from), " zaprasza cię do ", h("b", null, "wielkiej walki"), " w ", h("b", null, ev.worldName), "!"),
+      h("div", { class: "muted small" }, "Zagrasz sam (Ban Hammer, kopnięcie, latanie) czy zostawisz walkę botowi? ", timer),
+      h(
+        "div",
+        { class: "row", style: "gap:6px;margin-top:6px" },
+        h("button", { class: "btn small green", onClick: answer(true) }, "Dołącz"),
+        h("button", { class: "btn small", onClick: answer(false) }, "Nie teraz"),
+      ),
+    ),
+  );
+  const tick = window.setInterval(() => {
+    timer.textContent = `${left()} s`;
+    if (left() <= 0) close();
+  }, 1000);
+  const c = container();
+  c.append(card);
+  while (c.children.length > MAX_CARDS) c.firstElementChild?.remove();
+  requestAnimationFrame(() => card.classList.add("show"));
+}
+
 function show(ev: LiveEvent, go: Go) {
+  if (ev.kind === "battle") return showBattle(ev, go);
   // w trakcie gry w ten sam świat nie proponujemy "dołącz"
   const here = document.body.dataset.screen === "play";
   const join = (roomId: string, worldId: number, privateCode?: string) => () => {

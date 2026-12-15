@@ -24,7 +24,7 @@ import { VoxelGame } from "./voxelSim.ts";
 import { RigidWorld, dirToLocal, toLocal, type JointType } from "../rigid.ts";
 import { Ragdoll } from "../ragdoll.ts";
 import { heightAboveGround } from "../flight.ts";
-import { builtinAnimation, findAnimation, findTool, type AnimeFx } from "../animePack.ts";
+import { builtinAnimation, cleanFx, findAnimation, findTool, type AnimeFx } from "../animePack.ts";
 import { isVideoId, videoEnded, videoMsg, videoPosition, type ScreenVideoState, type VideoInfo } from "../video.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -93,6 +93,8 @@ interface PlayerState extends NetPlayer {
   cheats?: boolean;
   /** postać sterowana przez serwer (bot) - patrz SimUser.actor */
   actor?: boolean;
+  /** moderator w wielkiej walce (shared/sim/bigBattle.ts): lata, strażnik ruchu go nie cofa */
+  freeMove?: boolean;
   /** administracja gry */
   admin: boolean;
   /** wygląd z konta (do przywrócenia po przymierzaniu ubrań przez skrypt) */
@@ -369,12 +371,16 @@ export class GameSim {
     return true;
   }
 
-  /** przedmiot w ręce bota: ze świata albo wbudowany (Ban Hammer); null = puste ręce */
-  actorTool(sid: string, toolId: string | null) {
+  /**
+   * przedmiot w ręce bota: ze świata albo wbudowany (Ban Hammer, mołotow); null = puste ręce.
+   * `again` = wyślij jeszcze raz, nawet gdy już go trzyma (gracz, który przegapił wiadomość albo dopiero wszedł, zobaczy go w dłoni)
+   */
+  actorTool(sid: string, toolId: string | null, again = false) {
     const p = this.actor(sid);
     if (!p) return false;
     if (toolId !== null && !findTool(this.data.tools, toolId)) return false;
-    this.setEquipped(p, toolId);
+    if (again && p.tool === toolId) this.t.broadcast("eq", { sid: p.sid, tool: toolId });
+    else this.setEquipped(p, toolId);
     return true;
   }
 
@@ -391,7 +397,8 @@ export class GameSim {
 
   /** efekt anime u wszystkich graczy (smuga, fala, trafienie, znikanie) */
   animeFx(fx: AnimeFx) {
-    this.t.broadcast("afx", fx);
+    const f = cleanFx(fx);
+    if (f) this.t.broadcast("afx", f);
   }
 
   /** wolne miejsce nad punktem (do `max`): ile jednostek do najbliższego klocka / terenu nad głową */
@@ -404,6 +411,151 @@ export class GameSim {
   groundBelow(x: number, y: number, z: number, max = 60): number | null {
     const hit = raycastParts(this.collisions, x, y + 2, z, 0, -1, 0, max);
     return hit ? y + 2 - hit.dist : null;
+  }
+
+  /**
+   * Wysokość stóp postaci stojącej na powierzchni w (x, z), najbliżej `nearY`: stopy dokładnie na wierzchu klocka / terenu
+   * i ciało, w które nie wchodzi żaden klocek (groundBelow z punktu w środku grubego klocka trafiłby w podłogę POD nim -
+   * postać stałaby wtedy w środku klocka). null = pod spodem nic nie ma.
+   */
+  standHeight(x: number, z: number, nearY: number, max = 80): number | null {
+    const tops: number[] = [];
+    let from = nearY + 30;
+    const bottom = nearY - max;
+    for (let i = 0; i < 24 && from > bottom; i++) {
+      const hit = raycastParts(this.collisions, x, from, z, 0, -1, 0, from - bottom);
+      if (!hit) break;
+      const top = from - hit.dist;
+      tops.push(top);
+      // promień zaczynający się w środku klocka go pomija - tak znajdujemy kolejne wierzchy pod spodem
+      from = top - 0.05;
+    }
+    if (!tops.length) return null;
+    const free = tops.filter((y) => this.bodyFree(x, y, z));
+    const list = free.length ? free : tops;
+    return list.reduce((a, b) => (Math.abs(b - nearY) < Math.abs(a - nearY) ? b : a));
+  }
+
+  /** czy postać stojąca stopami na wysokości `y` mieści się w tym miejscu (żaden klocek ani teren nie wchodzi w ciało) */
+  bodyFree(x: number, y: number, z: number): boolean {
+    const r = 0.55;
+    for (const b of this.collisions.query(x - r, x + r, z - r, z + r)) {
+      if (!b.part.collide || b.part.transparency >= 0.999) continue;
+      if (b.maxX < x - r || b.minX > x + r || b.maxZ < z - r || b.minZ > z + r) continue;
+      if (b.maxY > y + 0.15 && b.minY < y + PLAYER_HEIGHT - 0.3) return false;
+    }
+    const tg = this.collisions.terrain;
+    if (tg && tg.inside(x, z) && tg.heightAt(x, z) > y + 0.15) return false;
+    return true;
+  }
+
+  // ---------- wielka walka (shared/sim/bigBattle.ts): moderator-gracz i tymczasowe rzeczy na mapie ----------
+
+  /**
+   * Gracz w walce (moderator, który sam kliknął "Dołącz"): lata bez strażnika ruchu i trzyma wbudowany przedmiot
+   * (Ban Hammer) - widzą to wszyscy; off = wraca zwykła gra (bez przedmiotu z walki). Boty mają actorTool.
+   */
+  battleGear(sid: string, on: boolean, toolId: string | null = null): boolean {
+    const p = this.players.get(sid);
+    if (!p || p.actor) return false;
+    if (on && toolId !== null && !findTool(this.data.tools, toolId)) return false;
+    if (on) p.freeMove = true;
+    else delete p.freeMove;
+    this.moveGrace(p, 3000);
+    if (on) this.setEquipped(p, toolId);
+    else if (p.tool && !p.tools.includes(p.tool)) this.setEquipped(p, null);
+    if (!on && p.animation?.startsWith("@")) this.setAnimation(p, null);
+    this.t.send(sid, "battle", { on, tool: on ? toolId : null });
+    return true;
+  }
+
+  /** wbudowana animacja (pakiet anime) na dowolnej postaci - np. cios młotem moderatora; null = stop */
+  builtinAnim(sid: string, animId: string | null): boolean {
+    const p = this.players.get(sid);
+    if (!p) return false;
+    if (animId !== null && builtinAnimation(animId)?.id !== animId) return false;
+    this.setAnimation(p, animId);
+    return true;
+  }
+
+  /** wiadomość tylko do jednego gracza (np. "pin" - przytrzymanie w walce) */
+  sendTo(sid: string, type: string, msg: unknown) {
+    if (this.players.has(sid)) this.t.send(sid, type, msg);
+  }
+
+  /** tymczasowy klocek (panel ??? w walce): od razu u wszystkich graczy, nie trafia do zapisu gry */
+  addTempPart(part: Part): boolean {
+    if (this.partsById.has(part.id)) return false;
+    this.addRuntimePart(part);
+    return true;
+  }
+
+  /** zmiana tymczasowego klocka (np. napis na panelu) */
+  updateTempPart(id: string, patch: PartChange) {
+    const p = this.partsById.get(id);
+    if (!p) return;
+    const { tw: _tw, ...rest } = patch;
+    Object.assign(p, rest);
+    this.collisions.set(p);
+    this.t.broadcast("part", [{ id, ...patch }]);
+  }
+
+  removeTempPart(id: string) {
+    this.dropRuntimePart(id);
+  }
+
+  /** przechylone na chwilę dekoracje: oryginalne ustawienie (wraca w restoreTilts) */
+  private tilted = new Map<string, { rx: number; rz: number }>();
+
+  /** kosmetyczne przechylenie klocka ("przewracanie dekoracji" w walce) - zawsze wraca przez restoreTilts */
+  tiltPart(id: string, rx: number, rz: number): boolean {
+    const p = this.partsById.get(id);
+    if (!p) return false;
+    if (!this.tilted.has(id)) this.tilted.set(id, { rx: p.rx ?? 0, rz: p.rz ?? 0 });
+    p.rx = Math.max(-35, Math.min(35, rx));
+    p.rz = Math.max(-35, Math.min(35, rz));
+    this.collisions.set(p);
+    this.t.broadcast("part", [{ id, rx: p.rx, rz: p.rz }]);
+    return true;
+  }
+
+  /** przechylone klocki wracają na miejsce (id = jeden, brak = wszystkie); zwraca ile wróciło */
+  restoreTilts(id?: string): number {
+    let n = 0;
+    for (const [pid, o] of [...this.tilted]) {
+      if (id !== undefined && pid !== id) continue;
+      this.tilted.delete(pid);
+      const p = this.partsById.get(pid);
+      if (!p) continue;
+      p.rx = o.rx;
+      p.rz = o.rz;
+      this.collisions.set(p);
+      this.t.broadcast("part", [{ id: pid, rx: o.rx, rz: o.rz }]);
+      n++;
+    }
+    return n;
+  }
+
+  get tiltedCount() {
+    return this.tilted.size;
+  }
+
+  /**
+   * Dekoracje, które można na chwilę przechylić: małe zwykłe klocki (nie spawn, siedzenie, przycisk, NPC, pojazd, fizyka,
+   * podłoga zablokowana w Studio), w promieniu `r` od (x, z) i z dala (min. `away`) od każdego prawdziwego gracza.
+   */
+  decorationsNear(x: number, z: number, r: number, max: number, away = 7): string[] {
+    const humans = [...this.players.values()].filter((p) => !p.actor);
+    const out: { id: string; d: number }[] = [];
+    for (const p of this.partsById.values()) {
+      if ((p.kind && p.kind !== "normal") || p.locked || p.dynamic || p.debris || p.vehicle || p.click || p.screen || p.group || p.link || p.id.startsWith("@")) continue;
+      if (Math.max(p.sx, p.sy, p.sz) > 7 || p.sx * p.sy * p.sz > 120 || p.transparency >= 0.9) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d > r) continue;
+      if (humans.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < away + Math.max(p.sx, p.sz) / 2)) continue;
+      out.push({ id: p.id, d });
+    }
+    return out.sort((a, b) => a.d - b.d).slice(0, max).map((o) => o.id);
   }
 
   dispose() {
@@ -763,7 +915,8 @@ export class GameSim {
 
   private onEquip(sid: string, toolId: unknown) {
     const p = this.players.get(sid);
-    if (!p) return;
+    // w wielkiej walce Ban Hammer zostaje w ręce do końca walki
+    if (!p || p.freeMove) return;
     if (toolId === null) return this.setEquipped(p, null);
     if (typeof toolId === "string" && p.tools.includes(toolId) && !p.dead) this.setEquipped(p, toolId);
   }
@@ -812,7 +965,7 @@ export class GameSim {
       Object.assign(mv, { x, y, z, t: now });
       return true;
     };
-    if (p.dead || p.cheats || p.actor || now < mv.graceUntil) return accept() && this.resetAir(p, y);
+    if (p.dead || p.cheats || p.actor || p.freeMove || now < mv.graceUntil) return accept() && this.resetAir(p, y);
     const dt = Math.min(2, Math.max(0.05, (now - mv.t) / 1000));
     const seat = p.seat ? this.partsById.get(p.seat) : undefined;
     // pod nogami: klocek / teren (albo woda, albo siedzenie)
@@ -1517,7 +1670,8 @@ export class GameSim {
 
   private onUse(sid: string, m: unknown) {
     const p = this.players.get(sid);
-    if (!p || p.dead || !m || typeof m !== "object") return;
+    // moderator w wielkiej walce ma tylko Ban Hammer (bez zwykłej broni z gry - nikogo nie zrani)
+    if (!p || p.dead || p.freeMove || !m || typeof m !== "object") return;
     const v = m as Record<string, unknown>;
     const tool = typeof v.id === "string" ? this.toolsById.get(v.id) : undefined;
     if (!tool || !p.tools.includes(tool.id)) return;
