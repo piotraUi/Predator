@@ -1,6 +1,7 @@
 // Siatki klocków z gry (WorldData.meshes) zamienione na bryły Apexa z płaskimi ścianami.
 import { decodeMesh, type PartMesh } from "../../../shared/meshes.ts";
 import type { Mesh } from "./geometry.ts";
+import { noteToolMesh } from "./toolModel.ts";
 
 export function partMesh(def: PartMesh, from = 0, count = Infinity): Mesh {
   const decoded = decodeMesh(def);
@@ -27,6 +28,8 @@ export function partMesh(def: PartMesh, from = 0, count = Infinity): Mesh {
 export function registerWorldMeshes(r: { registerMesh(key: string, m: Mesh): void; registerColors(key: string, colors: string[]): void }, meshes: Record<string, PartMesh> | undefined) {
   for (const [id, def] of Object.entries(meshes ?? {})) {
     r.registerMesh("mesh:" + id, partMesh(def));
+    // części narzędzi z własnym modelem (ToolPart.mesh) rysują się tymi samymi siatkami
+    noteToolMesh(id, def.c ? def.c.map(([color]) => color) : null);
     if (!def.c) continue;
     // kolorowy Union: osobna siatka na każdy kolor
     let from = 0;

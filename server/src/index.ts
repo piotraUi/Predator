@@ -40,6 +40,7 @@ import { appUpdateRouter } from "./appUpdate.ts";
 import { downloadsRouter } from "./downloads.ts";
 import { filmsRouter } from "./films.ts";
 import { demoKino } from "../../shared/demos/kino.ts";
+import { demoMukbang } from "../../shared/demos/mukbang.ts";
 import { WorldRoom } from "./rooms/WorldRoom.ts";
 import { GAME_CREATORS, giveGamesToCreator } from "./creators.ts";
 import { initGutoKid } from "./gutokid.ts";
@@ -173,6 +174,13 @@ for (const [name, make] of [["Predator City", demoCity] as const, ...MINIGAMES.m
   fileHashes.set("Kino", crypto.createHash("sha1").update("kino1:" + stable).digest("hex"));
   demos.push(["Kino", "Kino Predator: kup popcorn, zajmij fotel i oglądaj filmy razem ze znajomymi! Wszyscy widzą i słyszą to samo w tej samej chwili - wybierz film na tablicy albo pilotem, pauza i od nowa dla całej sali. 🍿🎬", demoKino, "kino"]);
 }
+// Mukbang: restauracja z jedzeniem z Blendera (modele w meshes); nowa wersja kodu albo modeli podmienia grę na koncie Predator
+{
+  const d = demoMukbang();
+  const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.sounds, d.light, d.tools, d.meshes, d.badges], (k, v) => (k === "id" ? undefined : v));
+  fileHashes.set("Mukbang", crypto.createHash("sha1").update("mukbang1:" + stable).digest("hex"));
+  demos.push(["Mukbang", "Restauracja Mukbang: zamów burgera, ramen, sushi albo tort, odbierz danie z tacki i jedz gryz po gryzie! Studio LIVE z widzami, wyzwania na czas, quiz szefa kuchni i klienci czekający na zamówienia. Smacznego! 🍜🍔", demoMukbang, "mukbang"]);
+}
 // gry przeniesione z paczki GamesToadd (npm run port-games)
 for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"]]) {
   const f = path.join(config.gamesDir, file + ".pgame");
@@ -203,7 +211,7 @@ const DEMO_GENRES: Record<string, string> = {
   "Pizzeria Tycoon": "tycoon", "Fabryka Słodyczy Tycoon": "tycoon", Chowany: "minigames", "Wyścigi": "race", "Wieża Piekieł": "obby", "Hard Obby": "obby",
   "Tacos World": "adventure", "Tunnel Escape": "horror", "Spelling Bee": "puzzle",
   "Symulator Latania": "adventure", "Kolorowy Parkiet": "minigames", "Zamek Zagadek": "puzzle",
-  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle", Kino: "hangout",
+  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle", Kino: "hangout", Mukbang: "hangout",
 };
 // konto Predator: zawsze jest, ma swój wygląd, wszystkie przedmioty i jest adminem
 const owner = setupPredatorAccount();

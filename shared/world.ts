@@ -303,6 +303,7 @@ export function sanitizeTool(raw: unknown): ToolDef {
       color: color(p.color, "#a3a2a5"),
       material: MATERIALS.includes(p.material as (typeof MATERIALS)[number]) ? (p.material as Part["material"]) : "plastic",
       ...(tr ? { transparency: tr } : {}),
+      ...(meshId(p.mesh) ? { mesh: meshId(p.mesh) } : {}),
     };
   });
   const tip = Array.isArray(t.tip) && t.tip.length === 3 ? (t.tip.map((v) => num(v, -L, L, 0)) as [number, number, number]) : undefined;

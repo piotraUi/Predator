@@ -279,6 +279,9 @@ export interface ToolPart {
   material?: Part["material"];
   /** 0 = pełna, 0.9 = prawie niewidoczna (szkło, napój w butelce) */
   transparency?: number;
+  /** własny model z gry (id z WorldData.meshes, np. jedzenie z Blendera) rozciągnięty do sx/sy/sz;
+   *  kolorowy model ma swoje kolory, inaczej bierze `color`. Brak siatki w grze = rysuje się `shape`. */
+  mesh?: string;
 }
 
 /** Narzędzie / broń zrobiona w Studio */

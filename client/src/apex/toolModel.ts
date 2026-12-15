@@ -26,26 +26,42 @@ export type ToolLook = Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, 
 
 const MATS = { plastic: MAT.plastic, neon: MAT.neon, metal: MAT.metal, glass: MAT.glass } as const;
 
+/** siatki gry, które zna renderer (registerWorldMeshes): id -> kolory części (Union / model z Blendera) albo null = jeden kolor */
+const meshLooks = new Map<string, string[] | null>();
+let meshVersion = 0;
+/** woła registerWorldMeshes - części narzędzi z `mesh` rysują się tą siatką */
+export function noteToolMesh(id: string, colors: string[] | null) {
+  meshLooks.set(id, colors);
+  meshVersion++;
+}
+
 export function toolShape(tool: ToolLook): ToolShape {
-  const prims: ToolPrim[] = toolParts(tool).map((p) => ({
-    shape: p.shape,
-    pos: [p.x, p.y, p.z],
-    size: [p.sx, p.sy, p.sz],
-    ...(p.rx || p.ry || p.rz ? { rot: rotationMatrix(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0) } : {}),
-    color: p.color,
-    material: MATS[p.material ?? "plastic"] ?? MAT.plastic,
-    alpha: 1 - (p.transparency ?? 0),
-  }));
+  const prims: ToolPrim[] = toolParts(tool).flatMap((p): ToolPrim[] => {
+    const base: ToolPrim = {
+      shape: p.shape,
+      pos: [p.x, p.y, p.z],
+      size: [p.sx, p.sy, p.sz],
+      ...(p.rx || p.ry || p.rz ? { rot: rotationMatrix(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0) } : {}),
+      color: p.color,
+      material: MATS[p.material ?? "plastic"] ?? MAT.plastic,
+      alpha: 1 - (p.transparency ?? 0),
+    };
+    // własny model (np. jedzenie z Blendera): kolorowy = po jednej siatce na kolor, jak klocki z Union
+    if (!p.mesh || !meshLooks.has(p.mesh)) return [base];
+    const colors = meshLooks.get(p.mesh);
+    if (!colors) return [{ ...base, shape: ("mesh:" + p.mesh) as PartShape }];
+    return colors.map((color, k) => ({ ...base, shape: `mesh:${p.mesh}#${k}` as PartShape, color }));
+  });
   return { prims, tip: toolTipPoint(tool) };
 }
 
 const cache = new Map<string, ToolShape>();
-const partsCache = new WeakMap<object, ToolShape>();
+const partsCache = new WeakMap<object, ToolShape & { ver: number }>();
 export function cachedToolShape(tool: ToolLook): ToolShape {
-  // własne części: osobno dla każdej wersji narzędzia (edycja w Studio tworzy nowy obiekt)
+  // własne części: osobno dla każdej wersji narzędzia (edycja w Studio tworzy nowy obiekt) i po wczytaniu nowych siatek
   if (tool.parts?.length) {
     let s = partsCache.get(tool.parts);
-    if (!s || (tool.tip && s.tip !== tool.tip)) partsCache.set(tool.parts, (s = toolShape(tool)));
+    if (!s || (tool.tip && s.tip !== tool.tip) || s.ver !== meshVersion) partsCache.set(tool.parts, (s = { ...toolShape(tool), ver: meshVersion }));
     return s;
   }
   const k = tool.model + tool.color;

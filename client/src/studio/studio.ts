@@ -1453,18 +1453,19 @@ export function studioScreen(
       }
     }
 
-    /** MeshPart: model z pliku .obj / .glb */
+    /** MeshPart: model z pliku .obj (z kolorami z .mtl - zaznacz oba pliki) / .glb */
     function pickModel() {
-      const input = h("input", { type: "file", accept: ".obj,.glb,.gltf" });
+      const input = h("input", { type: "file", accept: ".obj,.mtl,.glb,.gltf", multiple: true });
       input.addEventListener("change", async () => {
-        const f = input.files?.[0];
-        if (!f) return;
+        const files = [...(input.files ?? [])];
+        if (!files.length) return;
         try {
-          const model = await importModel(f);
+          const model = await importModel(files);
           const id = "m" + newId();
           (data.meshes ??= {})[id] = model.mesh;
           const [sx, sy, sz] = model.size.map((v) => Math.max(0.2, Math.round(v * 80) / 10));
-          addPart({ name: f.name.replace(/\.[^.]+$/, "").slice(0, 40) || "MeshPart", mesh: id, exactMesh: true, sx, sy, sz });
+          addPart({ name: model.name.slice(0, 40) || "MeshPart", mesh: id, exactMesh: true, sx, sy, sz });
+          if (model.mesh.c) toast(`Model z kolorami z pliku (${model.mesh.c.length}) - ${model.tris} trójkątów`, "good");
         } catch (e) {
           toast("Nie udało się wczytać modelu: " + (e as Error).message, "error");
         }

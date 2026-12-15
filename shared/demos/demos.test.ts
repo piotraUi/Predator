@@ -18,6 +18,7 @@ import { demoHospital } from "./hospital.ts";
 import { demoPrisonEscape } from "./prisonEscape.ts";
 import { demoPuzzleCastle } from "./puzzleCastle.ts";
 import { demoKino } from "./kino.ts";
+import { demoMukbang } from "./mukbang.ts";
 
 const ALL: [string, () => WorldData][] = [
   ["Tor przeszkód", demoObby],
@@ -33,6 +34,7 @@ const ALL: [string, () => WorldData][] = [
   ["Ucieczka z więzienia", demoPrisonEscape],
   ["Zamek zagadek", demoPuzzleCastle],
   ["Kino", demoKino],
+  ["Mukbang", demoMukbang],
 ];
 
 test("gry demo: dane przechodzą sprawdzanie serwera i mieszczą się w limitach", () => {

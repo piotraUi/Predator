@@ -1,48 +1,22 @@
-// MeshPart w Studio: model .obj / .glb / .gltf -> siatka klocka (jeden kolor - ten z klocka).
-import { encodeMesh, type PartMesh } from "../../../shared/meshes.ts";
+// MeshPart w Studio: model .obj (+ .mtl) / .glb / .gltf -> siatka klocka z kolorami z pliku (materiały / kolory wierzchołków).
+import { linearToHex, packMesh, parseObj, type ImportedMesh } from "../../../shared/import/obj.ts";
 import { loadGlb } from "../apex/glb.ts";
+
+export { parseObj, type ImportedMesh };
 
 type V = [number, number, number];
 
-export interface ImportedMesh {
-  mesh: PartMesh;
-  /** proporcje modelu: największy wymiar = 1 */
-  size: V;
-}
-
-function pack(points: V[], tris: number[]): ImportedMesh {
-  if (!tris.length) throw new Error("w pliku nie ma żadnych ścian");
-  if (points.length > 65000 || tris.length > 150_000) throw new Error("model ma za dużo ścian - uprość go (np. w Blenderze: Decimate)");
-  const min: V = [Infinity, Infinity, Infinity], max: V = [-Infinity, -Infinity, -Infinity];
-  for (const p of points) for (let k = 0; k < 3; k++) (min[k] = Math.min(min[k], p[k])), (max[k] = Math.max(max[k], p[k]));
-  const span = [0, 1, 2].map((k) => max[k] - min[k] || 1e-3);
-  const big = Math.max(...span);
-  const unit = points.map((p) => p.map((c, k) => (c - (min[k] + max[k]) / 2) / span[k]) as V);
-  return { mesh: encodeMesh(unit, tris), size: span.map((s) => s / big) as V };
-}
-
-export function parseObj(text: string): ImportedMesh {
-  const points: V[] = [];
-  const tris: number[] = [];
-  for (const line of text.split("\n")) {
-    const [kind, ...rest] = line.trim().split(/\s+/);
-    // OBJ jest prawoskrętny: odbijamy z i odwracamy kolejność wierzchołków
-    if (kind === "v") points.push([Number(rest[0]) || 0, Number(rest[1]) || 0, -(Number(rest[2]) || 0)]);
-    else if (kind === "f") {
-      const ids = rest.map((r) => {
-        const i = parseInt(r, 10);
-        return i < 0 ? points.length + i : i - 1;
-      });
-      if (ids.some((i) => !(i >= 0 && i < points.length))) continue;
-      for (let k = 1; k + 1 < ids.length; k++) tris.push(ids[0], ids[k + 1], ids[k]);
-    }
-  }
-  return pack(points, tris);
-}
-
-export async function importModel(file: File): Promise<ImportedMesh> {
+/** `files` = wybrane pliki: model (.obj / .glb / .gltf) i opcjonalnie .mtl z kolorami materiałów do .obj */
+export async function importModel(files: File | File[]): Promise<ImportedMesh & { name: string }> {
+  const list = Array.isArray(files) ? files : [files];
+  const file = list.find((f) => /\.(obj|glb|gltf)$/i.test(f.name));
+  if (!file) throw new Error("wybierz plik modelu .obj, .glb albo .gltf");
   if (file.size > 8_000_000) throw new Error("plik jest za duży (maks. 8 MB)");
-  if (/\.obj$/i.test(file.name)) return parseObj(await file.text());
+  const name = file.name.replace(/\.[^.]+$/, "");
+  if (/\.obj$/i.test(file.name)) {
+    const mtl = list.find((f) => /\.mtl$/i.test(f.name) && f.size < 1_000_000);
+    return { ...parseObj(await file.text(), mtl ? await mtl.text() : undefined), name };
+  }
   const url = await new Promise<string>((done, fail) => {
     const r = new FileReader();
     r.onload = () => done(String(r.result));
@@ -52,6 +26,7 @@ export async function importModel(file: File): Promise<ImportedMesh> {
   const glb = await loadGlb(url);
   const points: V[] = [];
   const tris: number[] = [];
+  const colors: string[] = [];
   for (const p of glb.prims) {
     const base = points.length;
     const v = p.mesh.verts as Float32Array;
@@ -60,7 +35,12 @@ export async function importModel(file: File): Promise<ImportedMesh> {
       const r = p.rot;
       points.push([r[0] * x + r[1] * y + r[2] * z + p.pos[0], r[3] * x + r[4] * y + r[5] * z + p.pos[1], r[6] * x + r[7] * y + r[8] * z + p.pos[2]]);
     }
-    for (const i of p.mesh.index as unknown as ArrayLike<number> & Iterable<number>) tris.push(base + i);
+    // kolor materiału (baseColorFactor jest liniowy); z teksturą zostaje biały - wtedy model bierze kolor klocka
+    const color = p.image ? undefined : linearToHex(p.color);
+    const index = p.mesh.index as unknown as ArrayLike<number>;
+    for (let i = 0; i < index.length; i++) tris.push(base + index[i]);
+    for (let i = 0; i < index.length; i += 3) colors.push(color ?? "");
   }
-  return pack(points, tris);
+  const anyColor = colors.some(Boolean) && new Set(colors).size > 1;
+  return { ...packMesh(points, tris, anyColor ? colors.map((c) => c || undefined) : undefined), name };
 }
