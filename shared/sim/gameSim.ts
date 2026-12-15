@@ -16,7 +16,8 @@ import { findItem } from "../catalog.ts";
 import type { ActionAnim, Anim, Atmosphere, Avatar, ChatMsg, NetPlayer, Part, ToolDef, WeatherId, WorldData } from "../types.ts";
 import { DEFAULT_ATMOSPHERE, EMOTES, MAX_HP, MAX_INVENTORY, SHOP_EMOTES, WEATHERS, type ShopEmote } from "../types.ts";
 
-import { MAX_LABEL } from "../world.ts";
+import { MAX_LABEL, MAX_TOOL_USES } from "../world.ts";
+import { ACTION_TIME, toolAction } from "../toolAnim.ts";
 import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type RoomInfo } from "../gui.ts";
 import { findPlace, MAIN_PLACE } from "../places.ts";
 import { VoxelGame } from "./voxelSim.ts";
@@ -94,6 +95,10 @@ interface PlayerState extends NetPlayer {
   dead: boolean;
   protectedUntil: number;
   tools: string[];
+  /** przedmioty zużywalne (ToolDef.uses): ile użyć zostało */
+  uses: Map<string, number>;
+  /** zużyte przedmioty: znikają z ręki, gdy skończy się ruch użycia (picie, jedzenie) */
+  consumed: { id: string; at: number }[];
   lastUse: Map<string, number>;
   /** siedzenie, na którym siedzi (id klocka) */
   seat: string | null;
@@ -253,13 +258,16 @@ export class GameSim {
       netCount: 0,
       dead: false,
       protectedUntil: Date.now() + SPAWN_PROTECTION_MS,
-      tools: this.starterTools(),
+      tools: [],
+      uses: new Map(),
+      consumed: [],
       lastUse: new Map(),
       seat: null,
       flight: null,
       mv: { ...spawn, t: Date.now(), walk: 16, jump: 50, boostUntil: 0, boostMult: 1, graceUntil: Date.now() + 3000, airTime: 0, airStartY: spawn.y, strikes: [] },
     };
     this.players.set(sid, p);
+    this.resetInventory(p);
 
     const { scripts: _hidden, ...publicData } = this.data;
     this.t.send(sid, "init", {
@@ -276,6 +284,7 @@ export class GameSim {
       players: [...this.players.values()].map(this.netPlayer),
       spawn,
       inventory: p.tools,
+      ...(p.uses.size ? { uses: Object.fromEntries(p.uses) } : {}),
       // skrypty gracza (działają w przeglądarce): kod jest jawny jak w LocalScript
       clientScripts: this.data.scripts.filter((s) => s.enabled && s.side === "client" && s.source.trim()).map((s) => ({ name: s.name, source: s.source })),
       // filmy na ekranach: gracz wchodzący w trakcie seansu widzi ten sam moment co reszta
@@ -335,6 +344,17 @@ export class GameSim {
 
   private starterTools() {
     return this.data.tools.filter((t) => t.starter).slice(0, MAX_INVENTORY).map((t) => t.id);
+  }
+
+  /** ekwipunek startowy (wejście do gry, odrodzenie); przedmioty zużywalne z pełną liczbą użyć */
+  private resetInventory(p: PlayerState) {
+    p.tools = this.starterTools();
+    p.uses.clear();
+    p.consumed = [];
+    for (const id of p.tools) {
+      const n = this.toolsById.get(id)?.uses;
+      if (n) p.uses.set(id, n);
+    }
   }
 
   private get hasSpawnParts() {
@@ -538,7 +558,17 @@ export class GameSim {
     const now = Date.now();
     if (now - (p.lastTouch.get("click:" + part.id) ?? 0) < 200) return;
     p.lastTouch.set("click:" + part.id, now);
+    if (part.screen?.onClick && part.screen.video) this.toggleScreenVideo(part.name, part.screen.video);
     this.lua?.fire("partClick", sid, part.name);
+  }
+
+  /** klocek-ekran kliknięty (Part.screen.onClick): włącza film od początku, a kolejne kliknięcia zatrzymują / wznawiają */
+  private toggleScreenVideo(name: string, video: string) {
+    const f = this.videoFunctions();
+    const cur = f.getVideo(name) as { id?: string; paused?: boolean } | null | undefined;
+    if (!cur || cur.id !== video) f.playVideo(name, video, 0, false);
+    else if (cur.paused) f.resumeVideo(name);
+    else f.pauseVideo(name);
   }
 
   /** Gracz sam włącza animację oznaczoną jako emotka (albo null = stop) */
@@ -559,16 +589,36 @@ export class GameSim {
 
   private sendInventory(p: PlayerState) {
     this.t.send(p.sid, "inv", p.tools);
+    if (this.data.tools.some((t) => t.uses)) this.sendUses(p);
   }
 
-  private giveTool(p: PlayerState, toolId: string, announce = false) {
+  /** ile użyć zostało w przedmiotach zużywalnych (licznik na pasku narzędzi) */
+  private sendUses(p: PlayerState) {
+    this.t.send(p.sid, "uses", Object.fromEntries(p.uses));
+  }
+
+  /**
+   * Daje narzędzie. Przedmiot zużywalny dostaje swoją liczbę użyć; `extra` (skrypt: giveTool(p, nazwa, ile))
+   * dokłada tyle użyć - także do przedmiotu, który gracz już ma (np. druga cola).
+   */
+  private giveTool(p: PlayerState, toolId: string, announce = false, extra?: number) {
     const tool = this.toolsById.get(toolId);
-    if (!tool || p.tools.includes(toolId)) return false;
+    if (!tool) return false;
+    const add = tool.uses ? Math.max(1, Math.min(MAX_TOOL_USES, Math.round(extra ?? tool.uses))) : 0;
+    if (p.tools.includes(toolId)) {
+      // dokładanie użyć tylko na wyraźne życzenie skryptu (dotykanie leżącego przedmiotu nie mnoży zapasów)
+      if (!tool.uses || extra === undefined) return false;
+      p.uses.set(toolId, Math.min(MAX_TOOL_USES, (p.uses.get(toolId) ?? 0) + add));
+      p.consumed = p.consumed.filter((c) => c.id !== toolId);
+      this.sendUses(p);
+      return true;
+    }
     if (p.tools.length >= MAX_INVENTORY) {
       if (announce) this.t.send(p.sid, "chat", { from: "", text: "Ekwipunek pełny!", system: true });
       return false;
     }
     p.tools.push(toolId);
+    if (tool.uses) p.uses.set(toolId, add);
     this.sendInventory(p);
     if (announce) this.t.send(p.sid, "picked", tool.id);
     return true;
@@ -577,8 +627,43 @@ export class GameSim {
   private removeTool(p: PlayerState, toolId: string) {
     if (!p.tools.includes(toolId)) return;
     p.tools = p.tools.filter((t) => t !== toolId);
+    p.uses.delete(toolId);
+    p.consumed = p.consumed.filter((c) => c.id !== toolId);
     if (p.tool === toolId) this.setEquipped(p, null);
     this.sendInventory(p);
+  }
+
+  /** ile użyć zostało: -1 = bez limitu, 0 = nie ma przedmiotu */
+  private toolUses(p: PlayerState, tool: ToolDef) {
+    if (!p.tools.includes(tool.id)) return 0;
+    return tool.uses ? (p.uses.get(tool.id) ?? 0) : -1;
+  }
+
+  /** skrypt: ustawia liczbę użyć (0 = zabiera przedmiot, brak przedmiotu i n > 0 = daje go z tyloma użyciami) */
+  private setToolUses(p: PlayerState, tool: ToolDef, n: number) {
+    if (!tool.uses) return false;
+    const v = Math.max(0, Math.min(MAX_TOOL_USES, Math.round(n)));
+    if (v === 0) {
+      this.removeTool(p, tool.id);
+      return true;
+    }
+    if (!p.tools.includes(tool.id)) return this.giveTool(p, tool.id, false, v);
+    p.uses.set(tool.id, v);
+    p.consumed = p.consumed.filter((c) => c.id !== tool.id);
+    this.sendUses(p);
+    return true;
+  }
+
+  /** zużyte przedmioty znikają po skończonym ruchu użycia */
+  private stepConsumed() {
+    const now = Date.now();
+    for (const p of this.players.values()) {
+      if (!p.consumed.length) continue;
+      const due = p.consumed.filter((c) => c.at <= now);
+      if (!due.length) continue;
+      p.consumed = p.consumed.filter((c) => c.at > now);
+      for (const c of due) if ((p.uses.get(c.id) ?? 0) <= 0) this.removeTool(p, c.id);
+    }
   }
 
   private setEquipped(p: PlayerState, toolId: string | null) {
@@ -1333,7 +1418,7 @@ export class GameSim {
     p.hp = p.maxHp;
     p.protectedUntil = Date.now() + SPAWN_PROTECTION_MS;
     // po śmierci ekwipunek wraca do startowego (jak w Robloxie)
-    p.tools = this.starterTools();
+    this.resetInventory(p);
     this.setEquipped(p, null);
     this.sendInventory(p);
     this.broadcastHp(p);
@@ -1346,6 +1431,8 @@ export class GameSim {
     const v = m as Record<string, unknown>;
     const tool = typeof v.id === "string" ? this.toolsById.get(v.id) : undefined;
     if (!tool || !p.tools.includes(tool.id)) return;
+    // przedmiot zużywalny: o tym, ile zostało, decyduje tylko serwer
+    if (tool.uses && (p.uses.get(tool.id) ?? 0) <= 0) return;
     const now = Date.now();
     // mały zapas na opóźnienia sieci
     if (now - (p.lastUse.get(tool.id) ?? 0) < tool.cooldown * 1000 * 0.85) return;
@@ -1354,14 +1441,12 @@ export class GameSim {
     const ry = finite(v.ry, -10, 10);
     if (ry !== undefined) p.ry = ry;
 
-    let action: ActionAnim = "use";
+    const action: ActionAnim | null = toolAction(tool);
     let to: number[] | undefined;
     let from: number[] | undefined;
     if (tool.type === "melee") {
-      action = "swing";
       this.meleeHit(p, tool);
     } else if (tool.type === "ranged") {
-      action = "shoot";
       const res = this.shoot(p, tool, v);
       from = res.from;
       to = res.to;
@@ -1370,11 +1455,18 @@ export class GameSim {
     } else if (tool.type === "boost") {
       this.t.send(sid, "boost", { secs: tool.boost, mult: 1.8 });
       Object.assign(p.mv, { boostUntil: Date.now() + (tool.boost ?? 0) * 1000 + 500, boostMult: 1.8 });
-    } else {
-      action = "swing";
     }
-    this.t.broadcast("act", { sid: p.sid, type: action, tool: tool.id, from, to });
-    this.lua?.toolUsed(p.sid, tool.name);
+    // bez ruchu i bez strzału nie ma czego pokazywać innym
+    if (action || from) this.t.broadcast("act", { sid: p.sid, type: action, tool: tool.id, from, to });
+    let left = -1;
+    if (tool.uses) {
+      left = Math.max(0, (p.uses.get(tool.id) ?? 0) - 1);
+      p.uses.set(tool.id, left);
+      this.sendUses(p);
+      // ostatnie użycie: przedmiot zostaje w ręce do końca ruchu (wypicie do dna), potem znika
+      if (left === 0) p.consumed.push({ id: tool.id, at: now + (action ? ACTION_TIME[action] * 1000 : 0) });
+    }
+    this.lua?.toolUsed(p.sid, tool.name, left);
   }
 
   private meleeHit(p: PlayerState, tool: ToolDef) {
@@ -1570,6 +1662,7 @@ export class GameSim {
   tick() {
     this.lua?.tick();
     this.stepVideos();
+    this.stepConsumed();
     this.gui.flush();
     this.vox?.tick(0.05);
     this.stepRigid();
@@ -1795,10 +1888,10 @@ export class GameSim {
         if (p && v !== undefined) p.mv.jump = v;
         this.t.send(sid, "stats", { jump: v });
       },
-      giveTool: (sid, name) => {
+      giveTool: (sid, name, count) => {
         const p = player(sid);
         const t = this.toolByName(name);
-        return !!p && !!t && this.giveTool(p, t.id);
+        return !!p && !!t && this.giveTool(p, t.id, false, typeof count === "number" && Number.isFinite(count) ? count : undefined);
       },
       removeTool: (sid, name) => {
         const p = player(sid);
@@ -1921,6 +2014,19 @@ export class GameSim {
     this.lua.defineFunctions({
       // miejsca gry: teleportToPlace(player, "Arena"), getPlace() = nazwa tego miejsca
       teleportToPlace: (sid, name) => this.teleportToPlace(String(sid ?? ""), String(name ?? "")),
+      // przedmioty zużywalne: ile użyć zostało (-1 = bez limitu, 0 = brak przedmiotu) i ustawianie zapasu
+      getToolUses: (sid, name) => {
+        const p = this.players.get(String(sid ?? ""));
+        const t = this.toolByName(String(name ?? ""));
+        return p && t ? this.toolUses(p, t) : 0;
+      },
+      setToolUses: (sid, name, n) => {
+        const p = this.players.get(String(sid ?? ""));
+        const t = this.toolByName(String(name ?? ""));
+        if (!t) return (this.log(`setToolUses: nie ma narzędzia „${String(name ?? "")}”`, true), false);
+        if (!t.uses) return (this.log(`setToolUses: „${t.name}” nie jest zużywalne (ustaw w Studio „Ile użyć”)`, true), false);
+        return !!p && typeof n === "number" && Number.isFinite(n) && this.setToolUses(p, t, n);
+      },
       getPlace: () => this.data.currentPlace?.name ?? "",
       // administracja: czy gracz jest właścicielem / administracją gry, jego numer konta, wyrzucenie z gry
       isOwner: (sid) => !!this.players.get(String(sid ?? ""))?.isOwner,

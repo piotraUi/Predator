@@ -445,18 +445,24 @@ export class AvatarModel {
   private firstPerson = false;
 
   /** Zakłada narzędzie do prawej ręki (albo chowa, gdy null) */
-  setTool(def: Pick<ToolDef, "model" | "color"> | null) {
-    this.tool?.root.dispose();
+  setTool(def: (Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>) | null) {
+    this.toolGrip?.dispose();
+    this.toolGrip = null;
     this.tool = null;
     if (!def) return;
     const t = buildToolModel(this.scene, def);
-    t.root.parent = this.limbs.ra.mesh;
-    t.root.position.set(0, -1, -0.1);
-    // ramię jest obrócone do przodu - narzędzie prostujemy z powrotem
-    t.root.rotation.x = -HOLD;
+    // uchwyt w dłoni: ramię jest obrócone do przodu - narzędzie prostujemy z powrotem,
+    // a w nim obrót z animacji (picie: przechylenie kubka do ust), ta sama kolejność co w Apeksie
+    const grip = new TransformNode("toolGrip", this.scene);
+    grip.parent = this.limbs.ra.mesh;
+    grip.position.set(0, -1, -0.1);
+    grip.rotation.x = -HOLD;
+    t.root.parent = grip;
     for (const m of t.meshes) this.shadows?.addShadowCaster(m);
     this.tool = t;
+    this.toolGrip = grip;
   }
+  private toolGrip: TransformNode | null = null;
 
   /** Pozycja końca lufy / ostrza w świecie */
   toolTip(): Vector3 | null {
@@ -464,7 +470,7 @@ export class AvatarModel {
   }
 
   /** Jednorazowa animacja: cios, strzał albo użycie (picie / leczenie) */
-  playAction(type: ActionAnim) {
+  playAction(type: ActionAnim | null) {
     this.animator.playAction(type);
   }
 
@@ -499,6 +505,10 @@ export class AvatarModel {
     if (this.dead) this.reassemble();
     this.animator.update(dt, this.anim, !!this.tool, this.previewPose);
     this.applyRig();
+    if (this.tool) {
+      const tr = this.animator.pose.tool;
+      this.tool.root.rotation.set(tr.x, tr.y, tr.z);
+    }
     this.updateModelAnim();
   }
 

@@ -731,7 +731,9 @@ export type Renderer = Pick<
   | "addPart" | "updatePart" | "removePart" | "registerColors" | "clearParts" | "setTerrain" | "setGrass" | "setSky" | "setAtmosphere" | "setIndoor" | "indoorLevel" | "setLight" | "addLight"
   | "followShadows" | "setQuality" | "resize" | "render" | "ray" | "project" | "inView" | "dispose" | "setVoxelAtlas" | "setVoxelChunk" | "removeVoxelChunk" | "clearVoxels"
   | "setVoxelBrightness" | "tierHint" | "width" | "height" | "time" | "stats" | "onThunder" | "extent" | "reflActive" | "fxInfo" | "canvas"
->;
+> &
+  /** kontur postaci ma na razie tylko WebGL2 - inne silniki po prostu go nie rysują */
+  Partial<Pick<ApexRenderer, "drawOutlineBox">>;
 
 export class ApexRenderer {
   readonly gl: WebGL2RenderingContext;
@@ -756,6 +758,8 @@ export class ApexRenderer {
   private frameBatches = new Map<string, Batch>();
   /** rzeczy rysowane na wierzchu wszystkiego (strzałki edytora) - po wyczyszczeniu głębi */
   private overlayBatches = new Map<string, Batch>();
+  /** otoczki konturów (tylko tylne ściany) - tylko w tej klatce */
+  private outlineBatches = new Map<string, Batch>();
   private shadowTex!: WebGLTexture;
   private shadowFbo!: WebGLFramebuffer;
   private shadowTex0!: WebGLTexture;
@@ -1279,7 +1283,7 @@ export class ApexRenderer {
         gl.deleteBuffer(m.ib);
         this.meshes.delete(k);
       }
-    for (const map of [this.frameBatches, this.staticBatches])
+    for (const map of [this.frameBatches, this.staticBatches, this.outlineBatches])
       for (const k of [...map.keys()]) if (k.startsWith(prefix)) map.delete(k);
   }
 
@@ -1441,6 +1445,14 @@ export class ApexRenderer {
   /** klocek rysowany tylko w tej klatce */
   drawBox(shape: string, rot: number[], pos: V3, size: V3, color: [number, number, number], alpha = 1, material: number = MAT.plastic, tex: WebGLTexture | null = null, tile = 0) {
     this.pushBox(this.frameBatches, shape, rot, pos, size, color, alpha, material, tex, tile);
+  }
+
+  /**
+   * otoczka konturu (patrz outline.ts): świecący klocek, z którego widać tylko tylne ściany, więc wystaje jako obwódka
+   * zza właściwego klocka. Tylko w tej klatce; nie rzuca cienia.
+   */
+  drawOutlineBox(shape: string, rot: number[], pos: V3, size: V3, color: [number, number, number]) {
+    this.pushBox(this.outlineBatches, shape, rot, pos, size, color, 1, MAT.neon, null, 0);
   }
 
   /** jak drawBox, ale na wierzchu całej sceny (bez zasłaniania przez klocki) - tylko w tej klatce */
@@ -2118,6 +2130,7 @@ export class ApexRenderer {
     for (const b of this.staticBatches.values()) b.upload(gl);
     for (const b of this.frameBatches.values()) b.upload(gl);
     for (const b of this.overlayBatches.values()) b.upload(gl);
+    for (const b of this.outlineBatches.values()) b.upload(gl);
     this.eyePos = look.eye;
     this.extractPlanes();
     // VR: dwa oczy mają różne kadry, więc nie wycinamy klocków poza kadrem jednej kamery
@@ -2202,6 +2215,12 @@ export class ApexRenderer {
       this.drawOpaque(eyeV, this.vp, this.invVp, light, fc, sun, casc2, null);
       const p = this.prog;
       gl.useProgram(p.p);
+      if (this.outlineBatches.size) {
+        // kontury: tylko tylne ściany powiększonych klocków
+        gl.cullFace(gl.FRONT);
+        this.drawBatches(this.outlineBatches, false, p);
+        gl.cullFace(gl.BACK);
+      }
       // przezroczyste
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -2308,6 +2327,7 @@ export class ApexRenderer {
     // czyścimy rzeczy tylko-na-klatkę
     for (const b of this.frameBatches.values()) b.count = 0;
     for (const b of this.overlayBatches.values()) b.count = 0;
+    for (const b of this.outlineBatches.values()) b.count = 0;
     this.skinQueue.length = 0;
     this.decals.length = 0;
     this.lights.length = 0;

@@ -12,6 +12,7 @@
 import type { ActionAnim, Anim, AnimDef, Joint, Pose } from "../../../shared/types.ts";
 import { JOINTS } from "../../../shared/types.ts";
 import { samplePose } from "../../../shared/anim.ts";
+import { ACTION_TIME, isActionAnim, sampleAction } from "../../../shared/toolAnim.ts";
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -22,12 +23,13 @@ export const HOLD = PI / 2;
 const PIV = 2.6;
 /** obniżenie ciała przy siedzeniu: biodra 0.5 nad stopami, spód ud równo z siedziskiem */
 const SIT_Y = -1.5;
-/** czasy akcji narzędzi (sekundy) */
-export const ACTION_TIME: Record<ActionAnim, number> = { swing: 0.35, shoot: 0.18, use: 0.6 };
+/** czasy akcji narzędzi (sekundy) - ruchy są zapisane jako dane w shared/toolAnim.ts */
+export { ACTION_TIME };
 
 // ---- kanały pozy ----
-// 0-11 kończyny (la, ra, ll, rl po x,y,z), 12-14 głowa, 15-17 górna połowa, 18-20 przesunięcie ciała, 21-23 obrót ciała, 24 oś obrotu
-const N = 25;
+// 0-11 kończyny (la, ra, ll, rl po x,y,z), 12-14 głowa, 15-17 górna połowa, 18-20 przesunięcie ciała, 21-23 obrót ciała, 24 oś obrotu,
+// 25-27 obrót narzędzia w dłoni (picie: przechylenie kubka do ust)
+const N = 28;
 const LINEAR = new Set([18, 19, 20, 24]);
 
 export interface Rot3 { x: number; y: number; z: number }
@@ -36,15 +38,17 @@ export interface RigPose {
   la: Rot3; ra: Rot3; ll: Rot3; rl: Rot3;
   head: Rot3;
   upper: Rot3;
+  /** obrót narzędzia w dłoni względem zwykłego trzymania (0 = prosto, jak w pozie trzymania) */
+  tool: Rot3;
   body: { x: number; y: number; z: number; rx: number; ry: number; rz: number; pivot: number };
 }
 
 const r3 = (): Rot3 => ({ x: 0, y: 0, z: 0 });
 export function restPose(): RigPose {
-  return { la: r3(), ra: r3(), ll: r3(), rl: r3(), head: r3(), upper: r3(), body: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, pivot: PIV } };
+  return { la: r3(), ra: r3(), ll: r3(), rl: r3(), head: r3(), upper: r3(), tool: r3(), body: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, pivot: PIV } };
 }
 function resetPose(p: RigPose) {
-  for (const k of ["la", "ra", "ll", "rl", "head", "upper"] as const) {
+  for (const k of ["la", "ra", "ll", "rl", "head", "upper", "tool"] as const) {
     p[k].x = 0; p[k].y = 0; p[k].z = 0;
   }
   const b = p.body;
@@ -58,6 +62,7 @@ function flatten(p: RigPose, o: Float64Array) {
   }
   const b = p.body;
   o[18] = b.x; o[19] = b.y; o[20] = b.z; o[21] = b.rx; o[22] = b.ry; o[23] = b.rz; o[24] = b.pivot;
+  o[25] = p.tool.x; o[26] = p.tool.y; o[27] = p.tool.z;
 }
 function unflatten(o: Float64Array, p: RigPose) {
   let i = 0;
@@ -66,6 +71,7 @@ function unflatten(o: Float64Array, p: RigPose) {
   }
   const b = p.body;
   b.x = o[18]; b.y = o[19]; b.z = o[20]; b.rx = o[21]; b.ry = o[22]; b.rz = o[23]; b.pivot = o[24];
+  p.tool.x = o[25]; p.tool.y = o[26]; p.tool.z = o[27];
 }
 const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 
@@ -431,8 +437,9 @@ export class AvatarAnimator {
     this.g = seed;
   }
 
-  playAction(type: ActionAnim) {
-    this.action = { type, t: 0 };
+  playAction(type: ActionAnim | null | undefined) {
+    // nieznany ruch (np. z nowszego serwera) - bez akcji, zamiast psuć pozę
+    if (isActionAnim(type)) this.action = { type, t: 0 };
   }
 
   /** animacja z edytora animacji (null = stop) */
@@ -547,32 +554,7 @@ export class AvatarAnimator {
     const under = (this.custom?.anim.priority ?? 2) < 2;
     if (under) this.applyCustom(p, ahead);
     const a = this.action;
-    if (a) {
-      const q = clamp01(a.t + ahead / ACTION_TIME[a.type]);
-      if (a.type === "swing") {
-        // zamach w górę z odchyleniem, szybkie cięcie w dół, wybrzmienie i powrót
-        p.ra.x = key(q, [[0, HOLD], [0.32, HOLD + 1.25, easeOut], [0.56, HOLD - 0.85, easeIn], [1, HOLD, smooth]]);
-        p.ra.z = key(q, [[0, 0], [0.32, -0.15], [0.56, 0.28, easeIn], [1, 0]]);
-        p.upper.y += key(q, [[0, 0], [0.32, 0.24, easeOut], [0.56, -0.3, easeIn], [1, 0, smooth]]);
-        p.upper.x += key(q, [[0, 0], [0.32, 0.06], [0.56, -0.12, easeIn], [1, 0]]);
-        p.head.x += key(q, [[0, 0], [0.32, 0.05], [0.56, -0.06], [1, 0]]);
-      } else if (a.type === "shoot") {
-        // odrzut: szybkie podbicie ręki i spokojny powrót
-        const kick = key(q, [[0, 0], [0.15, 1, easeOut], [1, 0, smooth]]);
-        p.ra.x = HOLD + 0.32 * kick;
-        p.ra.z = 0;
-        p.upper.x += 0.05 * kick;
-        p.upper.y += -0.04 * kick;
-        p.head.x += 0.03 * kick;
-      } else {
-        // do ust / do piersi, chwila przerwy, powrót
-        const k = key(q, [[0, 0], [0.35, 1], [0.65, 1], [1, 0]]);
-        p.ra.x = HOLD + 0.95 * k;
-        p.ra.z = 0.62 * k;
-        p.head.x += 0.18 * k;
-        p.upper.x += 0.05 * k;
-      }
-    }
+    if (a) applyAction(p, a.type, clamp01(a.t + ahead / ACTION_TIME[a.type]));
     if (!under) this.applyCustom(p, ahead);
     flatten(p, o);
   }
@@ -590,6 +572,18 @@ export class AvatarAnimator {
     flatten(p, mixed);
     for (let i = 0; i < N; i++) mixed[i] = base[i] + (LINEAR.has(i) ? mixed[i] - base[i] : wrap(mixed[i] - base[i])) * w;
     unflatten(mixed, p);
+  }
+}
+
+/** Ruch narzędzia (zamach, strzał, picie...) z danych shared/toolAnim.ts w chwili q (0-1) na wierzchu pozy */
+export function applyAction(p: RigPose, type: ActionAnim, q: number) {
+  for (const { ch, add, v } of sampleAction(type, q)) {
+    if (ch === "body.y") {
+      p.body.y = add ? p.body.y + v : v;
+      continue;
+    }
+    const [k, axis] = ch.split(".") as ["la" | "ra" | "ll" | "rl" | "head" | "upper" | "tool", "x" | "y" | "z"];
+    p[k][axis] = add ? p[k][axis] + v : v;
   }
 }
 

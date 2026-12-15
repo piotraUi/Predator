@@ -403,11 +403,19 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
         const nm = (s(a.name, 30) ?? "").trim();
         const old = d.tools.find((t) => same(t.name, nm));
         const merged = { ...(old ?? { id: newId(), type: "melee", model: "sword", color: "#c9d1d9", damage: 10, range: 8, cooldown: 1, heal: 0, boost: 0, starter: false }), ...a, name: nm };
+        // uses: 0 = bez limitu, parts: [] = z powrotem gotowy model
         const [t] = sanitizeWorld({ tools: [merged] }).tools as ToolDef[];
-        if (old) Object.assign(old, t);
-        else d.tools.push(t);
+        if (old) {
+          for (const k of ["parts", "tip", "anim", "uses", "icon"] as const) if (!(k in t)) delete old[k];
+          Object.assign(old, t);
+        } else d.tools.push(t);
         hk.refresh();
-        return { saved: t.name, note: old ? "updated" : "created - place it with a part kind=pickup tool=name, set starter, or giveTool(player, name)" };
+        return {
+          saved: t.name,
+          look: t.parts ? `${t.parts.length} own parts` : t.model,
+          ...(t.uses ? { uses: t.uses } : {}),
+          note: old ? "updated" : "created - place it with a part kind=pickup tool=name, set starter, or giveTool(player, name)",
+        };
       }
       case "save_badge": {
         const nm = (s(a.name, 40) ?? "").trim();

@@ -171,6 +171,10 @@ export interface PartScreen {
   range?: number;
   /** głośność 0-1 */
   volume?: number;
+  /** film z biblioteki serwera (id), który włącza się po kliknięciu w klocek (onClick) */
+  video?: string;
+  /** kliknięcie w klocek włącza / zatrzymuje film z `video` na wybranej ścianie (bez skryptu) */
+  onClick?: boolean;
 }
 
 export interface PartLight {
@@ -255,6 +259,28 @@ export type ToolType = "melee" | "ranged" | "heal" | "boost" | "custom";
 export type ToolModel =
   | "sword" | "axe" | "hammer" | "pistol" | "rifle" | "blaster" | "wand" | "medkit" | "potion" | "coffee" | "phone";
 
+/** Ruch postaci przy użyciu narzędzia: auto = według rodzaju (miecz - zamach, broń - strzał, leczenie - do ust), none = bez ruchu */
+export type ToolUseAnim = "auto" | "swing" | "shoot" | "use" | "drink" | "eat" | "none";
+
+/**
+ * Część własnego modelu narzędzia (jak klocki w Tool w Roblox Studio).
+ * Układ "w dłoni": (0,0,0) to uchwyt (Handle - tu jest dłoń), +Y góra, -Z przód (kierunek strzału / ostrza), +X lewo.
+ * Jednostki jak w postaci (ręka ma 1 × 2 × 1). Obrót w stopniach, kolejność jak w klockach świata.
+ */
+export interface ToolPart {
+  name?: string;
+  /** box, sphere, cylinder (wzdłuż osi Y) albo wedge */
+  shape: PartShape;
+  /** środek części względem uchwytu */
+  x: number; y: number; z: number;
+  sx: number; sy: number; sz: number;
+  rx?: number; ry?: number; rz?: number;
+  color: string;
+  material?: Part["material"];
+  /** 0 = pełna, 0.9 = prawie niewidoczna (szkło, napój w butelce) */
+  transparency?: number;
+}
+
 /** Narzędzie / broń zrobiona w Studio */
 export interface ToolDef {
   id: string;
@@ -274,6 +300,16 @@ export interface ToolDef {
   boost: number;
   /** czy gracze mają je w ekwipunku od startu */
   starter: boolean;
+  /** własny wygląd złożony z części (jak Tool z klocków w Roblox Studio) - gdy jest, zastępuje gotowy `model` */
+  parts?: ToolPart[];
+  /** koniec lufy / ostrza (skąd lecą strzały) w układzie "w dłoni"; brak = przód modelu */
+  tip?: [number, number, number];
+  /** ruch postaci przy użyciu (brak = "auto") */
+  anim?: ToolUseAnim;
+  /** ile razy można użyć, zanim przedmiot zniknie (jedzenie, napój, apteczka); brak = bez limitu */
+  uses?: number;
+  /** ikona na pasku narzędzi (emoji); brak = ikona gotowego modelu */
+  icon?: string;
 }
 
 export type ScriptType = "lua" | "blocks";
@@ -595,7 +631,7 @@ export const FREE_EMOTES: FreeEmote[] = ["wave", "dance", "cheer", "point", "sit
 export const SHOP_EMOTES: ShopEmote[] = ["flip", "spin", "clap", "robotdance", "floss", "bow", "jumpjacks", "zombie"];
 export const EMOTES: Emote[] = [...FREE_EMOTES, ...SHOP_EMOTES];
 /** Jednorazowe animacje akcji narzędzi */
-export type ActionAnim = "swing" | "shoot" | "use";
+export type ActionAnim = "swing" | "shoot" | "use" | "drink" | "eat";
 
 /** Stan gracza w pokoju gry */
 export interface NetPlayer {

@@ -8,8 +8,10 @@ import {
   StandardMaterial,
   TransformNode,
 } from "@babylonjs/core";
-import type { ToolDef } from "../../../shared/types.ts";
+import type { ToolDef, ToolPart } from "../../../shared/types.ts";
+import { toolTipPoint } from "../../../shared/tools.ts";
 import { hexColor } from "./color.ts";
+import { createWedge } from "./world.ts";
 
 export interface ToolModelNode {
   root: TransformNode;
@@ -42,11 +44,40 @@ function mat(scene: Scene, color: string, opts: { glow?: boolean; alpha?: number
   return m;
 }
 
-export function buildToolModel(scene: Scene, tool: Pick<ToolDef, "model" | "color">): ToolModelNode {
+const DEG = Math.PI / 180;
+
+/** Własny model z części (ToolDef.parts) - jak Tool z klocków w Roblox Studio */
+function buildFromParts(scene: Scene, parts: ToolPart[], root: TransformNode, meshes: Mesh[]) {
+  for (const p of parts) {
+    const m =
+      p.shape === "sphere"
+        ? MeshBuilder.CreateSphere("t", { diameter: 1, segments: 12 }, scene)
+        : p.shape === "cylinder"
+          ? MeshBuilder.CreateCylinder("t", { diameter: 1, height: 1, tessellation: 16 }, scene)
+          : p.shape === "wedge"
+            ? createWedge("t", scene)
+            : MeshBuilder.CreateBox("t", { size: 1 }, scene);
+    m.parent = root;
+    m.position.set(p.x, p.y, p.z);
+    m.scaling.set(p.sx, p.sy, p.sz);
+    m.rotation.set((p.rx ?? 0) * DEG, (p.ry ?? 0) * DEG, (p.rz ?? 0) * DEG);
+    const alpha = Math.min(1 - (p.transparency ?? 0), p.material === "glass" ? 0.45 : 1);
+    m.material = mat(scene, p.color, { glow: p.material === "neon", shiny: p.material === "metal" || p.material === "glass", ...(alpha < 1 ? { alpha } : {}) });
+    m.isPickable = false;
+    meshes.push(m);
+  }
+}
+
+export function buildToolModel(scene: Scene, tool: Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>): ToolModelNode {
   const root = new TransformNode("tool", scene);
   const tip = new TransformNode("tip", scene);
   tip.parent = root;
   const meshes: Mesh[] = [];
+  if (tool.parts?.length) {
+    buildFromParts(scene, tool.parts, root, meshes);
+    tip.position.set(...toolTipPoint(tool));
+    return { root, tip, meshes };
+  }
   const add = (m: Mesh, material: StandardMaterial, x = 0, y = 0, z = 0) => {
     m.parent = root;
     m.position.set(x, y, z);

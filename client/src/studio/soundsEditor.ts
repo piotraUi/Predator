@@ -48,7 +48,7 @@ export function soundsLightEditor(data: WorldData) {
               h("button", { class: "btn small danger", title: "Usuń", onClick: () => (sounds.splice(i, 1), render()) }, ic("close")),
             );
           })
-        : [h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Brak dźwięków. Dodaj plik mp3, ogg albo wav (do ok. 3 MB).")]),
+        : [h("p", { class: "muted", style: "font-size:12px;margin:0" }, "Brak dźwięków. Dodaj plik mp3, ogg albo wav (do 15 MB).")]),
       h(
         "button",
         {
@@ -57,7 +57,7 @@ export function soundsLightEditor(data: WorldData) {
             if (sounds.length >= MAX_SOUNDS) return toast(`Maksymalnie ${MAX_SOUNDS} dźwięków`, "error");
             const f = await pickDataUrl([".mp3", ".ogg", ".wav", ".m4a"]);
             if (!f) return;
-            if (f.dataUrl.length > MAX_SOUND_CHARS) return toast("Plik jest za duży (maks. ok. 3 MB)", "error");
+            if (f.dataUrl.length > MAX_SOUND_CHARS) return toast("Plik jest za duży (maks. 15 MB)", "error");
             const mime = f.name.toLowerCase().endsWith(".ogg") ? "audio/ogg" : f.name.toLowerCase().endsWith(".wav") ? "audio/wav" : "audio/mpeg";
             const url = f.dataUrl.replace(/^data:[^;]*;/, `data:${mime};`);
             let base = f.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 30) || "dźwięk";

@@ -19,7 +19,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `onPartClick(function(player, name) end)` — gracz kliknął klocek (albo nacisnął E) - klocek z włączonym kliknięciem
 - `onClientEvent("nazwa", function(player, a, b) end)` — serwer: odbierz zdarzenie ze skryptu gracza (fireServer); do 5 argumentów
 - `-- skrypt GRACZA (🎮): fireServer("nazwa", a) · onServerEvent("nazwa", function(a) end) · onKey("E", function() end) · showText("Cześć", 3) · localSay("tekst") · myPos() · setLightLocal(0.5, 200) · playSoundLocal("dźwięk")` — skrypty działające u gracza (wybierz 🎮 Gracz przy skrypcie w Studiu) - tylko efekty i klawisze, świat zmienia serwer
-- `onToolUse(function(player, toolName) ... end)` — gdy gracz użyje narzędzia
+- `onToolUse(function(player, toolName, usesLeft) ... end)` — gdy gracz użyje narzędzia; usesLeft = ile użyć zostało przedmiotu zużywalnego (0 = właśnie zużyty i zniknie, -1 = bez limitu)
 - `onDied(function(player, killer) ... end)` — gdy gracz zginie (killer = "" gdy nikt)
 - `onAnswer(function(player, id, text) end)` — gracz odpowiedział w okienku prompt
 - `onBlockBreak(function(player, x, y, z, block) ... end)` — gracz wykopał blok
@@ -52,7 +52,10 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `addScore(player, 1) / setScore / getScore` — punkty w rankingu gry
 - `setSpeed(player, 16)` — prędkość chodzenia (norm. 16)
 - `setJump(player, 50)` — siła skoku (norm. 50)
-- `giveTool(player, "Miecz")` — daj narzędzie (po nazwie)
+- `giveTool(player, "Miecz")` — daj narzędzie (po nazwie); przedmiot zużywalny dostaje swoją liczbę użyć
+- `giveTool(player, "Cola", 3)` — przedmiot zużywalny: dołóż 3 użycia (działa też, gdy gracz już go ma)
+- `getToolUses(player, "Cola")` — ile użyć zostało (-1 = bez limitu, 0 = gracz nie ma przedmiotu)
+- `setToolUses(player, "Cola", 3)` — ustaw zapas użyć przedmiotu zużywalnego (0 = zabierz, brak przedmiotu = daj)
 - `removeTool(player, "Miecz")` — zabierz narzędzie
 - `hasTool(player, "Miecz")` — czy gracz ma narzędzie
 - `damage(player, 20)` — zadaj obrażenia
@@ -123,10 +126,10 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `setWeather("rain")` — pogoda: clear, rain (deszcz), snow (śnieg), storm (burza z piorunami); getWeather()
 - `setWind(0.8)` — siła wiatru 0-1 (znosi deszcz, kołysze trawę i drzewa)
 - `setLight(0.2, 60, player)` — jasność i mgła (bez gracza = dla wszystkich)
-- `playVideo("Ekran", "film4", 0)` — film na ścianie klocka (kino), zsynchronizowany dla wszystkich graczy; id tylko z `getVideos()` (filmy wgrane przez admina na serwer); 4. argument `true` = pętla; ściana i zasięg dźwięku: pole klocka `screen = { face = "front", range = 60 }`
-- `pauseVideo("Ekran")` · `resumeVideo("Ekran")` · `seekVideo("Ekran", 90)` · `stopVideo("Ekran")` — pauza / wznów / przewiń / wyłącz
-- `getVideos()` · `getVideo("Ekran")` — lista `{id, title, duration}` / stan ekranu `{id, time, paused, duration}` albo nil
-- `onVideoEnd(function(screen, videoId) ... end)` — film się skończył
+- `playVideo("Ekran", "film4", 0)` — film na ścianie klocka (kino): wszyscy widzą i słyszą ten sam moment, także ci, co dołączą później; id z getVideos() - tylko filmy wgrane na serwer Predatora (czwarty argument true = w pętli); zwraca true/false
+- `pauseVideo("Ekran") · resumeVideo("Ekran") · seekVideo("Ekran", 90) · stopVideo("Ekran")` — pauza / wznów / przewiń do sekundy / wyłącz ekran
+- `getVideos() · getVideo("Ekran")` — lista filmów serwera: {id, title, duration, show, showTitle} (show = serial, pusty = pojedynczy film) / co gra na ekranie: {id, time, paused, duration} albo nil
+- `onVideoEnd(function(screen, videoId) ... end)` — film na ekranie się skończył
 
 ## Zapis i sklep
 

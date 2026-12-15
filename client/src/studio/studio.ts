@@ -10,7 +10,7 @@ import { toolIcon, TOOL_TYPE_LABELS } from "../../../shared/tools.ts";
 import { openApexPreview } from "./apexPreview.ts";
 import { attachApexViewport } from "./apexViewport.ts";
 import { groundBelow, partUnderRay, projectPoint, screenRay } from "./picker.ts";
-import type { GuiFace, PartGui, AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript, WorldSound } from "../../../shared/types.ts";
+import type { GuiFace, PartGui, PartScreen, AnimDef, Atmosphere, CharacterDef, Nature, Part, PartKind, PartShape, ToolDef, WeatherId, WorldData, WorldInfo, WorldScript, WorldSound } from "../../../shared/types.ts";
 import { MAX_PLAYERS_LIMIT, PART_EMITTERS, PART_TEXTURES, WEATHERS } from "../../../shared/types.ts";
 import { MAX_TEXTURES, isImageLink, baseplate, makePart, MAX_PARTS, newId, spawnPart } from "../../../shared/world.ts";
 import { allPlaces, findPlace, MAIN_PLACE, MAX_PLACES, placeOf } from "../../../shared/places.ts";
@@ -18,7 +18,7 @@ import { openGuiEditor } from "./guiEditor.ts";
 import { chatFor, openAssistant, type AiHost } from "./aiAssistant.ts";
 import { registerStudioMcp } from "./mcpBridge.ts";
 import { tools3d } from "./aiTools3d.ts";
-import { api, type LibraryModel } from "../api.ts";
+import { api, getServerUrl, type LibraryModel } from "../api.ts";
 import { pluginsTab, type PluginHost } from "./plugins.ts";
 import { desktop, pickDataUrl, pickFile, saveTextFile } from "../files.ts";
 import { session } from "../state.ts";
@@ -2633,6 +2633,50 @@ export function studioScreen(
           }),
         ),
         surfaceGuiBox(p, upd),
+        screenBox(p, upd),
+      );
+    }
+
+    /** "Film na ścianie" - kliknięcie w klocek włącza film z serwera na wybranej ścianie (bez skryptu) */
+    function screenBox(p: Part, upd: (fn: () => void) => void) {
+      const sc = p.screen;
+      const set = (fn: (x: PartScreen) => void) =>
+        upd(() => {
+          const x: PartScreen = p.screen ?? { face: "front" };
+          fn(x);
+          if (!x.video) {
+            delete x.onClick;
+            if (x.range === undefined && x.volume === undefined) return void delete p.screen;
+          }
+          p.screen = x;
+        });
+      const faces: [GuiFace, string][] = [["front", "Przód (+Z)"], ["back", "Tył (-Z)"], ["right", "Prawa (+X)"], ["left", "Lewa (-X)"], ["top", "Góra"], ["bottom", "Dół"]];
+      const pick = h("select", { onChange: (e: Event) => set((x) => { const v = (e.target as HTMLSelectElement).value; if (v) x.video = v; else delete x.video; }) }, h("option", { value: "" }, "(brak - ładuję listę…)"));
+      void fetch(`${getServerUrl()}/api/filmy`)
+        .then((r) => r.json() as Promise<{ id: string; title: string; show?: string; showTitle?: string }[]>)
+        .then((films) => {
+          pick.replaceChildren(
+            h("option", { value: "" }, films.length ? "(brak filmu)" : "(serwer nie ma jeszcze filmów)"),
+            ...(sc?.video && !films.some((f) => f.id === sc.video) ? [h("option", { value: sc.video, selected: true }, sc.video + " (nie ma na serwerze)")] : []),
+            ...films.map((f) => h("option", { value: f.id, selected: sc?.video === f.id }, (f.showTitle ? `📺 ${f.showTitle} · ` : "🎬 ") + f.title)),
+          );
+        })
+        .catch(() => pick.replaceChildren(h("option", { value: "" }, "(nie udało się pobrać listy filmów)")));
+      return h(
+        "div",
+        { class: "surface-gui" },
+        h("div", { class: "prop-group" }, "Film na ścianie"),
+        field("Film (z serwera)", pick),
+        field("Ściana z filmem", h("select", { onChange: (e: Event) => set((x) => (x.face = (e.target as HTMLSelectElement).value as GuiFace)) }, faces.map(([id, label]) => h("option", { value: id, selected: (sc?.face ?? "front") === id }, label)))),
+        h(
+          "label",
+          { class: "prop check", title: "Gracz klika w klocek i film włącza się dla wszystkich; kolejne kliknięcie zatrzymuje i wznawia." },
+          h("input", { type: "checkbox", checked: !!sc?.onClick, disabled: !sc?.video, onChange: (e: Event) => set((x) => ((e.target as HTMLInputElement).checked ? (x.onClick = true) : delete x.onClick)) }),
+          h("span", null, "Kliknięcie włącza / zatrzymuje film"),
+        ),
+        field("Zasięg dźwięku", h("input", { type: "range", min: "5", max: "200", step: "5", value: String(sc?.range ?? 60), onInput: (e: Event) => set((x) => (x.range = Number((e.target as HTMLInputElement).value))) })),
+        field("Głośność", h("input", { type: "range", min: "0", max: "1", step: "0.05", value: String(sc?.volume ?? 1), onInput: (e: Event) => set((x) => (x.volume = Number((e.target as HTMLInputElement).value))) })),
+        h("p", { class: "muted" }, "Filmy wgrywa admin serwera (panel admina → Aplikacje → Filmy i seriale). Film wyświetla się na wybranej ścianie klocka; z klockiem możesz też użyć skryptu: playVideo(\"Nazwa klocka\", id)."),
       );
     }
 

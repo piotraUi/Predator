@@ -1,7 +1,7 @@
 // Apex: postać złożona z klocków (jak awatar Predatora). Animacje chodu, skoku, pływania i emotek liczone na bieżąco,
 // twarz jako naklejka z płótna `drawFace`. Rysowana co klatkę przez renderer (bez własnych obiektów w scenie).
-import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose, ToolDef } from "../../../shared/types.ts";
-import { AvatarAnimator, HOLD, rigFrames, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
+import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose } from "../../../shared/types.ts";
+import { AvatarAnimator, eulerM, HOLD, rigFrames, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
 import { loadGlb, type GlbModel } from "./glb.ts";
 import { drawFace } from "../engine/face.ts";
 import { faceAnimatorFor, type FaceAnimator } from "../engine/faceAnim.ts";
@@ -12,7 +12,8 @@ import { Wear } from "./wear.ts";
 import { loadWear, wearReady } from "../engine/wearMesh.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { rgb, type Renderer } from "./renderer.ts";
-import { cachedToolShape, drawTool } from "./toolModel.ts";
+import { drawOutline, type Outline } from "./outline.ts";
+import { cachedToolShape, drawTool, type ToolLook } from "./toolModel.ts";
 import { blendPose, posePieces, type Piece, type RagPiece } from "../../../shared/ragdollPose.ts";
 import { GlbAnimator, pickClip } from "./glbAnim.ts";
 
@@ -110,7 +111,10 @@ export class ApexAvatar {
   private model: SharedModel | null = null;
   private modelKey = "";
   private modelToken = 0;
-  private tool: Pick<ToolDef, "model" | "color"> | null = null;
+  private tool: ToolLook | null = null;
+
+  /** jasny kontur wokół ciała (null = bez), patrz outline.ts */
+  outline: Outline | null = null;
 
   constructor(private r: Renderer, avatar: Avatar) {
     this.animator = new AvatarAnimator(this.t);
@@ -219,12 +223,12 @@ export class ApexAvatar {
     this.flashUntil = performance.now() + 140;
   }
 
-  playAction(type: ActionAnim) {
+  playAction(type: ActionAnim | null) {
     this.animator.playAction(type);
   }
 
   /** zakłada narzędzie do prawej ręki (null = puste ręce) */
-  setTool(def: Pick<ToolDef, "model" | "color"> | null) {
+  setTool(def: ToolLook | null) {
     this.tool = def;
   }
 
@@ -253,7 +257,10 @@ export class ApexAvatar {
     const s = this.scale;
     const arm = this.toWorld(this.rig.ra, ry);
     const v = apply3(arm.rot, [0, -1 * s, -0.1 * s]);
-    return { pos: [arm.pos[0] + v[0], arm.pos[1] + v[1], arm.pos[2] + v[2]] as V3, rot: mul3(arm.rot, rotX(-HOLD)) };
+    // obrót narzędzia w dłoni z animacji (picie: przechylenie kubka do ust)
+    const tr = this.animator.pose.tool;
+    const rot = mul3(arm.rot, rotX(-HOLD));
+    return { pos: [arm.pos[0] + v[0], arm.pos[1] + v[1], arm.pos[2] + v[2]] as V3, rot: tr.x || tr.y || tr.z ? mul3(rot, eulerM(tr)) : rot };
   }
 
   /** koniec lufy / ostrza w świecie, gdyby postać stała zwrócona w stronę `ry` (null = brak narzędzia) */
@@ -397,6 +404,19 @@ export class ApexAvatar {
       for (const [k, j] of [["la", "leftArm"], ["ra", "rightArm"], ["ll", "leftLeg"], ["rl", "rightLeg"]] as const) frames[j] = { rot: rag[k].R, pos: rag[k].p };
     }
     const hr = frames.head.rot;
+    if (!hidden && this.outline && !fpv) {
+      const part = (j: Joint, size: V3) => ({ shape: "box", rot: frames[j].rot, pos: frames[j].pos, size });
+      drawOutline(
+        r.drawOutlineBox && ((shape, rot, pos, size, color) => r.drawOutlineBox!(shape, rot, pos, size, rgb(color))),
+        [
+          part("torso", [2 * s, 2 * s, s]),
+          part("head", [1.2 * s, 1.2 * s, 1.2 * s]),
+          ...(["leftArm", "rightArm", "leftLeg", "rightLeg"] as const).map((j) => part(j, [s, 2 * s, s])),
+        ],
+        this.outline,
+        s,
+      );
+    }
     if (!hidden) {
       r.drawBox("box", frames.torso.rot, frames.torso.pos, [2 * s, 2 * s, s], tint(C.torso ? [1, 1, 1] : c.torso), 1, 0, C.torso, -2);
       if (!fpv) r.drawBox("box", hr, frames.head.pos, [1.2 * s, 1.2 * s, 1.2 * s], tint(c.head));

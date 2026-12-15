@@ -88,7 +88,7 @@ export function soundToolbox(opts: { sounds: () => WorldSound[]; onAdd: (s: Worl
         if (opts.sounds().length >= MAX_SOUNDS) return toast(`Maksymalnie ${MAX_SOUNDS} dźwięków`, "error");
         const f = await pickDataUrl([".mp3", ".ogg", ".wav", ".m4a"]);
         if (!f) return;
-        if (f.dataUrl.length > MAX_SOUND_CHARS) return toast("Plik jest za duży (maks. ok. 3 MB). Większy dodaj jako link.", "error");
+        if (f.dataUrl.length > MAX_SOUND_CHARS) return toast("Plik jest za duży (maks. 15 MB). Większy dodaj jako link.", "error");
         const lower = f.name.toLowerCase();
         const mime = lower.endsWith(".ogg") ? "audio/ogg" : lower.endsWith(".wav") ? "audio/wav" : "audio/mpeg";
         opts.onAdd({ id: newId(), name: freeName(opts.sounds(), f.name.replace(/\.[a-z0-9]+$/i, "") || "dźwięk"), url: f.dataUrl.replace(/^data:[^;]*;/, `data:${mime};`), volume: 0.8 });

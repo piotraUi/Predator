@@ -41,6 +41,7 @@ import { createEscMenu } from "../game/escMenu.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
 import { Hotbar } from "../game/hotbar.ts";
+import { toolAction } from "../../../shared/toolAnim.ts";
 import { EMOTE_ALIASES, EMOTE_LABELS } from "../game/emotes.ts";
 import { gameShop } from "../game/gameShop.ts";
 import { VoiceChat } from "../game/voice.ts";
@@ -655,6 +656,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     canvas.classList.toggle("aiming", def?.type === "ranged");
   });
   hotbar.set(toolDefs(init.inventory));
+  if (init.uses) hotbar.setUses(init.uses);
   // świat z bloków (Minecraft): rysowanie, kopanie, stawianie, ekwipunek, moby
   if (init.world.blocks) {
     vox = setupVoxelsApex(init.world.blocks, {
@@ -1004,7 +1006,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   /** używa trzymanego narzędzia, celując w punkt ekranu (domyślnie środek) */
   function useTool(sx = wrap.clientWidth / 2, sy = wrap.clientHeight / 2, vrRay?: { o: V3; d: V3 }) {
     const def = hotbar.current;
-    if (!def || dead || myRide) return;
+    if (!def || dead || myRide || !hotbar.canUse(def)) return;
     const now = performance.now();
     if (now - (lastUse.get(def.id) ?? 0) < def.cooldown * 1000) return;
     lastUse.set(def.id, now);
@@ -1015,10 +1017,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const face = (dx: number, dz: number) => {
       if (Math.hypot(dx, dz) > 0.01) ry = Math.atan2(-dx, -dz);
     };
-    let action: ActionAnim = "use";
+    const action = toolAction(def);
     const msg: Record<string, unknown> = { id: def.id };
     if (def.type === "ranged") {
-      action = "shoot";
       face(aim[0] - body.x, aim[2] - body.z);
       const origin: V3 = vrRay ? vrRay.o : (local.toolTip(ry) ?? [body.x, body.y + 4.5, body.z]);
       const d: V3 = [aim[0] - origin[0], aim[1] - origin[1], aim[2] - origin[2]];
@@ -1027,8 +1028,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       Object.assign(msg, { ox: origin[0], oy: origin[1], oz: origin[2], dx: n[0], dy: n[1], dz: n[2] });
       const reach = Math.min(len, def.range);
       addTracer(origin, [origin[0] + n[0] * reach, origin[1] + n[1] * reach, origin[2] + n[2] * reach], def.color);
-    } else if (def.type === "melee" || def.type === "custom") {
-      action = "swing";
+    } else if (def.type === "melee" || (def.type === "custom" && action === "swing")) {
       face(aim[0] - body.x, aim[2] - body.z);
     }
     msg.ry = ry;
@@ -1166,6 +1166,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     else goreOn && gore.pool(groundUnder(rm.av.x, rm.av.y, rm.av.z) ?? [rm.av.x, rm.av.y, rm.av.z]);
   });
   r.onMessage("inv", (ids: string[]) => hotbar.set(toolDefs(ids)));
+  r.onMessage("uses", (u: Record<string, number>) => hotbar.setUses(u));
   r.onMessage("picked", (id: string) => {
     const t = toolsById.get(id);
     if (t) toast(`Podniesiono: ${t.name} (klawisz ${hotbar.indexOf(id) + 1})`, "good");
@@ -1174,7 +1175,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (m.sid === init.you) return;
     remotes.get(m.sid)?.av.setTool(m.tool ? (toolsById.get(m.tool) ?? null) : null);
   });
-  r.onMessage("act", (m: { sid: string; type: ActionAnim; tool: string; from?: number[]; to?: number[] }) => {
+  r.onMessage("act", (m: { sid: string; type: ActionAnim | null; tool: string; from?: number[]; to?: number[] }) => {
     if (m.sid === init.you) return;
     remotes.get(m.sid)?.av.playAction(m.type);
     if (m.from && m.to) addTracer(m.from as V3, m.to as V3, toolsById.get(m.tool)?.color);

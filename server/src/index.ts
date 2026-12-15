@@ -166,7 +166,8 @@ for (const [name, make] of [["Predator City", demoCity] as const, ...MINIGAMES.m
 // Kino: wspólne oglądanie filmów wgranych przez admina (panel → Aplikacje → Filmy); nowa wersja kodu podmienia grę na koncie Predator
 {
   const d = demoKino();
-  const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.sounds, d.light], (k, v) => (k === "id" || k === "group" ? undefined : v));
+  // tools: cola i popcorn z części (picie / jedzenie, zużywalne) - zmiana przedmiotów też podmienia grę
+  const stable = JSON.stringify([d.parts, d.scripts, d.guis, d.sounds, d.light, d.tools], (k, v) => (k === "id" || k === "group" ? undefined : v));
   fileHashes.set("Kino", crypto.createHash("sha1").update("kino1:" + stable).digest("hex"));
   demos.push(["Kino", "Kino Predator: kup popcorn, zajmij fotel i oglądaj filmy razem ze znajomymi! Wszyscy widzą i słyszą to samo w tej samej chwili - wybierz film na tablicy albo pilotem, pauza i od nowa dla całej sali. 🍿🎬", demoKino, "kino"]);
 }

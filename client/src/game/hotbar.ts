@@ -7,6 +7,8 @@ export class Hotbar {
   readonly el: HTMLElement;
   private tools: ToolDef[] = [];
   private slots: HTMLElement[] = [];
+  /** przedmioty zużywalne: ile użyć zostało (licznik w rogu przycisku) */
+  private uses: Record<string, number> = {};
   selected: string | null = null;
 
   constructor(
@@ -38,12 +40,27 @@ export class Hotbar {
           },
         },
         h("span", { class: "slot-key" }, String(i + 1)),
+        t.uses ? h("span", { class: "slot-count" }, "×" + (this.uses[t.id] ?? t.uses)) : null,
         h("span", { class: "slot-icon" }, toolIcon(t)),
         h("span", { class: "slot-name" }, t.name),
         h("span", { class: "slot-cd" }),
       ),
     );
     this.el.replaceChildren(...this.slots);
+  }
+
+  /** liczniki przedmiotów zużywalnych od serwera */
+  setUses(uses: Record<string, number>) {
+    this.uses = { ...uses };
+    this.tools.forEach((t, i) => {
+      const el = this.slots[i]?.querySelector<HTMLElement>(".slot-count");
+      if (el && t.uses) el.textContent = "×" + (this.uses[t.id] ?? t.uses);
+    });
+  }
+
+  /** czy trzymany przedmiot da się jeszcze użyć (zużywalny z licznikiem 0 czeka już tylko na zniknięcie) */
+  canUse(t: ToolDef) {
+    return !t.uses || (this.uses[t.id] ?? t.uses) > 0;
   }
 
   /** Klawisz 1-9: zakłada narzędzie albo chowa, jeśli już trzymane */

@@ -3,8 +3,8 @@
 // Filmy to biblioteka serwera (admin wgrywa je w panelu: Aplikacje → Filmy); gra pokazuje tylko te, które są.
 // Odtwarzanie jest zsynchronizowane przez serwer (playVideo / pauseVideo / seekVideo - shared/video.ts).
 import type { GuiDef, GuiEl } from "../gui.ts";
-import type { BadgeDef, Part, ToolDef, WorldData, WorldScript } from "../types.ts";
-import { makePart, newId } from "../world.ts";
+import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
+import { makePart, makeTool, newId } from "../world.ts";
 import { Tree, ud, v2 } from "./guiKit.ts";
 
 /** ile pozycji (seriali / filmów) mieści tablica w holu */
@@ -254,7 +254,9 @@ export function demoKino(): WorldData {
   btn("Przycisk stop", 25.2, "#ff4d4d", "Wyłącz film", "⏹");
   box("Wyjście", -5, FOYER_Y + 7, Z_MID - 0.9, -1, FOYER_Y + 8.4, Z_MID - 0.5, "#0d3b1d", { collide: false, gui: { face: "back", text: "🚪 WYJŚCIE", textColor: "#6dff8a", textSize: 60, bg: "#0d3b1d" } });
 
-  const cola: ToolDef = { id: newId(), name: "Cola", type: "custom", model: "coffee", color: "#b3121f", damage: 0, range: 0, cooldown: 1, heal: 0, boost: 0, starter: false };
+  // przedmioty z części (jak Tool z klocków w Roblox Studio): cola się pije (3 łyki), popcorn je (5 garści), potem znikają
+  const cola = makeTool("Cola");
+  const popcorn = makeTool("Popcorn");
   const badges: BadgeDef[] = [
     { id: newId(), name: "Bilet do kina", icon: "🎟️", description: "Kup bilet w kasie Kina Predator", trigger: "script", reward: 5 },
     { id: newId(), name: "Popcorn!", icon: "🍿", description: "Weź popcorn przed seansem", trigger: "script", reward: 5 },
@@ -265,7 +267,7 @@ export function demoKino(): WorldData {
     parts,
     scripts,
     guis: kinoGuis(),
-    tools: [cola],
+    tools: [cola, popcorn],
     badges,
     skyColor: "#1b1530",
     skybox: "night",
@@ -600,13 +602,21 @@ onPartClick(function(p, name)
     tell(p, "🎟️ Proszę, oto bilet! Sala 1 jest na wprost - miłego seansu.")
     awardBadge(p, "Bilet do kina")
   elseif name == "Maszyna do popcornu" then
-    tell(p, "🍿 Świeży, ciepły popcorn! Smacznego.")
+    if hasTool(p, "Popcorn") then setToolUses(p, "Popcorn", 5) else giveTool(p, "Popcorn") end
+    tell(p, "🍿 Świeży, ciepły popcorn! Kliknij, żeby jeść - starczy na 5 garści.")
     effect("dust", 26.5, 10.5, 31, 10)
     awardBadge(p, "Popcorn!")
   elseif name == "Dystrybutor coli" then
-    if not hasTool(p, "Cola") then giveTool(p, "Cola") end
-    tell(p, "🥤 Zimna cola - trzymasz ją w ręce (klawisz 1).")
+    if hasTool(p, "Cola") then setToolUses(p, "Cola", 3) else giveTool(p, "Cola") end
+    tell(p, "🥤 Zimna cola! Weź ją do ręki i kliknij, żeby się napić - starczy na 3 łyki.")
   end
+end)
+
+-- cola i popcorn znikają same po ostatnim użyciu (serwer liczy łyki); tu tylko podpowiedź, gdzie dobrać
+onToolUse(function(p, tool, left)
+  if left ~= 0 then return end
+  if tool == "Cola" then tell(p, "🥤 Puszka pusta - weź następną z dystrybutora coli.") end
+  if tool == "Popcorn" then tell(p, "🍿 Pusty kubek! Dobierz przy maszynie do popcornu.") end
 end)
 
 onVideoEnd(function(screen, id)

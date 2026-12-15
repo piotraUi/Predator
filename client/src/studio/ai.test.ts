@@ -123,6 +123,15 @@ test("asystent 3D: miejsca, narzędzia, ustawienia i usuwanie", async () => {
   const stand = data.parts.find((p) => p.name === "Stojak")!;
   assert.equal(stand.kind, "pickup");
   assert.equal(stand.toolId, data.tools[0].id);
+  // przedmiot z części (jak Tool z klocków), picie i zużywanie; parts: [] i uses: 0 wracają do gotowego modelu bez limitu
+  await s.run("save_tool", {
+    name: "Sok", type: "custom", anim: "drink", uses: 2, icon: "🧃",
+    parts: [{ name: "Karton", shape: "box", x: 0, y: 0.3, z: -0.3, sx: 0.5, sy: 0.8, sz: 0.4, color: "#ffaa00" }, { shape: "cylinder", x: 0, y: 0.8, z: -0.3, sx: 0.06, sy: 0.4, sz: 0.06, color: "#ffffff" }],
+  });
+  const sok = data.tools.find((t) => t.name === "Sok")!;
+  assert.deepEqual([sok.anim, sok.uses, sok.icon, sok.parts?.length], ["drink", 2, "🧃", 2]);
+  await s.run("save_tool", { name: "Sok", parts: [], uses: 0, anim: "auto" });
+  assert.deepEqual([sok.parts, sok.uses, sok.anim, sok.icon], [undefined, undefined, undefined, "🧃"]);
 
   await s.run("game_settings", { skybox: "night", gravity: 100, brightness: 0.3, genre: "obby" });
   assert.equal(data.skybox, "night");

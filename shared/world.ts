@@ -5,10 +5,12 @@ import { sanitizePlaces } from "./places.ts";
 import { sanitizeWorld2D } from "./world2d.ts";
 import { sanitizeTerrain } from "./terrain.ts";
 import { voxelConfig } from "./voxel.ts";
-import { TOOL_MODELS, TOOL_TEMPLATES } from "./tools.ts";
+import { ITEM_PRESETS, MAX_TOOL_PARTS, TOOL_MODELS, TOOL_PART_LIMIT, TOOL_TEMPLATES } from "./tools.ts";
+import { TOOL_ANIM_IDS } from "./toolAnim.ts";
 import { DEFAULT_AVATAR } from "./catalog.ts";
 import { findSkybox } from "./skybox.ts";
 import { filterChat } from "./chatFilter.ts";
+import { isVideoId } from "./video.ts";
 import { isLibraryMusicUrl } from "./music.ts";
 import type {
   PartLink,
@@ -25,7 +27,9 @@ import type {
   PartShape,
   ToolDef,
   ToolModel,
+  ToolPart,
   ToolType,
+  ToolUseAnim,
   WorldData,
   WorldScript,
   WorldLight,
@@ -88,10 +92,10 @@ export function emptyWorld(): WorldData {
   return { parts: [baseplate(), spawnPart()], scripts: [], skyColor: "#8ec8ff", skybox: "day", gravity: 196.2, tools: [], pvp: true, characters: [], animations: [] };
 }
 
-/** Nowe narzędzie z szablonu */
+/** Nowe narzędzie z szablonu (broń, apteczka...) albo gotowego przedmiotu z części (Cola, Popcorn, Burger) */
 export function makeTool(templateName: string, over: Partial<ToolDef> = {}): ToolDef {
-  const t = TOOL_TEMPLATES.find((x) => x.name === templateName) ?? TOOL_TEMPLATES[0];
-  return { ...t, id: newId(), ...over };
+  const t = [...TOOL_TEMPLATES, ...ITEM_PRESETS].find((x) => x.name === templateName) ?? TOOL_TEMPLATES[0];
+  return { ...structuredClone(t), id: newId(), ...over };
 }
 
 const SHAPES: PartShape[] = ["box", "sphere", "cylinder", "wedge", "cornerwedge", "truss"];
@@ -191,6 +195,8 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(typeof p.label === "string" && p.label.trim() ? { label: filterChat(p.label.trim().slice(0, MAX_LABEL)) } : {}),
       ...(p.gui && typeof p.gui === "object" ? sanitizePartGui(p.gui as Record<string, unknown>) : {}),
       ...(p.screen && typeof p.screen === "object" ? sanitizePartScreen(p.screen as Record<string, unknown>) : {}),
+      // klocek-ekran włączany kliknięciem dostaje podpowiedź do klikania (jeśli twórca nie dał własnej)
+      ...((p.screen as Record<string, unknown> | undefined)?.onClick === true && isVideoId((p.screen as Record<string, unknown>).video) && !(p.click && typeof p.click === "object") ? { click: { text: "Włącz film 🎬", distance: 16 } } : {}),
       ...(p.locked === true ? { locked: true } : {}),
       ...(typeof p.place === "string" && placeIds.has(p.place) ? { place: p.place } : {}),
     };
@@ -212,22 +218,7 @@ export function sanitizeWorld(input: unknown): WorldData {
     };
   });
   const rawTools = Array.isArray(w.tools) ? w.tools.slice(0, MAX_TOOLS) : [];
-  const tools: ToolDef[] = rawTools.map((raw) => {
-    const t = (raw ?? {}) as Record<string, unknown>;
-    return {
-      id: str(t.id, 40, newId()) || newId(),
-      name: str(t.name, 30, "Narzędzie").trim() || "Narzędzie",
-      type: TOOL_TYPES.includes(t.type as ToolType) ? (t.type as ToolType) : "custom",
-      model: (t.model as string) in TOOL_MODELS ? (t.model as ToolModel) : "sword",
-      color: typeof t.color === "string" && COLOR_RE.test(t.color) ? t.color : "#c9d1d9",
-      damage: num(t.damage, 0, 100, 10),
-      range: num(t.range, 1, 500, 8),
-      cooldown: num(t.cooldown, 0.1, 30, 1),
-      heal: num(t.heal, 0, 100, 0),
-      boost: num(t.boost, 0, 30, 0),
-      starter: t.starter === true,
-    };
-  });
+  const tools: ToolDef[] = rawTools.map(sanitizeTool);
   const characters = (Array.isArray(w.characters) ? w.characters.slice(0, MAX_CHARACTERS) : []).map(sanitizeCharacter);
   // łączny rozmiar modeli 3D w jednej grze jest ograniczony
   let modelChars = 0;
@@ -289,6 +280,56 @@ export function sanitizeWorld(input: unknown): WorldData {
 }
 
 const color = (v: unknown, def: string) => (typeof v === "string" && COLOR_RE.test(v) ? v : def);
+
+/** najwięcej użyć przedmiotu zużywalnego */
+export const MAX_TOOL_USES = 999;
+const TOOL_PART_SHAPES: PartShape[] = ["box", "sphere", "cylinder", "wedge"];
+
+/** Narzędzie z niezaufanego źródła: znane pola w granicach, własny model z części (Tool z klocków) najwyżej MAX_TOOL_PARTS części */
+export function sanitizeTool(raw: unknown): ToolDef {
+  const t = (raw ?? {}) as Record<string, unknown>;
+  const L = TOOL_PART_LIMIT;
+  const parts: ToolPart[] = (Array.isArray(t.parts) ? t.parts.slice(0, MAX_TOOL_PARTS) : []).map((r) => {
+    const p = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+    const name = str(p.name, 30, "").trim();
+    const rx = num(p.rx, -360, 360, 0), ry = num(p.ry, -360, 360, 0), rz = num(p.rz, -360, 360, 0);
+    const tr = num(p.transparency, 0, 0.95, 0);
+    return {
+      ...(name ? { name } : {}),
+      shape: TOOL_PART_SHAPES.includes(p.shape as PartShape) ? (p.shape as PartShape) : "box",
+      x: num(p.x, -L, L, 0), y: num(p.y, -L, L, 0), z: num(p.z, -L, L, 0),
+      sx: num(p.sx, 0.02, L, 0.5), sy: num(p.sy, 0.02, L, 0.5), sz: num(p.sz, 0.02, L, 0.5),
+      ...(rx ? { rx } : {}), ...(ry ? { ry } : {}), ...(rz ? { rz } : {}),
+      color: color(p.color, "#a3a2a5"),
+      material: MATERIALS.includes(p.material as (typeof MATERIALS)[number]) ? (p.material as Part["material"]) : "plastic",
+      ...(tr ? { transparency: tr } : {}),
+    };
+  });
+  const tip = Array.isArray(t.tip) && t.tip.length === 3 ? (t.tip.map((v) => num(v, -L, L, 0)) as [number, number, number]) : undefined;
+  const anim = TOOL_ANIM_IDS.includes(t.anim as ToolUseAnim) && t.anim !== "auto" ? (t.anim as ToolUseAnim) : undefined;
+  const uses = typeof t.uses === "number" && Number.isFinite(t.uses) && t.uses >= 1 ? Math.min(MAX_TOOL_USES, Math.round(t.uses)) : undefined;
+  // ikona: krótki tekst (emoji), bez znaków sterujących i nawiasów kątowych
+  const icon = typeof t.icon === "string" ? [...t.icon.replace(/[\u0000-\u001f<>&"']/g, "").trim()].slice(0, 4).join("") : "";
+  return {
+    id: str(t.id, 40, newId()) || newId(),
+    name: str(t.name, 30, "Narzędzie").trim() || "Narzędzie",
+    type: TOOL_TYPES.includes(t.type as ToolType) ? (t.type as ToolType) : "custom",
+    model: typeof t.model === "string" && Object.hasOwn(TOOL_MODELS, t.model) ? (t.model as ToolModel) : "sword",
+    color: typeof t.color === "string" && COLOR_RE.test(t.color) ? t.color : "#c9d1d9",
+    damage: num(t.damage, 0, 100, 10),
+    range: num(t.range, 1, 500, 8),
+    cooldown: num(t.cooldown, 0.1, 30, 1),
+    heal: num(t.heal, 0, 100, 0),
+    boost: num(t.boost, 0, 30, 0),
+    starter: t.starter === true,
+    ...(parts.length ? { parts } : {}),
+    ...(tip ? { tip } : {}),
+    ...(anim ? { anim } : {}),
+    ...(uses ? { uses } : {}),
+    ...(icon ? { icon } : {}),
+  };
+}
+
 const MODEL_RE = /^data:(model\/gltf-binary|model\/gltf\+json|application\/octet-stream|application\/json);base64,[A-Za-z0-9+/=]+$/;
 
 export function sanitizeLook(input: unknown): Avatar {
@@ -440,8 +481,11 @@ export function sanitizeProducts(input: unknown): ProductDef[] {
 export const welcomeBadge = (): BadgeDef => ({ id: newId(), name: "Witaj w grze!", description: "Za pierwsze wejście do gry", icon: "👋", trigger: "join", reward: 5 });
 
 export const MAX_SOUNDS = 30;
-/** dźwięk w danych gry: maks. ok. 3 MB (data URL) */
-export const MAX_SOUND_CHARS = 4_200_000;
+/** dźwięk w danych gry: maks. 15 MB pliku (data URL base64 jest o 1/3 dłuższy) */
+export const MAX_SOUND_BYTES = 15 * 1024 * 1024;
+export const MAX_SOUND_CHARS = Math.ceil((MAX_SOUND_BYTES * 4) / 3) + 100;
+/** wszystkie dźwięki gry razem (znaki data URL) - mieści się w limicie zapisu gry (60 MB) */
+export const MAX_SOUNDS_TOTAL_CHARS = 40_000_000;
 const SOUND_URL_RE = /^(data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+|\/game-assets\/[A-Za-z0-9_./-]+)$/;
 /** dźwięk z linku: tylko https, bez spacji i znaków sterujących (każdy gracz pobiera plik sam z tego adresu) */
 export const MAX_SOUND_LINK = 600;
@@ -471,7 +515,7 @@ export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, 
     const link = isSoundLink(url);
     if (url.length > MAX_SOUND_CHARS || !(link || SOUND_URL_RE.test(url) || isLibraryMusicUrl(url))) continue;
     if (!link) total += url.length;
-    if (total > MAX_SOUND_CHARS * 3) break;
+    if (total > MAX_SOUNDS_TOTAL_CHARS) break;
     const name = str(s.name, 40, "").trim();
     if (!name) continue;
     const snd: WorldSound = { id: str(s.id, 40, newId()) || newId(), name, url, volume: num(s.volume, 0, 1, 0.8) };
@@ -579,6 +623,8 @@ function sanitizePartScreen(s: Record<string, unknown>): { screen: PartScreen } 
       face,
       ...(typeof s.range === "number" ? { range: num(s.range, 5, 500, 60) } : {}),
       ...(typeof s.volume === "number" ? { volume: num(s.volume, 0, 1, 1) } : {}),
+      ...(isVideoId(s.video) ? { video: s.video } : {}),
+      ...(s.onClick === true && isVideoId(s.video) ? { onClick: true } : {}),
     },
   };
 }

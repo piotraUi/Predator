@@ -510,12 +510,12 @@ export const TOOLS_3D = [
   ),
   fn(
     "save_tool",
-    "Create or update a tool / weapon (by name) that players hold.",
+    "Create or update a tool / weapon / item (by name) that players hold (like a Roblox Tool). Look: a ready `model`, or your own model built from `parts` (like parts inside a Tool in Roblox Studio; overrides model). Hand frame: (0,0,0) = Handle (the grip in the hand), +y up, -z forward (blade / barrel / where shots go), +x left; units like the character (arm 1×2×1, a can ≈ 0.55×0.9). `anim` = character move when used (drink = cup/can to mouth, eat = bites). `uses` = consumable: disappears after that many uses (server-side). Pass parts: [] to go back to the ready model.",
     obj(
       {
         name: str("Tool name"),
-        type: str("Type", { enum: ["melee", "ranged", "heal", "boost", "custom"] }),
-        model: str("Look", { enum: ["sword", "axe", "hammer", "pistol", "rifle", "blaster", "wand", "medkit", "potion", "coffee", "phone"] }),
+        type: str("Type (custom = only scripts react, via onToolUse)", { enum: ["melee", "ranged", "heal", "boost", "custom"] }),
+        model: str("Ready look (used when there are no parts)", { enum: ["sword", "axe", "hammer", "pistol", "rifle", "blaster", "wand", "medkit", "potion", "coffee", "phone"] }),
         color: str("#rrggbb"),
         damage: num("0-100"),
         range: num("1-500"),
@@ -523,6 +523,26 @@ export const TOOLS_3D = [
         heal: num("heal: HP 0-100"),
         boost: num("boost: seconds 0-30"),
         starter: bool("Every player has it from the start"),
+        parts: arr(
+          obj(
+            {
+              name: str("Part name, e.g. Handle, Puszka, Ostrze"),
+              shape: str("Shape (cylinder stands along y)", { enum: ["box", "sphere", "cylinder", "wedge"] }),
+              x: num("Center x relative to the grip"), y: num("Center y"), z: num("Center z (-z = forward)"),
+              sx: num("Size x 0.02-8"), sy: num("Size y"), sz: num("Size z"),
+              rx: num("Rotation x (degrees)"), ry: num("Rotation y"), rz: num("Rotation z"),
+              color: str("#rrggbb"),
+              material: str("Material", { enum: ["plastic", "neon", "metal", "glass"] }),
+              transparency: num("0-0.95"),
+            },
+            ["shape", "x", "y", "z", "sx", "sy", "sz", "color"],
+          ),
+          "Own model from parts (max 40), positions relative to the grip",
+        ),
+        tip: arr(num("x, y, z"), "Barrel end / blade tip [x, y, z] in the hand frame (ranged: shots start here); default = front of the model"),
+        anim: str("Character move when used (auto = by type)", { enum: ["auto", "swing", "shoot", "use", "drink", "eat", "none"] }),
+        uses: int("Consumable: uses before it disappears (1-999); 0 = unlimited"),
+        icon: str("Hotbar icon: one emoji"),
       },
       ["name"],
     ),

@@ -27,7 +27,8 @@ export interface ScriptHost {
   setScore(player: string, value: number): void;
   setSpeed(player: string, speed: number): void;
   setJump(player: string, jump: number): void;
-  giveTool(player: string, toolName: string): boolean;
+  /** count = ile użyć dołożyć (tylko przedmioty zużywalne; także gdy gracz już je ma) */
+  giveTool(player: string, toolName: string, count?: number): boolean;
   removeTool(player: string, toolName: string): void;
   hasTool(player: string, toolName: string): boolean;
   damage(player: string, amount: number): void;
@@ -175,7 +176,7 @@ function onChat(fn) table.insert(handlers.chat, fn) end
 function onRespawn(fn) table.insert(handlers.respawn, fn) end
 -- onDied(function(player, killer) ... end) - killer to "" gdy nikt nie zabił (lawa, upadek)
 function onDied(fn) table.insert(handlers.died, fn) end
--- onToolUse(function(player, toolName) ... end)
+-- onToolUse(function(player, toolName, usesLeft) ... end) - usesLeft: ile użyć zostało (-1 = bez limitu, 0 = właśnie zużyty)
 function onToolUse(fn) table.insert(handlers.tool, fn) end
 -- onAnswer(function(player, id, text) ... end) - odpowiedź z okienka prompt()
 function onAnswer(fn) table.insert(handlers.answer, fn) end
@@ -590,7 +591,7 @@ export class LuaEngine {
       return 0;
     });
     def("giveTool", (L) => {
-      lua.lua_pushboolean(L, h.giveTool(this.str(L, 1), this.str(L, 2)));
+      lua.lua_pushboolean(L, h.giveTool(this.str(L, 1), this.str(L, 2), lua.lua_type(L, 3) === lua.LUA_TNUMBER ? lua.lua_tonumber(L, 3) : undefined));
       return 1;
     });
     def("removeTool", (L) => {
@@ -778,8 +779,8 @@ export class LuaEngine {
   died(player: string, killer: string) {
     this.call("__fire", "died", player, killer);
   }
-  toolUsed(player: string, toolName: string) {
-    this.call("__fire", "tool", player, toolName);
+  toolUsed(player: string, toolName: string, usesLeft = -1) {
+    this.call("__fire", "tool", player, toolName, usesLeft);
   }
   answered(player: string, id: string, text: string) {
     this.call("__fire", "answer", player, id, text);

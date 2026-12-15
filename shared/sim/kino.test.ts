@@ -182,3 +182,35 @@ test("Kino: seriale - lista z przewijaniem, rozwijanie odcinków, tablica otwier
   r.done();
   assert.deepEqual(r.errors, []);
 });
+
+test("Part.screen: klocek z filmem włącza się kliknięciem (bez skryptu), wybrana ściana, zatrzymanie i wznowienie", async () => {
+  const { sanitizeWorld, makePart } = await import("../world.ts");
+  const screen = makePart({ name: "Telewizor", x: 0, y: 3, z: 0, sx: 8, sy: 5, sz: 0.5, screen: { face: "back", video: "piotr-w-kosmosie-1", onClick: true } });
+  const clean = sanitizeWorld({ parts: [screen] });
+  const part = clean.parts.find((p) => p.name === "Telewizor")!;
+  assert.deepEqual(part.screen, { face: "back", video: "piotr-w-kosmosie-1", onClick: true });
+  assert.ok(part.click, "klocek da się kliknąć");
+  // zły id filmu / onClick bez filmu nic nie włączają
+  const bad = sanitizeWorld({ parts: [{ ...screen, name: "Zly", screen: { face: "front", video: "../x", onClick: true } }] }).parts.find((p) => p.name === "Zly")!;
+  assert.deepEqual(bad.screen, { face: "front" });
+  assert.equal(bad.click, undefined);
+  const r = run({ ...clean, scripts: [] }, undefined, () => LIB);
+  r.join("a");
+  r.advance(1);
+  const click = () => {
+    r.sim.handle("a", "m", { x: part.x + 3, y: part.y - 2, z: part.z + 3, ry: 0, a: "idle" });
+    r.sim.handle("a", "click", r.part("Telewizor").id);
+    r.advance(0.5);
+  };
+  const last = () => r.sent.filter((m) => m.type === "video").at(-1)?.msg as ScreenVideoMsg | undefined;
+  click();
+  assert.equal(last()?.part, "Telewizor");
+  assert.equal(last()?.video, "piotr-w-kosmosie-1");
+  assert.equal(last()?.paused, false);
+  click();
+  assert.equal(last()?.paused, true);
+  click();
+  assert.equal(last()?.paused, false);
+  r.done();
+  assert.deepEqual(r.errors, []);
+});

@@ -324,7 +324,7 @@ local playerMethods = {
   Kill = function(p) kill(p) end,
   TakeDamage = function(p, n) damage(p, n) end,
   Heal = function(p, n) heal(p, n) end,
-  GiveTool = function(p, name) return giveTool(p, name) end,
+  GiveTool = function(p, name, count) return giveTool(p, name, count) end,
   RemoveTool = function(p, name) removeTool(p, name) end,
   Tell = function(p, text) tell(p, text) end,
 }

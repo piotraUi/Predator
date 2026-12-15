@@ -174,12 +174,12 @@ Parametry:
 
 ## save_tool
 
-Create or update a tool / weapon (by name) that players hold.
+Create or update a tool / weapon / item (by name) that players hold (like a Roblox Tool). Look: a ready `model`, or your own model built from `parts` (like parts inside a Tool in Roblox Studio; overrides model). Hand frame: (0,0,0) = Handle (the grip in the hand), +y up, -z forward (blade / barrel / where shots go), +x left; units like the character (arm 1×2×1, a can ≈ 0.55×0.9). `anim` = character move when used (drink = cup/can to mouth, eat = bites). `uses` = consumable: disappears after that many uses (server-side). Pass parts: [] to go back to the ready model.
 
 Parametry:
   - `name` (wymagane): string — Tool name
-  - `type`: string [melee|ranged|heal|boost|custom] — Type
-  - `model`: string [sword|axe|hammer|pistol|rifle|blaster|wand|medkit|potion|coffee|phone] — Look
+  - `type`: string [melee|ranged|heal|boost|custom] — Type (custom = only scripts react, via onToolUse)
+  - `model`: string [sword|axe|hammer|pistol|rifle|blaster|wand|medkit|potion|coffee|phone] — Ready look (used when there are no parts)
   - `color`: string — #rrggbb
   - `damage`: number — 0-100
   - `range`: number — 1-500
@@ -187,6 +187,11 @@ Parametry:
   - `heal`: number — heal: HP 0-100
   - `boost`: number — boost: seconds 0-30
   - `starter`: boolean — Every player has it from the start
+  - `parts`: array — Own model from parts (max 40), positions relative to the grip
+  - `tip`: array — Barrel end / blade tip [x, y, z] in the hand frame (ranged: shots start here); default = front of the model
+  - `anim`: string [auto|swing|shoot|use|drink|eat|none] — Character move when used (auto = by type)
+  - `uses`: integer — Consumable: uses before it disappears (1-999); 0 = unlimited
+  - `icon`: string — Hotbar icon: one emoji
 
 ## save_badge
 

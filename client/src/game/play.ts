@@ -48,6 +48,7 @@ import { soundCreditsButton } from "./soundCredits.ts";
 import { hexColor } from "../engine/world.ts";
 import { GAME_INPUTS, lookRadPerPx, pointerButtons, robloxCamera, setCameraFirstPerson } from "../engine/camera.ts";
 import { Hotbar } from "./hotbar.ts";
+import { toolAction } from "../../../shared/toolAnim.ts";
 import { openSettings, settings } from "../settings.ts";
 import { icon } from "../ui/icons.ts";
 
@@ -68,6 +69,8 @@ export interface InitMsg {
   players: NetPlayer[];
   spawn: { x: number; y: number; z: number };
   inventory: string[];
+  /** przedmioty zużywalne: ile użyć zostało */
+  uses?: Record<string, number>;
   /** skrypty gracza (Lua działające w przeglądarce) */
   clientScripts?: { name: string; source: string }[];
   /** filmy grające na ekranach (Kino) - gracz dołączający w trakcie seansu widzi ten sam moment */
@@ -744,6 +747,7 @@ export function playScreen(
       canvas.classList.toggle("aiming", def?.type === "ranged");
     });
     hotbar.set(toolDefs(init.inventory));
+    if (init.uses) hotbar.setUses(init.uses);
 
     wrap.append(topbar, chat.box, board, consoleBox, menu, hpBox, hurt, emoteMenu, actionBtn, exitBtn, enterBtn);
     // czat głosowy ze znajomymi (tylko w grze na serwerze); poziom głosu porusza ustami twarzy animowanych
@@ -863,6 +867,7 @@ export function playScreen(
     });
     r.onMessage("kill", () => die(true));
     r.onMessage("inv", (ids: string[]) => hotbar.set(toolDefs(ids)));
+    r.onMessage("uses", (u: Record<string, number>) => hotbar.setUses(u));
     r.onMessage("picked", (id: string) => {
       const t = toolsById.get(id);
       if (t) toast(`Podniesiono: ${t.name} (klawisz ${hotbar.indexOf(id) + 1})`, "good");
@@ -871,7 +876,7 @@ export function playScreen(
       if (m.sid === init.you) return;
       remotes.get(m.sid)?.model.setTool(m.tool ? (toolsById.get(m.tool) ?? null) : null);
     });
-    r.onMessage("act", (m: { sid: string; type: ActionAnim; tool: string; from?: number[]; to?: number[] }) => {
+    r.onMessage("act", (m: { sid: string; type: ActionAnim | null; tool: string; from?: number[]; to?: number[] }) => {
       if (m.sid === init.you) return;
       remotes.get(m.sid)?.model.playAction(m.type);
       if (m.from && m.to) tracer(Vector3.FromArray(m.from), Vector3.FromArray(m.to), toolsById.get(m.tool)?.color);
@@ -1000,7 +1005,7 @@ export function playScreen(
     /** Używa trzymanego narzędzia, celując w punkt ekranu (domyślnie środek) */
     function useTool(sx = engine.getRenderWidth() / 2, sy = engine.getRenderHeight() / 2) {
       const def = hotbar.current;
-      if (!def || dead) return;
+      if (!def || dead || !hotbar.canUse(def)) return;
       const now = performance.now();
       if (now - (lastUse.get(def.id) ?? 0) < def.cooldown * 1000) return;
       lastUse.set(def.id, now);
@@ -1014,10 +1019,9 @@ export function playScreen(
       const face = (dx: number, dz: number) => {
         if (Math.hypot(dx, dz) > 0.01) ry = Math.atan2(-dx, -dz);
       };
-      let action: ActionAnim = "use";
+      const action = toolAction(def);
       const msg: Record<string, unknown> = { id: def.id };
       if (def.type === "ranged") {
-        action = "shoot";
         face(aim.x - body.x, aim.z - body.z);
         local.root.rotation.y = ry;
         local.root.computeWorldMatrix(true);
@@ -1026,8 +1030,7 @@ export function playScreen(
         Object.assign(msg, { ox: origin.x, oy: origin.y, oz: origin.z, dx: dir.x, dy: dir.y, dz: dir.z });
         const hit = aim.subtract(origin).length() <= def.range ? aim : origin.add(dir.scale(def.range));
         tracer(origin, hit, def.color);
-      } else if (def.type === "melee" || def.type === "custom") {
-        action = "swing";
+      } else if (def.type === "melee" || (def.type === "custom" && action === "swing")) {
         face(aim.x - body.x, aim.z - body.z);
       }
       msg.ry = ry;

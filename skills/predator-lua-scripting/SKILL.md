@@ -159,6 +159,7 @@ end)
 
 - One script holds at most **50 000 characters** (longer text is cut off) - split big games into several scripts.
 - `onTouch` fires again and again while a player stands on a part: guard with `cooldown` or a flag.
+- Tools: the server decides cooldowns, hits and **consumable uses** (`save_tool uses`). Do not count drinks/bites yourself - read `usesLeft` in `onToolUse(function(player, toolName, usesLeft) ... end)` (0 = just used up, it disappears by itself) and refill with `giveTool(player, name, n)` / `setToolUses(player, name, n)`.
 - Chat messages go through a word filter; unusual number + currency texts may be censored - keep messages simple.
 - Polish text always with diacritics (ą ć ę ł ń ó ś ź ż).
 

@@ -1,6 +1,6 @@
 ---
 name: predator-characters-animations
-description: Making characters (looks, scale, accessories like hats, wings, tails, armor), animations (keyframe poses of head, torso, arms and legs: idle, dance, attack, emotes), sounds and music, the shop (products), badges, terrain and weather in Predator 3D with the save_character, save_animation, save_sound, save_product, generate_terrain and game_settings tools. Use when the user wants a custom character, NPC look, monster, pet, emote, dance, attack animation, music, a shop or a landscape.
+description: Making characters (looks, scale, accessories like hats, wings, tails, armor), animations (keyframe poses of head, torso, arms and legs: idle, dance, attack, emotes), custom held items and tools built from parts like a Roblox Tool (food, drinks, weapons, with drink / eat / swing animations and consumable uses), sounds and music, the shop (products), badges, terrain and weather in Predator 3D with the save_character, save_animation, save_tool, save_sound, save_product, generate_terrain and game_settings tools. Use when the user wants a custom character, NPC look, monster, pet, emote, dance, attack animation, a custom item or weapon, music, a shop or a landscape.
 ---
 
 # Characters, animations, sound, shop and terrain
@@ -57,6 +57,38 @@ Recipes (copy and tweak):
 - **Sit**: legs `[90,0,0]`, arms `[30,0,0]`, `y:-1.6`. **Crouch**: legs `[60,0,0]`, torso `[-25,0,0]`, `y:-0.8`.
 - **Victory**: both arms `[170,0,±25]`, `y:0.4`, head `[10,0,0]`. **Lying on the back**: torso `[80,0,0]`, arms `[0,0,0]`.
 - Emote (`emote=true`) animations appear in the in-game emote menu. Play from scripts: `playAnimation(player, "Name")`, NPCs: `npcAnimation("PartName", "Name")`. Replace walking: `setPlayerAnimation(player, "walk", "Zombie walk")`.
+
+## Custom items and tools from parts (like a Roblox Tool)
+
+`save_tool { name, type, parts, anim, uses, icon, tip, cooldown, ... }` - a held item. Without `parts` it uses a ready `model` (sword, pistol, coffee...); with `parts` (max 40) it is YOUR model built from shapes, shown in the hand, lying on `kind=pickup` parts and in the hotbar (`icon` emoji).
+- **Hand frame**: `(0,0,0)` is the **Handle** (the grip inside the fist), `+y` up, `-z` forward (blade, barrel, where shots go), `+x` left. Units like the body: the arm/fist is 1 × 2 × 1, so things you hold sit just in front of the fist (`z ≈ -0.3`). Part fields: `shape` box | sphere | cylinder (stands along y) | wedge, `x y z` (center), `sx sy sz`, `rx ry rz` (degrees), `color`, `material` plastic | metal | neon | glass, `transparency` 0-0.95.
+- **Sizes that look right**: can 0.55 × 0.9, cup 0.6 × 0.7, burger 0.8 wide, sword blade 0.12 × 2.8 × 0.34 starting at y 0.4, pistol body 0.3 × 0.4 × 1.2 with the barrel at `z -1`, torch stick 0.15 × 1.6 with a neon flame ball on top.
+- `anim` (move when used): `auto` (by type: melee swing, ranged shoot, heal/boost to the mouth, custom swing), `swing`, `shoot`, `use`, **`drink`** (lifts the cup/can to the mouth, tilts it, three gulps), **`eat`** (food to the mouth, three bites with chewing), `none`.
+- `uses` = **consumable**: after that many uses the item disappears from the hand and the backpack (the server counts it; the last use finishes its animation first). The hotbar shows `×N`. Refill or stack with `giveTool(player, "Cola", 3)` / `setToolUses(player, "Cola", 3)`, read with `getToolUses`.
+- `type`: `heal` (+`heal` HP) and `boost` work without scripts; `custom` does nothing by itself - react in `onToolUse(function(player, toolName, usesLeft) ... end)`.
+- `tip` `[x,y,z]` = barrel end for `ranged` (default: the front of the model).
+
+Example - a can of cola you drink 3 times:
+```json
+{"name":"Cola","type":"custom","anim":"drink","uses":3,"icon":"🥤","cooldown":1.8,"parts":[
+ {"name":"Puszka","shape":"cylinder","x":0,"y":0.33,"z":-0.28,"sx":0.55,"sy":0.9,"sz":0.55,"color":"#c8102e"},
+ {"name":"Etykieta","shape":"cylinder","x":0,"y":0.36,"z":-0.28,"sx":0.565,"sy":0.22,"sz":0.565,"color":"#f5f5f5"},
+ {"name":"Wieczko","shape":"cylinder","x":0,"y":0.8,"z":-0.28,"sx":0.5,"sy":0.06,"sz":0.5,"color":"#c0c4c8","material":"metal"}]}
+```
+```lua
+onPartClick(function(player, name)
+  if name == "Lodowka" then
+    if hasTool(player, "Cola") then setToolUses(player, "Cola", 3) else giveTool(player, "Cola") end
+  end
+end)
+onToolUse(function(player, tool, left)
+  if tool == "Cola" then
+    setSpeed(player, 22)
+    after(5, function() setSpeed(player, 16) end)
+    if left == 0 then tell(player, "🥤 Pusta puszka!") end
+  end
+end)
+```
 
 ## Sounds and music
 
