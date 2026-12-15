@@ -1,4 +1,5 @@
 // Ekran gry - łączy się z serwerem, steruje postacią i pokazuje innych graczy.
+import { ANIME_ANIMS, BUILTIN_TOOLS } from "../../../shared/animePack.ts";
 import { toolHold } from "./toolHold.ts";
 import { openRoomsWindow } from "./rooms.ts";
 import { PadMenuNav, type PadState } from "../engine/gamepad.ts";
@@ -193,11 +194,12 @@ export function playScreen(
     collisions.terrain = terrain;
     world.setTerrain(terrain);
     const gravity = init.world.gravity;
-    const toolsById = new Map<string, ToolDef>(init.world.tools.map((t) => [t.id, t]));
+    const toolsById = new Map<string, ToolDef>([...BUILTIN_TOOLS, ...init.world.tools].map((t) => [t.id, t]));
     const toolDefs = (ids: string[]) => ids.map((id) => toolsById.get(id)).filter((t): t is ToolDef => !!t);
     world.setTools(init.world.tools);
     const charsById = new Map(init.world.characters.map((c) => [c.id, c]));
-    const animsById = new Map(init.world.animations.map((a) => [a.id, a]));
+    // animacje gry + wbudowane (pakiet anime bota Predator)
+    const animsById = new Map([...ANIME_ANIMS, ...init.world.animations].map((a) => [a.id, a]));
     world.setCharacters(init.world.characters, init.world.animations);
     /** postać ze świata dla gracza: ustawiona skryptem albo "postać graczy" z ustawień gry */
     const charFor = (id: string | null) => charsById.get(id ?? "") ?? charsById.get(init.world.playerCharacter ?? "") ?? null;

@@ -259,6 +259,16 @@ export const api = {
   serverByCode: (code: string) => req<{ server: PrivateServerInfo; world: WorldInfo }>("GET", "/servers/code/" + encodeURIComponent(code)),
 };
 
+/** bot Predator (server/src/predatorBot.ts) */
+export interface PredatorBotStatus {
+  enabled: boolean;
+  duels: boolean;
+  ai: boolean;
+  aiReady: boolean;
+  now: { mode: "visit" | "duel"; world: string; since: number } | null;
+  lastDuels: { at: number; world: string; victims: string[] }[];
+}
+
 export interface AdminUser {
   id: number;
   username: string;
@@ -422,6 +432,9 @@ export const adminApi = {
   setAi: (b: { provider?: "gemini" | "local"; localUrl?: string; localModel?: string; localKey?: string; model?: string; fastModel?: string; location?: string; assistant?: boolean; dailyLimit?: number; media?: boolean; imageModel?: string; videoModel?: string; imageLocation?: string; videoLocation?: string; imageCoins?: number; videoCoins?: number; imageDaily?: number; videoDaily?: number }) => req<AdminAi>("PUT", "/admin/ai", b),
   guto: () => req<{ enabled: boolean; haunt: boolean; unknown: boolean }>("GET", "/admin/gutokid"),
   setGuto: (b: { enabled?: boolean; haunt?: boolean; unknown?: boolean }) => req<{ enabled: boolean; haunt: boolean; unknown: boolean }>("PUT", "/admin/gutokid", b),
+  predatorBot: () => req<PredatorBotStatus>("GET", "/admin/predator-bot"),
+  setPredatorBot: (b: { enabled?: boolean; duels?: boolean; ai?: boolean }) => req<PredatorBotStatus>("PUT", "/admin/predator-bot", b),
+  predatorDuel: (username: string) => req<{ ok: true; message: string }>("POST", "/admin/predator-bot/duel", { username }),
   targetBot: (username: string, bot: "guto" | "unknown") => req<{ ok: true; message: string }>("POST", "/admin/gutokid/target", { username, bot }),
   claude: () => req<AdminClaude>("GET", "/admin/claude"),
   setClaude: (b: { enabled?: boolean; model?: string; access?: "all" | "selected" }) => req<AdminClaude>("PUT", "/admin/claude", b),

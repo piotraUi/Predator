@@ -221,6 +221,19 @@ const CLIPS: Record<Anim, Clip> = {
     p.head.y = -1.2;
     p.head.x = 0.06;
   },
+  fly(p, t, g) {
+    // lot jak w anime: lekkie pochylenie do przodu, nogi swobodnie z tyłu (jedna bardziej zgięta), ręce luźno, płynne unoszenie
+    void t;
+    const bob = sin(g * 2.2);
+    p.body.y = 0.18 * bob;
+    p.body.rx = -0.16;
+    p.ll.x = -0.22 + 0.05 * sin(g * 2.2 + 0.6); p.rl.x = -0.5 + 0.06 * sin(g * 2.2 + 1.1);
+    p.ll.z = 0.05; p.rl.z = -0.07;
+    p.la.x = -0.18 + 0.05 * bob; p.ra.x = -0.18 + 0.05 * sin(g * 2.2 + 0.4);
+    p.la.z = 0.28; p.ra.z = -0.28;
+    p.head.x = 0.12;
+    p.upper.x = 0.02 * bob;
+  },
   // ---- emotki ----
   wave(p, t, g) {
     const w = smooth(clamp01((t - 0.25) / 0.3));
@@ -404,6 +417,7 @@ function blendTime(from: string, to: string): number {
   if (fa === ta) return fact !== tact ? (tact ? 0.06 : 0.14) : 0.18;
   if (ta === "dead" || ta === "ragdoll") return 0.1;
   if (ta === "jump") return 0.12;
+  if (ta === "fly" || fa === "fly") return 0.3;
   if (ta === "fall") return fa === "jump" ? 0.4 : 0.25;
   if (AIRBORNE.has(fa as Anim)) return 0.14;
   if (ta === "walk") return 0.2;

@@ -1,6 +1,6 @@
 // Panel admina (tylko dla kont z listy adminów - serwer i tak sprawdza każde żądanie).
 import { CATALOG } from "../../../shared/catalog.ts";
-import { adminApi, getServerUrl, getToken, type AdminClaude, type AdminReport, type AdminUser, type AdminWorld } from "../api.ts";
+import { adminApi, getServerUrl, getToken, type AdminClaude, type AdminReport, type AdminUser, type AdminWorld, type PredatorBotStatus } from "../api.ts";
 import { ask, h, modal, toast } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
 
@@ -1302,8 +1302,42 @@ function gutoBox(): HTMLElement {
   return box;
 }
 
+/** bot Predator: konto Predator prowadzone przez serwer (gra, pisze, pomaga) i pokazowe walki z GutoKid / ??? */
+function predatorBotBox(): HTMLElement {
+  const box = h("div", { class: "adm-box" });
+  const time = (t: number) => new Date(t).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+  const draw = async () => {
+    const g: PredatorBotStatus | null = await run(adminApi.predatorBot());
+    if (!g) return;
+    const set = async (b: { enabled?: boolean; duels?: boolean; ai?: boolean }) => (await run(adminApi.setPredatorBot(b))) && draw();
+    const nick = h("input", { type: "text", placeholder: "Nick gracza (opcjonalnie)", style: "min-width:160px" }) as HTMLInputElement;
+    box.replaceChildren(
+      h("h3", null, "Bot Predator"),
+      h("p", { class: "muted small" }, "Konto Predator gra jak człowiek: wchodzi do publicznych gier (jedna naraz, z przerwami), krótko pisze po polsku, odpowiada na pytania i pomaga. Nigdy nie pyta o dane, hasła ani adresy i nie umawia się poza grą. Gdy zalogujesz się na konto Predator i wejdziesz do gry, bot ustępuje."),
+      h("p", { class: "muted small" }, "Walki: gdy w publicznej grze jest bot GutoKid albo ???, Predator dołącza, wszyscy latają i walczą jak w anime (bez krwi), a na końcu Ban Hammer - trafiony bot znika i opuszcza grę, Predator macha i wychodzi. Walka trwa ok. 40-60 s, najwyżej raz na kilka minut i rzadziej w tej samej grze. Nie dotyczy prawdziwych graczy, prywatnych serwerów ani pokojów."),
+      h("p", null, g.enabled ? "Bot jest włączony" : "Bot jest wyłączony", g.enabled && !g.duels ? " (bez walk)" : "", g.ai ? (g.aiReady ? " · odpowiedzi z AI" : " · AI niedostępne - gotowe odpowiedzi") : " · gotowe odpowiedzi"),
+      g.now ? h("p", { class: "muted small" }, `${g.now.mode === "duel" ? "⚡ Walczy" : "🎮 Gra"} w „${g.now.world}” od ${time(g.now.since)}`) : h("span"),
+      h("div", { class: "row" },
+        h("button", { class: "btn small", onClick: () => set({ enabled: !g.enabled }) }, g.enabled ? "Wyłącz bota" : "Włącz bota"),
+        h("button", { class: "btn small", onClick: () => set({ duels: !g.duels }) }, g.duels ? "Wyłącz walki" : "Włącz walki"),
+        h("button", { class: "btn small", onClick: () => set({ ai: !g.ai }) }, g.ai ? "Bez AI" : "Odpowiedzi z AI"),
+      ),
+      h("div", { class: "row", style: "margin-top:8px" },
+        nick,
+        h("button", { class: "btn small", onClick: async () => {
+          const r = await run(adminApi.predatorDuel(nick.value.trim()));
+          if (r) { toast(r.message, "good"); void draw(); }
+        } }, "Pokaż walkę teraz"),
+      ),
+      g.lastDuels.length ? h("p", { class: "muted small" }, "Ostatnie walki: " + g.lastDuels.slice(0, 5).map((d) => `${time(d.at)} „${d.world}” (${d.victims.join(", ")})`).join(" · ")) : h("span"),
+    );
+  };
+  void draw();
+  return box;
+}
+
 function serverTab(el: HTMLElement) {
-  el.append(gutoBox(), maintenanceBox());
+  el.append(gutoBox(), predatorBotBox(), maintenanceBox());
   const upd = h("div", { class: "adm-box" });
   const backups = h("div", { class: "adm-box" });
   const size = (b: number) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB");

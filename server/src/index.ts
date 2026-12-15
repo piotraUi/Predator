@@ -44,6 +44,7 @@ import { WorldRoom } from "./rooms/WorldRoom.ts";
 import { GAME_CREATORS, giveGamesToCreator } from "./creators.ts";
 import { initGutoKid } from "./gutokid.ts";
 import { initUnknown } from "./unknownBot.ts";
+import { initPredatorBot } from "./predatorBot.ts";
 import { setupPredatorAccount } from "./predatorAccount.ts";
 
 const app = express();
@@ -278,6 +279,8 @@ await gameServer.listen(config.port, config.host);
 initClaude();
 initGutoKid();
 initUnknown();
+// bot Predator (domyślnie wyłączony - włącza się w panelu admina)
+initPredatorBot();
 // codzienne kopie zapasowe bazy (data/backups)
 startBackups();
 

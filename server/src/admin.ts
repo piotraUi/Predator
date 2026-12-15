@@ -18,6 +18,7 @@ import { assistantStats } from "./assistant.ts";
 import { cancelLogin, claudePing, claudeStatus, claudeUsers, installClaude, isModelName, logoutClaude, refreshClaude, startLogin, submitLoginCode } from "./claudeCode.ts";
 import { gutoSettings } from "./gutokid.ts";
 import { targetPlayer, unknownSettings } from "./unknownBot.ts";
+import { forceDuel, predatorBotSettings, predatorBotStatus } from "./predatorBot.ts";
 import { mountMediaAdmin } from "./downloads.ts";
 import { mountFilmsAdmin } from "./films.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
@@ -488,6 +489,23 @@ admin.put("/gutokid", (req, res) => {
   if (typeof b.unknown === "boolean") unknownSettings.set(b.unknown);
   log(req, "GutoKid: ustawienia", "", JSON.stringify({ enabled: b.enabled, haunt: b.haunt, unknown: b.unknown }));
   res.json({ enabled: gutoSettings.enabled(), haunt: gutoSettings.haunt(), unknown: unknownSettings.enabled() });
+});
+
+/** bot Predator: włącznik (domyślnie wyłączony), walki z GutoKid / ???, odpowiedzi z AI */
+admin.get("/predator-bot", (_req, res) => res.json(predatorBotStatus()));
+admin.put("/predator-bot", (req, res) => {
+  const b = req.body ?? {};
+  const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+  predatorBotSettings.set({ enabled: flag(b.enabled), duels: flag(b.duels), ai: flag(b.ai) });
+  log(req, "Bot Predator: ustawienia", "", JSON.stringify({ enabled: b.enabled, duels: b.duels, ai: b.ai }));
+  res.json(predatorBotStatus());
+});
+/** pokaż walkę teraz (bez czekania na limity czasowe) - tylko w publicznych grach */
+admin.post("/predator-bot/duel", async (req, res) => {
+  const r = await forceDuel(String(req.body?.username ?? "").slice(0, 30));
+  log(req, "Bot Predator: walka", String(req.body?.username ?? ""), r.message);
+  if (!r.ok) return fail(res, 400, r.message);
+  res.json(r);
 });
 
 admin.put("/claude", async (req, res) => {

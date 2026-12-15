@@ -234,6 +234,13 @@ async function tickGame() {
       nextGameAt = now + (3 + Math.random() * 7) * 60_000;
       return;
     }
+    // bot opuścił grę sam (np. przegrał pokazową walkę z botem Predator) - wraca później, jak po zwykłej wizycie
+    if (!(await matchMaker.remoteRoomCall(room.roomId, "hasBot", [bot.id]).catch(() => true))) {
+      presence.setPlaying(bot.id, null);
+      game = null;
+      nextGameAt = now + (10 + Math.random() * 10) * 60_000;
+      return;
+    }
     if (now > game.nextChat) {
       game.nextChat = now + (2 + Math.random() * 4) * 60_000;
       await matchMaker.remoteRoomCall(room.roomId, "botSay", [bot.id, pick(PLAY_CHAT)]).catch(() => {});

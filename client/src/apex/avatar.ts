@@ -13,6 +13,7 @@ import { loadWear, wearReady } from "../engine/wearMesh.ts";
 import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { rgb, type Renderer } from "./renderer.ts";
 import { drawOutline, type Outline } from "./outline.ts";
+import { clipAbove, dissolveLine, type Dissolve } from "./dissolve.ts";
 import { cachedToolShape, drawTool, type ToolLook } from "./toolModel.ts";
 import { blendPose, posePieces, type Piece, type RagPiece } from "../../../shared/ragdollPose.ts";
 import { GlbAnimator, pickClip } from "./glbAnim.ts";
@@ -115,6 +116,8 @@ export class ApexAvatar {
 
   /** jasny kontur wokół ciała (null = bez), patrz outline.ts */
   outline: Outline | null = null;
+  /** znikanie od stóp do głowy (null = cała postać), patrz dissolve.ts; działa dla postaci z klocków (bez modelu .glb) */
+  dissolve: Dissolve | null = null;
 
   constructor(private r: Renderer, avatar: Avatar) {
     this.animator = new AvatarAnimator(this.t);
@@ -404,23 +407,40 @@ export class ApexAvatar {
       for (const [k, j] of [["la", "leftArm"], ["ra", "rightArm"], ["ll", "leftLeg"], ["rl", "rightLeg"]] as const) frames[j] = { rot: rag[k].R, pos: rag[k].p };
     }
     const hr = frames.head.rot;
+    // znikanie od stóp do głowy: linia cięcia od spodu nóg do czubka głowy, klocki przycinane w `box`
+    const dis = this.dissolve && this.dissolve.k > 0 ? this.dissolve : null;
+    if (dis && dis.k >= 1) return;
+    const cutY = dis ? dissolveLine(Math.min(frames.leftLeg.pos[1], frames.rightLeg.pos[1]) - s, frames.head.pos[1] + 0.6 * s, dis.k) : -Infinity;
+    const edgeCol = dis?.edge ? rgb(dis.edge) : null;
+    const box = (shape: string, rot: number[], pos: V3, size: V3, color: Rgb, alpha = 1, mat = 0, tex: WebGLTexture | null = null, tile = 0) => {
+      if (!dis) return r.drawBox(shape, rot, pos, size, color, alpha, mat, tex, tile);
+      const cl = clipAbove(rot, pos, size, cutY);
+      if (!cl) return;
+      r.drawBox(shape, rot, cl.pos, cl.size, color, alpha, mat, tex, tile);
+      if (cl.edge && edgeCol) r.drawBox("box", rot, cl.edge.pos, cl.edge.size, edgeCol, 1, 1);
+    };
+    /** głowa (twarz, włosy, czapka) jeszcze nad linią cięcia */
+    const headOn = cutY < frames.head.pos[1] - 0.3 * s;
     if (!hidden && this.outline && !fpv) {
-      const part = (j: Joint, size: V3) => ({ shape: "box", rot: frames[j].rot, pos: frames[j].pos, size });
+      const part = (j: Joint, size: V3) => {
+        const cl = clipAbove(frames[j].rot, frames[j].pos, size, cutY);
+        return cl ? [{ shape: "box", rot: frames[j].rot, pos: cl.pos, size: cl.size }] : [];
+      };
       drawOutline(
         r.drawOutlineBox && ((shape, rot, pos, size, color) => r.drawOutlineBox!(shape, rot, pos, size, rgb(color))),
         [
-          part("torso", [2 * s, 2 * s, s]),
-          part("head", [1.2 * s, 1.2 * s, 1.2 * s]),
-          ...(["leftArm", "rightArm", "leftLeg", "rightLeg"] as const).map((j) => part(j, [s, 2 * s, s])),
+          ...part("torso", [2 * s, 2 * s, s]),
+          ...part("head", [1.2 * s, 1.2 * s, 1.2 * s]),
+          ...(["leftArm", "rightArm", "leftLeg", "rightLeg"] as const).flatMap((j) => part(j, [s, 2 * s, s])),
         ],
         this.outline,
         s,
       );
     }
     if (!hidden) {
-      r.drawBox("box", frames.torso.rot, frames.torso.pos, [2 * s, 2 * s, s], tint(C.torso ? [1, 1, 1] : c.torso), 1, 0, C.torso, -2);
-      if (!fpv) r.drawBox("box", hr, frames.head.pos, [1.2 * s, 1.2 * s, 1.2 * s], tint(c.head));
-      if (!fpv) {
+      box("box", frames.torso.rot, frames.torso.pos, [2 * s, 2 * s, s], tint(C.torso ? [1, 1, 1] : c.torso), 1, 0, C.torso, -2);
+      if (!fpv) box("box", hr, frames.head.pos, [1.2 * s, 1.2 * s, 1.2 * s], tint(c.head));
+      if (!fpv && headOn) {
         // klatka twarzy ze wspólnej pamięci (gdy nowej nie zdążyliśmy narysować - zostaje poprzednia)
         const f = faceTexture(r, this.faceId, this.faceAnim, this.faceWant, this.faceKey);
         this.faceKey = f.key;
@@ -428,15 +448,15 @@ export class ApexAvatar {
         r.drawDecal(f.tex, hr, [frames.head.pos[0] + fo[0], frames.head.pos[1] + fo[1], frames.head.pos[2] + fo[2]], 1.1 * s, 1.1 * s);
       }
       for (const [col, j, ct] of [[c.arms, "leftArm", C.arms], [c.arms, "rightArm", C.arms], [c.legs, "leftLeg", C.legs], [c.legs, "rightLeg", C.legs]] as const)
-        r.drawBox("box", frames[j].rot, frames[j].pos, [s, 2 * s, s], tint(ct ? [1, 1, 1] : col), 1, 0, ct, -3);
+        box("box", frames[j].rot, frames[j].pos, [s, 2 * s, s], tint(ct ? [1, 1, 1] : col), 1, 0, ct, -3);
     }
     if (!hidden) {
-      if (!fpv) this.wear?.draw(r, { headRot: hr, headPos: frames.head.pos, torsoRot: frames.torso.rot, torsoPos: frames.torso.pos, s, tint, time: this.t });
+      if (!fpv && headOn) this.wear?.draw(r, { headRot: hr, headPos: frames.head.pos, torsoRot: frames.torso.rot, torsoPos: frames.torso.pos, s, tint, time: this.t });
       for (const a of this.accessories) {
         if (fpv && a.joint === "head") continue;
         const f = frames[a.joint];
         const lp = apply3(f.rot, [a.x * s, a.y * s, a.z * s]);
-        r.drawBox(a.shape, mul3(f.rot, euler(a.rx * DEG, a.ry * DEG, a.rz * DEG)), [f.pos[0] + lp[0], f.pos[1] + lp[1], f.pos[2] + lp[2]], [a.sx * s, a.sy * s, a.sz * s], tint(rgb(a.color)), 1, a.material === "neon" ? 1 : 0);
+        box(a.shape, mul3(f.rot, euler(a.rx * DEG, a.ry * DEG, a.rz * DEG)), [f.pos[0] + lp[0], f.pos[1] + lp[1], f.pos[2] + lp[2]], [a.sx * s, a.sy * s, a.sz * s], tint(rgb(a.color)), 1, a.material === "neon" ? 1 : 0);
       }
     }
     const md = this.modelDef, mdl = this.model;
@@ -472,7 +492,7 @@ export class ApexAvatar {
         r.drawBox(`glb:${mdl.uid}:${i}`, mul3(mr, p.rot), [base[0] + o[0], base[1] + o[1], base[2] + o[2]], [p.scale[0] * k, p.scale[1] * k, p.scale[2] * k], tint(p.color), p.alpha, 0, mdl.tex[i], -4);
       });
     }
-    if (this.tool && !rag) {
+    if (this.tool && !rag && !dis) {
       const f = this.toolFrame(this.ry);
       drawTool(r, cachedToolShape(this.tool), f.rot, f.pos, s, (c) => tint(c));
     }

@@ -626,7 +626,8 @@ export type FreeEmote = "wave" | "dance" | "cheer" | "point" | "sit";
 /** emotki ze sklepu */
 export type ShopEmote = "flip" | "spin" | "clap" | "robotdance" | "floss" | "bow" | "jumpjacks" | "zombie";
 export type Emote = FreeEmote | ShopEmote;
-export type Anim = "idle" | "walk" | "jump" | "fall" | "dead" | "ragdoll" | "swim" | "tread" | "seated" | "drive" | "skate" | Emote;
+/** fly = lot w powietrzu (unoszenie się jak w anime: cheat latania, boty w walce) */
+export type Anim = "idle" | "walk" | "jump" | "fall" | "dead" | "ragdoll" | "swim" | "tread" | "seated" | "drive" | "skate" | "fly" | Emote;
 export const FREE_EMOTES: FreeEmote[] = ["wave", "dance", "cheer", "point", "sit"];
 export const SHOP_EMOTES: ShopEmote[] = ["flip", "spin", "clap", "robotdance", "floss", "bow", "jumpjacks", "zombie"];
 export const EMOTES: Emote[] = [...FREE_EMOTES, ...SHOP_EMOTES];

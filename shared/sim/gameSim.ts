@@ -24,6 +24,7 @@ import { VoxelGame } from "./voxelSim.ts";
 import { RigidWorld, dirToLocal, toLocal, type JointType } from "../rigid.ts";
 import { Ragdoll } from "../ragdoll.ts";
 import { heightAboveGround } from "../flight.ts";
+import { builtinAnimation, findAnimation, findTool, type AnimeFx } from "../animePack.ts";
 import { isVideoId, videoEnded, videoMsg, videoPosition, type ScreenVideoState, type VideoInfo } from "../video.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -31,7 +32,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** zmiana klocka wysyłana graczom; tw = płynne przejście do nowej pozycji (sekundy) */
 export type PartChange = Partial<Part> & { tw?: number };
 
-const ANIMS: Anim[] =["idle", "walk", "jump", "fall", "dead", "ragdoll", "swim", "tread", "seated", "drive", "skate", ...EMOTES];
+const ANIMS: Anim[] =["idle", "walk", "jump", "fall", "dead", "ragdoll", "swim", "tread", "seated", "drive", "skate", "fly", ...EMOTES];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const LIMIT = 2000;
 const SPAWN_PROTECTION_MS = 2000;
@@ -69,6 +70,11 @@ export interface SimUser {
   admin?: boolean;
   /** konto z zakładką Cheaty (shared/cheats.ts): strażnik ruchu go nie cofa i nie zgłasza */
   cheats?: boolean;
+  /**
+   * postać sterowana przez serwer (bot: GutoKid, ???, Predator - shared/cheats.ts BOT_ACCOUNTS): porusza nią tylko serwer
+   * (actorMove), więc strażnik ruchu jej nie cofa, nie dostaje obrażeń i nie pochłania jej chaos
+   */
+  actor?: boolean;
 }
 
 export interface SimInfo {
@@ -85,6 +91,8 @@ interface PlayerState extends NetPlayer {
   isOwner: boolean;
   /** konto z zakładką Cheaty - ruch bez ograniczeń strażnika */
   cheats?: boolean;
+  /** postać sterowana przez serwer (bot) - patrz SimUser.actor */
+  actor?: boolean;
   /** administracja gry */
   admin: boolean;
   /** wygląd z konta (do przywrócenia po przymierzaniu ubrań przez skrypt) */
@@ -246,6 +254,7 @@ export class GameSim {
       isOwner: user.isOwner,
       admin: !!user.admin || user.isOwner,
       ...(user.cheats ? { cheats: true } : {}),
+      ...(user.actor ? { actor: true } : {}),
       baseAvatar: { ...user.avatar },
       emotes: user.emotes ? new Set(user.emotes) : undefined,
       ...spawn,
@@ -307,7 +316,8 @@ export class GameSim {
     this.scoresDirty = true;
   }
 
-  leave(sid: string) {
+  /** gracz wychodzi; `how` = własny dopisek do komunikatu na czacie (np. "opuścił grę" zamiast "wyszedł z gry") */
+  leave(sid: string, how = "wyszedł z gry") {
     const p = this.players.get(sid);
     if (!p) return;
     this.standUp(p);
@@ -319,8 +329,81 @@ export class GameSim {
     this.players.delete(sid);
     this.dropRagdoll(sid);
     this.t.broadcast("leave", sid);
-    this.chat({ from: "", text: `${p.username} wyszedł z gry`, system: true });
+    this.chat({ from: "", text: `${p.username} ${how}`, system: true });
     this.scoresDirty = true;
+  }
+
+  // ---------- postacie sterowane przez serwer (boty) ----------
+
+  /** bot wchodzi do gry jak gracz (z flagą actor: tylko serwer nim porusza) */
+  actorJoin(sid: string, user: Omit<SimUser, "actor">) {
+    this.join(sid, { ...user, actor: true });
+    const p = this.players.get(sid);
+    if (p) p.protectedUntil = Number.MAX_SAFE_INTEGER;
+    return p;
+  }
+
+  private actor(sid: string) {
+    const p = this.players.get(sid);
+    return p?.actor ? p : undefined;
+  }
+
+  /** ruch bota: dowolne miejsce (także w powietrzu), bez strażnika ruchu; widzą go wszyscy w następnym kroku */
+  actorMove(sid: string, x: number, y: number, z: number, ry: number, anim: Anim) {
+    const p = this.actor(sid);
+    if (!p || ![x, y, z, ry].every(Number.isFinite)) return;
+    p.x = Math.max(-LIMIT, Math.min(LIMIT, x));
+    p.y = Math.max(-1000, Math.min(LIMIT, y));
+    p.z = Math.max(-LIMIT, Math.min(LIMIT, z));
+    p.ry = Math.atan2(Math.sin(ry), Math.cos(ry));
+    p.anim = ANIMS.includes(anim) && anim !== "dead" ? anim : "idle";
+    Object.assign(p.mv, { x: p.x, y: p.y, z: p.z, t: Date.now(), airTime: 0, airStartY: p.y });
+  }
+
+  /** animacja na bocie: ze świata albo wbudowana (shared/animePack.ts); null = stop */
+  actorAnimation(sid: string, animId: string | null) {
+    const p = this.actor(sid);
+    if (!p) return false;
+    if (animId !== null && !findAnimation(this.data.animations, animId)) return false;
+    this.setAnimation(p, animId);
+    return true;
+  }
+
+  /** przedmiot w ręce bota: ze świata albo wbudowany (Ban Hammer); null = puste ręce */
+  actorTool(sid: string, toolId: string | null) {
+    const p = this.actor(sid);
+    if (!p) return false;
+    if (toolId !== null && !findTool(this.data.tools, toolId)) return false;
+    this.setEquipped(p, toolId);
+    return true;
+  }
+
+  /** ruch narzędzia bota (zamach) - tylko wygląd, bez obrażeń */
+  actorAct(sid: string, type: ActionAnim) {
+    const p = this.actor(sid);
+    if (p?.tool) this.t.broadcast("act", { sid, type, tool: p.tool });
+  }
+
+  /** bot wychodzi z gry z komunikatem "<nick> opuścił grę" */
+  actorLeave(sid: string) {
+    if (this.actor(sid)) this.leave(sid, "opuścił grę");
+  }
+
+  /** efekt anime u wszystkich graczy (smuga, fala, trafienie, znikanie) */
+  animeFx(fx: AnimeFx) {
+    this.t.broadcast("afx", fx);
+  }
+
+  /** wolne miejsce nad punktem (do `max`): ile jednostek do najbliższego klocka / terenu nad głową */
+  clearanceAbove(x: number, y: number, z: number, max: number): number {
+    const hit = raycastParts(this.collisions, x, y + PLAYER_HEIGHT, z, 0, 1, 0, max);
+    return hit ? Math.max(0, hit.dist) : max;
+  }
+
+  /** wysokość podłoża pod punktem (null = przepaść) */
+  groundBelow(x: number, y: number, z: number, max = 60): number | null {
+    const hit = raycastParts(this.collisions, x, y + 2, z, 0, -1, 0, max);
+    return hit ? y + 2 - hit.dist : null;
   }
 
   dispose() {
@@ -691,7 +774,8 @@ export class GameSim {
 
   /** Zadaje obrażenia. attacker = null dla lawy/skryptów. */
   private damage(victim: PlayerState, amount: number, attacker: PlayerState | null, force = false) {
-    if (victim.dead || amount <= 0) return;
+    // boty sterowane przez serwer nie dostają obrażeń (walka anime to tylko pokaz)
+    if (victim.dead || amount <= 0 || victim.actor) return;
     if (!force) {
       if (Date.now() < victim.protectedUntil) return;
       if (attacker && !this.data.pvp) return;
@@ -728,7 +812,7 @@ export class GameSim {
       Object.assign(mv, { x, y, z, t: now });
       return true;
     };
-    if (p.dead || p.cheats || now < mv.graceUntil) return accept() && this.resetAir(p, y);
+    if (p.dead || p.cheats || p.actor || now < mv.graceUntil) return accept() && this.resetAir(p, y);
     const dt = Math.min(2, Math.max(0.05, (now - mv.t) / 1000));
     const seat = p.seat ? this.partsById.get(p.seat) : undefined;
     // pod nogami: klocek / teren (albo woda, albo siedzenie)
@@ -1173,7 +1257,7 @@ export class GameSim {
       if (v < 14) continue;
       const parts = [...ride.parts.keys()].map((id) => ({ id, q: this.partsById.get(id)! })).filter((x) => x.q);
       for (const o of this.players.values()) {
-        if (o === p || o.dead || o.seat || o.anim === "ragdoll" || now - (this.runHit.get(o.sid) ?? 0) < 1500) continue;
+        if (o === p || o.dead || o.seat || o.actor || o.anim === "ragdoll" || now - (this.runHit.get(o.sid) ?? 0) < 1500) continue;
         const s = this.charScale(o);
         const struck = parts.some(({ id, q }) => {
           const at = this.ridePose(p, seat, ride, id, p);
@@ -1803,7 +1887,7 @@ export class GameSim {
     if (pushed) this.chaosSteps.sort((a, b) => a.at - b.at);
     // gracze (poza administracją gry), do których dotarła fala: glitch ekranu, a potem wyrzucenie
     for (const p of this.players.values()) {
-      if (p.admin || this.chaosHits.has(p.sid)) continue;
+      if (p.admin || p.actor || this.chaosHits.has(p.sid)) continue;
       if (Math.hypot(p.x - c.cx, p.z - c.cz) <= c.radius - 1) {
         this.chaosHits.set(p.sid, now + 3000);
         this.t.send(p.sid, "chaosHit", { ms: 3000 });
@@ -1937,7 +2021,8 @@ export class GameSim {
       },
       playAnimation: (sid, name) => {
         const p = player(sid);
-        const a = this.data.animations.find((x) => x.name === name);
+        // animacja z gry, a gdy jej nie ma - wbudowana (pakiet anime: "Anime: Dash", "Anime: Seria ciosów"...)
+        const a = this.data.animations.find((x) => x.name === name) ?? builtinAnimation(name);
         if (!a) return this.log(`playAnimation: nie ma animacji „${name}”`, true);
         if (p) this.setAnimation(p, a.id);
       },

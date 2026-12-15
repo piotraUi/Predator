@@ -53,9 +53,9 @@ export class Particles {
   private list: P[] = [];
   private emitters = new Map<string, { kind: FxKind; pos: V3; size: V3; acc: number; cfg?: EmitterCfg }>();
 
-  /** jednorazowy rozbłysk `n` cząsteczek w punkcie */
-  burst(kind: FxKind, pos: V3, n = 12, dir?: V3) {
-    for (let i = 0; i < n; i++) this.spawn(kind, pos[0], pos[1], pos[2], dir);
+  /** jednorazowy rozbłysk `n` cząsteczek w punkcie (`cfg` = własne kolory / prędkość / rozrzut, jak w emiterze) */
+  burst(kind: FxKind, pos: V3, n = 12, dir?: V3, cfg?: EmitterCfg) {
+    for (let i = 0; i < n; i++) this.spawn(kind, pos[0], pos[1], pos[2], dir, cfg);
   }
 
   /** ciągłe źródło związane z klockiem (id) - null zdejmuje */

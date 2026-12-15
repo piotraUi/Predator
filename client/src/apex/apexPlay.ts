@@ -41,6 +41,8 @@ import { createEscMenu } from "../game/escMenu.ts";
 import { createCheatWindow, newCheatState } from "../game/cheats.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
+import { AnimeFxPlayer } from "./animeFx.ts";
+import { BUILTIN_TOOLS, findAnimation, type AnimeFx } from "../../../shared/animePack.ts";
 import { Hotbar } from "../game/hotbar.ts";
 import { toolAction } from "../../../shared/toolAnim.ts";
 import { EMOTE_ALIASES, EMOTE_LABELS } from "../game/emotes.ts";
@@ -205,7 +207,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       }
       if ((p.animId ?? "") !== (npcAnim.get(p.id) ?? "")) {
         npcAnim.set(p.id, p.animId ?? "");
-        n.playCustom(p.animId ? (init.world.animations.find((a) => a.id === p.animId) ?? null) : null);
+        n.playCustom(findAnimation(init.world.animations, p.animId));
       }
       const at = shownPos(p);
       n.x = at[0]; n.y = at[1] - p.sy / 2; n.z = at[2];
@@ -310,7 +312,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const body: Body = { ...init.spawn, vx: 0, vy: 0, vz: 0, onGround: false };
   const mePlayer = init.players.find((p) => p.sid === init.you);
   const local = new ApexAvatar(rend, me.avatar);
-  const toolsById = new Map<string, ToolDef>(init.world.tools.map((t) => [t.id, t]));
+  // przedmioty gry + wbudowane (Ban Hammer bota Predator, shared/animePack.ts)
+  const toolsById = new Map<string, ToolDef>([...BUILTIN_TOOLS, ...init.world.tools].map((t) => [t.id, t]));
   const toolDefs = (ids: string[]) => ids.map((id) => toolsById.get(id)).filter((t): t is ToolDef => !!t);
   const charFor = (id: string | null) => charsById.get(id ?? "") ?? charsById.get(init.world.playerCharacter ?? "") ?? null;
   const applyLook = (av: ApexAvatar, base: Avatar, charId: string | null) => {
@@ -452,7 +455,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     applyLook(av, p.avatar as Avatar, p.character);
     av.x = p.x; av.y = p.y; av.z = p.z; av.ry = p.ry;
     av.setTool(p.tool ? (toolsById.get(p.tool) ?? null) : null);
-    if (p.animation) av.playCustom(init.world.animations.find((a) => a.id === p.animation) ?? null);
+    if (p.animation) av.playCustom(findAnimation(init.world.animations, p.animation));
     const hpFill = h("div", { class: "hp-fill" });
     const hpBar = h("div", { class: "apex-hp hidden" }, hpFill);
     const tag = h("div", { class: "apex-tag" }, h("span", null, p.username), hpBar);
@@ -647,7 +650,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     emote = null;
     emoteAnim = id;
     hotbar.select(null);
-    local.playCustom(init.world.animations.find((a) => a.id === id) ?? null);
+    local.playCustom(findAnimation(init.world.animations, id));
     r.send("anim", id);
   };
   const stopAnimEmote = () => {
@@ -1225,12 +1228,21 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       // animację włączoną przez skrypt gracz widzi u siebie; własną emotkę już odtwarza
       if (m.anim !== emoteAnim) {
         emoteAnim = null;
-        local.playCustom(m.anim ? (init.world.animations.find((a) => a.id === m.anim) ?? null) : null);
+        local.playCustom(findAnimation(init.world.animations, m.anim));
       }
       return;
     }
-    remotes.get(m.sid)?.av.playCustom(m.anim ? (init.world.animations.find((a) => a.id === m.anim) ?? null) : null);
+    // animacje gry albo wbudowane (pakiet anime: "@anime-dash"...)
+    remotes.get(m.sid)?.av.playCustom(findAnimation(init.world.animations, m.anim));
   });
+  // efekty walki anime (bot Predator): smugi, fale, trafienia, znikanie od stóp do głowy
+  const animeFx = new AnimeFxPlayer(
+    fx,
+    (sid) => (sid === init.you ? local : (remotes.get(sid)?.av ?? null)),
+    (k) => (shakeAmt = Math.max(shakeAmt, k)),
+    () => eye,
+  );
+  r.onMessage("afx", (m: AnimeFx) => animeFx.handle(m));
   r.onMessage("gui", (m: { open: string[]; text: Record<string, string> }) => guiLayer.setState(m));
   r.onMessage("exit", () => leave());
   // skrypt albo przycisk GUI przenosi do innego miejsca gry: łączymy się z serwerem tamtego miejsca
@@ -1789,6 +1801,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     surfaceGuis.end();
     videoScreens.update(partByName, rot, shownPos, eye);
+    animeFx.update(dt);
     fx.update(dt);
     fx.draw(rend);
     vox?.draw();

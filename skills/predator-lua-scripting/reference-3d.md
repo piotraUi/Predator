@@ -62,7 +62,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `heal(player, 20)` — ulecz
 - `getHealth(player) / setHealth(player, 100)` — zdrowie (0-100)
 - `setCharacter(player, "Zombie")` — zmień wygląd gracza na postać (bez nazwy = własny)
-- `playAnimation(player, "Taniec")` — odtwórz animację na graczu
+- `playAnimation(player, "Taniec")` — odtwórz animację na graczu (z gry albo wbudowaną z pakietu anime, np. „Anime: Dash”, „Anime: Seria ciosów”)
 - `stopAnimation(player)` — zatrzymaj animację
 - `getPlayerLook(player)` — kierunek patrzenia gracza: tabela {x, z}
 - `tryOn(player, "hardhat")` — przymierz rzecz z katalogu (id przedmiotu) - tylko w tej grze, bez zmiany konta; zwraca true/false
