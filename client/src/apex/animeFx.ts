@@ -133,7 +133,8 @@ export class AnimeFxPlayer {
         const at: V3 = [m.x, m.y, m.z];
         this.fx.burst("flash", at, m.big ? 2 : 1);
         this.fx.burst("fire", at, m.big ? 30 : 18);
-        this.fx.burst("smoke", at, m.big ? 18 : 10);
+        // dym mniejszy i krótszy niż zwykły (przy deszczu meteorytów duże kłęby zasłaniałyby cały ekran)
+        this.fx.burst("smoke", at, m.big ? 10 : 6, undefined, { size: 0.7, life: 0.7 });
         this.fx.burst("sparks", at, 10);
         const e = this.eye();
         const k = Math.min(0.8, impactShake(Math.hypot(e[0] - m.x, e[1] - m.y, e[2] - m.z), true) * 0.6);

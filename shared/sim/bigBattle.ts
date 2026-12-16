@@ -204,6 +204,8 @@ export class BigBattle extends Choreo {
       const y = this.sim.standHeight(x, z, this.ground);
       if (y === null || Math.abs(y - this.ground) > 25) continue;
       if (this.humans().some((h) => Math.hypot(h.x - x, h.z - z) < SAFE_DIST)) continue;
+      // nie na bezpieczną wyspę przy spawnie
+      if (this.ruin?.isSafe(x, z, 3)) continue;
       return [x, y, z];
     }
     return null;

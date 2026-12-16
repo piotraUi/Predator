@@ -469,7 +469,8 @@ export class WorldRuin {
     const k = this.power === 3 ? 1.3 : 1;
     for (const h of this.humans()) {
       const d = Math.hypot(h.x - x, h.z - z);
-      if (Math.abs(h.y - y) > 8) continue;
+      // bezpieczna wyspa przy spawnie: tam nic nie rani
+      if (Math.abs(h.y - y) > 8 || this.isSafe(h.x, h.z)) continue;
       if (d < rHit) this.hurt(h.sid, hit * k, why);
       else if (d < rNear && near > 0) this.hurt(h.sid, near * k, whyNear);
     }

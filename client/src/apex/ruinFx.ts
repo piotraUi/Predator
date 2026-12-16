@@ -56,6 +56,9 @@ const hex3 = (h: string | undefined, d: [number, number, number]): [number, numb
 const EMBER = { c0: "#ffd27a", c1: "#ff3d00", gravity: -0.12, speed: 0.35, spread: 1, life: 2.4, size: 0.22 };
 const ASH = { c0: "#4a4040", c1: "#1c1616", gravity: 0.08, speed: 0.3, spread: 1, life: 3, size: 0.35 };
 const FIRE_BIG = { size: 1.4, life: 1.1 };
+// dym rośnie z czasem (spec "smoke") - małe i krótkie, żeby nie zasłaniał całego ekranu przy wielu pożarach
+const SMOKE_TRAIL = { c0: "#3a2a22", c1: "#120c0a", size: 0.7, life: 0.8, speed: 0.4 };
+const SMOKE_FIRE = { c0: "#4a4444", c1: "#8a8484", size: 0.6, life: 1.1 };
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 export class RuinFx {
@@ -176,7 +179,8 @@ export class RuinFx {
         const a = Math.random() * Math.PI * 2, rr = Math.random() * f[3];
         const at: V3 = [f[0] + Math.cos(a) * rr, f[1] + 0.2, f[2] + Math.sin(a) * rr];
         const big = Math.random() < 0.25;
-        this.h.fx.burst(Math.random() < 0.8 ? "fire" : "smoke", at, 1, undefined, big ? FIRE_BIG : undefined);
+        if (Math.random() < 0.9) this.h.fx.burst("fire", at, 1, undefined, big ? FIRE_BIG : undefined);
+        else this.h.fx.burst("smoke", at, 1, undefined, SMOKE_FIRE);
       }
       for (const f of t.fires) fireNear = Math.max(fireNear, 1 - Math.hypot(f[0] - e[0], f[1] - e[1], f[2] - e[2]) / 30);
     }
@@ -187,7 +191,7 @@ export class RuinFx {
       m.t += dt;
       const p = arcPoint(m.from, m.to, 0, m.t / m.secs);
       this.h.fx.burst("fire", p, Math.max(1, Math.round(3 * sc)), undefined, { size: 1.6, life: 0.6, speed: 0.4 });
-      if (Math.random() < 0.6 * sc) this.h.fx.burst("smoke", p, 1, undefined, { c0: "#3a2a22", c1: "#120c0a", size: 2, life: 1.6 });
+      if (Math.random() < 0.35 * sc) this.h.fx.burst("smoke", p, 1, undefined, SMOKE_TRAIL);
       if (m.t >= m.secs) this.meteors.splice(i, 1);
     }
     for (let i = this.bolts.length - 1; i >= 0; i--) if ((this.bolts[i].t += dt) >= this.bolts[i].life) this.bolts.splice(i, 1);
