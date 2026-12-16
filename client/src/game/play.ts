@@ -51,7 +51,7 @@ import { soundCreditsButton } from "./soundCredits.ts";
 import { hexColor } from "../engine/world.ts";
 import { GAME_INPUTS, lookRadPerPx, pointerButtons, robloxCamera, setCameraFirstPerson } from "../engine/camera.ts";
 import { Hotbar } from "./hotbar.ts";
-import { toolAction } from "../../../shared/toolAnim.ts";
+import { toolClip, useClipOf } from "../../../shared/toolAnim.ts";
 import { openSettings, settings } from "../settings.ts";
 import { icon } from "../ui/icons.ts";
 
@@ -538,7 +538,7 @@ export function playScreen(
     });
     for (const p of init.players) if (p.seat && p.sid !== init.you) rides.start(p.sid, p.seat);
     if (localStorage.getItem("predator.debug"))
-      (window as unknown as { __play: unknown }).__play = { body, parts, rides, get nearSeat() { return nearSeat; }, get myRide() { return myRide; }, get ry() { return ry; }, camera, get fp() { return fp; }, vox };
+      (window as unknown as { __play: unknown }).__play = { body, parts, rides, get nearSeat() { return nearSeat; }, get myRide() { return myRide; }, get ry() { return ry; }, camera, get fp() { return fp; }, vox, local };
 
     /** Dymek z wiadomością nad głową gracza (znika po 6 s) */
     const showBubble = (username: string, text: string) => {
@@ -756,6 +756,7 @@ export function playScreen(
     const hotbar = new Hotbar(wrap, (id) => {
       const def = id ? (toolsById.get(id) ?? null) : null;
       local.setTool(def);
+      if (def?.uses) local.toolLeft = hotbar.left(def);
       r.send("equip", id);
       if (def) emote = null;
       actionBtn.classList.toggle("hidden", !def || !isTouch());
@@ -883,7 +884,11 @@ export function playScreen(
     });
     r.onMessage("kill", () => die(true));
     r.onMessage("inv", (ids: string[]) => hotbar.set(toolDefs(ids)));
-    r.onMessage("uses", (u: Record<string, number>) => hotbar.setUses(u));
+    r.onMessage("uses", (u: Record<string, number>) => {
+      hotbar.setUses(u);
+      const cur = hotbar.current;
+      if (cur?.uses) local.toolLeft = hotbar.left(cur);
+    });
     r.onMessage("picked", (id: string) => {
       const t = toolsById.get(id);
       if (t) toast(`Podniesiono: ${t.name} (klawisz ${hotbar.indexOf(id) + 1})`, "good");
@@ -892,9 +897,11 @@ export function playScreen(
       if (m.sid === init.you) return;
       remotes.get(m.sid)?.model.setTool(m.tool ? (toolsById.get(m.tool) ?? null) : null);
     });
-    r.onMessage("act", (m: { sid: string; type: ActionAnim | null; tool: string; from?: number[]; to?: number[] }) => {
+    r.onMessage("act", (m: { sid: string; type: ActionAnim | null; tool: string; from?: number[]; to?: number[]; anim?: string; left?: number }) => {
       if (m.sid === init.you) return;
-      remotes.get(m.sid)?.model.playAction(m.type);
+      // własny ruch użycia (animacja z edytora) - jeśli jej nie znamy, gotowy ruch
+      const own = typeof m.anim === "string" ? init.world.animations.find((a) => a.id === m.anim) : undefined;
+      remotes.get(m.sid)?.model.playAction(m.type, own ? useClipOf(own) : null, own ? "c:" + own.id : undefined, typeof m.left === "number" ? m.left : undefined);
       if (m.from && m.to) tracer(Vector3.FromArray(m.from), Vector3.FromArray(m.to), toolsById.get(m.tool)?.color);
     });
     r.onMessage("hp", (m: { sid: string; hp: number; max: number }) => {
@@ -1036,7 +1043,8 @@ export function playScreen(
       const face = (dx: number, dz: number) => {
         if (Math.hypot(dx, dz) > 0.01) ry = Math.atan2(-dx, -dz);
       };
-      const action = toolAction(def);
+      const use = toolClip(def, init.world.animations);
+      const action = use.type;
       const msg: Record<string, unknown> = { id: def.id };
       if (def.type === "ranged") {
         face(aim.x - body.x, aim.z - body.z);
@@ -1051,7 +1059,9 @@ export function playScreen(
         face(aim.x - body.x, aim.z - body.z);
       }
       msg.ry = ry;
-      local.playAction(action);
+      // własny ruch z edytora animacji albo gotowy; przedmiot zużywalny: kęs znika w chwili gryza (licznik od serwera przyjdzie za chwilę)
+      const left = hotbar.left(def);
+      local.playAction(action, use.custom ? use.clip : null, use.custom ? "c:" + use.custom : undefined, left === null ? undefined : Math.max(0, left - 1));
       r.send("use", msg);
     }
 

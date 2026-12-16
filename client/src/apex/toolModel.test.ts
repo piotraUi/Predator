@@ -29,3 +29,30 @@ test("ToolPart.mesh: model wczytany później podmienia zapasowy kształt w pami
   registerWorldMeshes({ registerMesh: () => {}, registerColors: () => {} }, { tLate: cube() });
   assert.equal(cachedToolShape(tool).prims[0].shape, "mesh:tLate");
 });
+
+test("Jedzenie w dwóch dłoniach: talerz rysuje się w lewej, pałeczki w prawej; kęsy znikają, zjadane maleje, kawałek tylko w ruchu", async () => {
+  const { drawTool } = await import("./toolModel.ts");
+  const parts: ToolPart[] = [
+    { name: "Pałeczki", shape: "cylinder", x: 0, y: 0, z: -0.4, sx: 0.05, sy: 0.9, sz: 0.05, color: "#e0b47a" },
+    { name: "Kawałek", shape: "box", x: 0, y: 0, z: -0.85, sx: 0.1, sy: 0.1, sz: 0.2, color: "#ff8a5c", during: [0.3, 0.7] },
+    { name: "Deska", shape: "box", x: 0, y: 0, z: 0, sx: 1, sy: 0.1, sz: 0.5, color: "#c98e56", hand: "left" },
+    { name: "Nigiri", shape: "box", x: 0.3, y: 0.1, z: 0, sx: 0.2, sy: 0.1, sz: 0.3, color: "#ffffff", hand: "left", bite: 1 },
+  ];
+  const shape = cachedToolShape({ model: "coffee", color: "#ffffff", parts });
+  const drawn = (hand?: "left" | "right", view?: Parameters<typeof drawTool>[7]) => {
+    const out: { color: string; size: number[] }[] = [];
+    const r = { drawBox: (_s: string, _r: number[], _p: number[], size: number[], c: number[]) => out.push({ color: c.map((v) => Math.round(v * 255)).join(","), size }) };
+    drawTool(r as never, shape, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 0], 1, undefined, hand, view);
+    return out;
+  };
+  // przedmiot leżący do podniesienia: cały (bez kawałka, który jest tylko w ruchu)
+  assert.equal(drawn().length, 3);
+  assert.equal(drawn("right").length, 1);
+  assert.equal(drawn("left").length, 2);
+  // w ręce: widok decyduje (kawałek na pałeczkach w ruchu, zjedzony nigiri znika, deska mniejsza)
+  const view = (p: ToolPart) => (p.bite ? null : p.hand === "left" ? { size: [0.5, 0.05, 0.25] as [number, number, number] } : {});
+  assert.equal(drawn("right", view).length, 2);
+  const left = drawn("left", view);
+  assert.equal(left.length, 1);
+  assert.deepEqual(left[0].size, [0.5, 0.05, 0.25]);
+});

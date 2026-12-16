@@ -1,6 +1,6 @@
 // Apex: modele narzędzi i broni z części - gotowe modele (shared/tools.ts modelParts) albo własne części twórcy (ToolDef.parts).
 // Układ "w dłoni": uchwyt w (0,0,0), +Y to góra, -Z to przód (kierunek strzału / ostrze).
-import type { PartShape, ToolDef } from "../../../shared/types.ts";
+import type { PartShape, ToolDef, ToolPart } from "../../../shared/types.ts";
 import { rotationMatrix } from "../../../shared/physics.ts";
 import { toolParts, toolTipPoint } from "../../../shared/tools.ts";
 import { apply3, mul3, type V3 } from "./math.ts";
@@ -15,6 +15,8 @@ export interface ToolPrim {
   color: string;
   material?: number;
   alpha?: number;
+  /** część przedmiotu, z której powstała (lewa dłoń, kęsy, części widoczne tylko w ruchu) */
+  part?: ToolPart;
 }
 export interface ToolShape {
   prims: ToolPrim[];
@@ -22,7 +24,7 @@ export interface ToolShape {
   tip: V3;
 }
 
-export type ToolLook = Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>;
+export type ToolLook = Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip" | "uses">>;
 
 const MATS = { plastic: MAT.plastic, neon: MAT.neon, metal: MAT.metal, glass: MAT.glass } as const;
 
@@ -45,6 +47,7 @@ export function toolShape(tool: ToolLook): ToolShape {
       color: p.color,
       material: MATS[p.material ?? "plastic"] ?? MAT.plastic,
       alpha: 1 - (p.transparency ?? 0),
+      part: p,
     };
     // własny model (np. jedzenie z Blendera): kolorowy = po jednej siatce na kolor, jak klocki z Union
     if (!p.mesh || !meshLooks.has(p.mesh)) return [base];
@@ -70,14 +73,32 @@ export function cachedToolShape(tool: ToolLook): ToolShape {
   return s;
 }
 
-/** Rysuje narzędzie: obrót `rot` (3x3 wierszami), pozycja uchwytu `pos`, skala `s`. Zwraca koniec lufy w świecie. */
-export function drawTool(r: Renderer, shape: ToolShape, rot: number[], pos: V3, s: number, tint?: (c: [number, number, number]) => [number, number, number]): V3 {
+/**
+ * Jak narysować część przedmiotu w tej klatce (jedzenie: kęsy znikają, zjadana część maleje): null = nie rysuj,
+ * inaczej środek i rozmiar w układzie dłoni (brak = jak w modelu)
+ */
+export type PartView = (part: ToolPart) => { pos?: V3; size?: V3 } | null;
+
+/**
+ * Rysuje narzędzie: obrót `rot` (3x3 wierszami), pozycja uchwytu `pos`, skala `s`. Zwraca koniec lufy w świecie.
+ * `hand` = tylko części z tej dłoni (postać trzyma talerz w lewej, pałeczki w prawej); brak = cały przedmiot (np. leżący do podniesienia).
+ * Części widoczne tylko w trakcie ruchu (kawałek na pałeczkach) bez `view` się nie rysują.
+ */
+export function drawTool(r: Renderer, shape: ToolShape, rot: number[], pos: V3, s: number, tint?: (c: [number, number, number]) => [number, number, number], hand?: "left" | "right", view?: PartView): V3 {
   for (const p of shape.prims) {
-    const lp = apply3(rot, [p.pos[0] * s, p.pos[1] * s, p.pos[2] * s]);
+    const part = p.part;
+    if (part) {
+      if (hand && (part.hand === "left") !== (hand === "left")) continue;
+      if (!view && part.during) continue;
+    }
+    const v = part && view ? view(part) : {};
+    if (!v) continue;
+    const pp = v.pos ?? p.pos, ps = v.size ?? p.size;
+    const lp = apply3(rot, [pp[0] * s, pp[1] * s, pp[2] * s]);
     const pr = p.rot ? mul3(rot, p.rot) : rot;
     let col = rgb(p.color);
     if (tint) col = tint(col);
-    r.drawBox(p.shape, pr, [pos[0] + lp[0], pos[1] + lp[1], pos[2] + lp[2]], [p.size[0] * s, p.size[1] * s, p.size[2] * s], col, p.alpha ?? 1, p.material ?? MAT.plastic);
+    r.drawBox(p.shape, pr, [pos[0] + lp[0], pos[1] + lp[1], pos[2] + lp[2]], [ps[0] * s, ps[1] * s, ps[2] * s], col, p.alpha ?? 1, p.material ?? MAT.plastic);
   }
   const t = apply3(rot, [shape.tip[0] * s, shape.tip[1] * s, shape.tip[2] * s]);
   return [pos[0] + t[0], pos[1] + t[1], pos[2] + t[2]];

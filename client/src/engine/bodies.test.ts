@@ -16,7 +16,7 @@ const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 function posed(body: BodyDef, type: ActionAnim, q: number) {
   const p = restPose();
   p.ra.x = HOLD;
-  applyAction(p, type, q);
+  applyAction(p, type, q, !!body.stiff);
   reachMouth(p, body, 1);
   const f = rigFrames(p, body);
   const g = toolGrip(f.raf, p.tool, body);
@@ -40,7 +40,7 @@ test("sześć różnych ciał: klasyczne pierwsze, każde ma inne proporcje, sta
   assert.equal(new Set(BODIES.map((b) => b.id)).size, 6);
   // proporcje klasyczne dają dokładnie ciało klasyczne
   const { id, name, icon, desc } = CLASSIC_BODY;
-  assert.deepEqual(makeBody({ id, name, icon, desc: desc!, head: [1.2, 1.2, 1.2], torso: [2, 2, 1], leg: [2, 1, 1], hipX: 0.5, arm: [2, 1, 1] }), CLASSIC_BODY);
+  assert.deepEqual(makeBody({ id, name, icon, desc: desc!, head: [1.2, 1.2, 1.2], torso: [2, 2, 1], leg: [2, 1, 1], hipX: 0.5, arm: [2, 1, 1] }), (({ stiff: _, ...rest }) => rest)(CLASSIC_BODY));
   const sig = new Set(BODIES.map((b) => JSON.stringify([b.head, b.torso, b.limbs.la.size, b.limbs.ll.size])));
   assert.equal(sig.size, 6, "każde ciało wygląda inaczej");
   for (const b of BODIES) {

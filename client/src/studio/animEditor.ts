@@ -1,11 +1,16 @@
 // Edytor animacji: postać na środku, suwaki obrotu stawów, oś czasu z klatkami kluczowymi.
+// Z przedmiotem w ręce (jedzenie, napój) to edytor ruchu użycia: podgląd na postaci trzymającej prawdziwy przedmiot,
+// obrót przedmiotów w obu dłoniach, sięganie do ust / talerza / drugą ręką, chwila gryza (kęs znika) - tak samo jak w grze.
 import { ic } from "./glyphs.ts";
 import { ApexAvatar } from "../apex/avatar.ts";
 import { rgb } from "../apex/renderer.ts";
 import { apexStage, orbitControls, orbitEye, type Orbit } from "../apex/stage.ts";
 import { clonePose, JOINT_LABELS, samplePose } from "../../../shared/anim.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
-import type { AnimDef, CharacterDef, FaceExprId, Joint, JointRot, Pose } from "../../../shared/types.ts";
+import type { AnimDef, CharacterDef, FaceExprId, Joint, JointRot, Pose, ToolDef } from "../../../shared/types.ts";
+import type { PartMesh } from "../../../shared/meshes.ts";
+import { animToClip, type ActionClip } from "../../../shared/toolAnim.ts";
+import { registerWorldMeshes } from "../apex/worldMeshes.ts";
 import { FACE_EXPRS, JOINTS } from "../../../shared/types.ts";
 import type { LimbJoint } from "../../../shared/rig.ts";
 import { publishAnimDialog } from "../ui/animPublisher.ts";
@@ -18,14 +23,21 @@ const round = (v: number, d = 100) => Math.round(v * d) / d;
 const FACE_LABELS: Record<FaceExprId, string> = { neutral: "Zwykła", happy: "Radosna", wink: "Oczko", wow: "Zdziwiona", calm: "Spokojna (oczy zamknięte)", zombie: "Zombie", ko: "Nokaut" };
 const LIMB: Partial<Record<Joint, LimbJoint>> = { leftArm: "leftArm", rightArm: "rightArm", leftLeg: "leftLeg", rightLeg: "rightLeg" };
 
-export function openAnimEditor(original: AnimDef, characters: CharacterDef[], onSave: (a: AnimDef) => void, opts: { publish?: boolean } = {}) {
+/** `tools` = przedmioty gry do podglądu w ręce, `tool` = przedmiot wybrany od razu (ruch użycia z edytora narzędzia), `meshes` = modele gry */
+export function openAnimEditor(original: AnimDef, characters: CharacterDef[], onSave: (a: AnimDef) => void, opts: { publish?: boolean; tools?: ToolDef[]; tool?: ToolDef | null; meshes?: Record<string, PartMesh> } = {}) {
   const a: AnimDef = structuredClone(original);
   let dirty = false;
   let time = 0;
   let playing = false;
   let selKey: number | null = a.keyframes.length ? 0 : null;
-  let joint: Joint | "y" = "rightArm";
+  let joint: Joint | "y" | "item" = opts.tool ? "item" : "rightArm";
   let clipboard: Pose | null = null;
+  // przedmiot w ręce (podgląd ruchu użycia): ruch liczony jak w grze, z sięganiem do ust i talerza
+  const tools = opts.tools ?? (opts.tool ? [opts.tool] : []);
+  let tool: ToolDef | null = opts.tool ?? null;
+  let toolChanged = true;
+  let clip: ActionClip | null = null;
+  let clipSig = "";
 
   // ---------- podgląd 3D ----------
   const canvas = h("canvas", { class: "char-canvas" });
@@ -40,6 +52,9 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     r.followShadows([0, 2, 0]);
     // twarz animowana - widać miny ustawione w klatkach
     model = new ApexAvatar(r, { ...DEFAULT_AVATAR, face: "af-buddy" });
+    // modele z gry (jedzenie z Blendera) używane przez przedmioty
+    const used = new Set(tools.flatMap((t) => (t.parts ?? []).map((p) => p.mesh).filter(Boolean)));
+    registerWorldMeshes(r, Object.fromEntries(Object.entries(opts.meshes ?? {}).filter(([id]) => used.has(id))));
     return (dt) => {
       if (playing) {
         time += dt;
@@ -53,7 +68,21 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
         }
         renderPlayhead();
       }
-      model.previewPose = currentPose();
+      if (toolChanged) {
+        toolChanged = false;
+        model.setTool(tool);
+      }
+      if (tool) {
+        // ruch użycia: ta sama droga co w grze (sięganie liczone dla ciała), kęs znika w chwili gryza
+        const sig = JSON.stringify([a.keyframes, a.duration, a.bite, a.smooth, a.speed]);
+        if (sig !== clipSig) ((clip = animToClip(a)), (clipSig = sig));
+        model.previewPose = null;
+        model.toolLeft = tool.uses ? tool.uses - 1 : null;
+        model.previewAction(clip, time / a.duration);
+      } else {
+        model.previewAction(null);
+        model.previewPose = currentPose();
+      }
       model.update(dt);
       model.draw();
       // podłoga: płaski krążek
@@ -113,7 +142,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     { capture: true },
   );
   canvas.addEventListener("pointermove", (e) => {
-    if (!drag || drag.id !== e.pointerId || typeof joint !== "string" || joint === "y") return;
+    if (!drag || drag.id !== e.pointerId || typeof joint !== "string" || joint === "y" || joint === "item") return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -165,12 +194,27 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     h("option", { value: "" }, "Postać: domyślna"),
     characters.map((c) => h("option", { value: c.id }, "Postać: " + c.name)),
   );
-  charSel.addEventListener("change", () => model.setCharacter(DEFAULT_AVATAR, characters.find((c) => c.id === charSel.value) ?? null));
+  charSel.addEventListener("change", () => {
+    model.setCharacter(DEFAULT_AVATAR, characters.find((c) => c.id === charSel.value) ?? null);
+    toolChanged = true;
+  });
+  // przedmiot w ręce do podglądu ruchu użycia (jedzenie, napój)
+  const toolSel = h(
+    "select",
+    { title: "Przedmiot w ręce: podgląd ruchu użycia (jedzenia) z prawdziwym przedmiotem", "aria-label": "Przedmiot w ręce" },
+    h("option", { value: "" }, "Przedmiot: brak"),
+    tools.map((t) => h("option", { value: t.id, selected: t.id === tool?.id }, `Przedmiot: ${t.icon ?? ""} ${t.name}`)),
+  );
+  toolSel.addEventListener("change", () => {
+    tool = tools.find((t) => t.id === toolSel.value) ?? null;
+    toolChanged = true;
+    renderJoints();
+  });
 
   // ---------- stawy i suwaki ----------
   const jointList = h("div", { class: "joint-list" });
   const sliders = h("div", { class: "joint-sliders" });
-  function selectJoint(j: Joint | "y") {
+  function selectJoint(j: Joint | "y" | "item") {
     joint = j;
     renderJoints();
   }
@@ -188,14 +232,68 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
     fn(a.keyframes[selKey!].pose);
     dirty = true;
   }
+  /** suwak 0-1 / zakres z liczbą */
+  function slider(label: string, value: number, min: number, max: number, step: number, set: (v: number) => void, fmt = (v: number) => v.toFixed(2)) {
+    const val = h("b", null, fmt(value));
+    const r = h("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value) });
+    r.addEventListener("input", () => {
+      set(Number(r.value));
+      val.textContent = fmt(Number(r.value));
+    });
+    return h("label", { class: "prop" }, h("span", null, label, " ", val), r);
+  }
+  /** ruch użycia przedmiotu: obroty przedmiotów, sięganie, chwila gryza */
+  function itemControls(pose: Pose): (HTMLElement | string)[] {
+    const rotRows = (title: string, key: "item" | "itemL") => {
+      const cur: JointRot = pose[key] ?? [0, 0, 0];
+      return [
+        h("div", { class: "prop-group" }, title),
+        ...["X (pochylenie)", "Y (obrót w bok)", "Z (przechył)"].map((n, i) =>
+          slider(n, cur[i], -180, 180, 1, (v) => editPose((p) => {
+            const r: JointRot = [...(p[key] ?? [0, 0, 0])] as JointRot;
+            r[i] = v;
+            p[key] = r;
+          }), (v) => Math.round(v) + "°"),
+        ),
+      ];
+    };
+    const reach = pose.reach ?? {};
+    const setReach = (k: "mouth" | "pick" | "hold", v: number) => editPose((p) => (p.reach = { ...p.reach, [k]: v }));
+    const at = reach.mouthAt ?? [0, 0, 0];
+    const setAt = (i: number, v: number) => editPose((p) => {
+      const r: [number, number, number] = [...(p.reach?.mouthAt ?? [0, 0, 0])] as [number, number, number];
+      r[i] = v;
+      p.reach = { ...p.reach, mouthAt: r };
+    });
+    return [
+      tool ? "" : h("p", { class: "muted", style: "font-size:12px;margin:4px 0" }, "Wybierz przedmiot pod podglądem (np. sushi), żeby zobaczyć ruch z prawdziwym jedzeniem."),
+      h("div", { class: "prop-group" }, "Sięganie (liczone dla każdego ciała - jedzenie zawsze trafia do ust)"),
+      slider("🍽 Do ust", reach.mouth ?? 0, 0, 1, 0.05, (v) => setReach("mouth", v)),
+      slider("↕ Przy ustach: wyżej / niżej", at[1], -1, 1, 0.05, (v) => setAt(1, v)),
+      slider("↔ Przy ustach: przed twarzą (−) / bliżej", at[2], -1.5, 0.3, 0.05, (v) => setAt(2, v)),
+      slider("🥢 Nabierz z lewej dłoni (talerz, miska)", reach.pick ?? 0, 0, 1, 0.05, (v) => setReach("pick", v)),
+      slider("🤲 Lewa dłoń na przedmiocie (oburącz)", reach.hold ?? 0, 0, 1, 0.05, (v) => setReach("hold", v)),
+      ...rotRows("Obrót przedmiotu w prawej dłoni", "item"),
+      ...rotRows("Obrót talerza / miski w lewej dłoni", "itemL"),
+      h("div", { class: "row" },
+        h("button", { class: "btn small primary", title: "W tej chwili kęs znika (gryz) - na osi czasu czerwona kreska", onClick: () => ((a.bite = Math.round(time * 100) / 100), (dirty = true), renderTimeline()) }, "🦷 Gryz tutaj (" + (a.bite ?? a.duration / 2).toFixed(2) + " s)"),
+      ),
+      h("p", { class: "muted", style: "font-size:12px;margin:4px 0" }, "W ruchu użycia „Tułów” zgina postać w pasie. Lewa ręka z talerzem trzyma go sama, dopóki nie dasz jej klatek."),
+    ];
+  }
   function renderJoints() {
     jointList.replaceChildren(
       ...JOINTS.map((j) =>
         h("button", { class: "seg-btn " + (joint === j ? "active" : ""), onClick: () => selectJoint(j) }, JOINT_LABELS[j]),
       ),
       h("button", { class: "seg-btn " + (joint === "y" ? "active" : ""), onClick: () => selectJoint("y") }, "Wysokość ciała"),
+      h("button", { class: "seg-btn " + (joint === "item" ? "active" : ""), title: "Ruch użycia przedmiotu: obrót przedmiotów, sięganie do ust i talerza, chwila gryza", onClick: () => selectJoint("item") }, "🍽 Przedmiot"),
     );
     const pose = currentPose();
+    if (joint === "item") {
+      sliders.replaceChildren(...itemControls(pose));
+      return;
+    }
     if (joint === "y") {
       const v = pose.y ?? 0;
       const val = h("b", null, v.toFixed(2));
@@ -368,6 +466,10 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
         }),
       ),
       playhead,
+      // chwila gryza (ruch użycia przedmiotu): kęs znika
+      tool || a.bite !== undefined
+        ? h("div", { class: "tl-bite", title: "Gryz (kęs znika)", style: `position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#ff4d4d;pointer-events:none;left:${((a.bite ?? a.duration / 2) / a.duration) * 100}%` })
+        : "",
     );
     keyTime.disabled = selKey === null;
     keyTime.value = selKey === null ? "" : String(a.keyframes[selKey].t);
@@ -455,7 +557,7 @@ export function openAnimEditor(original: AnimDef, characters: CharacterDef[], on
         "div",
         { class: "char-preview" },
         canvas,
-        h("div", { class: "char-anim" }, charSel, h("span", { class: "muted" }, "Przeciągnij część ciała, żeby ją obrócić (Shift = obrót w bok). Spacja = odtwórz, K = klatka, Ctrl+Z = cofnij, dwuklik na osi = nowa klatka")),
+        h("div", { class: "char-anim" }, charSel, toolSel, h("span", { class: "muted" }, "Przeciągnij część ciała, żeby ją obrócić (Shift = obrót w bok). Spacja = odtwórz, K = klatka, Ctrl+Z = cofnij, dwuklik na osi = nowa klatka")),
       ),
       h("div", { class: "char-panel" }, h("h3", null, "Staw"), jointList, sliders),
     ),

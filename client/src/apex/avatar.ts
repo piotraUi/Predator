@@ -2,7 +2,9 @@
 // twarz jako naklejka z płótna `drawFace`. Rysowana co klatkę przez renderer (bez własnych obiektów w scenie).
 // Części, stawy i wymiary ciała opisuje shared/rig.ts (BodyDef); ręce i nogi mają po dwa segmenty zginane w łokciu i kolanie.
 import type { Accessory, ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose } from "../../../shared/types.ts";
-import { AvatarAnimator, jointFiller, limbSegments, rigFrames, toolGrip, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
+import { AvatarAnimator, jointFiller, leftGrip, limbSegments, rigFrames, toolGrip, type PartFrame, type RigFrames } from "../engine/avatarAnim.ts";
+import { heldItem, partLook, shrinkPart, type ActionClip, type HeldItem } from "../../../shared/toolAnim.ts";
+import { toolParts, toolTipPoint } from "../../../shared/tools.ts";
 import { bodyOf, CLASSIC_BODY, extraColor, LIMB_KEYS, visibleExtras, wearScale, type BodyDef, type BodyExtra, type LimbKey } from "../../../shared/rig.ts";
 import { limbMidColor, splitLimbCanvas, type LimbLayout } from "../engine/limbSplit.ts";
 import { UgcWear } from "./ugcWear.ts";
@@ -19,7 +21,7 @@ import { apply3, mul3, rotX, rotY, rotZ, type V3 } from "./math.ts";
 import { rgb, type Renderer } from "./renderer.ts";
 import { drawOutline, type Outline } from "./outline.ts";
 import { clipAbove, dissolveLine, type Dissolve } from "./dissolve.ts";
-import { cachedToolShape, drawTool, type ToolLook } from "./toolModel.ts";
+import { cachedToolShape, drawTool, type PartView, type ToolLook } from "./toolModel.ts";
 import { blendPose, posePieces, type Piece, type RagPiece } from "../../../shared/ragdollPose.ts";
 import { GlbAnimator, pickClip } from "./glbAnim.ts";
 
@@ -132,6 +134,10 @@ export class ApexAvatar {
   private modelKey = "";
   private modelToken = 0;
   private tool: ToolLook | null = null;
+  /** punkty trzymanego przedmiotu (gryzienie, talerz w lewej dłoni) */
+  private held: HeldItem | null = null;
+  /** ile użyć zostało w trzymanym przedmiocie (jedzenie znika kęs po kęsie); null = nie wiadomo (pełny) */
+  toolLeft: number | null = null;
 
   /** jasny kontur wokół ciała (null = bez), patrz outline.ts */
   outline: Outline | null = null;
@@ -275,13 +281,23 @@ export class ApexAvatar {
     this.flashUntil = performance.now() + 140;
   }
 
-  playAction(type: ActionAnim | null) {
-    this.animator.playAction(type);
+  /** ruch narzędzia: gotowy albo podany wprost (własny ruch z edytora animacji); `left` = ile użyć zostało po tym użyciu */
+  playAction(type: ActionAnim | null, clip?: ActionClip | null, key?: string, left?: number | null) {
+    this.animator.playAction(type, clip, key);
+    if (left !== undefined) this.toolLeft = left;
   }
 
-  /** zakłada narzędzie do prawej ręki (null = puste ręce) */
+  /** podgląd ruchu użycia w chwili q (edytor animacji); null = koniec */
+  previewAction(clip: ActionClip | null, q = 0) {
+    this.animator.previewAction(clip, q);
+  }
+
+  /** zakłada narzędzie do prawej ręki (null = puste ręce); części z `hand: "left"` trzyma lewa dłoń */
   setTool(def: ToolLook | null) {
+    if (def !== this.tool) this.toolLeft = null;
     this.tool = def;
+    this.held = def ? heldItem(toolParts(def), toolTipPoint(def)) : null;
+    this.animator.setHeld(this.held);
   }
 
   /** samolot: pochylenie (nos w górę) i przechył (w prawo) w radianach; h = wysokość stóp nad osią obrotu (środkiem siedzenia) */
@@ -302,6 +318,19 @@ export class ApexAvatar {
     const h = this.tilt?.h ?? 0;
     const p = apply3(root, [f.p[0] * s, f.p[1] * s + h, f.p[2] * s]);
     return { rot: mul3(root, f.R), pos: [this.x + p[0], this.y - h + p[1], this.z + p[2]] };
+  }
+
+  /** jak wygląda każda część przedmiotu teraz: kęsy znikają w chwili gryza, zjadane maleje, kawałek na pałeczkach tylko w ruchu */
+  private partView(): PartView {
+    const st = this.animator.useState();
+    const held = this.held;
+    const s = { left: this.toolLeft, uses: this.tool?.uses, q: st ? st.q : null, bite: st?.bite ?? 0.5, take: st?.take ?? 0.5 };
+    return (part) => {
+      const look = partLook(part, s);
+      if (!look.show) return null;
+      if (look.k === 1 || !held) return {};
+      return shrinkPart(part, look.k, held);
+    };
   }
 
   /** położenie i obrót uchwytu narzędzia w świecie dla obrotu postaci `ry` (do liczenia początku strzału) */
@@ -604,7 +633,14 @@ export class ApexAvatar {
     }
     if (this.tool && !rag && !dis) {
       const f = this.toolFrame(this.ry);
-      drawTool(r, cachedToolShape(this.tool), f.rot, f.pos, s, (c) => tint(c));
+      const shape = cachedToolShape(this.tool);
+      const view = this.partView();
+      drawTool(r, shape, f.rot, f.pos, s, (c) => tint(c), "right", view);
+      // talerz / miska / kubełek w lewej dłoni (poziomo względem tułowia)
+      if (this.held?.pick) {
+        const lf = this.toWorld(leftGrip(this.rig, this.animator.pose.ltool, this.body), this.ry);
+        drawTool(r, shape, lf.rot, lf.pos, s, (c) => tint(c), "left", view);
+      }
     }
   }
 }

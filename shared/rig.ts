@@ -74,16 +74,19 @@ export interface BodyDef {
   extras?: BodyExtra[];
   /** krótki opis w edytorze */
   desc?: string;
+  /** R6: ręce i nogi z jednego kawałka - łokcie i kolana się nie zginają */
+  stiff?: boolean;
 }
 
 const limb = (x: number, y: number, len = 2, w = 1, d = 1): LimbDef => ({ root: [x, y, 0], size: [w, len, d], upper: len / 2 });
 
-/** Ciało nr 1: zwykła klockowa postać Predatora (wygląd sprzed przebudowy, z łokciami i kolanami) */
+/** Ciało nr 1: zwykła klockowa postać Predatora (R6, jak przed przebudową) */
 export const CLASSIC_BODY: BodyDef = {
   id: "classic",
-  name: "Klasyczne",
+  name: "Klasyczne (R6)",
   icon: "🧍",
-  desc: "Zwykła klockowa postać",
+  desc: "Stara postać z 6 części, bez łokci i kolan",
+  stiff: true,
   head: [1.2, 1.2, 1.2],
   torso: [2, 2, 1],
   neck: [0, 4, 0],

@@ -15,7 +15,7 @@ const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 function posed(type: ActionAnim, q: number) {
   const p = restPose();
   p.ra.x = HOLD;
-  applyAction(p, type, q);
+  applyAction(p, type, q, true); // klasyczne ciało to R6: ruchy bez łokcia
   const f = rigFrames(p);
   // tak samo jak silniki: uchwyt na końcu ręki (za łokciem - raf), narzędzie wyprostowane (-HOLD), potem obrót z animacji
   const grip = add(f.raf.p, app(f.raf.R, [0, -1, -0.1]));

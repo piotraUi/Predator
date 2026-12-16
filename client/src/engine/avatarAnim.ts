@@ -15,7 +15,7 @@ import type { ActionAnim, Anim, AnimDef, FaceExprId, Joint, Pose } from "../../.
 import { JOINTS } from "../../../shared/types.ts";
 import { bendSign, CLASSIC_BODY, clampBend, LIMB_JOINT, LIMB_KEYS, mouthLocal, type BodyDef, type LimbKey } from "../../../shared/rig.ts";
 import { samplePose } from "../../../shared/anim.ts";
-import { ACTION_TIME, isActionAnim, sampleAction } from "../../../shared/toolAnim.ts";
+import { ACTION_TIME, clipFace, clipFor, clipReaches, isActionAnim, sampleClip, type ActionClip, type HeldItem } from "../../../shared/toolAnim.ts";
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -29,9 +29,11 @@ export { ACTION_TIME };
 
 // ---- kanały pozy ----
 // 0-11 kończyny (la, ra, ll, rl po x,y,z), 12-14 głowa, 15-17 górna połowa, 18-20 przesunięcie ciała, 21-23 obrót ciała, 24 oś obrotu,
-// 25-27 obrót narzędzia w dłoni (picie: przechylenie kubka do ust), 28-31 zgięcie łokci i kolan (la, ra, ll, rl)
-const N = 32;
-const LINEAR = new Set([18, 19, 20, 24]);
+// 25-27 obrót narzędzia w dłoni (picie: przechylenie kubka do ust), 28-31 zgięcie łokci i kolan (la, ra, ll, rl),
+// 32-34 obrót przedmiotu w lewej dłoni (względem tułowia), 35-37 sięganie (do ust, do talerza, lewa dłoń na przedmiocie), 38-40 przesunięcie miejsca nabierania,
+// 41-43 przesunięcie celu przy ustach (w układzie głowy: przed brodą, nad głową...)
+const N = 44;
+const LINEAR = new Set([18, 19, 20, 24, 35, 36, 37, 38, 39, 40, 41, 42, 43]);
 
 export interface Rot3 { x: number; y: number; z: number }
 /** Poza do pisania animacji (wszystko w radianach i jednostkach postaci) */
@@ -44,14 +46,20 @@ export interface RigPose {
   body: { x: number; y: number; z: number; rx: number; ry: number; rz: number; pivot: number };
   /** zgięcie łokci (la, ra) i kolan (ll, rl) w radianach, 0 = prosto */
   bend: Record<LimbKey, number>;
+  /** obrót przedmiotu w lewej dłoni (talerz, miska) względem tułowia; 0 = poziomo, przodem */
+  ltool: Rot3;
+  /** sięganie 0-1: kęs do ust, nabieranie z przedmiotu w lewej dłoni, lewa dłoń na przedmiocie z prawej; px/py/pz = przesunięcie miejsca nabierania */
+  reach: { mouth: number; pick: number; lhand: number; px: number; py: number; pz: number; mx: number; my: number; mz: number };
 }
 
 const r3 = (): Rot3 => ({ x: 0, y: 0, z: 0 });
 export function restPose(): RigPose {
-  return { la: r3(), ra: r3(), ll: r3(), rl: r3(), head: r3(), upper: r3(), tool: r3(), body: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, pivot: BODY.pivot }, bend: { la: 0, ra: 0, ll: 0, rl: 0 } };
+  return { la: r3(), ra: r3(), ll: r3(), rl: r3(), head: r3(), upper: r3(), tool: r3(), body: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, pivot: BODY.pivot }, bend: { la: 0, ra: 0, ll: 0, rl: 0 }, ltool: r3(), reach: { mouth: 0, pick: 0, lhand: 0, px: 0, py: 0, pz: 0, mx: 0, my: 0, mz: 0 } };
 }
 function resetPose(p: RigPose) {
-  for (const k of ["la", "ra", "ll", "rl", "head", "upper", "tool"] as const) {
+  const r = p.reach;
+  r.mouth = r.pick = r.lhand = r.px = r.py = r.pz = r.mx = r.my = r.mz = 0;
+  for (const k of ["la", "ra", "ll", "rl", "head", "upper", "tool", "ltool"] as const) {
     p[k].x = 0; p[k].y = 0; p[k].z = 0;
   }
   const b = p.body;
@@ -68,6 +76,9 @@ function flatten(p: RigPose, o: Float64Array) {
   o[18] = b.x; o[19] = b.y; o[20] = b.z; o[21] = b.rx; o[22] = b.ry; o[23] = b.rz; o[24] = b.pivot;
   o[25] = p.tool.x; o[26] = p.tool.y; o[27] = p.tool.z;
   o[28] = p.bend.la; o[29] = p.bend.ra; o[30] = p.bend.ll; o[31] = p.bend.rl;
+  o[32] = p.ltool.x; o[33] = p.ltool.y; o[34] = p.ltool.z;
+  const r = p.reach;
+  o[35] = r.mouth; o[36] = r.pick; o[37] = r.lhand; o[38] = r.px; o[39] = r.py; o[40] = r.pz; o[41] = r.mx; o[42] = r.my; o[43] = r.mz;
 }
 function unflatten(o: Float64Array, p: RigPose) {
   let i = 0;
@@ -78,6 +89,9 @@ function unflatten(o: Float64Array, p: RigPose) {
   b.x = o[18]; b.y = o[19]; b.z = o[20]; b.rx = o[21]; b.ry = o[22]; b.rz = o[23]; b.pivot = o[24];
   p.tool.x = o[25]; p.tool.y = o[26]; p.tool.z = o[27];
   p.bend.la = o[28]; p.bend.ra = o[29]; p.bend.ll = o[30]; p.bend.rl = o[31];
+  p.ltool.x = o[32]; p.ltool.y = o[33]; p.ltool.z = o[34];
+  const r = p.reach;
+  r.mouth = o[35]; r.pick = o[36]; r.lhand = o[37]; r.px = o[38]; r.py = o[39]; r.pz = o[40]; r.mx = o[41]; r.my = o[42]; r.mz = o[43];
 }
 const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 
@@ -488,6 +502,27 @@ function sitBase(p: RigPose) {
 
 /** stany, w których ręka nie trzyma narzędzia przed sobą */
 const NO_HOLD = new Set<Anim>(["sit", "seated", "wave", "drive", "skate", "swim", "dead", "ragdoll", "flip", "spin", "jumpjacks", "floss", "robotdance", "clap", "cheer", "dance", "bow"]);
+/** stany, w których lewa dłoń trzyma talerz / miskę (jedzenie z przedmiotem w lewej dłoni) */
+const LEFT_HOLD = new Set<Anim>(["idle", "walk", "jump", "fall", "seated", "sit", "point", "drive"]);
+/** gdzie lewa dłoń trzyma talerz: względem ust (x w lewo, y w dół, z przed sobą) - talerz pod brodą, bliżej środka ciała */
+const LEFT_HOLD_AT: V3 = [0.4, -1.3, -0.95];
+const leftHoldCache = new WeakMap<BodyDef, { x: number; y: number; z: number; bend: number }>();
+/** lewa ręka z talerzem dla danego ciała (kąty z łokciem; R6 prostuje rękę w to samo miejsce) */
+function leftHoldPose(body: BodyDef) {
+  let h = leftHoldCache.get(body);
+  if (h) return h;
+  const p = restPose();
+  p.body.pivot = body.pivot;
+  p.la.x = 35 * DEG; p.la.y = 25 * DEG; p.bend.la = 62 * DEG;
+  const f = rigFrames(p, body);
+  const m = mouthPoint(f, body);
+  const target: V3 = [LEFT_HOLD_AT[0], m[1] + LEFT_HOLD_AT[1], m[2] + LEFT_HOLD_AT[2]];
+  const s = aimBent(armBones(f, body, "la"), target);
+  const e = eulerOf(mulM(tr(f.torso.R), s.L));
+  h = { x: e.x, y: e.y, z: e.z, bend: s.bend };
+  leftHoldCache.set(body, h);
+  return h;
+}
 const AIRBORNE = new Set<Anim>(["jump", "fall"]);
 
 /** czas przejścia (s) między stanami */
@@ -507,6 +542,9 @@ function blendTime(from: string, to: string): number {
   return 0.3;
 }
 
+/** trwający ruch narzędzia: gotowy (type) albo własny z edytora (clip), postęp 0-1 */
+interface ActionState { type: ActionAnim | null; clip: ActionClip; t: number; key: string }
+
 /** Liczy pozę postaci klatka po klatce: stan (anim), akcje narzędzi, animacje z edytora i płynne przejścia. */
 export class AvatarAnimator {
   /** wynik: poza do narysowania */
@@ -522,12 +560,16 @@ export class AvatarAnimator {
   private cur: Anim = "idle";
   private stateT = 0;
   private g: number;
-  private action: { type: ActionAnim; t: number } | null = null;
+  private action: ActionState | null = null;
   private custom: { anim: AnimDef; t: number; joints: Set<Joint>; usesY: boolean; seq: number } | null = null;
   private customSeq = 0;
   private started = false;
   /** ciało (shared/rig.ts) - środek ciężkości i wysokość siedzenia */
   private bodyDef: BodyDef = CLASSIC_BODY;
+  /** punkty trzymanego przedmiotu (gdzie gryźć, skąd nabierać) - do sięgania do ust i talerza */
+  private held: HeldItem | null = null;
+  /** podgląd w edytorze: ruch zatrzymany w chwili q (bez upływu czasu) */
+  private frozen = false;
   /** mina twarzy z bieżącej klatki animacji z edytora (null = animacja jej nie ustawia) */
   face: FaceExprId | null = null;
 
@@ -539,12 +581,44 @@ export class AvatarAnimator {
     this.bodyDef = b;
   }
 
-  playAction(type: ActionAnim | null | undefined) {
-    // nieznany ruch (np. z nowszego serwera) - bez akcji, zamiast psuć pozę
-    if (isActionAnim(type)) this.action = { type, t: 0 };
+  /** przedmiot w dłoniach (null = zwykłe narzędzie bez sięgania) */
+  setHeld(h: HeldItem | null) {
+    this.held = h;
   }
 
-  /** animacja z edytora animacji (null = stop) */
+  /** ruch narzędzia: gotowy (`type`) albo podany wprost (`clip`, np. własny z edytora animacji) */
+  playAction(type: ActionAnim | null | undefined, clip?: ActionClip | null, key?: string) {
+    this.frozen = false;
+    if (clip) {
+      this.action = { type: isActionAnim(type) ? type : null, clip, t: 0, key: key ?? "c" };
+      return;
+    }
+    // nieznany ruch (np. z nowszego serwera) - bez akcji, zamiast psuć pozę
+    if (!isActionAnim(type)) return;
+    const c = clipFor(type, !!this.bodyDef.stiff);
+    if (c) this.action = { type, clip: c, t: 0, key: type };
+  }
+
+  /** podgląd ruchu w chwili q (0-1) bez upływu czasu (edytor animacji); null = koniec podglądu */
+  previewAction(clip: ActionClip | null, q = 0) {
+    if (!clip) {
+      if (this.frozen) this.action = null;
+      this.frozen = false;
+      return;
+    }
+    this.frozen = true;
+    this.action = { type: null, clip, t: Math.max(0, Math.min(1, q)), key: "preview" };
+  }
+
+  /** postęp trwającego ruchu (do znikania kęsów): q 0-1 i chwile gryza / nabrania; null = bez ruchu */
+  useState(): { q: number; bite: number; take: number } | null {
+    const a = this.action;
+    if (!a) return null;
+    const bite = a.clip.bite ?? 0.5;
+    return { q: a.t, bite, take: a.clip.take ?? bite };
+  }
+
+  /** animacja z edytora (null = stop) */
   playCustom(anim: AnimDef | null) {
     if (!anim) {
       this.custom = null;
@@ -574,8 +648,8 @@ export class AvatarAnimator {
       this.stateT = 0;
     } else this.stateT += dt;
     const a = this.action;
-    if (a) {
-      a.t += dt / ACTION_TIME[a.type];
+    if (a && !this.frozen) {
+      a.t += dt / Math.max(0.05, a.clip.time);
       if (a.t >= 1) this.action = null;
     }
     const c = this.custom;
@@ -584,10 +658,13 @@ export class AvatarAnimator {
       if (!c.anim.loop && c.t >= c.anim.duration) this.custom = null;
     }
     if (this.custom && !still) this.face = samplePose(this.custom.anim, this.custom.t).face ?? null;
+    // mina z ruchu jedzenia (otwarte usta przed gryzem, zadowolenie po)
+    if (this.action?.clip.face && !still) this.face = clipFace(this.action.clip, this.action.t) ?? this.face;
     const hold = tool && !NO_HOLD.has(anim);
-    const sig = still ? "still" : `${anim}|${this.action?.type ?? ""}|${hold ? 1 : 0}|${this.custom ? this.custom.seq : ""}`;
+    const holdLeft = tool && !!this.held?.pick && LEFT_HOLD.has(anim);
+    const sig = still ? "still" : `${anim}|${this.action?.key ?? ""}|${hold ? 1 : 0}${holdLeft ? "L" : ""}|${this.custom ? this.custom.seq : ""}`;
 
-    this.evalTarget(this.target, anim, this.stateT, this.g, hold, still);
+    this.evalTarget(this.target, anim, this.stateT, this.g, hold, holdLeft, still);
     if (!this.started || still) {
       // pierwsza klatka albo poza z edytora: dokładnie to, co trzeba, bez przejścia
       this.started = true;
@@ -597,6 +674,7 @@ export class AvatarAnimator {
       this.offVel.fill(0);
       this.sig = sig;
       unflatten(this.out, this.pose);
+      if (this.bodyDef.stiff) for (const k of LIMB_KEYS) this.pose.bend[k] = 0;
       return this.pose;
     }
     if (sig !== this.sig) {
@@ -605,7 +683,7 @@ export class AvatarAnimator {
       this.omega = 6 / T;
       // prędkość nowej animacji w chwili przejścia (żeby nie wytracać ruchu, który już trwa)
       const ahead = new Float64Array(N);
-      this.evalTarget(ahead, anim, this.stateT + 1 / 60, this.g + 1 / 60, hold, null, 1 / 60);
+      this.evalTarget(ahead, anim, this.stateT + 1 / 60, this.g + 1 / 60, hold, holdLeft, null, 1 / 60);
       for (let i = 0; i < N; i++) {
         let d = this.out[i] - this.target[i];
         let tv = (ahead[i] - this.target[i]) * 60;
@@ -637,19 +715,31 @@ export class AvatarAnimator {
       this.out[i] = v;
     }
     unflatten(this.out, this.pose);
-    // łokieć i kolano nie zginają się w drugą stronę (także w trakcie przejścia sprężyną)
-    for (const k of LIMB_KEYS) this.pose.bend[k] = clampBend(this.pose.bend[k]);
-    // picie / jedzenie na innym ciele niż klasyczne: dłoń dosięga ust tego ciała (płynnie na początku i końcu ruchu)
+    const p = this.pose, body = this.bodyDef, held = tool ? this.held : null;
     const act = this.action;
-    if (act && tool && this.bodyDef !== CLASSIC_BODY && MOUTH_ACTIONS.has(act.type)) {
-      const k = Math.max(0, Math.min(1, act.t / 0.15, (1 - act.t) / 0.15));
-      reachMouth(this.pose, this.bodyDef, k * k * (3 - 2 * k));
+    const r = p.reach;
+    const reaching = !!held && (r.mouth > 1e-3 || r.pick > 1e-3 || r.lhand > 1e-3 || (!!act && clipReaches(act.clip)));
+    if (body.stiff) {
+      // R6 bez łokci: ręka zgięta w ruchu jedzenia prostuje się i celuje w to samo miejsce (przedmiot zostaje obrócony tak samo)
+      if (reaching) stiffenArm(p, body, "ra");
+      if (holdLeft || r.lhand > 1e-3) stiffenArm(p, body, "la");
+      for (const k of LIMB_KEYS) p.bend[k] = 0;
+    } else {
+      // łokieć i kolano nie zginają się w drugą stronę (także w trakcie przejścia sprężyną)
+      for (const k of LIMB_KEYS) p.bend[k] = clampBend(p.bend[k]);
     }
-    return this.pose;
+    // picie / jedzenie na innym ciele niż klasyczne: dłoń dosięga ust tego ciała (płynnie na początku i końcu ruchu)
+    if (act && act.type && tool && body !== CLASSIC_BODY && MOUTH_ACTIONS.has(act.type) && act.key === act.type) {
+      const k = Math.max(0, Math.min(1, act.t / 0.15, (1 - act.t) / 0.15));
+      reachMouth(p, body, k * k * (3 - 2 * k));
+    }
+    // jedzenie po swojemu: kęs do ust / nabieranie z talerza / lewa dłoń na przedmiocie - dokładnie dla tego ciała
+    if (held && reaching) solveReach(p, body, held);
+    return p;
   }
 
   /** poza docelowa (bez przejść) w chwili t stanu i czasie globalnym g */
-  private evalTarget(o: Float64Array, anim: Anim, t: number, g: number, hold: boolean, still: Pose | null, ahead = 0) {
+  private evalTarget(o: Float64Array, anim: Anim, t: number, g: number, hold: boolean, holdLeft: boolean, still: Pose | null, ahead = 0) {
     const p = this.work;
     resetPose(p);
     if (still) {
@@ -658,6 +748,8 @@ export class AvatarAnimator {
       return;
     }
     (CLIPS[anim] ?? CLIPS.idle)(p, t, g);
+    // R6 bez kolan siada jak dawniej: nogi wyciągnięte przed siebie
+    if (anim === "sit") this.bodyDef.stiff ? stiffSit(p) : feetOnFloor(p, this.bodyDef);
     if (hold) {
       // narzędzie w prawej ręce: ręka przed sobą (prosto - celowanie i chwyt jak dawniej), lekko kołysze się w rytm kroków
       const bob = anim === "walk" ? 0 : 0.02 * sin(g * 1.8);
@@ -666,11 +758,20 @@ export class AvatarAnimator {
       p.ra.z = 0;
       p.bend.ra = 0;
     }
+    if (holdLeft) {
+      // talerz / miska w lewej dłoni: przedramię poziomo przed piersią, lekko kołysze się w rytm oddechu
+      const bob = anim === "walk" ? 0.03 * sin(g * WALK_W) : 0.015 * sin(g * 1.7);
+      const lh = leftHoldPose(this.bodyDef);
+      p.la.x = lh.x + bob;
+      p.la.y = lh.y;
+      p.la.z = lh.z;
+      p.bend.la = lh.bend;
+    }
     // animacja o niskim priorytecie jest pod ruchem narzędzia (zamach, strzał), reszta go nadpisuje
     const under = (this.custom?.anim.priority ?? 2) < 2;
     if (under) this.applyCustom(p, ahead);
     const a = this.action;
-    if (a) applyAction(p, a.type, clamp01(a.t + ahead / ACTION_TIME[a.type]));
+    if (a) applyClip(p, a.clip, clamp01(a.t + (this.frozen ? 0 : ahead / Math.max(0.05, a.clip.time))));
     if (!under) this.applyCustom(p, ahead);
     flatten(p, o);
   }
@@ -691,14 +792,48 @@ export class AvatarAnimator {
   }
 }
 
+/** siad na ziemi na ciele z długimi nogami: podnosi postać tak, żeby stopy nie wchodziły pod podłogę */
+function feetOnFloor(p: RigPose, body: BodyDef) {
+  let low = 0;
+  for (const s of limbSegments(rigFrames(p, body), body)) {
+    if (s.limb !== "ll" && s.limb !== "rl") continue;
+    const half = (Math.abs(s.R[3]) * s.size[0] + Math.abs(s.R[4]) * s.size[1] + Math.abs(s.R[5]) * s.size[2]) / 2;
+    low = Math.min(low, s.p[1] - half);
+  }
+  if (low < -0.25) p.body.y += -0.25 - low;
+}
+
+function stiffSit(p: RigPose) {
+  const base = restPose();
+  sitBase(base);
+  p.ll.x = base.ll.x; p.rl.x = base.rl.x;
+  p.ll.z = 0.08; p.rl.z = -0.08;
+  p.la.x = 0.42; p.ra.x = 0.42;
+}
+
 /** Ruch narzędzia (zamach, strzał, picie...) z danych shared/toolAnim.ts w chwili q (0-1) na wierzchu pozy */
-export function applyAction(p: RigPose, type: ActionAnim, q: number) {
-  for (const { ch, add, v } of sampleAction(type, q)) {
+export function applyAction(p: RigPose, type: ActionAnim, q: number, stiff = false) {
+  const clip = clipFor(type, stiff);
+  if (clip) applyClip(p, clip, q);
+}
+
+/** Ruch z klatek (gotowy albo własny z edytora) w chwili q (0-1) na wierzchu pozy */
+export function applyClip(p: RigPose, clip: ActionClip, q: number) {
+  for (const { ch, add, v } of sampleClip(clip, q)) {
     if (ch === "body.y") {
       p.body.y = add ? p.body.y + v : v;
       continue;
     }
-    const [k, axis] = ch.split(".") as ["la" | "ra" | "ll" | "rl" | "head" | "upper" | "tool", "x" | "y" | "z" | "bend"];
+    if (ch === "mouth" || ch === "pick" || ch === "lhand") {
+      p.reach[ch] = Math.max(0, Math.min(1, add ? p.reach[ch] + v : v));
+      continue;
+    }
+    if (ch === "pick.x" || ch === "pick.y" || ch === "pick.z" || ch === "mouth.x" || ch === "mouth.y" || ch === "mouth.z") {
+      const k = ((ch[0] === "p" ? "p" : "m") + ch[ch.length - 1]) as "px" | "py" | "pz" | "mx" | "my" | "mz";
+      p.reach[k] = add ? p.reach[k] + v : v;
+      continue;
+    }
+    const [k, axis] = ch.split(".") as ["la" | "ra" | "ll" | "rl" | "head" | "upper" | "tool" | "ltool", "x" | "y" | "z" | "bend"];
     if (axis === "bend") {
       const l = k as LimbKey;
       p.bend[l] = add ? p.bend[l] + v : v;
@@ -936,3 +1071,228 @@ export function reachMouth(p: RigPose, body: BodyDef, w: number) {
   p.tool.z = mix(p.tool.z, tool.z);
 }
 const wrapAngle = (a: number) => a - TAU * Math.round(a / TAU);
+
+// ---- jedzenie po swojemu: sięganie do ust, nabieranie z talerza, druga dłoń na przedmiocie - dla każdego ciała ----
+
+/** jak daleko przed ustami ląduje kęs (żeby jedzenie dotykało ust, a nie wchodziło w głowę) */
+export const MOUTH_GAP = 0.06;
+/** dłoń w układzie przedramienia (część za łokciem) */
+function gripOf(body: BodyDef, k: "la" | "ra"): V3 {
+  const g = body === CLASSIC_BODY ? HAND_GRIP : body.attach.grip;
+  return k === "la" ? [-g[0], g[1], g[2]] : g;
+}
+
+/**
+ * Uchwyt przedmiotu w LEWEJ dłoni (talerz, miska) w układzie postaci: punkt w dłoni na końcu lewej ręki (`laf`),
+ * obrót względem tułowia (talerz zostaje poziomo, gdy ręka się rusza) i obrót z animacji (`ltool`, np. miska przechylona do ust).
+ */
+export function leftGrip(f: RigFrames, ltool: Rot3, body: BodyDef = CLASSIC_BODY): PartFrame {
+  const p = add(f.laf.p, app(f.laf.R, gripOf(body, "la")));
+  return { p, R: ltool.x || ltool.y || ltool.z ? mulM(f.torso.R, eulerM(ltool)) : f.torso.R };
+}
+
+/** obrót najkrótszą drogą przenoszący kierunek a na kierunek b */
+function rotBetween(a: V3, b: V3): M3 {
+  const u = norm(a), v = norm(b);
+  const c = Math.max(-1, Math.min(1, dot(u, v)));
+  let ax = cross(u, v);
+  const s = len3(ax);
+  if (s < 1e-6) return c > 0 ? [1, 0, 0, 0, 1, 0, 0, 0, 1] : rotAxis(norm(Math.abs(u[0]) < 0.9 ? cross(u, [1, 0, 0]) : cross(u, [0, 1, 0])), PI);
+  ax = scl(ax, 1 / s);
+  return rotAxis(ax, Math.atan2(s, c));
+}
+function rotAxis(k: V3, a: number): M3 {
+  const c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+  const [x, y, z] = k;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+
+/** kości ręki k: bark, długości, oś zgięcia łokcia z obecnej pozy */
+function armBones(f: RigFrames, body: BodyDef, k: "la" | "ra") {
+  const d = body.limbs[k];
+  const whole = f[k];
+  const shoulder = add(whole.p, app(whole.R, [0, d.size[1] / 2, 0]));
+  const g = gripOf(body, k);
+  return {
+    d, shoulder, g,
+    a: d.upper,
+    b: d.size[1] - d.upper,
+    /** dłoń względem barku w układzie prostej ręki */
+    v: [g[0], g[1] - d.size[1] / 2, g[2]] as V3,
+    hinge: [whole.R[0], whole.R[3], whole.R[6]] as V3,
+  };
+}
+
+/** układ kończyny, której oś -y idzie w kierunku dir, a oś zgięcia (x) jak najbliżej `hinge` */
+function frameAlong(dir: V3, hinge: V3): M3 {
+  const dh = norm(dir);
+  let x = sub(hinge, scl(dh, dot(hinge, dh)));
+  if (len3(x) < 1e-4) x = cross(dh, [0, 1, 0]);
+  if (len3(x) < 1e-4) x = [1, 0, 0];
+  x = norm(x);
+  const y = scl(dh, -1);
+  const z = cross(x, y);
+  return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+}
+
+/** prosta ręka (R6) celująca dłonią w punkt: zwraca układ ręki i położenie dłoni */
+function aimStraight(bn: ReturnType<typeof armBones>, target: V3): { L: M3; hand: V3 } {
+  // dłoń leży lekko przed osią ręki (grip z) - poprawka kąta
+  const delta = Math.atan2(-bn.v[2], -bn.v[1]);
+  const L0 = frameAlong(sub(target, bn.shoulder), bn.hinge);
+  const L = mulM(L0, rx3(-delta));
+  return { L, hand: add(bn.shoulder, app(L, bn.v)) };
+}
+
+/** ręka z łokciem: bark + łokieć tak, żeby dłoń była w punkcie (jak przy piciu na innych ciałach) */
+function aimBent(bn: ReturnType<typeof armBones>, target: V3): { L: M3; bend: number; hand: V3 } {
+  const { a, b, d, g } = bn;
+  let aim = target;
+  let best: { L: M3; bend: number } = { L: frameAlong(sub(target, bn.shoulder), bn.hinge), bend: 0 };
+  let hand = target;
+  for (let it = 0; it < 3; it++) {
+    const D = sub(aim, bn.shoulder);
+    const dh = norm(D);
+    const reach = Math.max(Math.abs(a - b) + 1e-3, Math.min(a + b - 1e-3, len3(D)));
+    const inner = Math.acos(Math.max(-1, Math.min(1, (a * a + b * b - reach * reach) / (2 * a * b))));
+    const bend = Math.min(PI - inner, 2.6);
+    const alpha = Math.acos(Math.max(-1, Math.min(1, (a * a + reach * reach - b * b) / (2 * a * reach))));
+    let x = sub(bn.hinge, scl(dh, dot(bn.hinge, dh)));
+    if (len3(x) < 1e-4) x = norm(cross(dh, [0, 1, 0]));
+    x = norm(x);
+    const perp = cross(x, dh);
+    let bestErr = Infinity;
+    for (const sgn of [1, -1]) {
+      const u = add(scl(dh, Math.cos(alpha)), scl(perp, sgn * Math.sin(alpha)));
+      const y = scl(u, -1);
+      const z = cross(x, y);
+      const L: M3 = [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+      const end = add(add(bn.shoulder, scl(u, a)), app(mulM(L, rx3(bend)), [0, -b, 0]));
+      const err = len3(sub(end, aim));
+      if (err < bestErr) {
+        bestErr = err;
+        best = { L, bend };
+      }
+    }
+    // dłoń jest lekko przed osią przedramienia (grip z) - poprawiamy cel o tę różnicę i liczymy jeszcze raz
+    const L2 = mulM(best.L, rx3(best.bend));
+    const elbow = add(bn.shoulder, app(best.L, [0, -a, 0]));
+    hand = add(elbow, app(L2, [0, -b + (g[1] + d.size[1] / 2), g[2]]));
+    const miss = sub(target, hand);
+    if (len3(miss) < 1e-3) break;
+    aim = add(aim, miss);
+  }
+  return { ...best, hand };
+}
+
+/** wpisuje układ ręki (w układzie postaci) do pozy jako kąty względem górnej połowy ciała, z wagą w */
+function setArm(p: RigPose, f: RigFrames, k: "la" | "ra", L: M3, bend: number, w: number) {
+  const e = eulerOf(mulM(tr(f.torso.R), L));
+  const mix = (from: number, to: number) => from + wrapAngle(to - from) * w;
+  p[k].x = mix(p[k].x, e.x);
+  p[k].y = mix(p[k].y, e.y);
+  p[k].z = mix(p[k].z, e.z);
+  p.bend[k] = p.bend[k] + (bend - p.bend[k]) * w;
+}
+
+/**
+ * R6 (bez łokci): ręka, którą ruch zgina w łokciu, prostuje się i celuje dłonią tam, gdzie byłaby zgięta dłoń.
+ * Przedmiot w prawej dłoni zostaje obrócony tak samo jak przy zgiętej ręce.
+ */
+export function stiffenArm(p: RigPose, body: BodyDef, k: "la" | "ra") {
+  if (Math.abs(p.bend[k]) < 0.02) return;
+  const f = rigFrames(p, body);
+  const fore = k === "la" ? f.laf : f.raf;
+  const bentHand = add(fore.p, app(fore.R, gripOf(body, k)));
+  const itemR = k === "ra" ? toolGrip(f.raf, p.tool, body).R : null;
+  const bn = armBones(f, body, k);
+  const { L } = aimStraight(bn, bentHand);
+  setArm(p, f, k, L, 0, 1);
+  p.bend[k] = 0;
+  if (itemR) {
+    const t = eulerOf(mulM(rx3(HOLD), mulM(tr(L), itemR)));
+    p.tool.x = t.x; p.tool.y = t.y; p.tool.z = t.z;
+  }
+}
+
+/**
+ * Sięganie w ruchu jedzenia, liczone dla tego ciała (wagi z kanałów pozy, płynnie 0-1):
+ *  - mouth: kęs (punkt gryzienia przedmiotu z prawej dłoni) w ustach - dłoń tam, gdzie trzeba, przedmiot obrócony jak w ruchu,
+ *  - pick: kęs w miejscu nabierania z przedmiotu w lewej dłoni (talerz, miska, sos),
+ *  - lhand: lewa dłoń trzyma przedmiot z prawej (burger oburącz).
+ * Na R6 (prosta ręka) dłoń wybiera miejsce na kole, z którego przedmiot sięga ust, a przedmiot obraca się do ust.
+ */
+export function solveReach(p: RigPose, body: BodyDef, held: HeldItem) {
+  const r = p.reach;
+  const stiff = !!body.stiff;
+  const wm = Math.max(0, r.mouth), wp = held.pick ? Math.max(0, r.pick) : 0;
+  const w = Math.min(1, Math.max(wm, wp));
+  if (w > 1e-3) {
+    const f = rigFrames(p, body);
+    const g = toolGrip(f.raf, p.tool, body);
+    const o = app(g.R, held.bite);
+    const mouth = add(mouthPoint(f, body), app(f.head.R, [r.mx, r.my, r.mz - MOUTH_GAP]));
+    let T = mouth;
+    if (wp > 0 && held.pick) {
+      // nabieranie ma pierwszeństwo: przy pick = 1 cel jest na talerzu, przy przejściu talerz -> usta płynnie między nimi
+      const lg = leftGrip(f, p.ltool, body);
+      const K = add(lg.p, app(lg.R, [held.pick[0] + r.px, held.pick[1] + r.py, held.pick[2] + r.pz]));
+      // bez sięgania do ust cały cel na talerzu; przy pick = 1 też (nabieranie ma pierwszeństwo); pomiędzy płynnie
+      const k = Math.min(1, wp / (wp + wm * (1 - Math.min(1, wp)) || 1));
+      T = add(scl(mouth, 1 - k), scl(K, k));
+    }
+    const G0 = sub(T, o);
+    const bn = armBones(f, body, "ra");
+    let L: M3, bend = 0, hand: V3;
+    if (!stiff) {
+      const s = aimBent(bn, G0);
+      L = s.L; bend = s.bend; hand = s.hand;
+    } else {
+      // prosta ręka: dłoń na sferze wokół barku; wybieramy punkt, z którego przedmiot sięga celu (sfera wokół celu), najbliżej G0
+      const rr = len3(bn.v), ro = len3(o);
+      const st = sub(T, bn.shoulder);
+      const dd = len3(st);
+      let want = G0;
+      if (dd > 1e-6 && dd <= rr + ro && dd >= Math.abs(rr - ro)) {
+        const u = scl(st, 1 / dd);
+        const aa = (rr * rr - ro * ro + dd * dd) / (2 * dd);
+        const hh = Math.sqrt(Math.max(0, rr * rr - aa * aa));
+        const c = add(bn.shoulder, scl(u, aa));
+        let v = sub(G0, c);
+        v = sub(v, scl(u, dot(v, u)));
+        if (len3(v) < 1e-6) v = cross(u, [0, 1, 0]);
+        want = add(c, scl(norm(v), hh));
+      }
+      const s = aimStraight(bn, want);
+      L = s.L; hand = s.hand;
+    }
+    // przedmiot obrócony jak w ruchu; gdy dłoń nie mogła stanąć dokładnie (R6, za daleko), obracamy go w stronę celu
+    let R = g.R;
+    const want = sub(T, hand);
+    if (len3(want) > 1e-4 && len3(o) > 1e-4 && len3(sub(add(hand, o), T)) > 1e-3) R = mulM(rotBetween(o, want), g.R);
+    const L2 = mulM(L, rx3(bend));
+    const t = eulerOf(mulM(rx3(HOLD), mulM(tr(L2), R)));
+    setArm(p, f, "ra", L, bend, w);
+    const mix = (from: number, to: number) => from + wrapAngle(to - from) * w;
+    p.tool.x = mix(p.tool.x, t.x);
+    p.tool.y = mix(p.tool.y, t.y);
+    p.tool.z = mix(p.tool.z, t.z);
+    if (stiff) p.bend.ra = 0;
+    else p.bend.ra = clampBend(p.bend.ra);
+  }
+  const wl = Math.min(1, Math.max(0, r.lhand));
+  if (wl > 1e-3) {
+    const f = rigFrames(p, body);
+    const g = toolGrip(f.raf, p.tool, body);
+    const S = add(g.p, app(g.R, held.support));
+    const bn = armBones(f, body, "la");
+    if (!stiff) {
+      const s = aimBent(bn, S);
+      setArm(p, f, "la", s.L, s.bend, wl);
+      p.bend.la = clampBend(p.bend.la);
+    } else {
+      setArm(p, f, "la", aimStraight(bn, S).L, 0, wl);
+      p.bend.la = 0;
+    }
+  }
+}

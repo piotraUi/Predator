@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AvatarAnimator, HAND_GRIP, jointFiller, limbSegments, restPose, rigFrames, toolGrip, type PartFrame, type V3 } from "./avatarAnim.ts";
 import { limbSplitRects } from "./limbSplit.ts";
-import { BEND_MAX, BEND_MIN, CLASSIC_BODY, LIMB_KEYS } from "../../../shared/rig.ts";
+import { BEND_MAX, BEND_MIN, CLASSIC_BODY, LIMB_KEYS, SLIM_BODY } from "../../../shared/rig.ts";
 import { ATLAS_CELL, ATLAS_GUTTER } from "../../../shared/ugcCloth.ts";
 import type { Anim, AnimDef } from "../../../shared/types.ts";
 import { EMOTES } from "../../../shared/types.ts";
@@ -58,6 +58,7 @@ test("zgięty łokieć: przedramię obraca się w łokciu do przodu, dłoń i na
 /** klatki animacji z przejściami (jak w grze) */
 function* play(anim: Anim, seconds: number, tool = false) {
   const a = new AvatarAnimator(0);
+  a.setBody(SLIM_BODY); // klasyczne to R6 i się nie zgina
   for (let t = 0; t < seconds; t += 1 / 60) yield a.update(1 / 60, anim, tool);
 }
 
@@ -67,8 +68,8 @@ test("chód: noga w powietrzu zgina kolano, podporowa prawie prosta, stopy nie w
     maxKnee = Math.max(maxKnee, p.bend.ll, p.bend.rl);
     minKnee = Math.min(minKnee, p.bend.ll, p.bend.rl);
     maxElbow = Math.max(maxElbow, p.bend.la);
-    const f = rigFrames(p);
-    for (const s of limbSegments(f)) if (s.limb === "ll" || s.limb === "rl") assert.ok(lowest({ R: s.R, p: s.p }, s.size) > -0.3, "stopa pod podłogą");
+    const f = rigFrames(p, SLIM_BODY);
+    for (const s of limbSegments(f, SLIM_BODY)) if (s.limb === "ll" || s.limb === "rl") assert.ok(lowest({ R: s.R, p: s.p }, s.size) > -0.3, "stopa pod podłogą");
   }
   assert.ok(maxKnee > 0.5, `kolano zgina się przy przenoszeniu nogi (${maxKnee.toFixed(2)})`);
   assert.ok(minKnee < 0.2, "noga podporowa prawie prosta");
@@ -89,15 +90,26 @@ test("wszystkie ruchy i emotki: skończone liczby, łokcie i kolana w dozwolonym
   }
   // siad na ziemi: kolana do góry, nic pod podłogą
   const sits = [...play("sit", 1.5)];
-  const f = rigFrames(sits[sits.length - 1]);
-  for (const s of limbSegments(f)) assert.ok(lowest({ R: s.R, p: s.p }, s.size) > -0.3, `siad: ${s.limb}/${s.seg} pod podłogą`);
-  assert.ok(lowest(f.torso, [2, 2, 1]) > -0.3);
+  const f = rigFrames(sits[sits.length - 1], SLIM_BODY);
+  for (const s of limbSegments(f, SLIM_BODY)) assert.ok(lowest({ R: s.R, p: s.p }, s.size) > -0.3, `siad: ${s.limb}/${s.seg} pod podłogą ${lowest({ R: s.R, p: s.p }, s.size).toFixed(2)}`);
+  assert.ok(lowest(f.torso, SLIM_BODY.torso) > -0.3);
+});
+
+test("R6 (klasyczne): żaden ruch ani animacja nie zgina łokci i kolan", () => {
+  for (const anim of ["walk", "jump", "seated", "sit", "climb", "flip", "dance"] as Anim[]) {
+    const a = new AvatarAnimator(0);
+    for (let t = 0; t < 1.5; t += 1 / 60) {
+      const p = a.update(1 / 60, anim, false);
+      for (const k of LIMB_KEYS) assert.equal(p.bend[k], 0, `${anim} ${k}`);
+    }
+  }
 });
 
 test("trzymanie narzędzia: ręka prosta przed sobą (celowanie i chwyt jak dawniej), picie zgina łokieć", () => {
   const holds = [...play("idle", 1, true)];
   assert.equal(holds[holds.length - 1].bend.ra, 0);
   const a = new AvatarAnimator(0);
+  a.setBody(SLIM_BODY);
   a.update(1 / 60, "idle", true);
   a.playAction("drink");
   let maxBend = 0;
@@ -108,6 +120,7 @@ test("trzymanie narzędzia: ręka prosta przed sobą (celowanie i chwyt jak dawn
 test("animacje z edytora: stara (bez zgięć) trzyma kończynę prosto, nowa zgina i ustawia minę", () => {
   const old: AnimDef = { id: "o", name: "Stara", duration: 1, loop: true, smooth: true, emote: true, keyframes: [{ t: 0, pose: { joints: { leftArm: [90, 0, 0] }, y: 0 } }] };
   const a = new AvatarAnimator(0);
+  a.setBody(SLIM_BODY);
   a.playCustom(old);
   let p = a.update(1 / 60, "walk", false);
   for (let i = 0; i < 60; i++) p = a.update(1 / 60, "walk", false);

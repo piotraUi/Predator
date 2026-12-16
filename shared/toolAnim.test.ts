@@ -42,7 +42,9 @@ test("Każdy ruch zaczyna się i kończy w pozie trzymania narzędzia (bez skoku
       for (const { ch, add, v } of sampleAction(type, q)) {
         const want = rest(ch, add);
         if (want === null) continue; // lewa ręka: lekko odchylona jak w spoczynku
-        assert.ok(Math.abs(v - want) < 1e-6, `${type} q=${q} ${ch} = ${v}`);
+        // obrót przedmiotu w dłoni: pełne obroty (nawijanie makaronu) to ta sama poza
+        const d = ch.startsWith("tool.") ? Math.abs(Math.atan2(Math.sin(v - want), Math.cos(v - want))) : Math.abs(v - want);
+        assert.ok(d < 1e-6, `${type} q=${q} ${ch} = ${v}`);
       }
     }
   }

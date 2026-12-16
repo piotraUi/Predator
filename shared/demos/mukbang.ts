@@ -4,7 +4,8 @@
 // na zamówienia (praca kelnera) i tablica "najwięcej zjedzone". "Pełny brzuszek" daje przerwę - jemy dla zabawy, nie na siłę.
 // Jedzenie, naczynia i meble to własne modele z Blendera (scripts/blender/mukbang_food.py -> assets/mukbang -> mukbangMeshes.ts).
 import type { GuiDef, GuiEl } from "../gui.ts";
-import type { BadgeDef, Part, ToolDef, WorldData, WorldScript, WorldSound } from "../types.ts";
+import type { ActionAnim, BadgeDef, Part, ToolDef, ToolPart, WorldData, WorldScript, WorldSound } from "../types.ts";
+import { ACTION_TIME } from "../toolAnim.ts";
 import type { PartMesh } from "../meshes.ts";
 import { makePart, newId } from "../world.ts";
 import { Tree, ud, v2 } from "./guiKit.ts";
@@ -309,12 +310,159 @@ export function demoMukbang(): WorldData {
   };
 }
 
-/** jedzenie w ręce: jedna część z modelem z Blendera (ToolPart.mesh), jedzenie / picie porcjami */
+/** jak się je dane danie: ruch postaci (shared/toolAnim.ts) - sushi pałeczkami, burger oburącz, ramen z siorbaniem... */
+export const DISH_ANIM: Record<string, ActionAnim> = {
+  burger: "burger", pizza: "pizza", pizza_slice: "slice", fries: "fries", hotdog: "wrap", ramen: "noodles", sushi: "sushi",
+  spaghetti: "twirl", kebab: "wrap", chicken: "drumstick", tacos: "burger", cake: "fork", icecream: "lick", donut: "bite",
+  cola: "straw", popcorn: "popcorn",
+};
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+type P = Partial<ToolPart>;
+/** część z modelem z Blendera, największy wymiar = size, środek w (x, y, z) */
+const meshPart = (name: string, id: string, size: number, x: number, y: number, z: number, o: P = {}): ToolPart => {
+  const m = MUKBANG_MODELS[id];
+  const k = size / Math.max(...m.span);
+  const [sx, sy, sz] = m.span.map((v) => Math.max(0.03, r3(v * k)));
+  return { name, shape: "box", mesh: meshOf(id), x, y, z, sx, sy, sz, color: "#ffffff", ...o };
+};
+const prim = (name: string, shape: ToolPart["shape"], x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, o: P = {}): ToolPart =>
+  ({ name, shape, x, y, z, sx, sy, sz, color, ...o });
+const L = { hand: "left" as const };
+/** pałeczki w prawej dłoni (końce przed dłonią, -z) */
+const chopsticks = (): ToolPart[] => [-1, 1].map((s) => prim("Pałeczka", "cylinder", s * 0.035, 0.06, -0.42, 0.05, 0.92, 0.05, "#e0b47a", { rx: 90, ry: s * 1.5 }));
+/** widelec w prawej dłoni (zęby przed dłonią) */
+const fork = (len = 0.72): ToolPart[] => [
+  prim("Trzonek widelca", "box", 0, 0.04, -len / 2 - 0.02, 0.05, 0.03, len, "#d5dbe0", { material: "metal" }),
+  prim("Widelec", "box", 0, 0.04, -len - 0.08, 0.14, 0.025, 0.2, "#d5dbe0", { material: "metal" }),
+];
+/** wyciągnięty kawałek pizzy (czubek do góry, ser do siebie) i ciągnący się ser po gryzie */
+const slice = (size: number, during?: [number, number], cheese: [number, number] = [0.47, 0.66]): ToolPart[] => {
+  const s = meshPart("Kawałek pizzy", "pizza_slice", size, 0, size * 0.55, -0.05, { rx: 90, shrink: true, ...(during ? { during } : {}) });
+  return [s, prim("Ciągnący się ser", "cylinder", 0, size * 0.98, 0.18, 0.035, 0.36, 0.035, "#f6c945", { rx: 90, during: cheese })];
+};
+
+/** jak trzymać i jeść każde danie: części (prawa dłoń, lewa dłoń, kęsy) i punkt gryzienia */
+function dishLook(id: string): { parts: ToolPart[]; tip: [number, number, number] } {
+  switch (id) {
+    case "sushi": {
+      // deska z pięcioma kawałkami nigiri i miseczka sosu sojowego w lewej dłoni, pałeczki w prawej
+      const fish = ["#ff8a5c", "#e8434f", "#ffd54f", "#ff8a5c", "#e8434f"];
+      return {
+        parts: [
+          ...chopsticks(),
+          prim("Ryż na pałeczkach", "box", 0, 0.02, -0.84, 0.12, 0.08, 0.2, "#f7f3e8", { during: [0.3, 0.71] }),
+          prim("Ryba na pałeczkach", "box", 0, 0.08, -0.84, 0.13, 0.04, 0.21, "#ff8a5c", { during: [0.3, 0.71] }),
+          prim("Deska", "box", -0.15, 0.04, -0.25, 1.15, 0.08, 0.46, "#c98e56", L),
+          ...fish.flatMap((c, i) => [
+            prim("Ryż", "box", 0.29 - i * 0.22, 0.13, -0.25, 0.16, 0.1, 0.26, "#f7f3e8", { ...L, bite: i + 1 }),
+            prim("Ryba", "box", 0.29 - i * 0.22, 0.205, -0.25, 0.18, 0.05, 0.28, c, { ...L, bite: i + 1 }),
+          ]),
+          prim("Miseczka sosu", "cylinder", -0.92, 0.03, -0.25, 0.3, 0.06, 0.3, "#f5f5f5", L),
+          prim("Sos sojowy", "cylinder", -0.92, 0.065, -0.25, 0.24, 0.02, 0.24, "#3b1d0e", L),
+        ],
+        tip: [0, 0.06, -0.86],
+      };
+    }
+    case "ramen":
+      // miska w lewej dłoni (dodatki znikają gryz po gryzie), pałeczki z makaronem w prawej
+      return {
+        parts: [
+          ...chopsticks(),
+          ...[-0.03, 0, 0.03].map((x, i) => prim("Makaron", "cylinder", x, -0.16 + i * 0.03, -0.86, 0.03, 0.42, 0.03, "#f3d27a", { during: [0.28, 0.73] })),
+          meshPart("Miska ramen", "ramen", 1, -0.15, 0.245, -0.25, L),
+          prim("Jajko", "sphere", 0.05, 0.5, -0.2, 0.22, 0.14, 0.18, "#fff3d6", { ...L, bite: 1 }),
+          prim("Żółtko", "sphere", 0.05, 0.55, -0.2, 0.11, 0.08, 0.1, "#ffb300", { ...L, bite: 1 }),
+          prim("Naruto", "cylinder", -0.32, 0.5, -0.08, 0.2, 0.05, 0.2, "#ffffff", { ...L, bite: 2 }),
+          prim("Naruto środek", "cylinder", -0.32, 0.505, -0.08, 0.1, 0.055, 0.1, "#ff7fae", { ...L, bite: 2 }),
+          prim("Chashu", "cylinder", -0.1, 0.49, -0.42, 0.26, 0.05, 0.26, "#a0522d", { ...L, bite: 3 }),
+          prim("Nori", "box", -0.34, 0.52, -0.5, 0.28, 0.18, 0.03, "#1f3d2b", { ...L, bite: 4 }),
+        ],
+        tip: [0, 0.06, -0.86],
+      };
+    case "spaghetti":
+      return {
+        parts: [
+          ...fork(),
+          prim("Makaron na widelcu", "sphere", 0, 0.07, -0.84, 0.22, 0.16, 0.22, "#f3c766", { during: [0.2, 0.71] }),
+          prim("Sos", "sphere", 0, 0.15, -0.84, 0.12, 0.07, 0.12, "#c0392b", { during: [0.2, 0.71] }),
+          meshPart("Talerz spaghetti", "spaghetti", 1, -0.15, 0.12, -0.25, { ...L, shrink: true }),
+        ],
+        tip: [0, 0.07, -0.86],
+      };
+    case "cake":
+      return {
+        parts: [
+          ...fork(0.6),
+          prim("Kawałek tortu", "box", 0, 0.1, -0.7, 0.14, 0.12, 0.14, "#f8a5c2", { during: [0.3, 0.67] }),
+          prim("Krem", "box", 0, 0.18, -0.7, 0.15, 0.04, 0.15, "#fff5f8", { during: [0.3, 0.67] }),
+          meshPart("Tort", "cake", 0.95, -0.15, 0.26, -0.25, { ...L, shrink: true }),
+        ],
+        tip: [0, 0.1, -0.72],
+      };
+    case "burger":
+      return { parts: [meshPart("Burger", "burger", 0.85, 0, 0.32, -0.05, { shrink: true })], tip: [0, 0.5, 0.33] };
+    case "tacos":
+      return { parts: [meshPart("Tacos", "tacos", 0.85, 0, 0.2, -0.05, { shrink: true })], tip: [0, 0.32, 0.25] };
+    case "pizza_slice":
+      return { parts: slice(0.9), tip: [0, 0.9 * 0.98, -0.05] };
+    case "pizza":
+      return {
+        parts: [...slice(0.75, [0.26, 0.96], [0.57, 0.76]), meshPart("Pizza", "pizza", 1, -0.15, 0.05, -0.25, { ...L, shrink: true })],
+        tip: [0, 0.75 * 0.98, -0.05],
+      };
+    case "fries":
+      return {
+        parts: [
+          prim("Frytka", "box", 0, 0.28, -0.05, 0.06, 0.5, 0.06, "#f6c143", { during: [0.26, 0.57] }),
+          meshPart("Frytki", "fries", 0.75, -0.1, 0.375, -0.2, { ...L, shrink: true }),
+        ],
+        tip: [0, 0.52, -0.05],
+      };
+    case "popcorn":
+      return {
+        parts: [
+          ...([[0, 0.3, -0.1], [0.07, 0.36, -0.05], [-0.06, 0.34, -0.15], [0.02, 0.4, -0.12]] as const).map(([x, y, z]) => prim("Popcorn", "sphere", x, y, z, 0.13, 0.12, 0.13, "#fff4d6", { during: [0.26, 0.53] })),
+          meshPart("Kubełek popcornu", "popcorn", 0.75, -0.1, 0.36, -0.2, { ...L, shrink: true }),
+        ],
+        tip: [0, 0.36, -0.12],
+      };
+    case "hotdog":
+      return { parts: [meshPart("Hot-dog", "hotdog", 0.85, 0, 0.47, -0.05, { rz: 90, shrink: true })], tip: [0, 0.88, -0.05] };
+    case "kebab":
+      return { parts: [meshPart("Kebab", "kebab", 0.85, 0, 0.45, -0.05, { shrink: true })], tip: [0, 0.86, -0.05] };
+    case "chicken":
+      // udko w prawej dłoni (mięso maleje), kubełek z kurczakiem w lewej
+      return {
+        parts: [
+          prim("Kość", "cylinder", 0, 0.12, -0.05, 0.08, 0.32, 0.08, "#fafafa"),
+          prim("Końcówka kości", "sphere", 0, -0.03, -0.05, 0.13, 0.13, 0.13, "#fafafa"),
+          prim("Udko", "sphere", 0, 0.5, -0.05, 0.32, 0.5, 0.32, "#c8772e", { shrink: true }),
+          meshPart("Kubełek kurczaka", "chicken", 0.8, -0.1, 0.4, -0.2, L),
+        ],
+        tip: [0, 0.72, -0.05],
+      };
+    case "icecream":
+      return { parts: [meshPart("Lody", "icecream", 1, 0, 0.45, -0.05, { shrink: true })], tip: [0, 0.9, -0.05] };
+    case "donut":
+      return { parts: [meshPart("Donut", "donut", 0.8, 0, 0.42, -0.05, { rx: 90, shrink: true })], tip: [0, 0.8, -0.05] };
+    case "cola":
+      // kubek ze słomką (słomka jest w modelu z Blendera) - pije się przez słomkę, bez przechylania
+      return { parts: [meshPart("Cola", "cola", 1, 0, 0.45, -0.05)], tip: [0.1, 0.94, -0.05] };
+    default: {
+      const m = MUKBANG_MODELS[id];
+      const tall = m.span[1] > Math.max(m.span[0], m.span[2]);
+      const part = meshPart(id, id, tall ? 1 : 0.85, 0, 0, -0.35);
+      part.y = r3(part.sy / 2 - 0.05);
+      return { parts: [part], tip: [0, r3(part.sy - 0.05), -0.35] };
+    }
+  }
+}
+
+/** jedzenie w ręce: model z Blendera (ToolPart.mesh) i części z klocków, ruch jedzenia po swojemu, jedzenie porcjami */
 export function dishTool(d: Dish): ToolDef {
-  const m = MUKBANG_MODELS[d.id];
-  const tall = m.span[1] > Math.max(m.span[0], m.span[2]);
-  const k = (tall ? 1.0 : 0.85) / Math.max(...m.span);
-  const [sx, sy, sz] = m.span.map((v) => Math.max(0.03, Math.round(v * k * 1000) / 1000));
+  const look = dishLook(d.id);
+  const anim = DISH_ANIM[d.id] ?? (d.drink ? "drink" : "eat");
   return {
     id: "mb-" + d.id,
     name: d.name,
@@ -323,15 +471,16 @@ export function dishTool(d: Dish): ToolDef {
     color: "#ffffff",
     damage: 0,
     range: 0,
-    cooldown: 1.6,
+    // następny gryz dopiero po skończonym ruchu
+    cooldown: Math.max(1.6, Math.ceil((ACTION_TIME[anim] + 0.1) * 10) / 10),
     heal: 0,
     boost: 0,
     starter: false,
     icon: d.emoji,
-    anim: d.drink ? "drink" : "eat",
+    anim,
     uses: d.bites,
-    tip: [0, Math.round((sy - 0.05) * 1000) / 1000, -0.35],
-    parts: [{ name: d.name, shape: "box", mesh: meshOf(d.id), x: 0, y: Math.round((sy / 2 - 0.05) * 1000) / 1000, z: -0.35, sx, sy, sz, color: "#ffffff" }],
+    tip: look.tip,
+    parts: look.parts.map((p) => ({ ...p, name: p.name?.slice(0, 30) })),
   };
 }
 

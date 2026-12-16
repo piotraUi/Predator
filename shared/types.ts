@@ -232,6 +232,21 @@ export interface Pose {
   bend?: Partial<Record<"leftArm" | "rightArm" | "leftLeg" | "rightLeg", number>>;
   /** mina twarzy od tej klatki (twarze animowane); brak = zwykła */
   face?: FaceExprId;
+  /** ruch użycia przedmiotu (jedzenie, picie...): obrót przedmiotu w prawej dłoni w stopniach (0 = zwykłe trzymanie) */
+  item?: JointRot;
+  /** obrót przedmiotu w lewej dłoni (talerz, miska) względem tułowia w stopniach (0 = poziomo, przodem) */
+  itemL?: JointRot;
+  /**
+   * Sięganie (0-1, płynnie między klatkami), liczone dla każdego ciała osobno:
+   * mouth = przedmiot z prawej dłoni do ust, pick = nabierz z przedmiotu w lewej dłoni, hold = lewa dłoń łapie przedmiot z prawej
+   */
+  reach?: {
+    mouth?: number; pick?: number; hold?: number;
+    /** przesunięcie celu przy ustach w układzie głowy [x lewo, y góra, z tył] (np. [0, -0.3, -0.5] = przed brodą) */
+    mouthAt?: [number, number, number];
+    /** przesunięcie miejsca nabierania na przedmiocie w lewej dłoni (np. miseczka sosu obok deski) */
+    pickAt?: [number, number, number];
+  };
 }
 /** miny twarzy, które animacja może ustawić */
 export const FACE_EXPRS = ["neutral", "happy", "wink", "wow", "calm", "zombie", "ko"] as const;
@@ -259,6 +274,8 @@ export interface AnimDef {
   weight?: number;
   /** które stawy rusza (brak = te, które mają klatki) */
   mask?: Joint[];
+  /** ruch użycia przedmiotu: chwila gryza w sekundach (wtedy znika kęs jedzenia); brak = w połowie */
+  bite?: number;
 }
 
 /** melee = wręcz (miecz), ranged = strzela, heal = leczy, boost = przyspiesza, custom = tylko dla skryptów */
@@ -267,7 +284,7 @@ export type ToolModel =
   | "sword" | "axe" | "hammer" | "pistol" | "rifle" | "blaster" | "wand" | "medkit" | "potion" | "coffee" | "phone";
 
 /** Ruch postaci przy użyciu narzędzia: auto = według rodzaju (miecz - zamach, broń - strzał, leczenie - do ust), none = bez ruchu */
-export type ToolUseAnim = "auto" | "swing" | "shoot" | "use" | "drink" | "eat" | "none";
+export type ToolUseAnim = "auto" | ActionAnim | "none";
 
 /**
  * Część własnego modelu narzędzia (jak klocki w Tool w Roblox Studio).
@@ -289,6 +306,14 @@ export interface ToolPart {
   /** własny model z gry (id z WorldData.meshes, np. jedzenie z Blendera) rozciągnięty do sx/sy/sz;
    *  kolorowy model ma swoje kolory, inaczej bierze `color`. Brak siatki w grze = rysuje się `shape`. */
   mesh?: string;
+  /** część trzymana w lewej dłoni (talerz, miska, deska sushi) - układ jak w prawej dłoni, poziomo przed postacią */
+  hand?: "left";
+  /** kęs: znika po tylu zużyciach (1 = po pierwszym gryzie) - kawałki sushi, dodatki w misce */
+  bite?: number;
+  /** maleje z każdym gryzem (burger, lody), aż do ostatniego */
+  shrink?: boolean;
+  /** widoczna tylko w tej części ruchu użycia [od, do] (0-1): kawałek na pałeczkach, makaron na widelcu, ciągnący się ser */
+  during?: [number, number];
 }
 
 /** Narzędzie / broń zrobiona w Studio */
@@ -316,6 +341,8 @@ export interface ToolDef {
   tip?: [number, number, number];
   /** ruch postaci przy użyciu (brak = "auto") */
   anim?: ToolUseAnim;
+  /** własny ruch użycia: id animacji świata (WorldData.animations) zrobionej w edytorze animacji; brak = `anim` */
+  useAnim?: string;
   /** ile razy można użyć, zanim przedmiot zniknie (jedzenie, napój, apteczka); brak = bez limitu */
   uses?: number;
   /** ikona na pasku narzędzi (emoji); brak = ikona gotowego modelu */
@@ -644,7 +671,10 @@ export const FREE_EMOTES: FreeEmote[] = ["wave", "dance", "cheer", "point", "sit
 export const SHOP_EMOTES: ShopEmote[] = ["flip", "spin", "clap", "robotdance", "floss", "bow", "jumpjacks", "zombie"];
 export const EMOTES: Emote[] = [...FREE_EMOTES, ...SHOP_EMOTES];
 /** Jednorazowe animacje akcji narzędzi */
-export type ActionAnim = "swing" | "shoot" | "use" | "drink" | "eat";
+export type ActionAnim =
+  | "swing" | "shoot" | "use" | "drink" | "eat"
+  // jedzenie i picie "po swojemu" (shared/toolAnim.ts FOOD_CLIPS)
+  | "sushi" | "noodles" | "twirl" | "fork" | "burger" | "slice" | "pizza" | "wrap" | "drumstick" | "fries" | "popcorn" | "lick" | "bite" | "straw";
 
 /** Stan gracza w pokoju gry */
 export interface NetPlayer {

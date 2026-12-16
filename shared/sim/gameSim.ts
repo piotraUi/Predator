@@ -18,7 +18,7 @@ import { isUgcAnimId } from "../ugcItem.ts";
 import { DEFAULT_ATMOSPHERE, EMOTES, MAX_HP, MAX_INVENTORY, SHOP_EMOTES, WEATHERS, type ShopEmote } from "../types.ts";
 
 import { MAX_LABEL, MAX_TOOL_USES } from "../world.ts";
-import { ACTION_TIME, toolAction } from "../toolAnim.ts";
+import { toolAction, toolActionTime } from "../toolAnim.ts";
 import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type RoomInfo } from "../gui.ts";
 import { findPlace, MAIN_PLACE } from "../places.ts";
 import { VoxelGame } from "./voxelSim.ts";
@@ -1706,16 +1706,18 @@ export class GameSim {
       this.t.send(sid, "boost", { secs: tool.boost, mult: 1.8 });
       Object.assign(p.mv, { boostUntil: Date.now() + (tool.boost ?? 0) * 1000 + 500, boostMult: 1.8 });
     }
-    // bez ruchu i bez strzału nie ma czego pokazywać innym
-    if (action || from) this.t.broadcast("act", { sid: p.sid, type: action, tool: tool.id, from, to });
     let left = -1;
     if (tool.uses) {
       left = Math.max(0, (p.uses.get(tool.id) ?? 0) - 1);
       p.uses.set(tool.id, left);
       this.sendUses(p);
-      // ostatnie użycie: przedmiot zostaje w ręce do końca ruchu (wypicie do dna), potem znika
-      if (left === 0) p.consumed.push({ id: tool.id, at: now + (action ? ACTION_TIME[action] * 1000 : 0) });
+      // ostatnie użycie: przedmiot zostaje w ręce do końca ruchu (wypicie do dna, ostatni kęs), potem znika
+      if (left === 0) p.consumed.push({ id: tool.id, at: now + toolActionTime(tool, this.data.animations) * 1000 });
     }
+    // własny ruch użycia (animacja z edytora): inni grają ją zamiast gotowego ruchu (`type` zostaje dla starszych aplikacji)
+    const anim = tool.useAnim && this.data.animations.some((a) => a.id === tool.useAnim) ? tool.useAnim : undefined;
+    // bez ruchu i bez strzału nie ma czego pokazywać innym; `left` - inni widzą, ile jedzenia zostało
+    if (action || from || anim) this.t.broadcast("act", { sid: p.sid, type: action, tool: tool.id, from, to, ...(anim ? { anim } : {}), ...(tool.uses ? { left } : {}) });
     this.lua?.toolUsed(p.sid, tool.name, left);
   }
 

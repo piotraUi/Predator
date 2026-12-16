@@ -32,6 +32,7 @@ import { openAccessoryCreator } from "../ui/accessoryCreator.ts";
 import { UGC_ACC_LIMITS, type UgcPart, type UgcShape } from "../../../shared/ugcItem.ts";
 import { openAnimEditor } from "./animEditor.ts";
 import { animTemplates, makeAnim } from "../../../shared/anim.ts";
+import { clipToAnim, FOOD_ANIMS, TOOL_ANIMS } from "../../../shared/toolAnim.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { CHAR_EXT, parseCharacterFile } from "../../../shared/gamefile.ts";
 import { MAX_ANIMATIONS, MAX_CHARACTERS, MAX_MODEL_CHARS } from "../../../shared/world.ts";
@@ -2947,7 +2948,7 @@ export function studioScreen(
         renderTools();
         renderProps();
         then?.(res);
-      });
+      }, { anims: () => data.animations, characters: data.characters, meshes: data.meshes, tools: data.tools, saveAnim: saveAnimation });
     }
     function addPickup() {
       const place = (tool: ToolDef) =>
@@ -3084,7 +3085,7 @@ export function studioScreen(
       animsList.replaceChildren(
         ...(data.animations.length
           ? data.animations.map((a) =>
-              itemRow(ic("play", 14), a.name, a.emote ? "emotka" : a.loop ? "pętla" : "", () => openAnimEditor(a, data.characters, saveAnimation), async () => {
+              itemRow(ic("play", 14), a.name, a.emote ? "emotka" : a.loop ? "pętla" : "", () => openAnimEditor(a, data.characters, saveAnimation, { tools: data.tools, tool: data.tools.find((t) => t.useAnim === a.id) ?? null, meshes: data.meshes }), async () => {
                 if (!(await ask(`Usunąć animację „${a.name}”?`, "Usuń", "Anuluj", true))) return;
                 data.animations = data.animations.filter((x) => x !== a);
                 afterCharsChanged();
@@ -3113,13 +3114,30 @@ export function studioScreen(
                 class: "template",
                 onClick: () => {
                   close();
-                  openAnimEditor(makeAnim(t.name), data.characters, saveAnimation);
+                  openAnimEditor(makeAnim(t.name), data.characters, saveAnimation, { tools: data.tools, meshes: data.meshes });
                 },
               },
               h("b", null, t.name),
               h("span", { class: "muted" }, `${t.keyframes.length} klatek · ${t.duration} s${t.loop ? " · pętla" : ""}`),
             ),
           ),
+          // ruchy jedzenia / picia jako punkt wyjścia do własnego ruchu użycia przedmiotu (potem: Narzędzie -> Własny ruch)
+          ...FOOD_ANIMS.map((id) => {
+            const label = TOOL_ANIMS.find((x) => x.id === id)?.label ?? id;
+            return h(
+              "button",
+              {
+                class: "template",
+                onClick: () => {
+                  close();
+                  const a = clipToAnim(id, label.replace(/\s*\(.*$/, "").slice(0, 30), newId());
+                  openAnimEditor(a, data.characters, saveAnimation, { tools: data.tools, tool: data.tools.find((t) => t.anim === id) ?? null, meshes: data.meshes });
+                },
+              },
+              h("b", null, label.replace(/\s*\(.*$/, "")),
+              h("span", { class: "muted" }, "Ruch jedzenia - przypisz go przedmiotowi w edytorze narzędzia"),
+            );
+          }),
         ),
       );
     }

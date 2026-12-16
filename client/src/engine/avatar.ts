@@ -35,6 +35,8 @@ import { loadWear, wearReady } from "./wearMesh.ts";
 import { babylonHair, babylonHat, babylonItem } from "./wearBabylon.ts";
 import { findItem } from "../../../shared/catalog.ts";
 import { buildToolModel, type ToolModelNode } from "./toolModels.ts";
+import { heldItem, partLook, shrinkPart, type ActionClip, type HeldItem } from "../../../shared/toolAnim.ts";
+import { toolParts, toolTipPoint } from "../../../shared/tools.ts";
 import { createWedge } from "./world.ts";
 
 const DEG = Math.PI / 180;
@@ -606,14 +608,20 @@ export class AvatarModel {
   }
   private firstPerson = false;
 
-  /** Zakłada narzędzie do prawej ręki (albo chowa, gdy null) */
-  setTool(def: (Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>) | null) {
+  /** Zakłada narzędzie do prawej ręki (albo chowa, gdy null); części z `hand: "left"` (talerz, miska) trzyma lewa dłoń */
+  setTool(def: (Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip" | "uses">>) | null) {
     this.toolGrip?.dispose();
+    this.tool?.left?.dispose();
     this.toolGrip = null;
     this.tool = null;
+    if (def !== this.toolDef) this.toolLeft = null;
     this.toolDef = def;
+    this.held = def ? heldItem(toolParts(def), toolTipPoint(def)) : null;
+    this.animator.setHeld(this.held);
     if (!def) return;
-    const t = buildToolModel(this.scene, def);
+    const t = buildToolModel(this.scene, def, true);
+    // lewa dłoń: węzeł w górnej połowie ciała (talerz poziomo względem tułowia), położenie dłoni ustawiane co klatkę
+    if (t.left) t.left.parent = this.upper;
     // uchwyt w dłoni: ramię jest obrócone do przodu - narzędzie prostujemy z powrotem,
     // a w nim obrót z animacji (picie: przechylenie kubka do ust), ta sama kolejność co w Apeksie
     const grip = new TransformNode("toolGrip", this.scene);
@@ -628,16 +636,53 @@ export class AvatarModel {
     this.toolGrip = grip;
   }
   private toolGrip: TransformNode | null = null;
-  private toolDef: (Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>) | null = null;
+  private toolDef: (Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip" | "uses">>) | null = null;
+  /** punkty trzymanego przedmiotu (gryzienie, talerz w lewej dłoni) */
+  private held: HeldItem | null = null;
+  /** ile użyć zostało w trzymanym przedmiocie (jedzenie znika kęs po kęsie); null = nie wiadomo (pełny) */
+  toolLeft: number | null = null;
 
   /** Pozycja końca lufy / ostrza w świecie */
   toolTip(): Vector3 | null {
     return this.tool ? this.tool.tip.getAbsolutePosition().clone() : null;
   }
 
-  /** Jednorazowa animacja: cios, strzał albo użycie (picie / leczenie) */
-  playAction(type: ActionAnim | null) {
-    this.animator.playAction(type);
+  /** Jednorazowa animacja: cios, strzał albo użycie (picie / leczenie); `clip` = własny ruch, `left` = ile użyć zostało po tym użyciu */
+  playAction(type: ActionAnim | null, clip?: ActionClip | null, key?: string, left?: number | null) {
+    this.animator.playAction(type, clip, key);
+    if (left !== undefined) this.toolLeft = left;
+  }
+
+  /** talerz w lewej dłoni i kęsy jedzenia: położenie, widoczność i zmniejszanie części w tej klatce */
+  private updateToolParts() {
+    const t = this.tool, held = this.held;
+    if (!t || !held) return;
+    const pose = this.animator.pose;
+    if (t.left) {
+      const g = this.bodyDef.attach.grip;
+      const fore = this.limbs.la.foreRef;
+      fore.computeWorldMatrix(true);
+      const world = Vector3.TransformCoordinates(new Vector3(-g[0], g[1], g[2]), fore.getWorldMatrix());
+      this.upper.computeWorldMatrix(true);
+      const inv = this.upper.getWorldMatrix().clone().invert();
+      t.left.position.copyFrom(Vector3.TransformCoordinates(world, inv));
+      t.left.rotation.set(pose.ltool.x, pose.ltool.y, pose.ltool.z);
+    }
+    const st = this.animator.useState();
+    const s = { left: this.toolLeft, uses: this.toolDef?.uses, q: st ? st.q : null, bite: st?.bite ?? 0.5, take: st?.take ?? 0.5 };
+    for (const { part, mesh } of t.partMeshes) {
+      const look = partLook(part, s);
+      mesh.isVisible = look.show;
+      if (!look.show) continue;
+      if (look.k === 1) {
+        mesh.position.set(part.x, part.y, part.z);
+        mesh.scaling.set(part.sx, part.sy, part.sz);
+      } else {
+        const v = shrinkPart(part, look.k, held);
+        mesh.position.set(...v.pos);
+        mesh.scaling.set(...v.size);
+      }
+    }
   }
 
   /** Mignięcie na czerwono po otrzymaniu obrażeń */
@@ -674,6 +719,7 @@ export class AvatarModel {
     if (this.tool) {
       const tr = this.animator.pose.tool;
       this.tool.root.rotation.set(tr.x, tr.y, tr.z);
+      this.updateToolParts();
     }
     this.updateModelAnim();
   }

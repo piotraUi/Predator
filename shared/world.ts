@@ -229,6 +229,8 @@ export function sanitizeWorld(input: unknown): WorldData {
     if (modelChars > MAX_TOTAL_MODEL_CHARS) delete c.model;
   }
   const animations = (Array.isArray(w.animations) ? w.animations.slice(0, MAX_ANIMATIONS) : []).map(sanitizeAnimation);
+  // własny ruch użycia przedmiotu musi wskazywać animację tej gry (inaczej gra gotowy ruch `anim`)
+  for (const t of tools) if (t.useAnim && !animations.some((a) => a.id === t.useAnim)) delete t.useAnim;
   const playerCharacter =
     typeof w.playerCharacter === "string" && characters.some((c) => c.id === w.playerCharacter) ? w.playerCharacter : undefined;
   return {
@@ -295,6 +297,9 @@ export function sanitizeTool(raw: unknown): ToolDef {
     const name = str(p.name, 30, "").trim();
     const rx = num(p.rx, -360, 360, 0), ry = num(p.ry, -360, 360, 0), rz = num(p.rz, -360, 360, 0);
     const tr = num(p.transparency, 0, 0.95, 0);
+    // jedzenie: lewa dłoń, kęs nr (znika po tylu użyciach), maleje z gryzami, widoczne tylko w części ruchu [od, do]
+    const bite = typeof p.bite === "number" && Number.isFinite(p.bite) && p.bite >= 1 ? Math.min(MAX_TOOL_USES, Math.round(p.bite)) : 0;
+    const during = Array.isArray(p.during) && p.during.length === 2 ? [num(p.during[0], 0, 1, 0), num(p.during[1], 0, 1, 1)] : null;
     return {
       ...(name ? { name } : {}),
       shape: TOOL_PART_SHAPES.includes(p.shape as PartShape) ? (p.shape as PartShape) : "box",
@@ -305,8 +310,14 @@ export function sanitizeTool(raw: unknown): ToolDef {
       material: MATERIALS.includes(p.material as (typeof MATERIALS)[number]) ? (p.material as Part["material"]) : "plastic",
       ...(tr ? { transparency: tr } : {}),
       ...(meshId(p.mesh) ? { mesh: meshId(p.mesh) } : {}),
+      ...(p.hand === "left" ? { hand: "left" as const } : {}),
+      ...(bite ? { bite } : {}),
+      ...(p.shrink === true ? { shrink: true } : {}),
+      ...(during && during[0] < during[1] ? { during: during as [number, number] } : {}),
     };
   });
+  // własny ruch użycia: id animacji świata (sprawdzane w sanitizeWorld)
+  const useAnim = typeof t.useAnim === "string" && /^[\w-]{1,40}$/.test(t.useAnim) ? t.useAnim : undefined;
   const tip = Array.isArray(t.tip) && t.tip.length === 3 ? (t.tip.map((v) => num(v, -L, L, 0)) as [number, number, number]) : undefined;
   const anim = TOOL_ANIM_IDS.includes(t.anim as ToolUseAnim) && t.anim !== "auto" ? (t.anim as ToolUseAnim) : undefined;
   const uses = typeof t.uses === "number" && Number.isFinite(t.uses) && t.uses >= 1 ? Math.min(MAX_TOOL_USES, Math.round(t.uses)) : undefined;
@@ -327,6 +338,7 @@ export function sanitizeTool(raw: unknown): ToolDef {
     ...(parts.length ? { parts } : {}),
     ...(tip ? { tip } : {}),
     ...(anim ? { anim } : {}),
+    ...(useAnim ? { useAnim } : {}),
     ...(uses ? { uses } : {}),
     ...(icon ? { icon } : {}),
   };
@@ -427,6 +439,18 @@ export function sanitizeAnimation(input: unknown): AnimDef {
       for (const j of LIMB_JOINTS) if (typeof bendSrc[j] === "number" && Number.isFinite(bendSrc[j])) bend[j] = Math.round(num(bendSrc[j], -10, 150, 0) * 10) / 10;
       if (Object.keys(bend).length) out.bend = bend;
       if (FACE_EXPRS.includes(pose.face as FaceExprId)) out.face = pose.face as FaceExprId;
+      // ruch użycia przedmiotu: obroty przedmiotów (stopnie) i sięganie (0-1)
+      const item = rot(pose.item), itemL = rot(pose.itemL);
+      if (item) out.item = item;
+      if (itemL) out.itemL = itemL;
+      const rs = (pose.reach ?? {}) as Record<string, unknown>;
+      const reach: NonNullable<Pose["reach"]> = {};
+      for (const r of ["mouth", "pick", "hold"] as const) if (typeof rs[r] === "number" && Number.isFinite(rs[r])) reach[r] = Math.round(num(rs[r], 0, 1, 0) * 100) / 100;
+      for (const r of ["mouthAt", "pickAt"] as const) {
+        const v = rs[r];
+        if (Array.isArray(v) && v.length === 3) reach[r] = v.map((x) => Math.round(num(x, -3, 3, 0) * 100) / 100) as [number, number, number];
+      }
+      if (Object.keys(reach).length) out.reach = reach;
       return { t: num(k.t, 0, duration, 0), pose: out };
     })
     .sort((x, y) => x.t - y.t);
@@ -442,6 +466,7 @@ export function sanitizeAnimation(input: unknown): AnimDef {
     ...(typeof a.speed === "number" && a.speed !== 1 ? { speed: num(a.speed, 0.25, 4, 1) } : {}),
     ...(typeof a.weight === "number" && a.weight < 1 ? { weight: num(a.weight, 0, 1, 1) } : {}),
     ...(Array.isArray(a.mask) && a.mask.length ? { mask: JOINTS.filter((j) => (a.mask as unknown[]).includes(j)) } : {}),
+    ...(typeof a.bite === "number" && Number.isFinite(a.bite) ? { bite: num(a.bite, 0, duration, duration / 2) } : {}),
   };
 }
 

@@ -1,19 +1,33 @@
 // Edytor narzędzia / broni / przedmiotu w Studio: statystyki, ruch postaci przy użyciu, zużywanie
 // i wygląd - gotowy model albo własny model złożony z części (jak Tool z klocków w Roblox Studio), z podglądem 3D.
+// Jedzenie: części w lewej dłoni (talerz, miska), kęsy znikające gryz po gryzie, własny ruch użycia z edytora animacji.
 import { ic } from "./glyphs.ts";
 import { ApexAvatar } from "../apex/avatar.ts";
 import { apexStage, orbitControls, orbitEye, type Orbit } from "../apex/stage.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
 import { ITEM_PRESETS, MAX_TOOL_PARTS, modelParts, TOOL_MODELS, TOOL_TEMPLATES, TOOL_TYPE_LABELS, toolIcon } from "../../../shared/tools.ts";
-import { ACTION_TIME, TOOL_ANIMS, toolAction } from "../../../shared/toolAnim.ts";
-import type { PartShape, ToolDef, ToolModel, ToolPart, ToolType, ToolUseAnim } from "../../../shared/types.ts";
+import { clipToAnim, FOOD_ANIMS, TOOL_ANIMS, toolActionTime, toolAction, toolClip } from "../../../shared/toolAnim.ts";
+import type { AnimDef, CharacterDef, PartShape, ToolDef, ToolModel, ToolPart, ToolType, ToolUseAnim } from "../../../shared/types.ts";
+import type { PartMesh } from "../../../shared/meshes.ts";
+import { registerWorldMeshes } from "../apex/worldMeshes.ts";
+import { openAnimEditor } from "./animEditor.ts";
 import { MAX_TOOL_USES, newId, sanitizeTool } from "../../../shared/world.ts";
 import { ask, h, toast } from "../ui/dom.ts";
 
 const SHAPES: [PartShape, string][] = [["box", "Klocek"], ["sphere", "Kula"], ["cylinder", "Walec"], ["wedge", "Klin"]];
 const MATERIALS: [NonNullable<ToolPart["material"]>, string][] = [["plastic", "Plastik"], ["metal", "Metal"], ["neon", "Neon (świeci)"], ["glass", "Szkło"]];
 
-export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) => void) {
+/** gra, w której jest narzędzie: animacje (własny ruch użycia), postacie, modele i inne przedmioty (podgląd) */
+export interface ToolEditorCtx {
+  anims(): AnimDef[];
+  characters: CharacterDef[];
+  meshes?: Record<string, PartMesh>;
+  tools: ToolDef[];
+  /** zapisuje animację w grze (nowa albo zmieniona) */
+  saveAnim(a: AnimDef): void;
+}
+
+export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) => void, ctx?: ToolEditorCtx) {
   const t: ToolDef = existing ? structuredClone(existing) : { ...structuredClone(TOOL_TEMPLATES[0]), id: newId() };
   let dirty = !existing;
 
@@ -29,6 +43,8 @@ export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) =>
     r.setSunDir([0.3, 0.8, -0.6]);
     r.setLight(1.1, 0);
     model = new ApexAvatar(r, DEFAULT_AVATAR);
+    // modele z gry (jedzenie z Blendera) w częściach przedmiotów
+    if (ctx?.meshes) registerWorldMeshes(r, ctx.meshes);
     return (dt) => {
       time += dt;
       if (loop && time >= nextPlay) playOnce();
@@ -41,10 +57,29 @@ export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) =>
     };
   });
   orbitControls(canvas, cam);
+  /** podgląd zużywania: każde pokazanie użycia zjada kęs, po ostatnim przedmiot jest znowu pełny */
+  let previewLeft = 0;
   const playOnce = () => {
-    const a = toolAction(t);
-    model.playAction(a);
-    nextPlay = time + (a ? ACTION_TIME[a] : 0.5) + 0.6;
+    const u = toolClip(t, ctx?.anims());
+    previewLeft = t.uses ? (previewLeft <= 1 ? t.uses : previewLeft - 1) : 0;
+    model.playAction(u.type, u.custom ? u.clip : null, u.custom ? "c:" + u.custom : undefined, t.uses ? previewLeft - 1 : null);
+    nextPlay = time + (u.clip ? toolActionTime(t, ctx?.anims()) : 0.5) + 0.6;
+  };
+  /** własny ruch użycia: nowy (z gotowego ruchu jako punktu wyjścia) albo edycja - w edytorze animacji z tym przedmiotem w ręce */
+  const editUseAnim = (fresh: boolean) => {
+    if (!ctx) return;
+    const own = !fresh && t.useAnim ? ctx.anims().find((a) => a.id === t.useAnim) : undefined;
+    const base = toolAction(t);
+    const start = own ?? clipToAnim(base && FOOD_ANIMS.includes(base) ? base : "eat", ("Ruch: " + (t.name || "przedmiot")).slice(0, 30), newId());
+    const snapshot = sanitizeTool({ ...t, name: t.name.trim() || "Narzędzie" });
+    openAnimEditor(start, ctx.characters, (saved) => {
+      ctx.saveAnim(saved);
+      t.useAnim = saved.id;
+      dirty = true;
+      render();
+      refresh();
+      playOnce();
+    }, { publish: false, tools: [snapshot, ...ctx.tools.filter((x) => x.id !== t.id)], tool: snapshot, meshes: ctx.meshes });
   };
   /** nowy obiekt przy każdej zmianie - silnik trzyma gotowe kształty według tablicy części */
   const refresh = () => {
@@ -123,6 +158,7 @@ export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) =>
       stats,
       h("div", { class: "xyz2" }, prop("Odnowienie (s)", numInput(t.cooldown, 0.1, (v) => (t.cooldown = v), { min: "0.1", max: "30" })), prop("Ikona (emoji)", icon)),
       prop("Ruch postaci przy użyciu", select(TOOL_ANIMS.map((a) => [a.id, a.label]) as [ToolUseAnim, string][], t.anim ?? "auto", (v) => (t.anim = v === "auto" ? undefined : v))),
+      ctx ? useAnimRow() : "",
       prop(
         "Ile razy można użyć (0 = bez limitu, potem przedmiot znika)",
         numInput(t.uses ?? 0, 1, (v) => (t.uses = v >= 1 ? Math.min(MAX_TOOL_USES, Math.round(v)) : undefined), { min: "0", max: String(MAX_TOOL_USES) }),
@@ -132,6 +168,33 @@ export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) =>
       h("h3", null, "Wygląd"),
       looks,
       custom ? partsEditor() : h("div", null, prop("Model", select(Object.entries(TOOL_MODELS).map(([v, m]) => [v, `${m.icon} ${m.label}`]) as [ToolModel, string][], t.model, (v) => (t.model = v))), colorProp()),
+    );
+  };
+  /** własny ruch użycia z edytora animacji (gra zamiast gotowego; starsze aplikacje widzą gotowy) */
+  const useAnimRow = () => {
+    const anims = ctx!.anims();
+    const sel = h(
+      "select",
+      { "aria-label": "Własny ruch użycia" },
+      h("option", { value: "" }, "Gotowy ruch (wybrany wyżej)"),
+      anims.map((a) => h("option", { value: a.id, selected: a.id === t.useAnim }, "🎬 " + a.name)),
+    );
+    sel.addEventListener("change", () => {
+      t.useAnim = sel.value || undefined;
+      dirty = true;
+      render();
+      playOnce();
+    });
+    return h(
+      "div",
+      null,
+      prop("Własny ruch (z edytora animacji)", sel),
+      h(
+        "div",
+        { class: "row" },
+        h("button", { class: "btn small", type: "button", title: "Nowa animacja z gotowego ruchu jako punktu wyjścia - z tym przedmiotem w ręce", onClick: () => editUseAnim(true) }, "🎬 Zrób własny ruch"),
+        t.useAnim ? h("button", { class: "btn small", type: "button", onClick: () => editUseAnim(false) }, "✏️ Edytuj ruch") : "",
+      ),
     );
   };
   const colorProp = () => {
@@ -186,6 +249,7 @@ export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) =>
         h("div", { class: "xyz" }, numInput(p.sx, 0.05, (v) => (p.sx = Math.max(0.02, v))), numInput(p.sy, 0.05, (v) => (p.sy = Math.max(0.02, v))), numInput(p.sz, 0.05, (v) => (p.sz = Math.max(0.02, v)))),
         h("div", { class: "prop-group" }, "Obrót (stopnie)"),
         h("div", { class: "xyz" }, numInput(p.rx ?? 0, 5, (v) => (p.rx = v)), numInput(p.ry ?? 0, 5, (v) => (p.ry = v)), numInput(p.rz ?? 0, 5, (v) => (p.rz = v))),
+        eatingRow(p),
       );
     });
     const tipAuto = h("input", { type: "checkbox", checked: !t.tip });
@@ -206,6 +270,30 @@ export function openToolEditor(existing: ToolDef | null, onSave: (t: ToolDef) =>
       h("label", { class: "prop check" }, tipAuto, h("span", null, "Koniec lufy / ostrza: automatycznie (przód modelu)")),
       tip
         ? h("div", { class: "xyz" }, numInput(tip[0], 0.05, (v) => (tip[0] = v)), numInput(tip[1], 0.05, (v) => (tip[1] = v)), numInput(tip[2], 0.05, (v) => (tip[2] = v)))
+        : "",
+    );
+  };
+  /** jedzenie: w której dłoni, który kęs (znika po tylu użyciach), maleje z gryzami, widoczna tylko w części ruchu */
+  const eatingRow = (p: ToolPart) => {
+    const shrink = h("input", { type: "checkbox", checked: !!p.shrink });
+    shrink.addEventListener("change", () => ((p.shrink = shrink.checked || undefined), refresh()));
+    const during = p.during;
+    const dur = h("input", { type: "checkbox", checked: !!during });
+    dur.addEventListener("change", () => ((p.during = dur.checked ? [0.3, 0.7] : undefined), render(), refresh()));
+    return h(
+      "details",
+      { class: "prop-group", open: !!(p.hand || p.bite || p.shrink || p.during) },
+      h("summary", null, "🍽 Jedzenie (dłoń, kęsy)"),
+      h("div", { class: "xyz2" },
+        prop("Dłoń", select([["right", "Prawa (z pałeczkami, widelcem)"], ["left", "Lewa (talerz, miska)"]], p.hand === "left" ? "left" : "right", (v) => (p.hand = v === "left" ? "left" : undefined))),
+        prop("Kęs nr (znika po tylu użyciach, 0 = nie)", numInput(p.bite ?? 0, 1, (v) => (p.bite = v >= 1 ? Math.min(MAX_TOOL_USES, Math.round(v)) : undefined), { min: "0", max: String(MAX_TOOL_USES) })),
+      ),
+      h("label", { class: "prop check" }, shrink, h("span", null, "Maleje z każdym gryzem")),
+      h("label", { class: "prop check" }, dur, h("span", null, "Widoczna tylko w części ruchu (kawałek na pałeczkach)")),
+      during
+        ? h("div", { class: "xyz2" },
+            prop("Od (0-1)", numInput(during[0], 0.05, (v) => (during[0] = Math.max(0, Math.min(during[1] - 0.01, v))), { min: "0", max: "1" })),
+            prop("Do (0-1)", numInput(during[1], 0.05, (v) => (during[1] = Math.min(1, Math.max(during[0] + 0.01, v))), { min: "0", max: "1" })))
         : "",
     );
   };

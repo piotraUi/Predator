@@ -183,7 +183,9 @@ export function toolTipPoint(t: Pick<ToolDef, "model" | "color" | "parts" | "tip
   if (t.tip) return t.tip;
   if (!t.parts?.length) return modelParts(t.model, t.color).tip;
   let minZ = Infinity, minY = Infinity, maxY = -Infinity, sx = 0;
-  for (const p of t.parts) {
+  // przedmiot w prawej dłoni (talerz w lewej i części widoczne tylko w ruchu się nie liczą)
+  const right = t.parts.filter((p) => p.hand !== "left" && !p.during);
+  for (const p of right.length ? right : t.parts) {
     if (p.z - p.sz / 2 < minZ) {
       minZ = p.z - p.sz / 2;
       sx = p.x;

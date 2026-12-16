@@ -18,6 +18,10 @@ export interface ToolModelNode {
   /** koniec lufy / ostrza - stąd lecą strzały */
   tip: TransformNode;
   meshes: Mesh[];
+  /** części trzymane w lewej dłoni (talerz, miska) - osobny węzeł, gdy model jest rozdzielony na dłonie (`split`) */
+  left?: TransformNode;
+  /** siatka każdej własnej części (kęsy znikają, zjadane maleje, kawałek na pałeczkach tylko w ruchu) */
+  partMeshes: { part: ToolPart; mesh: Mesh }[];
 }
 
 const matCache = new WeakMap<Scene, Map<string, StandardMaterial>>();
@@ -46,8 +50,8 @@ function mat(scene: Scene, color: string, opts: { glow?: boolean; alpha?: number
 
 const DEG = Math.PI / 180;
 
-/** Własny model z części (ToolDef.parts) - jak Tool z klocków w Roblox Studio */
-function buildFromParts(scene: Scene, parts: ToolPart[], root: TransformNode, meshes: Mesh[]) {
+/** Własny model z części (ToolDef.parts) - jak Tool z klocków w Roblox Studio; `left` = węzeł części z lewej dłoni */
+function buildFromParts(scene: Scene, parts: ToolPart[], root: TransformNode, meshes: Mesh[], partMeshes: ToolModelNode["partMeshes"], left: TransformNode | null) {
   for (const p of parts) {
     const m =
       p.shape === "sphere"
@@ -57,9 +61,12 @@ function buildFromParts(scene: Scene, parts: ToolPart[], root: TransformNode, me
           : p.shape === "wedge"
             ? createWedge("t", scene)
             : MeshBuilder.CreateBox("t", { size: 1 }, scene);
-    m.parent = root;
+    m.parent = left && p.hand === "left" ? left : root;
     m.position.set(p.x, p.y, p.z);
     m.scaling.set(p.sx, p.sy, p.sz);
+    // części widoczne tylko w trakcie ruchu użycia (kawałek na pałeczkach) - włącza je postać
+    if (p.during) m.isVisible = false;
+    partMeshes.push({ part: p, mesh: m });
     m.rotation.set((p.rx ?? 0) * DEG, (p.ry ?? 0) * DEG, (p.rz ?? 0) * DEG);
     const alpha = Math.min(1 - (p.transparency ?? 0), p.material === "glass" ? 0.45 : 1);
     m.material = mat(scene, p.color, { glow: p.material === "neon", shiny: p.material === "metal" || p.material === "glass", ...(alpha < 1 ? { alpha } : {}) });
@@ -68,15 +75,18 @@ function buildFromParts(scene: Scene, parts: ToolPart[], root: TransformNode, me
   }
 }
 
-export function buildToolModel(scene: Scene, tool: Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>): ToolModelNode {
+/** `split` = części z lewej dłoni w osobnym węźle `left` (postać trzyma je lewą ręką); inaczej cały przedmiot razem */
+export function buildToolModel(scene: Scene, tool: Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>, split = false): ToolModelNode {
   const root = new TransformNode("tool", scene);
   const tip = new TransformNode("tip", scene);
   tip.parent = root;
   const meshes: Mesh[] = [];
+  const partMeshes: ToolModelNode["partMeshes"] = [];
   if (tool.parts?.length) {
-    buildFromParts(scene, tool.parts, root, meshes);
+    const left = split && tool.parts.some((p) => p.hand === "left") ? new TransformNode("toolLeft", scene) : null;
+    buildFromParts(scene, tool.parts, root, meshes, partMeshes, left);
     tip.position.set(...toolTipPoint(tool));
-    return { root, tip, meshes };
+    return { root, tip, meshes, partMeshes, ...(left ? { left } : {}) };
   }
   const add = (m: Mesh, material: StandardMaterial, x = 0, y = 0, z = 0) => {
     m.parent = root;
@@ -179,5 +189,5 @@ export function buildToolModel(scene: Scene, tool: Pick<ToolDef, "model" | "colo
       break;
     }
   }
-  return { root, tip, meshes };
+  return { root, tip, meshes, partMeshes };
 }

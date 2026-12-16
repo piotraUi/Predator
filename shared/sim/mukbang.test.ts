@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { run } from "./simHarness.ts";
-import { CUSTOMERS, DISH_HIDDEN, DISHES, demoMukbang, meshOf, QUIZ, START_COINS, TRAYS } from "../demos/mukbang.ts";
+import { CUSTOMERS, DISH_ANIM, DISH_HIDDEN, DISHES, demoMukbang, meshOf, QUIZ, START_COINS, TRAYS } from "../demos/mukbang.ts";
 import { MUKBANG_MODELS } from "../demos/mukbangMeshes.ts";
 import { MAX_TOOL_PARTS } from "../tools.ts";
 import { sanitizeTool, sanitizeWorld } from "../world.ts";
-import { ACTION_TIME } from "../toolAnim.ts";
+import { ACTION_TIME, isActionAnim, toolActionTime } from "../toolAnim.ts";
 import { decodeMesh } from "../meshes.ts";
-import type { WorldData } from "../types.ts";
+import type { ToolPart, WorldData } from "../types.ts";
 import type { GuiDef } from "../gui.ts";
 import type { GameStorage } from "./playerData.ts";
 
@@ -55,7 +55,7 @@ function setup(data: WorldData = demoMukbang(), storage?: GameStorage) {
       r.sim.handle(sid, "use", { id: t.id, ry: 0 });
       r.advance(t.cooldown + 0.2);
     }
-    r.advance(ACTION_TIME.eat + 0.3);
+    r.advance(toolActionTime(t, data.animations) + 0.3);
   };
   /** zamawia danie z menu, czeka na kuchnię i odbiera z tacki */
   const order = (sid: string, id: string, tray: number) => {
@@ -92,14 +92,30 @@ test("Mukbang: mapa - modele z Blendera, tacki z ukrytymi daniami, siedzenia i p
       // schowane pod podłogą: poza zasięgiem kliknięcia (sama przezroczystość nie blokuje klikania)
       assert.ok(p.y + DISH_HIDDEN > 0 && p.y < -30, p.name + " y=" + p.y);
     }
-  // jedzenie w ręce: model z Blendera jako część przedmiotu (zostaje po sprawdzeniu), animacja jedzenia / picia, porcje
+  // jedzenie w ręce: model z Blendera jako część przedmiotu (zostaje po sprawdzeniu; sushi z klocków - deska i kawałki nigiri),
+  // każde danie je się po swojemu (sushi pałeczkami, burger oburącz...), porcjami; części jedzenia przechodzą przez serwer bez zmian
   assert.equal(data.tools.length, DISHES.length);
   for (const t of clean.tools) {
-    assert.ok(t.parts && t.parts.length <= MAX_TOOL_PARTS && t.parts[0].mesh?.startsWith("mb_"), t.name);
+    const d = DISHES.find((x) => x.name === t.name)!;
+    assert.ok(t.parts && t.parts.length <= MAX_TOOL_PARTS && (t.parts.some((p) => p.mesh?.startsWith("mb_")) || d.id === "sushi"), t.name);
     assert.ok(t.uses && t.uses >= 2);
-    assert.ok(t.anim === "eat" || t.anim === "drink");
+    assert.equal(t.anim, DISH_ANIM[d.id], t.name);
+    assert.ok(isActionAnim(t.anim));
+    // następny gryz dopiero po skończonym ruchu
+    assert.ok(t.cooldown >= ACTION_TIME[t.anim as keyof typeof ACTION_TIME], t.name + " odnowienie");
+    const food = (ps: ToolPart[] | undefined) => (ps ?? []).map((p) => [p.mesh, p.hand, p.bite, p.shrink, p.during, p.x, p.y, p.z, p.sx, p.sy, p.sz]);
+    assert.deepEqual(food(t.parts), food(data.tools.find((x) => x.id === t.id)!.parts), t.name + ": części jedzenia bez zmian po serwerze");
   }
-  assert.equal(clean.tools.find((t) => t.name === "Cola")!.anim, "drink");
+  assert.equal(new Set(clean.tools.map((t) => t.anim)).size, 14, "14 różnych sposobów jedzenia");
+  assert.equal(clean.tools.find((t) => t.name === "Cola")!.anim, "straw");
+  assert.equal(clean.tools.find((t) => t.name === "Sushi")!.anim, "sushi");
+  // sushi: pałeczki w prawej dłoni, deska z pięcioma kawałkami (kęsy 1-5) i sos sojowy w lewej, kawałek na pałeczkach tylko w ruchu
+  const sushi = clean.tools.find((t) => t.name === "Sushi")!;
+  assert.equal(sushi.parts!.filter((p) => p.name === "Pałeczka").length, 2);
+  assert.deepEqual([...new Set(sushi.parts!.filter((p) => p.bite).map((p) => p.bite))], [1, 2, 3, 4, 5]);
+  assert.ok(sushi.parts!.filter((p) => p.bite).every((p) => p.hand === "left"));
+  assert.ok(sushi.parts!.some((p) => p.name === "Sos sojowy" && p.hand === "left"));
+  assert.ok(sushi.parts!.some((p) => p.during && p.name?.includes("na pałeczkach")));
   // zły id modelu w części przedmiotu odpada (zostaje zwykły kształt)
   const bad = sanitizeTool({ ...data.tools[0], parts: [{ ...data.tools[0].parts![0], mesh: "../zly model" }] });
   assert.equal(bad.parts![0].mesh, undefined);
@@ -133,7 +149,10 @@ test("Mukbang: zamówienie, kuchnia, tacka, jedzenie gryz po gryzie, punkty i od
   assert.ok(r.part("Danie1_burger").y < -30, "i znowu schowane");
   eatAll("a", "Burger");
   assert.ok(!inv("a").includes(burger.id), "zjedzony burger znika");
-  assert.ok(r.sent.some((m) => m.type === "act" && (m.msg as { type: string }).type === "eat"), "inni widzą jedzenie");
+  // inni widzą jedzenie burgera oburącz i ile zostało (kęsy znikają też u nich)
+  const acts = r.sent.filter((m) => m.type === "act" && (m.msg as { tool: string }).tool === burger.id).map((m) => m.msg as { type: string; left: number });
+  assert.ok(acts.length === burger.uses && acts.every((a) => a.type === "burger"), "inni widzą jedzenie");
+  assert.deepEqual(acts.map((a) => a.left), [3, 2, 1, 0]);
   assert.equal(r.score("a"), 1);
   assert.ok(r.badges.includes("a:Pierwszy kęs"));
   assert.ok(told("a", "Pyszne!"));
@@ -231,7 +250,7 @@ test("Mukbang: wyzwanie na czas, quiz szefa i klient-NPC (praca kelnera)", () =>
   clickPart("a", "Stolik klienta 1");
   r.advance(0.3);
   assert.ok(told("a", "Klient dziękuje"));
-  r.advance(ACTION_TIME.eat + 0.5);
+  r.advance(toolActionTime(tool(wish.name), []) + 0.5);
   assert.ok(!inv("a").includes(tool(wish.name).id), "danie oddane klientowi");
   assert.equal(r.part("Klient 1").label, "😋 Dziękuję!");
   r.advance(13);

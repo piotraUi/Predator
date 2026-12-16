@@ -47,7 +47,7 @@ import { isBotAccount } from "../../../shared/cheats.ts";
 import { MIN_GAP } from "../../../shared/sim/choreo.ts";
 import { BUILTIN_TOOLS, findAnimation, type AnimeFx } from "../../../shared/animePack.ts";
 import { Hotbar } from "../game/hotbar.ts";
-import { toolAction } from "../../../shared/toolAnim.ts";
+import { toolClip, useClipOf } from "../../../shared/toolAnim.ts";
 import { EMOTE_ALIASES, EMOTE_LABELS } from "../game/emotes.ts";
 import { ownedUgcAnims, playAnimId, ugcEmoteLabel } from "../game/ugcEmotes.ts";
 import { ugcItemName } from "../engine/ugcItems.ts";
@@ -697,6 +697,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const hotbar = new Hotbar(wrap, (id) => {
     const def = id ? (toolsById.get(id) ?? null) : null;
     local.setTool(def);
+    if (def?.uses) local.toolLeft = hotbar.left(def);
     r.send("equip", id);
     if (def) emote = null;
     actionBtn.classList.toggle("hidden", !def || !isTouch());
@@ -894,7 +895,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   topbar.insertBefore(shop.button, topbar.querySelector(".hud-title"));
   cleanups.push(() => shop.dispose());
   if (localStorage.getItem("predator.debug"))
-    (window as unknown as { __play: unknown }).__play = { body, parts, rides, local, setRy: (v: number) => { ry = v; }, get nearSeat() { return nearSeat; }, get myRide() { return myRide; }, trySit, get vox() { return vox; } };
+    (window as unknown as { __play: unknown }).__play = {
+      body, parts, rides, local, setRy: (v: number) => { ry = v; }, get nearSeat() { return nearSeat; }, get myRide() { return myRide; }, trySit, get vox() { return vox; },
+      // kamera do zrzutów ekranu (testy): kąt wokół postaci, nachylenie, odległość
+      setCam: (a: number, b: number, r: number) => { alpha = a; beta = b; wantRadius = radius = r; },
+    };
   const audio = new GameAudio(init.world.sounds, init.world.music);
   cleanups.push(() => audio.dispose());
   const showPrompt = promptBox(wrap, (id, text) => r.send("answer", { id, text }), (t, l) => audio.speak(t, l));
@@ -1066,7 +1071,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const face = (dx: number, dz: number) => {
       if (Math.hypot(dx, dz) > 0.01) ry = Math.atan2(-dx, -dz);
     };
-    const action = toolAction(def);
+    const use = toolClip(def, init.world.animations);
+    const action = use.type;
     const msg: Record<string, unknown> = { id: def.id };
     if (def.type === "ranged") {
       face(aim[0] - body.x, aim[2] - body.z);
@@ -1082,7 +1088,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     msg.ry = ry;
     local.ry = ry;
-    local.playAction(action);
+    // własny ruch z edytora animacji albo gotowy; przedmiot zużywalny: kęs znika w chwili gryza (licznik od serwera przyjdzie za chwilę)
+    const left = hotbar.left(def);
+    local.playAction(action, use.custom ? use.clip : null, use.custom ? "c:" + use.custom : undefined, left === null ? undefined : Math.max(0, left - 1));
     r.send("use", msg);
   }
 
@@ -1215,7 +1223,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     else goreOn && gore.pool(groundUnder(rm.av.x, rm.av.y, rm.av.z) ?? [rm.av.x, rm.av.y, rm.av.z]);
   });
   r.onMessage("inv", (ids: string[]) => hotbar.set(toolDefs(ids)));
-  r.onMessage("uses", (u: Record<string, number>) => hotbar.setUses(u));
+  r.onMessage("uses", (u: Record<string, number>) => {
+    hotbar.setUses(u);
+    const cur = hotbar.current;
+    if (cur?.uses) local.toolLeft = hotbar.left(cur);
+  });
   r.onMessage("picked", (id: string) => {
     const t = toolsById.get(id);
     if (t) toast(`Podniesiono: ${t.name} (klawisz ${hotbar.indexOf(id) + 1})`, "good");
@@ -1224,9 +1236,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     if (m.sid === init.you) return;
     remotes.get(m.sid)?.av.setTool(m.tool ? (toolsById.get(m.tool) ?? null) : null);
   });
-  r.onMessage("act", (m: { sid: string; type: ActionAnim | null; tool: string; from?: number[]; to?: number[] }) => {
+  r.onMessage("act", (m: { sid: string; type: ActionAnim | null; tool: string; from?: number[]; to?: number[]; anim?: string; left?: number }) => {
     if (m.sid === init.you) return;
-    remotes.get(m.sid)?.av.playAction(m.type);
+    // własny ruch użycia (animacja z edytora) - jeśli jej nie znamy, gotowy ruch
+    const own = typeof m.anim === "string" ? init.world.animations.find((a) => a.id === m.anim) : undefined;
+    remotes.get(m.sid)?.av.playAction(m.type, own ? useClipOf(own) : null, own ? "c:" + own.id : undefined, typeof m.left === "number" ? m.left : undefined);
     if (m.from && m.to) addTracer(m.from as V3, m.to as V3, toolsById.get(m.tool)?.color);
   });
   // przymierzanie ubrań przez skrypt gry (tryOn): tymczasowy wygląd gracza w tej grze

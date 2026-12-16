@@ -26,6 +26,14 @@ export function clonePose(p: Pose): Pose {
   const out: Pose = { joints, y: p.y ?? 0 };
   if (p.bend && Object.keys(p.bend).length) out.bend = { ...p.bend };
   if (p.face) out.face = p.face;
+  // ruch użycia przedmiotu: obroty przedmiotów i sięganie
+  if (p.item) out.item = [...p.item] as JointRot;
+  if (p.itemL) out.itemL = [...p.itemL] as JointRot;
+  if (p.reach && Object.keys(p.reach).length) {
+    out.reach = { ...p.reach };
+    if (p.reach.mouthAt) out.reach.mouthAt = [...p.reach.mouthAt];
+    if (p.reach.pickAt) out.reach.pickAt = [...p.reach.pickAt];
+  }
   return out;
 }
 
@@ -50,6 +58,27 @@ function lerpPose(a: Pose, b: Pose, k: number): Pose {
   // mina zmienia się skokowo: obowiązuje mina z klatki, od której liczymy
   const face = k < 1 ? a.face : (b.face ?? a.face);
   if (face) out.face = face;
+  // przedmioty i sięganie (ruch użycia): brak w klatce = 0, jak stawy
+  for (const key of ["item", "itemL"] as const) {
+    if (!a[key] && !b[key]) continue;
+    const ra = a[key] ?? ZERO, rb = b[key] ?? ZERO;
+    out[key] = [ra[0] + (rb[0] - ra[0]) * k, ra[1] + (rb[1] - ra[1]) * k, ra[2] + (rb[2] - ra[2]) * k];
+  }
+  if (a.reach || b.reach) {
+    const reach: NonNullable<Pose["reach"]> = {};
+    for (const r of ["mouth", "pick", "hold"] as const) {
+      const va = a.reach?.[r], vb = b.reach?.[r];
+      if (va === undefined && vb === undefined) continue;
+      reach[r] = (va ?? 0) + ((vb ?? 0) - (va ?? 0)) * k;
+    }
+    for (const r of ["mouthAt", "pickAt"] as const) {
+      const va = a.reach?.[r], vb = b.reach?.[r];
+      if (!va && !vb) continue;
+      const x = va ?? [0, 0, 0], y = vb ?? [0, 0, 0];
+      reach[r] = [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k];
+    }
+    out.reach = reach;
+  }
   return out;
 }
 

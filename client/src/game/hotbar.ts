@@ -58,6 +58,11 @@ export class Hotbar {
     });
   }
 
+  /** ile użyć zostało w przedmiocie zużywalnym (null = bez limitu) */
+  left(t: ToolDef): number | null {
+    return t.uses ? (this.uses[t.id] ?? t.uses) : null;
+  }
+
   /** czy trzymany przedmiot da się jeszcze użyć (zużywalny z licznikiem 0 czeka już tylko na zniknięcie) */
   canUse(t: ToolDef) {
     return !t.uses || (this.uses[t.id] ?? t.uses) > 0;
