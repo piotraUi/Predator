@@ -42,6 +42,9 @@ import { createCheatWindow, newCheatState } from "../game/cheats.ts";
 import { ApexAvatar } from "./avatar.ts";
 import { Particles, type FxKind } from "./particles.ts";
 import { AnimeFxPlayer } from "./animeFx.ts";
+import { RuinFx } from "./ruinFx.ts";
+import { RuinSound } from "../game/ruinSfx.ts";
+import { ruinOverlay } from "../game/ruinOverlay.ts";
 import { setupBattleMode } from "./battleMode.ts";
 import { isBotAccount } from "../../../shared/cheats.ts";
 import { MIN_GAP } from "../../../shared/sim/choreo.ts";
@@ -64,8 +67,6 @@ import { ROBLOX_FOV } from "../engine/camera.ts";
 import { MAT, rgb, ApexRenderer, type Renderer } from "./renderer.ts";
 import { GpuRenderer, gpuTierHint, type GpuInit } from "./gpuRenderer.ts";
 import { lookRot, rotY, type V3 } from "./math.ts";
-import { vrDiagnose, vrSupported, VrSession, type VrFrame } from "./vr.ts";
-import { VrController } from "./vrPlay.ts";
 import { isTouch } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
 
@@ -149,6 +150,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   };
   applyQuality();
   const fx = new Particles();
+  // limit cząsteczek według jakości (telefony mniej) - odświeżany co klatkę razem z poziomem jakości
+  fx.budget = TIERS[gov.tier].particles;
   const padNav = new PadMenuNav();
   const input = new Input(wrap, (k) => (k === "ps" ? "✕ skok, prawa gałka kamera, Options menu" : "A skok, prawa gałka kamera, Menu = menu"));
   input.padDpadMoves = false;
@@ -489,12 +492,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   // ---------- HUD ----------
   const coinsEl = h("span", null, String(me.coins));
   const bubbles = new Map<string, HTMLElement>();
-  const chatLines: string[] = [];
   const addChat = (m: ChatMsg) => {
     if (!m.system && safety.isBlockedName(m.from)) return;
     chat.add(m);
-    chatLines.push((m.system ? "" : m.from + ": ") + m.text);
-    if (chatLines.length > 8) chatLines.shift();
     if (m.system) return;
     const rm = [...remotes.values()].find((x) => x.username === m.from);
     const host = rm?.tag ?? (m.from === me.username ? localTag : null);
@@ -555,7 +555,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const debug = h("div", { class: "apex-debug" });
   let showDebug = false;
   debug.style.display = "none";
-  const vrMenuBtn = h("button", { class: "btn", onClick: () => (menu.classList.add("hidden"), void enterVr()) }, "Włącz VR");
   // menu pod Esc (jak w Robloxie); zrzuty i filmy zostają w Galerii do wyjścia z gry
   const captures: { url: string; name: string; video: boolean }[] = [];
   const captureName = (ext: string) => `${init.info.name || "predator"}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-")}.${ext}`;
@@ -625,7 +624,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     recording: () => !!recorder,
     captures: () => captures,
     extras: [
-      vrMenuBtn,
       h("button", { class: "btn", onClick: () => (showDebug = !showDebug, (debug.style.display = showDebug ? "block" : "none")) }, "Statystyki silnika (F3)"),
       soundCreditsButton(init.world.sounds),
     ],
@@ -1278,7 +1276,24 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     () => eye,
     { banner: battle.banner },
   );
-  r.onMessage("afx", (m: AnimeFx) => animeFx.handle(m));
+  // koniec świata w wielkiej walce (shared/sim/worldRuin.ts): piekielne i pękające niebo, meteoryty, pioruny, żar, dźwięki
+  const ruinSfx = new RuinSound();
+  const ruinOv = ruinOverlay(wrap);
+  cleanups.push(() => (ruinSfx.dispose(), ruinOv.dispose()));
+  const ruin = new RuinFx({
+    fx,
+    sky: (k, rift) => rend.setSkyOverride(k, rift),
+    flash: (v) => rend.skyFlash(v),
+    shake: (k) => (shakeAmt = Math.max(shakeAmt, k)),
+    eye: () => eye,
+    scale: () => ({ low: 0.35, medium: 0.6, high: 1, ultra: 1.2 })[gov.tier],
+    sfx: ruinSfx,
+    overlay: ruinOv,
+  });
+  r.onMessage("ruin", (m: unknown) => ruin.state(m));
+  r.onMessage("afx", (m: AnimeFx) => {
+    if (!ruin.handle(m)) animeFx.handle(m);
+  });
   r.onMessage("gui", (m: { open: string[]; text: Record<string, string> }) => guiLayer.setState(m));
   r.onMessage("exit", () => leave());
   // skrypt albo przycisk GUI przenosi do innego miejsca gry: łączymy się z serwerem tamtego miejsca
@@ -1389,12 +1404,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let fpsAcc = 0, fpsN = 0, fps = 0;
   let dynAcc = 0, dynN = 0;
   let raf = 0;
-  let vr: VrSession | null = null;
-  let vrc: VrController | null = null;
-  let vrf: VrFrame | null = null;
   const frame = (now: number) => {
     if (disposed) return;
-    if (!vr) raf = requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     rend.time += dt;
@@ -1437,15 +1449,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
 
   function tick(dt: number) {
     input.update();
-    if (vr && vrc && vrf) {
-      // VR: głowa = kamera, lewa gałka = ruch, prawy kontroler = narzędzie
-      const hd = vrf.headDir;
-      alpha = Math.atan2(hd[2], hd[0]) + Math.PI;
-      beta = clampBeta(Math.acos(Math.max(-1, Math.min(1, -hd[1]))), true);
-      wantRadius = 1;
-      const o = vrc.update(vr, vrf, dt);
-      input.moveX = o.moveX; input.moveY = o.moveY; input.jump = o.jump; input.down = o.down;
-    }
     if (guiLayer.modal) {
       input.moveX = input.moveY = 0;
       input.jump = false;
@@ -1459,7 +1462,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     }
     holdUse.tick();
     // gamepad: prawa gałka obraca kamerę
-    if (input.pad?.connected && !vr) {
+    if (input.pad?.connected) {
       const sens = dt * 2.6 * settings.sensitivity;
       alpha -= input.pad.rx * sens;
       beta = clampBeta(beta - input.pad.ry * sens * 0.8 * (settings.invertY ? -1 : 1), fp);
@@ -1700,10 +1703,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       eye[0] = head[0] + dir[0] * useRadius; eye[1] = head[1] + dir[1] * useRadius; eye[2] = head[2] + dir[2] * useRadius;
       target[0] = head[0]; target[1] = head[1]; target[2] = head[2];
     }
-    if (vr && vrf) {
-      eye[0] = vrf.head[0]; eye[1] = vrf.head[1]; eye[2] = vrf.head[2];
-      target[0] = eye[0] + vrf.headDir[0]; target[1] = eye[1] + vrf.headDir[1]; target[2] = eye[2] + vrf.headDir[2];
-    }
     radius = useRadius;
     // mgła/niebo z kamery: kamera pod wodą - niebieski filtr
     const under = waterAt(collisions, eye[0], eye[1], eye[2]) !== null;
@@ -1842,16 +1841,18 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     surfaceGuis.end();
     videoScreens.update(partByName, rot, shownPos, eye);
     animeFx.update(dt);
+    fx.budget = TIERS[gov.tier].particles;
+    if (ruin.active) ruin.update(dt);
     // lecące mołotowy / kamienie i kratery (wielka walka)
     animeFx.draw((shape, rot, pos, size, color, alpha, glow) => rend.drawBox(shape, rot, pos, size, color, alpha, glow ? MAT.neon : MAT.plastic));
+    if (ruin.active) ruin.draw((shape, rot, pos, size, color, alpha, glow) => rend.drawBox(shape, rot, pos, size, color, alpha, glow ? MAT.neon : MAT.plastic));
     fx.update(dt);
     fx.draw(rend);
     vox?.draw();
     local.draw();
     for (const rm of remotes.values()) rm.av.draw();
     for (const n of npcs.values()) if (rend.inView(n.x, n.y + 4 * n.scale, n.z, 8 * n.scale, TIERS[gov.tier].drawDist * 0.14)) n.draw();
-    if (vr && vrc && vrf) vrc.draw(vrf);
-    rend.render({ eye, target, fov: ROBLOX_FOV, near: fp ? 0.05 : 0.2, far: 2000, ...(vr && vrf ? { xr: { fbo: vr.fbo, views: vrf.views } } : {}) });
+    rend.render({ eye, target, fov: ROBLOX_FOV, near: fp ? 0.05 : 0.2, far: 2000 });
     if (shotPending) {
       shotPending = false;
       const url = canvas.toDataURL("image/png"), name = captureName("png");
@@ -1860,9 +1861,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       h("a", { href: url, download: name }).click();
       toast("Zapisano zrzut ekranu", "good");
     }
-    if (!vr) placeTags();
-    if (!vr)
-      worldGui.update({
+    placeTags();
+    worldGui.update({
         eye,
         project: (p) => rend.project(p, wrap.clientWidth, wrap.clientHeight),
         blocked: (to, skip) => {
@@ -1937,116 +1937,6 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   };
 
 
-  // ---------- VR (WebXR) ----------
-  const vrFab = h("button", { class: "vr-fab hidden", title: "Włącz tryb VR", onClick: () => void enterVr() }, icon("eye", 18), "VR");
-  wrap.append(vrFab);
-  // rozszerzenia (emulator VR) i gogle potrafią zgłosić się z opóźnieniem: sprawdzamy kilka razy
-  let vrChecks = 0;
-  const checkVr = () => {
-    if (disposed || vr || !(rend instanceof ApexRenderer)) return;
-    void vrSupported().then((ok) => {
-      if (disposed) return;
-      if (ok) vrFab.classList.remove("hidden");
-      else if (++vrChecks < 15) setTimeout(checkVr, 2000);
-    });
-  };
-  checkVr();
-  const xrLoop = (t: number, f: unknown) => {
-    if (!vr || !vr.active || disposed) return;
-    vr.raf(xrLoop);
-    vrf = vr.read(f, [body.x, body.y, body.z], 0.1, 2000);
-    frame(t);
-  };
-  let vrTier: "low" | "medium" | "high" = (() => {
-    try {
-      const v = localStorage.getItem("vrQ");
-      if (v === "low" || v === "medium" || v === "high") return v;
-    } catch {
-      /* brak zapisu */
-    }
-    // gogle z własnym procesorem (Quest) mają mniej mocy niż komputer
-    return /Android|Quest|Oculus/i.test(navigator.userAgent) ? "medium" : "high";
-  })();
-  // VR rysuje bez efektów końcowych (bloom, SSAO, odbicia), reszta zależy od wybranego poziomu
-  const applyVrQuality = () => rend.setQuality({ ...TIERS[vrTier], bloom: false, rays: false, reflections: false, ssao: 0, dof: false, msaa: 0 }, false);
-  async function enterVr() {
-    if (vr) return;
-    if (!(rend instanceof ApexRenderer)) {
-      // VR działa tylko na WebGL2: przełączamy ustawienie, trzeba wejść do gry jeszcze raz
-      updateSettings({ gfxApi: "webgl2" });
-      toast("VR działa tylko na WebGL2 - przełączyłem w ustawieniach. Wyjdź z gry i wejdź ponownie.", "error");
-      return;
-    }
-    const why = await vrDiagnose();
-    if (why) {
-      toast("VR niedostępny: " + why, "error");
-      return;
-    }
-    const gl = rend.gl;
-    let sess: VrSession;
-    try {
-      sess = await VrSession.enter(gl);
-    } catch (e) {
-      toast("Nie udało się włączyć VR: " + ((e as Error).message || e), "error");
-      return;
-    }
-    vr = sess;
-    vrc = new VrController({
-      rend,
-      gameName: init.info.name,
-      gui: () => guiLayer.snapshot(),
-      fireGui: (g, e) => r.send("gui", { g, e }),
-      status: () => ({ hp: curHp, maxHp, coins: Number(coinsEl.textContent) || 0, tool: hotbar.current?.name ?? null, name: me.username }),
-      chat: () => chatLines,
-      resume: () => vrc?.toggleMenu(false),
-      reset: () => die(),
-      leaveGame: () => leave(),
-      exitVr: () => exitVr(),
-      toggleSit: () => (myRide ? leaveSeat(true) : trySit()),
-      quality: () => ({ low: "niska", medium: "średnia", high: "wysoka" })[vrTier],
-      cycleQuality: () => {
-        vrTier = vrTier === "low" ? "medium" : vrTier === "medium" ? "high" : "low";
-        try {
-          localStorage.setItem("vrQ", vrTier);
-        } catch {
-          /* brak zapisu */
-        }
-        applyVrQuality();
-      },
-      cycleTool: (d) => hotbar.cycle(d),
-      useTool: (o, d) => useTool(0, 0, { o, d }),
-      drawHeld: (rot, pos) => {
-        const def = hotbar.current;
-        if (def) drawTool(rend, cachedToolShape(def), rot, pos, 1);
-      },
-    });
-    cancelAnimationFrame(raf);
-    // VR potrzebuje 72-90 klatek na sekundę w dwóch oczach: lżejsza grafika bez efektów końcowych
-    applyVrQuality();
-    wrap.classList.add("in-vr");
-    vr.onEnd(() => exitVr(true));
-    vr.raf(xrLoop);
-  }
-  function exitVr(fromEvent = false) {
-    if (!vr) return;
-    const v = vr;
-    vr = null;
-    vrf = null;
-    vrc?.dispose();
-    vrc = null;
-    if (!fromEvent) v.end();
-    wrap.classList.remove("in-vr");
-    wantRadius = 12.5;
-    applyQuality();
-    fit();
-    last = performance.now();
-    if (!disposed) raf = requestAnimationFrame(frame);
-  }
-  cleanups.push(() => {
-    const v = vr;
-    vr = null;
-    v?.end();
-  });
   raf = requestAnimationFrame(frame);
   // wiadomość o gotowości (gracz załadowany)
   setHp(maxHp, maxHp);

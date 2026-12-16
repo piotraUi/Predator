@@ -45,12 +45,15 @@ const SPECS: Record<FxKind, Spec> = {
   hit: { life: [0.25, 0.5], speed: [6, 14], up: 0.3, spread: 1, size: [0.15, 0.28], grow: 0, c0: "#ffffff", c1: "#ffd27a", alpha: 1, grav: 25, drag: 0.5, neon: true },
 };
 
-const MAX = 1400;
+/** najwięcej cząsteczek naraz (wysoka jakość); niższa jakość ustawia mniej (Particles.budget, quality.ts) */
+export const MAX_PARTICLES = 1400;
 
 export class Particles {
   /** `rand` = źródło liczb losowych 0..1 (np. z ziarnem, żeby powtórka/film wyglądały za każdym razem tak samo) */
   constructor(private rand: () => number = Math.random) {}
   private list: P[] = [];
+  /** limit cząsteczek naraz - zależy od jakości grafiki (telefony mniej); ciągłe źródła dymią proporcjonalnie rzadziej */
+  budget = MAX_PARTICLES;
   private emitters = new Map<string, { kind: FxKind; pos: V3; size: V3; acc: number; cfg?: EmitterCfg }>();
 
   /** jednorazowy rozbłysk `n` cząsteczek w punkcie (`cfg` = własne kolory / prędkość / rozrzut, jak w emiterze) */
@@ -67,7 +70,7 @@ export class Particles {
   }
 
   private spawn(kind: FxKind, x: number, y: number, z: number, dir?: V3, cfg?: EmitterCfg) {
-    if (this.list.length >= MAX) return;
+    if (this.list.length >= this.budget) return;
     const sp = SPECS[kind];
     const r = (a: number, b: number) => a + this.rand() * (b - a);
     // kierunek: losowy na kuli, przechylony ku `up` (lub ku `dir`)
@@ -93,7 +96,7 @@ export class Particles {
     // ciągłe źródła
     for (const e of this.emitters.values()) {
       const rate = ({ fire: 26, smoke: 9, sparks: 14, magic: 18, dust: 8, splash: 18, flash: 0, hit: 0, blood: 0 })[e.kind] * Math.min(2.5, 0.5 + (e.size[0] * e.size[2]) / 6);
-      e.acc += rate * (e.cfg?.rate ?? 1) * dt;
+      e.acc += rate * (e.cfg?.rate ?? 1) * dt * Math.min(1, this.budget / MAX_PARTICLES);
       while (e.acc >= 1) {
         e.acc -= 1;
         this.spawn(e.kind, e.pos[0] + (this.rand() - 0.5) * e.size[0], e.pos[1] + e.size[1] / 2, e.pos[2] + (this.rand() - 0.5) * e.size[2], undefined, e.cfg);

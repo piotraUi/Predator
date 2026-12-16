@@ -2,6 +2,7 @@
 // światła w ciemności i napisy na ekranie (HUD). Używa go gra i edytor Studio 2D.
 import type { Inst2D, InstState2D, Level2D, LevelBg2D, Obj2D, World2D } from "../../../shared/types2d.ts";
 import { drawBitmapText, type AssetStore } from "./assets.ts";
+import { GridView } from "./gridView.ts";
 
 /** Rozdzielczość bazowa - jak w GDevelop (1280x720), do niej dopasowujemy ekran */
 export const BASE_W = 1280;
@@ -31,6 +32,27 @@ export interface Entity2D {
   label?: string;
 }
 
+/** Światło dodane w tej klatce (lampa gracza, płomień, wybuch) - pozycja w świecie */
+export interface Light2D {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+}
+
+export interface DrawOpts2D {
+  editor?: boolean;
+  hud?: boolean;
+  /** dodatkowe światła (działają, gdy jest ciemność: ambient poziomu albo opts.ambient) */
+  lights?: Light2D[];
+  /** kolor ciemności zamiast ustawienia poziomu (np. ciemniej głęboko pod ziemią) */
+  ambient?: string;
+  /** rysowanie po postaciach, ale przed ciemnością (okruchy, dym, przedmioty w świecie) */
+  before?: (ctx: CanvasRenderingContext2D) => void;
+  /** rysowanie po ciemności, przed napisami i HUD-em (efekty świecące, cząsteczki, winieta) */
+  after?: (ctx: CanvasRenderingContext2D) => void;
+}
+
 export interface TextVars {
   coins: number;
   left: number;
@@ -58,6 +80,8 @@ export class LevelView {
   vars: TextVars = { coins: 0, left: 0, time: 0, player: "" };
   private sorted: Inst2D[] | null = null;
   private lightCanvas: HTMLCanvasElement | null = null;
+  /** teren z bloków poziomu (kopalnia) */
+  grid: GridView | null = null;
 
   constructor(
     public world: World2D,
@@ -92,7 +116,15 @@ export class LevelView {
     this.created = [];
     this.removed.clear();
     this.background = level.background;
+    this.grid = level.grid ? new GridView(level.grid) : null;
     this.invalidate();
+  }
+
+  /** Studio: ustawienia terenu się zmieniły - generujemy go od nowa */
+  private syncGrid() {
+    const def = this.level.grid;
+    if (!def) this.grid = null;
+    else if (!this.grid || this.grid.key !== JSON.stringify(def)) this.grid = new GridView(def);
   }
 
   invalidate() {
@@ -151,7 +183,7 @@ export class LevelView {
     cam: Camera2D,
     t: number,
     entities: Entity2D[],
-    opts: { editor?: boolean; hud?: boolean } = {},
+    opts: DrawOpts2D = {},
   ) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -167,6 +199,9 @@ export class LevelView {
       const c: Camera2D = { x: cam.x * p + (1 - p) * (BASE_W / 2), y: cam.y * p + (1 - p) * (BASE_H / 2), scale: cam.scale };
       this.drawInst(ctx, W, H, c, i, t, opts.editor, false);
     }
+    // teren z bloków (pod obiektami świata)
+    if (opts.editor) this.syncGrid();
+    this.grid?.draw(ctx, W, H, cam);
     // świat
     const vw = W / cam.scale, vh = H / cam.scale;
     const vx = cam.x - vw / 2, vy = cam.y - vh / 2;
@@ -179,7 +214,11 @@ export class LevelView {
       this.drawInst(ctx, W, H, cam, i, t, opts.editor, true);
     }
     for (const e of entities) this.drawEntity(ctx, W, H, cam, e, t);
-    if (this.level.ambient && !opts.editor) this.drawLights(ctx, W, H, cam, list, hs);
+    opts.before?.(ctx);
+    const ambient = opts.ambient ?? this.level.ambient;
+    if (ambient && !opts.editor) this.drawLights(ctx, W, H, cam, list, hs, ambient, opts.lights ?? []);
+    if (this.grid && !opts.editor) this.grid.drawGlow(ctx, W, H, cam, t);
+    opts.after?.(ctx);
     // napisy nad graczami
     ctx.font = `bold ${Math.max(11, Math.round(12 * Math.min(2, cam.scale)))}px system-ui, sans-serif`;
     ctx.textAlign = "center";
@@ -361,17 +400,32 @@ export class LevelView {
     ctx.globalAlpha = 1;
   }
 
-  private drawLights(ctx: CanvasRenderingContext2D, W: number, H: number, cam: Camera2D, list: Inst2D[], hudScale: number) {
+  private drawLights(ctx: CanvasRenderingContext2D, W: number, H: number, cam: Camera2D, list: Inst2D[], hudScale: number, ambient: string, extra: Light2D[]) {
+    // światła są miękkie, więc liczymy je w połowie rozdzielczości (dużo szybciej na telefonach)
+    const q = 0.5;
     const c = (this.lightCanvas ??= document.createElement("canvas"));
-    if (c.width !== W || c.height !== H) {
-      c.width = W;
-      c.height = H;
+    const lw = Math.max(1, Math.ceil(W * q)), lh = Math.max(1, Math.ceil(H * q));
+    if (c.width !== lw || c.height !== lh) {
+      c.width = lw;
+      c.height = lh;
     }
     const l = c.getContext("2d")!;
+    l.setTransform(q, 0, 0, q, 0, 0);
     l.globalCompositeOperation = "source-over";
-    l.fillStyle = this.level.ambient!;
+    l.fillStyle = ambient;
     l.fillRect(0, 0, W, H);
     l.globalCompositeOperation = "lighter";
+    for (const e of extra) {
+      const cx = (e.x - cam.x) * cam.scale + W / 2;
+      const cy = (e.y - cam.y) * cam.scale + H / 2;
+      const r = e.radius * cam.scale;
+      if (cx + r < 0 || cy + r < 0 || cx - r > W || cy - r > H) continue;
+      const g = l.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, e.color);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      l.fillStyle = g;
+      l.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
     for (const i of list) {
       const o = this.objs.get(i.obj);
       if (o?.kind !== "light" || this.isHidden(i, o)) continue;
@@ -387,8 +441,12 @@ export class LevelView {
       l.fillStyle = g;
       l.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
+    l.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = "multiply";
-    ctx.drawImage(c, 0, 0);
+    const smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(c, 0, 0, W, H);
+    ctx.imageSmoothingEnabled = smooth;
     ctx.globalCompositeOperation = "source-over";
   }
 }

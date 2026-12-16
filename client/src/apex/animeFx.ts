@@ -76,7 +76,7 @@ export class AnimeFxPlayer {
   /** płonące plamy, kratery i drgania ziemi - wszystko znika samo po swoim czasie */
   readonly fires: { at: V3; r: number; t: number; secs: number; acc: number }[] = [];
   readonly craters: { at: V3; r: number; t: number; secs: number }[] = [];
-  readonly quakes: { x: number; z: number; r: number; t: number; secs: number }[] = [];
+  readonly quakes: { x: number; z: number; r: number; t: number; secs: number; p: number }[] = [];
 
   constructor(
     private fx: FxSink,
@@ -145,7 +145,7 @@ export class AnimeFxPlayer {
         this.fx.burst("dust", [m.x, m.y + 0.3, m.z], 24, undefined, { c0: "#bcaaa4", c1: "#6d4c41", speed: 1.4, spread: 1, gravity: 0.4, life: 1.2, size: 1.4 });
         break;
       case "quake":
-        if (this.quakes.length < 10) this.quakes.push({ x: m.x, z: m.z, r: clamp(m.r, 1, 80), t: 0, secs: clamp(m.secs, 0.2, 4) });
+        if (this.quakes.length < 10) this.quakes.push({ x: m.x, z: m.z, r: clamp(m.r, 1, 200), t: 0, secs: clamp(m.secs, 0.2, 4), p: m.p === undefined ? 1 : clamp(m.p, 0, 3) });
         break;
       case "banner":
         if (typeof m.text === "string" && m.text.trim()) this.opts.banner?.(m.text.trim().slice(0, 40), clamp(m.secs, 0.5, 5), m.c);
@@ -244,7 +244,7 @@ export class AnimeFxPlayer {
       for (let i = this.quakes.length - 1; i >= 0; i--) {
         const q = this.quakes[i];
         q.t += dt;
-        k = Math.max(k, quakeShake(Math.hypot(e[0] - q.x, e[2] - q.z), q.r, q.secs - q.t));
+        k = Math.max(k, quakeShake(Math.hypot(e[0] - q.x, e[2] - q.z), q.r, q.secs - q.t) * q.p);
         if (q.t >= q.secs) this.quakes.splice(i, 1);
       }
       if (k > 0) this.shake(k);

@@ -4,16 +4,24 @@
 // w powietrzu, chwyt moderatora (przygniecenie do podłogi + szybkie klikanie, żeby się uwolnić), kulminacja i finał:
 // Ban Hammer, znikanie od stóp do głowy, "(nazwa) opuścił grę", Predator patrzy na graczy, macha i wychodzi.
 //
-// BEZPIECZEŃSTWO: wszystko jest kosmetyczne i chwilowe - ogień, wybuchy, kratery i drgania to efekty (AnimeFx) bez obrażeń,
-// przechylone dekoracje i panel wracają / znikają w sprzątaniu (cleanup - zawsze: koniec, przerwanie, limit czasu).
-// Prawdziwych graczy nikt nie przesuwa, nie rani ani nie wyrzuca. Moderator-gracz bierze udział tylko po kliknięciu
-// "Dołącz" (serwer) - ma Ban Hammer (lewy przycisk), kopnięcie (prawy) i latanie; jego ciosy trafiają tylko boty.
-// Chwyt trwa najwyżej PIN_SECS sekund i zawsze kończy się uwolnieniem.
+// KONIEC ŚWIATA (shared/sim/worldRuin.ts): walka eskaluje etapami - ogień z mołotowów (rozchodzi się), deszcz meteorytów,
+// piekielne niebo, pękająca ziemia z lawą, walące się budynki, pioruny, drugi panel ??? "KONIEC ŚWIATA", podłogi
+// rozpadające się w otchłań i pękające niebo; gracze mogą zginąć (i normalnie się odradzają). Po Ban Hammerze świat
+// odbudowuje się na oczach graczy. Długość (minuty) i siłę (1-3) ustawia administrator.
+//
+// BEZPIECZEŃSTWO: zniszczenia są chwilowe - WorldRuin pamięta oryginał każdego zmienionego klocka, a gruz / lawa /
+// kratery to tymczasowe klocki "@ruin-…". Sprzątanie (cleanup - zawsze: koniec, przerwanie, limit czasu) przywraca
+// świat, niebo i zdrowie graczy; do zapisanej gry nic nie trafia. Bez krwi (klockowy styl). Gracze giną tylko przy
+// sile >= 2, nigdy na bezpiecznej wyspie wokół spawnu; moderatorzy w walce i boty nie giną. Nikt nie jest wyrzucany.
+// Moderator-gracz bierze udział tylko po kliknięciu "Dołącz" (serwer) - ma Ban Hammer (lewy przycisk), kopnięcie
+// (prawy) i latanie; jego ciosy trafiają tylko boty. Chwyt trwa najwyżej PIN_SECS sekund i zawsze kończy się uwolnieniem.
 import type { Avatar } from "../types.ts";
 import { animeId, BAN_HAMMER, MOLOTOV } from "../animePack.ts";
+import type { RuinPower } from "../ruin.ts";
 import type { GameSim } from "./gameSim.ts";
 import { Choreo, CLASH_GAP, type V3 } from "./choreo.ts";
 import { HAMMER_REACH, TRAIL } from "./animeDuel.ts";
+import { WorldRuin } from "./worldRuin.ts";
 
 export interface BotInfo { sid: string; userId: number; username: string; avatar: Avatar }
 
@@ -22,6 +30,10 @@ export interface BattleOptions {
   guto: BotInfo;
   unknown: BotInfo;
   seed?: number;
+  /** jak długo ma trwać cała walka (minuty, BATTLE_MINUTES) - dłuższa = dłuższy etap piekła */
+  minutes?: number;
+  /** siła: 1 = pokaz bez obrażeń, 2 = wielka (domyślnie), 3 = apokalipsa */
+  power?: RuinPower;
   /** Predator wszedł do gry: serwer zaprasza moderatorów (najwyżej 3, tylko online, dobrowolnie) */
   onInvite?(): void;
   /** bot opuścił grę */
@@ -30,8 +42,10 @@ export interface BattleOptions {
   onEnd?(): void;
 }
 
-/** najdłużej trwa walka (s) - potem przerwanie i sprzątanie */
-export const MAX_SECS = 150;
+/** długość walki w minutach: domyślna i granice (panel admina) */
+export const BATTLE_MINUTES = { def: 3.5, min: 2, max: 8 } as const;
+/** twarda granica (s): po tylu sekundach walka zawsze się kończy i wszystko wraca (zwykły limit = długość + 30 s) */
+export const MAX_SECS = 600;
 /** przytrzymanie: najwyżej tyle sekund, potem gracz i tak jest wolny */
 export const PIN_SECS = 5;
 /** tyle kliknięć uwalnia od razu */
@@ -60,6 +74,8 @@ export const BATTLE_LINES = {
     hammer: ["nie nie nie, tylko nie młot 😳", "to jest nielegalne xd"],
     fading: ["eee… moje nogi 😳", "czemu ja znikam xd"],
     bye: ["gg… jeszcze wrócę 😤", "dobra, wygraliście… tym razem"],
+    hell: ["??? co ty zrobiłeś xd", "NIEBO JEST CZERWONE 😂", "ej to już przesada xd 🔥"],
+    rift: ["niebo pęka!! 😱", "o nie, mapa spada xd", "trzymajcie się czegoś 😂"],
   },
   unknown: {
     enter: ["...", "hej."],
@@ -77,6 +93,8 @@ export const BATTLE_LINES = {
     hammer: ["…", "to nic nie da"],
     fading: ["co…", "to jeszcze nie koniec"],
     bye: ["...wrócę.", "do zobaczenia."],
+    hell: ["koniec świata.", "patrzcie w niebo."],
+    rift: ["hehehe.", "wszystko spada."],
   },
   predator: {
     enter: ["dobra, wy dwaj. dość tego 😤", "co tu się dzieje? 😤"],
@@ -86,6 +104,8 @@ export const BATTLE_LINES = {
     hammer: ["koniec zabawy. BAN HAMMER 🔨", "czas na BAN HAMMER 🔨"],
     outro: ["gg wszystkim! 👋 to był tylko pokaz, grajcie dalej", "dzięki za oglądanie! miłej gry 😄"],
     outroMods: ["gg! dzięki moderatorom za pomoc 🛡 miłej gry!"],
+    hell: ["??? wyłącz to natychmiast 😤", "uciekajcie na spawn! tam jest bezpiecznie 🛡"],
+    rebuild: ["naprawiam świat ✨", "wszystko wraca na miejsce ✨"],
   },
 };
 
@@ -110,13 +130,32 @@ export class BigBattle extends Choreo {
   private lastModHit = new Map<string, number>();
   private lastHitLine = 0;
   private lastPinEnd = -100;
+  /** niszczenie świata (null = walki nie ma, np. pusta gra) */
+  ruin: WorldRuin | null = null;
+  /** limit czasu tej walki (s): długość planu + zapas, nie więcej niż MAX_SECS */
+  maxSecs = MAX_SECS;
+  readonly minutes: number;
+  readonly power: RuinPower;
 
   constructor(sim: GameSim, private o: BattleOptions) {
     super(sim, o.seed);
     this.P = o.predator.sid;
     this.G = o.guto.sid;
     this.U = o.unknown.sid;
+    const m = Number(o.minutes);
+    this.minutes = Number.isFinite(m) ? Math.max(BATTLE_MINUTES.min, Math.min(BATTLE_MINUTES.max, m)) : BATTLE_MINUTES.def;
+    this.power = o.power === 1 || o.power === 3 ? o.power : 2;
     this.plan();
+    if (this.done) return;
+    this.maxSecs = Math.min(MAX_SECS, this.length + 30);
+    this.ruin = new WorldRuin(sim, { power: this.power, seed: (o.seed ?? 1) * 7919 + 13, center: [this.center[0], this.ground, this.center[2]] });
+  }
+
+  /** etap zniszczenia świata: niebo, żar, drgania i jak często coś spada (doom 0..1) */
+  private doom(doom: number, sky: Parameters<WorldRuin["setSky"]>[0]) {
+    if (!this.ruin) return;
+    this.ruin.doom = doom;
+    this.ruin.setSky(sky);
   }
 
   private kind(sid: string): Kind {
@@ -170,13 +209,12 @@ export class BigBattle extends Choreo {
     return null;
   }
 
-  /** przewrócone na chwilę dekoracje obok miejsca uderzenia (wracają po kilku sekundach i zawsze w sprzątaniu) */
+  /** małe dekoracje obok wybuchu odlatują (WorldRuin pamięta, gdzie stały - wracają w sprzątaniu) */
   private topple(x: number, z: number, n: number, r = 7) {
+    if (!this.ruin) return;
     for (const id of this.sim.decorationsNear(x, z, r, n)) {
-      const s = this.rand() < 0.5 ? -1 : 1;
-      if (!this.sim.tiltPart(id, (this.rand() - 0.5) * 16, s * (14 + this.rand() * 10))) continue;
-      this.events.push("topple");
-      this.at(this.t + 5 + this.rand() * 2, () => this.sim.restoreTilts(id));
+      const p = this.sim.partById(id);
+      if (p && this.ruin.breakPart(p, [x, p.y - 1, z], 0.7)) this.events.push("topple");
     }
   }
 
@@ -210,6 +248,8 @@ export class BigBattle extends Choreo {
     T = this.planPanel(T);
     T = this.planPredator(T);
     T = this.planDuels(T);
+    // etap piekła wypełnia resztę zadanej długości (stałe etapy razem trwają ok. 115 s)
+    T = this.planHell(T, Math.max(24, this.minutes * 60 - T - 33));
     T = this.planClimax(T);
     T = this.planFinale(T);
     this.planOutro(T);
@@ -224,6 +264,7 @@ export class BigBattle extends Choreo {
       if (!this.enter(this.o.guto, gp)) return void this.stop();
       this.fx({ k: "banner", text: "⚡ WIELKA WALKA ⚡", secs: 3, c: "#ffd54f" });
       this.line(G, "enter");
+      this.doom(0, { sky: 0.06, stage: "ogień" });
     });
     this.at(1.8, () => {
       if (!this.enter(this.o.unknown, up)) return void this.stop();
@@ -270,7 +311,7 @@ export class BigBattle extends Choreo {
     return T + 0.5;
   }
 
-  /** mołotow: butelka w dłoni, zamach, lot po łuku, wybuch i ogień (tylko wygląd) */
+  /** mołotow: butelka w dłoni, zamach, lot po łuku, wybuch; ogień zostaje, wypala mapę i sam się rozchodzi */
   private throwMolotov(sid: string, at: number) {
     this.at(at, () => {
       if (!this.alive(sid) || this.ending) return;
@@ -288,26 +329,22 @@ export class BigBattle extends Choreo {
       this.at(this.t + 1.75, () => {
         this.events.push("molotov");
         this.fx({ k: "boom", x: s[0], y: s[1] + 0.5, z: s[2] });
-        this.fx({ k: "fire", x: s[0], y: s[1], z: s[2], r: 2.2, secs: 5 });
         this.fx({ k: "quake", x: s[0], z: s[2], r: 16, secs: 0.5 });
-        this.topple(s[0], s[2], 2);
+        this.ruin?.scorch(s[0], s[1], s[2], 4, 6);
+        this.ruin?.ignite(s[0], s[1] + 0.1, s[2], 2.4, 20 + this.rand() * 10);
+        this.topple(s[0], s[2], 2, 5);
       });
     });
   }
 
-  /** kamień z nieba: lot, uderzenie, kurz, krater na chwilę i drgająca ziemia */
+  /** meteoryt z nieba (krąg ostrzegawczy, lot, uderzenie: krater, ogień, rozbite klocki) */
   private rock(at: number) {
     this.at(at, () => {
-      if (this.cleaned) return;
-      const s = this.spot(4, 30);
-      if (!s) return;
-      this.fx({ k: "throw", item: "rock", from: [s[0] + 6, s[1] + 60, s[2] - 4], to: s, secs: 1.3, h: 0 });
-      this.at(this.t + 1.3, () => {
+      if (this.cleaned || !this.ruin) return;
+      const s = this.spot(4, 34);
+      if (!s || !this.ruin.meteor(s, 1.4, 3.2 + this.rand() * 1.6)) return;
+      this.at(this.t + 1.4, () => {
         this.events.push("rock");
-        this.fx({ k: "impact", x: s[0], y: s[1] + 0.5, z: s[2], big: true });
-        this.fx({ k: "wave", x: s[0], y: s[1] + 0.3, z: s[2], c: "#a1887f", r: 7 });
-        this.fx({ k: "crater", x: s[0], y: s[1], z: s[2], r: 2.6, secs: 10 });
-        this.fx({ k: "quake", x: s[0], z: s[2], r: 30, secs: 0.8 });
         this.topple(s[0], s[2], 2, 8);
       });
     });
@@ -330,7 +367,7 @@ export class BigBattle extends Choreo {
       const m = this.movers.get(U);
       if (m) m.anim = "idle";
       this.trail(U, false);
-      this.openPanel();
+      this.openPanel("☄ METEORY");
     });
     this.at(T + 4.6, () => {
       this.anim(U, "panel-tap");
@@ -344,10 +381,14 @@ export class BigBattle extends Choreo {
       this.closePanel();
       this.say(U, this.pick(BATTLE_LINES.unknown.panelClose));
     });
-    // deszcz kamieni
+    // deszcz meteorytów - niebo zaczyna czerwienieć, w powietrzu żar
     const R = T + 8.4;
-    this.at(R, () => (this.phase = "kamienie"));
-    for (let i = 0; i < 8; i++) this.rock(R + i * 0.9 + this.rand() * 0.4);
+    this.at(R, () => {
+      this.phase = "meteory";
+      this.fx({ k: "banner", text: "☄ DESZCZ METEORYTÓW ☄", secs: 2.5, c: "#ff7043" });
+      this.doom(0.15, { sky: 0.3, embers: 0.3, stage: "meteory" });
+    });
+    for (let i = 0; i < 10; i++) this.rock(R + i * 0.8 + this.rand() * 0.4);
     this.at(R + 2.0, () => {
       this.line(G, "rocks");
       this.anim(G, "laugh");
@@ -367,7 +408,7 @@ export class BigBattle extends Choreo {
   }
 
   /** pływający panel 3D obok ??? (klocek z napisem - prawdziwy obiekt świata, widzą go wszyscy); front do graczy */
-  private openPanel() {
+  private openPanel(title: string) {
     const u = this.sim.players.get(this.U);
     if (!u) return;
     // obok ??? (po jego prawej), na wysokości oczu
@@ -378,11 +419,12 @@ export class BigBattle extends Choreo {
     const look = h ?? u;
     const ry = (Math.atan2(look.x - px, look.z - pz) * 180) / Math.PI;
     const id = "@battle-panel";
+    if (this.sim.partById(id)) this.sim.removeTempPart(id);
     const ok = this.sim.addTempPart({
       id, name: "Panel ???", shape: "box", kind: "normal",
       x: px, y: py, z: pz, sx: 3.6, sy: 2.4, sz: 0.15, ry,
       color: "#12001f", material: "neon", transparency: 0.15, collide: false,
-      gui: { face: "front", text: "??? PANEL\n☄ METEORY\n[ GOTOWE ]", textColor: "#d1b3ff", textSize: 16, bg: "#12001f" },
+      gui: { face: "front", text: `??? PANEL\n${title}\n[ GOTOWE ]`, textColor: "#d1b3ff", textSize: 16, bg: "#12001f" },
       light: { color: "#b388ff", range: 10, brightness: 1.2 },
     });
     if (!ok) return;
@@ -424,6 +466,7 @@ export class BigBattle extends Choreo {
       this.say(P, this.pick(BATTLE_LINES.predator.enter));
       this.go(G, this.around(this.angle + Math.PI / 2, 9, 2), 14, "fly", P);
       this.go(U, this.around(this.angle + Math.PI / 2 + 0.8, 10, 3), 14, "fly", P);
+      this.doom(0.2, { sky: 0.38, embers: 0.35, stage: "predator" });
     });
     this.at(T + 1.4, () => this.line(G, "predator"));
     this.at(T + 2.4, () => {
@@ -496,7 +539,11 @@ export class BigBattle extends Choreo {
   /** 4) pojedynki w powietrzu; drugi bot w tym czasie przygniata moderatora (jeśli jest) albo rzuca mołotowem */
   private planDuels(T: number) {
     const { G, U } = this;
-    this.at(T, () => (this.phase = "pojedynki"));
+    this.at(T, () => {
+      this.phase = "pojedynki";
+      // ziemia zaczyna pękać, częściej spadają meteoryty
+      this.doom(0.4, { sky: 0.55, embers: 0.55, rumble: 0.2, stage: "pęknięcia" });
+    });
     // Predator - GutoKid, a ??? próbuje złapać moderatora
     let E = this.exchanges(G, T, 3);
     this.grabOrThrow(U, T + 1.0);
@@ -516,6 +563,77 @@ export class BigBattle extends Choreo {
       this.go(G, this.around(this.angle + Math.PI, 9, 0), 22, "fly", this.P);
     });
     return this.exchanges(G, E + 1.4, 2) + 0.4;
+  }
+
+  /**
+   * 5) KONIEC ŚWIATA (trwa `secs`): ??? jeszcze raz otwiera panel, niebo robi się piekielne, ziemia pęka, budynki się walą,
+   * pioruny, podłogi rozpadają się w otchłań, a w połowie pęka niebo. Walka w powietrzu trwa dalej (wymiany, chwyty, mołotowy).
+   */
+  private planHell(T: number, secs: number) {
+    const { P, G, U } = this;
+    this.at(T, () => {
+      this.phase = "koniec świata";
+      this.angle += Math.PI / 2;
+      this.go(U, this.around(this.angle, 8, 1), 18, "fly", null);
+      this.go(G, this.around(this.angle + 0.9, 11, 3), 18, "fly", U);
+      this.go(P, this.around(this.angle + Math.PI, 12, 2), 18, "fly", U);
+      this.say(U, this.pick(BATTLE_LINES.unknown.panel));
+    });
+    this.at(T + 1.6, () => {
+      if (!this.alive(U)) return;
+      const m = this.movers.get(U);
+      if (m) m.anim = "idle";
+      this.openPanel("☠ KONIEC ŚWIATA");
+    });
+    this.at(T + 2.6, () => this.say(P, this.pick(BATTLE_LINES.predator.hell)));
+    this.at(T + 3.4, () => {
+      this.anim(U, "panel-tap");
+      this.panelText("??? PANEL\n☠ KONIEC ŚWIATA\n3");
+    });
+    this.at(T + 4.2, () => this.panelText("??? PANEL\n☠ KONIEC ŚWIATA\n2"));
+    this.at(T + 5.0, () => this.panelText("??? PANEL\n☠ KONIEC ŚWIATA\n1"));
+    this.at(T + 5.8, () => {
+      this.anim(U, "panel-tap");
+      this.closePanel();
+      this.line(U, "hell");
+      this.events.push("hell");
+      this.fx({ k: "banner", text: "🔥 KONIEC ŚWIATA 🔥", secs: 3.5, c: "#ff3d00" });
+      this.doom(0.7, { sky: 1, embers: 0.9, rumble: 0.45, rift: 0.15, stage: "piekło" });
+      this.ruin?.shock(this.center[0], this.center[2], 70);
+    });
+    this.at(T + 7.0, () => {
+      this.line(G, "hell");
+      this.anim(G, "laugh");
+      this.anim(U, "fly-start");
+      this.trail(U, true);
+    });
+    // niebo pęka w połowie, potem coraz bardziej
+    this.at(T + secs * 0.5, () => {
+      this.events.push("rift");
+      this.fx({ k: "banner", text: "⚠ NIEBO PĘKA ⚠", secs: 2.5, c: "#ffb347" });
+      this.doom(0.85, { rift: 0.5, rumble: 0.6, stage: "rozpad" });
+      this.line(G, "rift");
+    });
+    this.at(T + secs * 0.5 + 1.5, () => this.line(U, "rift"));
+    this.at(T + secs * 0.8, () => this.doom(0.9, { rift: 0.7 }));
+    // walka w powietrzu przez cały etap: na zmianę z GutoKidem i z ???, drugi bot psoci (chwyt albo mołotow)
+    let E = T + 8.5;
+    let k = 0;
+    while (E + 9 < T + secs) {
+      const v = k % 2 === 0 ? G : U, other = v === G ? U : G;
+      this.at(E, () => {
+        this.angle += Math.PI / 3;
+        this.go(P, this.around(this.angle, 9, 0), 22, "fly", v);
+        this.go(v, this.around(this.angle + Math.PI, 9, 0), 22, "fly", P);
+        this.go(other, this.around(this.angle + Math.PI / 2, 14, 4), 18, "fly", P);
+      });
+      const end = this.exchanges(v, E + 1.4, 2);
+      if (k % 2 === 1) this.grabOrThrow(other, E + 2);
+      else this.throwMolotov(other, E + 2.5);
+      E = end + 0.6;
+      k++;
+    }
+    return T + secs;
   }
 
   /** moderator w walce, którego teraz można złapać (nie trzymany, nie świeżo uwolniony) */
@@ -641,7 +759,7 @@ export class BigBattle extends Choreo {
     return this.name(best);
   }
 
-  /** 5) kulminacja: oba boty razem - deszcz kamieni i mołotowy, drgająca mapa; Predator wyciąga Ban Hammer */
+  /** 6) kulminacja: oba boty razem - niebo rozpada się, deszcz meteorytów i mołotowy, fala przez całą mapę; Predator wyciąga Ban Hammer */
   private planClimax(T: number) {
     const { P, G, U } = this;
     this.at(T, () => {
@@ -651,12 +769,14 @@ export class BigBattle extends Choreo {
       this.go(G, this.around(this.angle + 2.4, 12, 6), 18, "fly", P);
       this.go(U, this.around(this.angle - 2.4, 12, 6), 18, "fly", P);
       this.go(P, this.around(this.angle, 4, 0), 14, "fly", G);
+      this.doom(1, { sky: 1, rift: 0.95, embers: 1, rumble: 0.8, stage: "rozpad nieba" });
     });
     this.at(T + 1.0, () => {
       this.say(U, this.pick(BATTLE_LINES.unknown.climax));
-      this.fx({ k: "quake", x: this.center[0], z: this.center[2], r: 45, secs: 2.5 });
+      this.fx({ k: "quake", x: this.center[0], z: this.center[2], r: 120, secs: 3, p: 2.5 });
+      this.ruin?.shock(this.center[0], this.center[2], 85);
     });
-    for (let i = 0; i < 5; i++) this.rock(T + 1.2 + i * 0.7);
+    for (let i = 0; i < 8; i++) this.rock(T + 1.2 + i * 0.5);
     this.throwMolotov(G, T + 1.6);
     this.throwMolotov(U, T + 2.4);
     this.at(T + 4.6, () => {
@@ -746,12 +866,23 @@ export class BigBattle extends Choreo {
     this.events.push("left:" + name);
   }
 
-  /** 6) finał: najpierw ???, chwilę później GutoKid */
+  /** 7) finał: najpierw ???, chwilę później GutoKid; po drugim trafieniu świat się odbudowuje */
   private planFinale(T: number) {
     this.at(T, () => {
       this.phase = "finał";
       this.ending = true;
       if (this.pin) this.unpin("koniec");
+      this.doom(0.6, { rumble: 0.5 });
+    });
+    // ??? trafiony: zagłada słabnie
+    this.at(T + 0.7, () => this.doom(0.25, { rift: 0.6, embers: 0.6, rumble: 0.3, stage: "słabnie" }));
+    this.at(T + 5.7, () => this.doom(0, { rumble: 0 }));
+    // GutoKid trafiony: świat wraca na oczach graczy (klocki wylatują z otchłani na miejsca, niebo jaśnieje)
+    this.at(T + 6.8, () => {
+      this.events.push("rebuild");
+      this.fx({ k: "banner", text: "✨ ŚWIAT WRACA ✨", secs: 3, c: "#80d8ff" });
+      this.say(this.P, this.pick(BATTLE_LINES.predator.rebuild));
+      this.ruin?.rebuild(5);
     });
     const afterU = this.smash(this.U, T);
     this.at(T + 4.0, () => {
@@ -828,24 +959,40 @@ export class BigBattle extends Choreo {
 
   // ---------- krok, koniec, sprzątanie ----------
 
-  protected tick() {
+  protected tick(dt: number) {
     if (this.pin && (this.t >= this.pin.until || !this.alive(this.pin.mod) || !this.alive(this.pin.bot))) this.unpin(this.t >= this.pin.until ? "czas" : "koniec");
     // limit czasu: przerwanie z pełnym sprzątaniem
-    if (this.t > MAX_SECS) return this.stop();
+    if (this.t > this.maxSecs) return this.stop();
     // Predator zniknął z gry (np. wyrzucony skryptem) po wejściu - koniec pokazu
-    if (this.events.includes("predator") && !this.alive(this.P) && !this.events.includes("left:Predator")) this.stop();
+    if (this.events.includes("predator") && !this.alive(this.P) && !this.events.includes("left:Predator")) return this.stop();
+    // nikt z ludzi nie został - nie ma dla kogo niszczyć świata
+    if (this.t > 3 && !this.humans().length) return this.stop();
+    this.ruin?.step(dt);
   }
 
   status() {
-    return { t: Math.round(this.t), phase: this.phase, mods: [...this.mods].map((s) => this.name(s)).filter(Boolean), pinned: this.pin ? this.name(this.pin.mod) : null };
+    const r = this.ruin;
+    return {
+      t: Math.round(this.t),
+      length: Math.round(this.length),
+      phase: this.phase,
+      mods: [...this.mods].map((s) => this.name(s)).filter(Boolean),
+      pinned: this.pin ? this.name(this.pin.mod) : null,
+      power: this.power,
+      stage: r?.state.stage ?? "",
+      doom: r ? Math.round(r.doom * 100) / 100 : 0,
+      deaths: r?.stats.deaths ?? 0,
+    };
   }
 
-  /** wszystko, co walka zmieniła, wraca: dekoracje, panel, przytrzymanie, moderatorzy, smugi */
+  /** wszystko, co walka zmieniła, wraca: świat (WorldRuin), niebo, zdrowie graczy, panel, przytrzymanie, moderatorzy, smugi */
   private cleanup() {
     if (this.cleaned) return;
     this.cleaned = true;
     if (this.pin) this.unpin("koniec");
     this.closePanel();
+    // najpierw zniszczenia (przywraca oryginalne ustawienie klocków), potem ewentualne przechylenia
+    this.ruin?.restore();
     this.sim.restoreTilts();
     for (const sid of this.mods) if (this.alive(sid)) this.sim.battleGear(sid, false);
     this.mods.clear();

@@ -26,6 +26,7 @@ import { RigidWorld, dirToLocal, toLocal, type JointType } from "../rigid.ts";
 import { Ragdoll } from "../ragdoll.ts";
 import { heightAboveGround } from "../flight.ts";
 import { builtinAnimation, cleanFx, findAnimation, findTool, type AnimeFx } from "../animePack.ts";
+import type { RuinState } from "../ruin.ts";
 import { isVideoId, videoEnded, videoMsg, videoPosition, type ScreenVideoState, type VideoInfo } from "../video.ts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -310,6 +311,8 @@ export class GameSim {
     });
     this.gui.enter(sid, this.data.currentPlace?.id ?? MAIN_PLACE);
     if (this.chaos) this.t.send(sid, "chaos", { on: true, x: this.chaos.cx, z: this.chaos.cz });
+    // wielka walka niszczy świat: wchodzący w trakcie widzi to samo niebo i ogień co reszta (klocki ma już w "init")
+    if (this.ruinHook) this.t.send(sid, "ruin", this.ruinHook.state());
     this.vox?.join(sid);
     this.t.broadcast("join", this.netPlayer(p), sid);
     this.chat({ from: "", text: `${user.username} dołączył do gry`, system: true });
@@ -557,6 +560,93 @@ export class GameSim {
       out.push({ id: p.id, d });
     }
     return out.sort((a, b) => a.d - b.d).slice(0, max).map((o) => o.id);
+  }
+
+  // ---------- koniec świata w wielkiej walce (shared/sim/worldRuin.ts): chwilowe zmiany mapy, nic nie trafia do zapisu ----------
+
+  /** trwające zniszczenie: stan dla graczy wchodzących w trakcie (niebo, ogień) */
+  ruinHook: { state(): RuinState } | null = null;
+
+  /** klocek po id (tylko do odczytu - zmiany przez ruinSet) */
+  partById(id: string): Readonly<Part> | undefined {
+    return this.partsById.get(id);
+  }
+
+  /** wszystkie klocki świata (tylko do odczytu) */
+  allParts(): IterableIterator<Readonly<Part>> {
+    return this.partsById.values();
+  }
+
+  /** zmiana klocka przez zniszczenie świata: jak skrypt (płynne przejście tw), kolizje serwera od razu, do graczy w paczce co krok */
+  ruinSet(id: string, change: PartChange): boolean {
+    const part = this.partsById.get(id);
+    if (!part) return false;
+    const { tw, ...rest } = change;
+    Object.assign(part, rest);
+    this.collisions.set(part);
+    if (rest.x !== undefined || rest.y !== undefined || rest.z !== undefined) this.partMovedAt.set(id, Date.now());
+    const next: PartChange = { ...this.dirtyParts.get(id), ...rest };
+    if (tw) next.tw = tw;
+    else delete next.tw;
+    this.dirtyParts.set(id, next);
+    return true;
+  }
+
+  /** klocek z fizyką wraca na miejsce sprzed walki (np. spadł w otchłań, gdy pod nim rozpadła się podłoga) */
+  resetDynamic(id: string, pose: { x: number; y: number; z: number; rx?: number; ry: number; rz?: number }): boolean {
+    const part = this.partsById.get(id);
+    if (!part?.dynamic) return false;
+    this.rigid.remove(id);
+    Object.assign(part, { x: pose.x, y: pose.y, z: pose.z, rx: pose.rx ?? 0, ry: pose.ry, rz: pose.rz ?? 0 });
+    this.collisions.set(part);
+    this.rigid.add(part);
+    this.dirtyParts.set(id, { ...this.dirtyParts.get(id), x: part.x, y: part.y, z: part.z, rx: part.rx, ry: part.ry, rz: part.rz });
+    return true;
+  }
+
+  /** miejsca startowe (spawn) - wokół nich świat się nie rozpada */
+  spawnSpots(): { x: number; y: number; z: number }[] {
+    const out = [...this.partsById.values()].filter((p) => p.kind === "spawn").map((p) => ({ x: p.x, y: p.y + p.sy / 2, z: p.z }));
+    if (!out.length && !this.vox) out.push({ x: 0, y: 2, z: 0 });
+    return out;
+  }
+
+  /**
+   * Obrażenia od niszczącego się świata (meteoryt, lawa, ogień, fala uderzeniowa): tylko prawdziwi gracze, bez botów
+   * i bez moderatorów walczących w walce, z ochroną świeżo odrodzonych. Zwraca "dead" (zginął - klient się odradza),
+   * "hurt" albo null (nic się nie stało).
+   */
+  envDamage(sid: string, amount: number, cause: string): "dead" | "hurt" | null {
+    const p = this.players.get(sid);
+    if (!p || p.actor || p.freeMove || p.dead || !(amount > 0)) return null;
+    // świeżo odrodzony: chwila spokoju (inaczej meteoryt mógłby trafiać go w kółko)
+    if (Date.now() < p.protectedUntil + 2500) return null;
+    this.damage(p, Math.min(p.hp, amount), null, true);
+    if (!p.dead) return "hurt";
+    this.chat({ from: "", text: `💀 ${p.username} ${cause}`, system: true });
+    return "dead";
+  }
+
+  /** koniec walki: każdy prawdziwy gracz ma znowu pełne zdrowie (martwi i tak się odradzają) */
+  healHumans(): number {
+    let n = 0;
+    for (const p of this.players.values()) {
+      if (p.actor || p.dead || p.hp >= p.maxHp) continue;
+      p.hp = p.maxHp;
+      this.broadcastHp(p);
+      n++;
+    }
+    return n;
+  }
+
+  /** wiadomość do wszystkich graczy (stan zniszczenia, iskry, dym) */
+  broadcastMsg(type: string, msg: unknown) {
+    this.t.broadcast(type, msg);
+  }
+
+  /** komunikat systemowy na czacie gry */
+  systemChat(text: string) {
+    this.chat({ from: "", text, system: true });
   }
 
   dispose() {

@@ -280,8 +280,12 @@ export interface BigBattleStatus {
   worldGapMin: number;
   globalGapMin: number;
   invites: boolean;
+  /** długość walki (minuty) */
+  minutes: number;
+  /** siła: 1 = pokaz bez obrażeń, 2 = wielka, 3 = apokalipsa */
+  power: 1 | 2 | 3;
   moderators: { username: string; online: boolean }[];
-  now: { world: string; since: number; invited: string[]; t?: number; phase?: string; mods?: string[]; pinned?: string | null } | null;
+  now: { world: string; since: number; invited: string[]; t?: number; length?: number; phase?: string; mods?: string[]; pinned?: string | null; power?: number; stage?: string; doom?: number; deaths?: number } | null;
   last: { at: number; world: string; invited: string[] }[];
 }
 
@@ -452,7 +456,7 @@ export const adminApi = {
   setPredatorBot: (b: { enabled?: boolean; duels?: boolean; ai?: boolean }) => req<PredatorBotStatus>("PUT", "/admin/predator-bot", b),
   predatorDuel: (username: string) => req<{ ok: true; message: string }>("POST", "/admin/predator-bot/duel", { username }),
   bigBattle: () => req<BigBattleStatus>("GET", "/admin/big-battle"),
-  setBigBattle: (b: { enabled?: boolean; invites?: boolean; worldGapMin?: number; globalGapMin?: number }) => req<BigBattleStatus>("PUT", "/admin/big-battle", b),
+  setBigBattle: (b: { enabled?: boolean; invites?: boolean; worldGapMin?: number; globalGapMin?: number; minutes?: number; power?: number }) => req<BigBattleStatus>("PUT", "/admin/big-battle", b),
   startBigBattle: (username: string) => req<{ ok: true; message: string }>("POST", "/admin/big-battle/start", { username }),
   stopBigBattle: () => req<{ ok: true; message: string }>("POST", "/admin/big-battle/stop"),
   targetBot: (username: string, bot: "guto" | "unknown") => req<{ ok: true; message: string }>("POST", "/admin/gutokid/target", { username, bot }),

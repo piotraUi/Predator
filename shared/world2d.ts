@@ -2,6 +2,8 @@
 import type {
   Anim2D, Asset2D, Character2D, Inst2D, Level2D, LevelBg2D, Obj2D, Physics2D, Role2D, Solid2D, World2D,
 } from "./types2d.ts";
+import { sanitizeGrid } from "./blockGrid.ts";
+import { sanitizeMining } from "./mining2d.ts";
 
 export const MAX_ASSETS_2D = 1500;
 export const MAX_ASSET_CHARS = 2_000_000;
@@ -25,7 +27,7 @@ export const DEFAULT_PHYSICS_2D: Physics2D = {
 };
 
 const SOLIDS: Solid2D[] = ["none", "solid", "jumpthru", "ladder"];
-const ROLES: Role2D[] = ["none", "hazard", "pickup", "checkpoint", "goal", "enemy", "jumpzone", "button", "gate", "spawn", "respawn", "spring"];
+const ROLES: Role2D[] = ["none", "hazard", "pickup", "checkpoint", "goal", "enemy", "jumpzone", "button", "gate", "spawn", "respawn", "spring", "shop"];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const DATA_RE = /^data:(image\/(png|jpeg|gif|webp|svg\+xml)|audio\/(mpeg|wav|x-wav|ogg|aac|mp4|webm)|video\/mp4);base64,[A-Za-z0-9+/=]+$/;
 
@@ -157,6 +159,11 @@ function sanitizeLevel(raw: unknown, objIds: Set<string>, charIds: Set<string>, 
   if (l.stackPlayers === true) out.stackPlayers = true;
   if (l.selectable === true) out.selectable = true;
   if (l.topDown === true) out.topDown = true;
+  if (l.jetpack === true) out.jetpack = true;
+  if (l.grid !== undefined && l.grid !== null) {
+    const g = sanitizeGrid(l.grid);
+    if (g) out.grid = g;
+  }
   if (l.menu === true) out.menu = true;
   if (typeof l.cameraX === "number" && Number.isFinite(l.cameraX)) out.cameraX = num(l.cameraX, -COORD, COORD, 0);
   if (typeof l.cameraY === "number" && Number.isFinite(l.cameraY)) out.cameraY = num(l.cameraY, -COORD, COORD, 0);
@@ -251,6 +258,8 @@ export function sanitizeWorld2D(raw: unknown): World2D {
     if (s) out.sounds[k] = s;
   }
   if (w.ownMenu === true) out.ownMenu = true;
+  const mining = w.mining !== undefined && w.mining !== null ? sanitizeMining(w.mining) : undefined;
+  if (mining) out.mining = mining;
   return out;
 }
 

@@ -12,7 +12,8 @@ export interface BitmapFont {
 }
 
 let audioCtx: AudioContext | null = null;
-function audio(): AudioContext | null {
+/** wspólny AudioContext gier 2D (np. dźwięki generowane w kopalni) */
+export function audio(): AudioContext | null {
   if (audioCtx) return audioCtx;
   const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;

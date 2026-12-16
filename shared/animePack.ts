@@ -337,13 +337,22 @@ export type AnimeFx =
   | { k: "boom"; x: number; y: number; z: number; big?: boolean }
   /** krater po kamieniu: ciemny ślad i kurz, znika po `secs` sekundach */
   | { k: "crater"; x: number; y: number; z: number; r: number; secs: number }
-  /** drgająca ziemia: delikatny wstrząs kamery u graczy w promieniu `r` przez `secs` sekund */
-  | { k: "quake"; x: number; z: number; r: number; secs: number }
+  /** drgająca ziemia: wstrząs kamery u graczy w promieniu `r` przez `secs` sekund (`p` = siła, 1 = delikatnie) */
+  | { k: "quake"; x: number; z: number; r: number; secs: number; p?: number }
   /** duży napis na środku ekranu na chwilę (początek wielkiej walki, wejście Predatora) */
-  | { k: "banner"; text: string; secs: number; c?: string };
+  | { k: "banner"; text: string; secs: number; c?: string }
+  // ---- koniec świata (shared/sim/worldRuin.ts): zniszczenia robi serwer, to są tylko obrazki i dźwięki ----
+  /** meteoryt: ognista kula z nieba (`secs` lotu) i czerwony krąg ostrzegawczy o promieniu `r` w miejscu upadku */
+  | { k: "meteor"; from: [number, number, number]; to: [number, number, number]; secs: number; r: number }
+  /** piorun z piekielnego nieba w punkt (błysk nieba, grzmot) */
+  | { k: "bolt"; x: number; y: number; z: number }
+  /** fala uderzeniowa: rozchodzący się pierścień o promieniu `r` i mocny wstrząs blisko */
+  | { k: "shock"; x: number; y: number; z: number; r: number; c?: string }
+  /** pęknięcie nieba (trzask i błysk u wszystkich) */
+  | { k: "skycrack" };
 
 /** granice efektów (klient i tak je przycina - tu dla serwera i testów) */
-export const FX_LIMITS = { fireSecs: 8, craterSecs: 12, quakeSecs: 4, throwSecs: 3, radius: 20 };
+export const FX_LIMITS = { fireSecs: 8, craterSecs: 12, quakeSecs: 4, throwSecs: 3, radius: 20, meteorSecs: 4, shockR: 90 };
 
 /** efekt z sensownymi wartościami (krótko, mały zasięg) albo null, gdy coś jest nie tak */
 export function cleanFx(f: AnimeFx): AnimeFx | null {
@@ -361,7 +370,15 @@ export function cleanFx(f: AnimeFx): AnimeFx | null {
       return { ...f, r: cl(f.r, 0.5, 6), secs: cl(f.secs, 1, FX_LIMITS.craterSecs) };
     case "quake":
       if (!ok(f.x, f.z, f.r, f.secs)) return null;
-      return { ...f, r: cl(f.r, 1, 80), secs: cl(f.secs, 0.2, FX_LIMITS.quakeSecs) };
+      return { ...f, r: cl(f.r, 1, 200), secs: cl(f.secs, 0.2, FX_LIMITS.quakeSecs), ...(f.p !== undefined ? { p: ok(f.p) ? cl(f.p, 0, 3) : 1 } : {}) };
+    case "meteor":
+      if (!ok(...f.from, ...f.to, f.secs, f.r)) return null;
+      return { ...f, secs: cl(f.secs, 0.3, FX_LIMITS.meteorSecs), r: cl(f.r, 1, 14) };
+    case "bolt":
+      return ok(f.x, f.y, f.z) ? f : null;
+    case "shock":
+      if (!ok(f.x, f.y, f.z, f.r)) return null;
+      return { ...f, r: cl(f.r, 2, FX_LIMITS.shockR) };
     case "banner": {
       const text = typeof f.text === "string" ? f.text.trim().slice(0, 40) : "";
       if (!text || !ok(f.secs)) return null;

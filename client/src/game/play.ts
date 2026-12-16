@@ -51,6 +51,10 @@ import { soundCreditsButton } from "./soundCredits.ts";
 import { hexColor } from "../engine/world.ts";
 import { GAME_INPUTS, lookRadPerPx, pointerButtons, robloxCamera, setCameraFirstPerson } from "../engine/camera.ts";
 import { Hotbar } from "./hotbar.ts";
+import { RuinSound } from "./ruinSfx.ts";
+import { ruinOverlay } from "./ruinOverlay.ts";
+import { cleanRuin, skyCurve } from "../../../shared/ruin.ts";
+import type { AnimeFx } from "../../../shared/animePack.ts";
 import { toolClip, useClipOf } from "../../../shared/toolAnim.ts";
 import { openSettings, settings } from "../settings.ts";
 import { icon } from "../ui/icons.ts";
@@ -915,6 +919,40 @@ export function playScreen(
     // przymierzanie ubrań przez skrypt gry (tryOn): tymczasowy wygląd gracza w tej grze
     const worn = new Map<string, Avatar>();
     chaosFx(r);
+    // wielka walka - koniec świata w zapasowym silniku: piekielny odcień nieba, czerwona poświata, napisy, drgania obrazu
+    // i dźwięki (zniszczenia mapy przychodzą jako zwykłe zmiany klocków; efektów 3D z Apexa tu nie ma)
+    const ruinSnd = new RuinSound();
+    const ruinOv = ruinOverlay(wrap, { shake: canvas as HTMLCanvasElement });
+    cleanups.push(() => (ruinSnd.dispose(), ruinOv.dispose(), world.setHellTint(0)));
+    const ruinCur = { sky: 0, rift: 0 };
+    let ruinTimer = 0;
+    r.onMessage("ruin", (m: unknown) => {
+      const s = cleanRuin(m);
+      const goal = { sky: s.on ? s.sky : 0, rift: s.on ? s.rift : 0 };
+      ruinOv.set(goal.sky, goal.rift, s.on ? s.rumble : 0);
+      ruinSnd.ambient(s.on ? s.rumble * 0.8 + s.sky * 0.15 : 0, s.on && s.fires.length ? 0.3 : 0);
+      // niebo dochodzi do celu płynnie (kopuła nieba przeliczana najwyżej kilka razy na sekundę)
+      clearInterval(ruinTimer);
+      ruinTimer = window.setInterval(() => {
+        ruinCur.sky += (goal.sky - ruinCur.sky) * 0.15;
+        if (Math.abs(goal.sky - ruinCur.sky) < 0.01) ruinCur.sky = goal.sky;
+        world.setHellTint(skyCurve(ruinCur.sky));
+        if (ruinCur.sky === goal.sky) clearInterval(ruinTimer);
+      }, 200);
+    });
+    cleanups.push(() => clearInterval(ruinTimer));
+    r.onMessage("afx", (m: AnimeFx) => {
+      if (!m || typeof m !== "object") return;
+      const me = local.root.position;
+      const d = (x: number, z: number) => Math.hypot(me.x - x, me.z - z);
+      if (m.k === "banner" && typeof m.text === "string") ruinOv.banner(m.text, Number(m.secs) || 2.5, m.c);
+      else if (m.k === "meteor" && Array.isArray(m.to)) ruinSnd.meteor(Number(m.secs) || 1.5, d(m.to[0], m.to[2]));
+      else if (m.k === "boom") (ruinSnd.boom(d(m.x, m.z), !!m.big), ruinOv.kick(Math.max(0, 1 - d(m.x, m.z) / 40)));
+      else if (m.k === "bolt") ruinSnd.thunder(d(m.x, m.z));
+      else if (m.k === "shock") (ruinSnd.shock(d(m.x, m.z)), ruinOv.kick(Math.max(0, 1.4 - d(m.x, m.z) / m.r)));
+      else if (m.k === "skycrack") (ruinSnd.skyCrack(), ruinOv.kick(0.6));
+      else if (m.k === "quake") ruinOv.kick(Math.max(0, (m.p ?? 1) * 0.5 * (1 - d(m.x, m.z) / m.r)));
+    });
     r.onMessage("wear", (m: { sid: string; avatar: Avatar }) => {
       worn.set(m.sid, m.avatar);
       (m.sid === init.you ? local : remotes.get(m.sid)?.model)?.setAvatar(m.avatar);

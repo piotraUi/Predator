@@ -13,6 +13,7 @@ import { invert, lookAt, multiply, ortho, perspective, type Mat4, type V3 } from
 import { TIERS, detectTier, type QualityTier } from "./quality.ts";
 import { cameraUp, mergeGrade, type ColorGrade } from "./cinema.ts";
 import { fitTileCode } from "./textureFit.ts";
+import { RIFT_COLOR, SkyOverrideState } from "./skyOverride.ts";
 
 void SKYBOXES;
 
@@ -260,6 +261,7 @@ const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 vP; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uBot;
 uniform vec3 uSun; uniform vec4 uSunDisc; uniform float uStars; uniform vec4 uClouds; uniform float uTime; uniform float uCover;
+uniform vec4 uRift;
 out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -286,6 +288,27 @@ void main(){
     float n = vn(cp*2.0)*0.55 + vn(cp*4.3)*0.3 + vn(cp*9.0)*0.15;
     float a = smoothstep(0.52 - 0.34 * uCover, 0.78 - 0.2 * uCover, n) * uClouds.w * smoothstep(0.02, 0.25, t);
     c = mix(c, uClouds.rgb, a);
+  }
+  if (uRift.x > 0.005 && t > -0.12) {
+    // pęknięte niebo (wielka walka): świecące krawędzie komórek na kopule; im większe uRift.x, tym więcej pęknięć,
+    // a powyżej ~0.55 całe kawałki nieba odpadają i widać pustkę z czerwonymi iskrami
+    vec2 rp = d.xz / (abs(d.y) + 0.45) * 2.2;
+    vec2 ip = floor(rp), fp = fract(rp);
+    float f1 = 8.0, f2 = 8.0; vec2 c1 = vec2(0.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 q = vec2(h21(ip + g), h21(ip + g + 19.7));
+      float dd = length(g + q - fp);
+      if (dd < f1) { f2 = f1; f1 = dd; c1 = ip + g; } else if (dd < f2) { f2 = dd; }
+    }
+    float edge = f2 - f1;
+    float on = step(h21(c1 + 5.3), uRift.x * 1.25) * smoothstep(-0.12, 0.12, t);
+    vec3 rc = uRift.yzw * (1.5 + 0.5 * sin(uTime * 4.0 + c1.x * 7.0 + c1.y * 3.0));
+    float gone = step(h21(c1 + 2.1), (uRift.x - 0.55) * 1.3) * smoothstep(0.03, 0.12, edge) * on;
+    vec3 voidc = vec3(0.05, 0.0, 0.02) + vec3(1.0, 0.35, 0.1) * step(0.985, h21(floor(rp * 40.0))) * 0.8;
+    c = mix(c, voidc, gone);
+    c = mix(c, rc, smoothstep(0.07, 0.0, edge) * on);
+    c += rc * smoothstep(0.3, 0.0, edge) * 0.3 * on;
   }
   o = vec4(c, 1.0);
 }`;
@@ -708,12 +731,8 @@ export interface Look {
   grade?: Partial<ColorGrade>;
   /** stały krok czasu tej klatki w sekundach (render klatka po klatce, np. film); domyślnie zegar przeglądarki */
   dt?: number;
-  /** tryb VR (WebXR): rysujemy każdą parę oko/viewport osobno prosto do ramki zestawu, bez efektów końcowych */
-  xr?: { fbo: WebGLFramebuffer | null; views: XrView[] };
 }
 
-/** jedno oko VR: macierze w jednostkach świata i prostokąt w ramce zestawu */
-export interface XrView { proj: Float32Array; view: Float32Array; eye: V3; x: number; y: number; w: number; h: number }
 
 interface GpuGrid { vao: WebGLVertexArrayObject; n: number; big: boolean }
 interface Slot { batch: Batch; index: number; key: string }
@@ -737,6 +756,7 @@ export type Renderer = Pick<
   | "addPart" | "updatePart" | "removePart" | "registerColors" | "clearParts" | "setTerrain" | "setGrass" | "setSky" | "setAtmosphere" | "setIndoor" | "indoorLevel" | "setLight" | "addLight"
   | "followShadows" | "setQuality" | "resize" | "render" | "ray" | "project" | "inView" | "dispose" | "setVoxelAtlas" | "setVoxelChunk" | "removeVoxelChunk" | "clearVoxels"
   | "setVoxelBrightness" | "tierHint" | "width" | "height" | "time" | "stats" | "onThunder" | "extent" | "reflActive" | "fxInfo" | "canvas"
+  | "setSkyOverride" | "skyFlash"
 > &
   /** kontur postaci ma na razie tylko WebGL2 - inne silniki po prostu go nie rysują */
   Partial<Pick<ApexRenderer, "drawOutlineBox">>;
@@ -1768,6 +1788,7 @@ export class ApexRenderer {
 
   setSky(color: string, def: SkyboxDef | null | undefined) {
     const s = this.sky;
+    this.skyOv.invalidate();
     if (def) {
       s.top = rgb(def.top); s.hor = rgb(def.horizon); s.bot = rgb(def.bottom); s.fog = rgb(def.fog);
       s.tint = rgb(def.tint); s.ground = rgb(def.ground);
@@ -1797,10 +1818,23 @@ export class ApexRenderer {
     }
   }
   private skyLight = 1;
+  /** nakładka "piekielne niebo" i pęknięcia nieba (wielka walka) - skyOverride.ts */
+  private skyOv = new SkyOverrideState();
 
   /** kierunek słońca (po setSky), np. od przodu w przymierzalni */
   setSunDir(d: V3) {
+    this.skyOv.invalidate();
     this.sky.sunDir = norm3(d);
+  }
+
+  /** piekielne niebo: k = 0..1 (0 = zwykłe niebo gry), rift = pęknięcia nieba 0..1 */
+  setSkyOverride(k: number, rift: number) {
+    this.skyOv.set(k, rift);
+  }
+
+  /** błysk nieba (piorun z wielkiej walki): rozjaśnia świat na chwilę */
+  skyFlash(v: number) {
+    if (Number.isFinite(v)) this.flash = Math.max(this.flash, Math.min(1.2, v));
   }
 
   /** godzina, pogoda i wiatr; null = zwykłe niebo ze skyboxa */
@@ -1821,6 +1855,8 @@ export class ApexRenderer {
 
   /** przelicza niebo, mgłę i błyski burzy na bieżącą klatkę (`fixedDt` = stały krok zamiast zegara) */
   private stepAtmosphere(fixedDt?: number) {
+    // zwykłe niebo wraca spod nakładki z poprzedniej klatki (applySkyOverride)
+    this.skyLight = this.skyOv.begin(this.sky, this.skyLight);
     const now = performance.now();
     const dt = fixedDt !== undefined ? Math.max(0, Math.min(0.1, fixedDt)) : Math.min(0.1, (now - (this.lastRender || now)) / 1000);
     this.lastRender = now;
@@ -2034,6 +2070,7 @@ export class ApexRenderer {
     gl.uniform4fv(sp.loc("uClouds"), sky.clouds);
     gl.uniform1f(sp.loc("uCover"), wCover);
     gl.uniform1f(sp.loc("uTime"), this.time);
+    gl.uniform4f(sp.loc("uRift"), this.skyOv.rift, RIFT_COLOR[0], RIFT_COLOR[1], RIFT_COLOR[2]);
     gl.bindVertexArray(null);
     if (!this.transparent) gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
@@ -2096,6 +2133,7 @@ export class ApexRenderer {
     multiply(this.proj, this.view, this.vp);
     invert(this.vp, this.invVp);
     this.stepAtmosphere(look.dt);
+    this.skyLight = this.skyOv.apply(this.sky, this.skyLight);
     const wCover = this.cover;
     const fogK = 1 - 0.55 * wCover;
     this.fogS = this.fogStart * fogK * fogK;
@@ -2139,8 +2177,6 @@ export class ApexRenderer {
     for (const b of this.outlineBatches.values()) b.upload(gl);
     this.eyePos = look.eye;
     this.extractPlanes();
-    // VR: dwa oczy mają różne kadry, więc nie wycinamy klocków poza kadrem jednej kamery
-    if (look.xr) for (let k = 0; k < 6; k++) this.planes.set([0, 0, 0, 1e9], k * 4);
     this.cullBatches(look.eye);
 
     // --- cienie ---
@@ -2170,7 +2206,7 @@ export class ApexRenderer {
 
     // --- odbicie w wodzie: scena z lustrzanej kamery do małej tekstury (tylko przy wysokiej jakości) ---
     this.reflActive = false;
-    if (!look.xr && this.q.reflections && this.waterY !== null && this.water && this.post && look.eye[1] > this.waterY + 0.2) {
+    if (this.q.reflections && this.waterY !== null && this.water && this.post && look.eye[1] > this.waterY + 0.2) {
       const wy = this.waterY;
       const rw = Math.max(2, this.width >> 1), rh = Math.max(2, this.height >> 1);
       if (!this.refl || this.refl.w !== rw || this.refl.h !== rh) {
@@ -2206,9 +2242,8 @@ export class ApexRenderer {
     }
 
     // --- scena ---
-    const xr = look.xr;
-    const pst = !xr && this.bloom && !this.postFailed ? this.post : null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, xr ? xr.fbo : pst ? (pst.ms ?? pst.scene.fbo) : null);
+    const pst = this.bloom && !this.postFailed ? this.post : null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pst ? (pst.ms ?? pst.scene.fbo) : null);
     gl.viewport(0, 0, this.width, this.height);
     const fc = [sky.fog[0] * (0.12 + 0.88 * Math.min(1, light)), sky.fog[1] * (0.12 + 0.88 * Math.min(1, light)), sky.fog[2] * (0.12 + 0.88 * Math.min(1, light))];
     // przezroczyste tło: kolor musi być zerowy (premultiplied alpha), inaczej tło jaśnieje
@@ -2295,7 +2330,7 @@ export class ApexRenderer {
       gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
       gl.bindVertexArray(null);
-      if (this.overlayBatches.size && !xr) {
+      if (this.overlayBatches.size) {
         // strzałki edytora: głębia od nowa, więc widać je przez klocki
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.useProgram(p.p);
@@ -2312,21 +2347,7 @@ export class ApexRenderer {
         gl.bindVertexArray(null);
       }
     };
-    if (xr) {
-      const w0 = this.width, h0 = this.height;
-      for (const v of xr.views) {
-        this.proj.set(v.proj);
-        this.view.set(v.view);
-        multiply(this.proj, this.view, this.vp);
-        invert(this.vp, this.invVp);
-        this.width = v.w;
-        this.height = v.h;
-        gl.viewport(v.x, v.y, v.w, v.h);
-        scene(v.eye);
-      }
-      this.width = w0;
-      this.height = h0;
-    } else scene(look.eye);
+    scene(look.eye);
 
     if (pst) this.applyBloom();
 

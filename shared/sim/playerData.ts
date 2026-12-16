@@ -80,6 +80,16 @@ export class PlayerDataStore {
     if (!this.cache.has("@global")) this.attach("@global", 0);
   }
 
+  /** dane całej gry z kodu silnika (np. ranking kopalni) */
+  getGlobal(key: string): DataValue | undefined {
+    this.ensureGlobal();
+    return this.get("@global", key);
+  }
+  setGlobal(key: string, value: DataValue | null) {
+    this.ensureGlobal();
+    this.set("@global", key, value);
+  }
+
   /** funkcje Lua: saveData / loadData / deleteData / saveGlobal / loadGlobal */
   register(lua: LuaEngine) {
     const S = (v: LuaValue) => (typeof v === "string" ? v : String(v ?? ""));

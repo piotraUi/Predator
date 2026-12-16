@@ -37,7 +37,7 @@ const VOICE_MAX = 12;
 const VISIT_MILESTONES: [number, number][] = [
   [1, 10], [10, 25], [50, 50], [100, 100], [500, 250], [1000, 500], [5000, 1000], [10000, 2500],
 ];
-const MESSAGES = ["m", "chat", "touch", "equip", "use", "anim", "died", "respawned", "char", "goto", "answer", "cev", "sit", "unsit", "crash", "bump", "click", "gui", "vb", "vp", "vs", "vsw", "vd", "vg", "vc", "ve", "vh", "vf"];
+const MESSAGES = ["m", "chat", "touch", "equip", "use", "anim", "died", "respawned", "char", "goto", "answer", "cev", "sit", "unsit", "crash", "bump", "click", "gui", "vb", "vp", "vs", "vsw", "vd", "vg", "vc", "ve", "vh", "vf", "dig", "kbuy", "khome"];
 
 export class WorldRoom extends Room {
   /** błąd w wiadomości od gracza albo w zegarze gry nie może wyłączyć całego serwera (Colyseus owija je w try/catch) */
@@ -423,7 +423,7 @@ export class WorldRoom extends Room {
   }
 
   /** serwer zaczyna wielką walkę: oba boty wchodzą RAZEM (wyjątek od zasady "jeden bot na grę") */
-  startBigBattle(p: { predator: Omit<BotInfo, "sid">; guto: Omit<BotInfo, "sid">; unknown: Omit<BotInfo, "sid"> }): boolean {
+  startBigBattle(p: { predator: Omit<BotInfo, "sid">; guto: Omit<BotInfo, "sid">; unknown: Omit<BotInfo, "sid">; minutes?: number; power?: number }): boolean {
     const info = this.bigBattleInfo();
     if (!info.ok || info.busy || !this.clients.length || !(this.sim instanceof GameSim)) return false;
     if (p.predator.username !== "Predator" || !isBotAccount(p.guto.username) || !isBotAccount(p.unknown.username)) return false;
@@ -437,6 +437,8 @@ export class WorldRoom extends Room {
     const world = this.world;
     this.battle = new BigBattle(this.sim, {
       ...bots,
+      ...(typeof p.minutes === "number" ? { minutes: p.minutes } : {}),
+      ...(p.power === 1 || p.power === 2 || p.power === 3 ? { power: p.power } : {}),
       onInvite: () => {
         const names = inviteModerators(this.roomId, world.id, world.name);
         console.log(`  🛡️ Wielka walka w „${world.name}”: zaproszeni moderatorzy: ${names.join(", ") || "nikt (nikogo nie ma online)"}`);
@@ -474,7 +476,7 @@ export class WorldRoom extends Room {
     if (!b) return;
     this.battle = null;
     this.battleSids.clear();
-    if (b.events.length) console.log(`  ⚡ Wielka walka w „${this.world.name}”: ${b.events.filter((e) => !["clash", "topple", "rock", "molotov"].includes(e)).join(" → ")}`);
+    if (b.events.length) console.log(`  ⚡ Wielka walka w „${this.world.name}”: ${b.events.filter((e) => !["clash", "topple", "rock", "molotov"].includes(e)).join(" → ")}${b.ruin ? ` · zniszczenia: ${JSON.stringify(b.ruin.stats)}` : ""}`);
     battleEnded(this.roomId);
   }
 

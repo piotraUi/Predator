@@ -12,6 +12,8 @@ import type { SimInfo, SimTransport, SimUser } from "./gameSim.ts";
 import { GameShop } from "./shop.ts";
 import { PlayerDataStore } from "./playerData.ts";
 import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type GuiDef } from "../gui.ts";
+import { BlockGrid } from "../blockGrid.ts";
+import { MiningSim } from "./miningSim.ts";
 
 const LIMIT = 1_000_000;
 /** dalej niż tyle na jedną wiadomość = teleport (nie sprawdzamy dotknięć po drodze) */
@@ -29,6 +31,8 @@ export interface LevelSync {
   enemies: Enemy2D[];
   coins: number;
   background?: string;
+  /** teren z bloków: zniszczone odcinki i nadkruszone bloki (BlockGrid.snapshot) */
+  grid?: { runs: number[]; dmg: number[] };
 }
 
 export interface Init2D {
@@ -111,6 +115,8 @@ interface LevelState {
   lastFull: number;
   /** kiedy zaczęło się przesuwanie instancji (moveObject) - do liczenia, gdzie teraz jest */
   moveStart: Map<string, number>;
+  /** teren z bloków (kopalnia) - wspólny dla wszystkich graczy na tym serwerze */
+  grid: BlockGrid | null;
 }
 
 const finite = (v: unknown, min = -LIMIT, max = LIMIT) =>
@@ -134,6 +140,8 @@ export class Sim2D {
   private logs: { text: string; error: boolean }[] = [];
   private lastTick = Date.now();
   private scoresDirty = false;
+  /** kopalnia (gra ma ekonomię kopania i poziom z terenem z bloków) */
+  readonly mining: MiningSim | null = null;
 
   constructor(
     private data: WorldData,
@@ -146,6 +154,7 @@ export class Sim2D {
     this.gui = new GuiRuntime(data.guis ?? [], (sid, msg) => this.t.send(sid, "gui", msg));
     for (const o of this.w.objects) this.objs.set(o.id, o);
     for (const c of this.w.characters) this.chars.set(c.id, c);
+    if (this.w.mining && this.w.levels.some((l) => l.grid)) this.mining = this.makeMining();
     this.startScripts();
   }
 
@@ -167,6 +176,7 @@ export class Sim2D {
       playersDirty: true,
       lastFull: 0,
       moveStart: new Map(),
+      grid: level.grid ? new BlockGrid(level.grid) : null,
     };
     this.levels.set(level.id, s);
     this.buildLevel(s);
@@ -175,6 +185,7 @@ export class Sim2D {
 
   private buildLevel(s: LevelState) {
     s.solids = new SolidWorld();
+    s.solids.terrain = s.grid;
     s.touchGrid = new SolidWorld();
     s.enemies = [];
     for (const i of this.allInstances(s)) this.addInstance(s, i);
@@ -239,6 +250,7 @@ export class Sim2D {
       collected: [...(p.collected.get(s.level.id) ?? [])],
       enemies: s.enemies.map((e) => this.enemyNet(e)),
       coins: p.coins,
+      ...(s.grid ? { grid: s.grid.snapshot() } : {}),
     };
   }
 
@@ -317,6 +329,7 @@ export class Sim2D {
     for (const l of this.logs) this.t.send(sid, "log", l);
     this.systemChat(`${user.username} dołącza do gry`);
     this.dataStore.attach(sid, user.userId);
+    this.mining?.join(sid);
     this.shop.attach(sid, user.owned, user.isOwner);
     this.lua?.playerJoined(sid);
     this.lua?.fire("level", sid, s.level.name);
@@ -332,6 +345,7 @@ export class Sim2D {
     this.systemChat(`${p.username} wychodzi z gry`);
     this.lua?.playerLeft(sid);
     this.gui.leave(sid);
+    this.mining?.leave(sid);
     this.dataStore.detach(sid);
     this.shop.detach(sid);
     this.scoresDirty = true;
@@ -362,6 +376,7 @@ export class Sim2D {
   handle(sid: string, type: string, msg: unknown) {
     const p = this.players.get(sid);
     if (!p) return;
+    if ((type === "dig" || type === "kbuy" || type === "khome") && this.mining) return void this.mining.handle(sid, type, msg);
     switch (type) {
       case "m":
         return this.onMove(p, msg);
@@ -416,6 +431,11 @@ export class Sim2D {
     const m = (msg ?? {}) as Record<string, unknown>;
     const x = finite(m.x), y = finite(m.y);
     if (x === undefined || y === undefined) return;
+    // teren z bloków: postać nie może stać w środku skały (przechodzenie przez ściany)
+    if (this.inTerrain(p, x, y, m.flip === true)) {
+      this.t.send(p.sid, "cmd", { teleport: { x: p.x, y: p.y } } satisfies Cmd2D);
+      return;
+    }
     // ochrona przed oszustami: niemożliwy ruch = gracz wraca na ostatnią dobrą pozycję
     if (!this.moveAllowed(p, x, y)) return;
     p.x = x;
@@ -523,6 +543,70 @@ export class Sim2D {
     const out: ChatMsg = { from: p.username, text };
     this.t.broadcast("chat", out);
     this.lua?.chat(p.sid, text);
+  }
+
+  // ---------- kopalnia (teren z bloków) ----------
+
+  private inTerrain(p: PlayerState, x: number, y: number, flip: boolean): boolean {
+    const g = this.levels.get(p.level)?.grid;
+    if (!g || p.hidden) return false;
+    const ch = this.charFor(p);
+    const o = ch && this.objs.get(ch.obj);
+    if (!ch || !o) return false;
+    const b = instBox({ x, y, w: ch.w, h: ch.h, flip }, o);
+    // margines na zaokrąglenia pozycji
+    return g.solidIn({ x: b.x + 1, y: b.y + 1, w: Math.max(0.1, b.w - 2), h: Math.max(0.1, b.h - 2) });
+  }
+
+  private makeMining(): MiningSim {
+    const P = (sid: string) => this.players.get(sid);
+    return new MiningSim(this.w.mining!, {
+      send: (sid, type, msg) => this.t.send(sid, type, msg),
+      toLevel: (level, type, msg) => this.toLevel(level, type, msg),
+      broadcast: (type, msg) => this.t.broadcast(type, msg),
+      player: (sid) => {
+        const p = P(sid);
+        if (!p || p.hidden) return null;
+        const ch = this.charFor(p);
+        const w = ch?.w ?? 16, h = ch?.h ?? 24;
+        return { level: p.level, cx: p.x + w / 2, cy: p.y + h / 2, feetY: p.y + h, username: p.username };
+      },
+      grid: (level) => this.levels.get(level)?.grid,
+      inShop: (sid) => {
+        const p = P(sid);
+        if (!p?.box || p.hidden) return false;
+        const s = this.levels.get(p.level);
+        if (!s) return false;
+        for (const i of this.allInstances(s)) {
+          const o = this.objs.get(i.obj);
+          if (o?.role === "shop" && overlaps(p.box, instBox(i, o))) return true;
+        }
+        return false;
+      },
+      home: (sid) => {
+        const p = P(sid);
+        if (!p) return;
+        const pos = this.spawnFor(this.levelState(p.level), p);
+        this.cmd(sid, { teleport: pos });
+        p.x = pos.x;
+        p.y = pos.y;
+        p.box = null;
+      },
+      setScore: (sid, score) => {
+        const p = P(sid);
+        if (p && p.score !== score) {
+          p.score = score;
+          this.scoresDirty = true;
+        }
+      },
+      setMove: (sid, speed, rise) => {
+        const p = P(sid);
+        if (!p) return;
+        p.mv.speed = speed;
+        p.mv.jump = rise;
+      },
+      data: this.dataStore,
+    });
   }
 
   // ---------- strażnik ruchu ----------
@@ -745,6 +829,7 @@ export class Sim2D {
         this.toLevel(id, "p", this.levelPlayers(id));
       }
     }
+    this.mining?.tick(now);
     this.lua?.tick();
     this.gui.flush();
     if (this.scoresDirty) {

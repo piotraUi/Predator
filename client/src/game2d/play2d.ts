@@ -2,7 +2,8 @@
 // checkpointy, śmierć i odradzanie, kamera, dźwięki, czat, sterowanie dotykowe i pad.
 import { openRoomsWindow } from "../game/rooms.ts";
 import { PadMenuNav } from "../engine/gamepad.ts";
-import { newBody, NO_INPUT, SolidWorld, stepBody, stepTopDown, type Body2D, type Input2D, type Solid } from "../../../shared/physics2d.ts";
+import { newBody, newJetpack, NO_INPUT, SolidWorld, stepBody, stepJetpack, stepTopDown, type Body2D, type Input2D, type Solid } from "../../../shared/physics2d.ts";
+import { MiningClient, type OtherMiner } from "./mining.ts";
 import type { Cmd2D, Init2D, LevelSync } from "../../../shared/sim/sim2d.ts";
 import type { ChatMsg } from "../../../shared/types.ts";
 import type { Character2D, Enemy2D, Inst2D, InstState2D, Level2D, NetPlayer2D, Obj2D, World2D } from "../../../shared/types2d.ts";
@@ -76,6 +77,11 @@ export function play2dScreen(
   // joystick jak krzyżak: pchnięcie w dół/górę nie rusza postaci w bok (patrzenie na beczce, drabiny)
   input.joyFourWay = true;
   const padNav = new PadMenuNav();
+  // kopalnia: teren z bloków, narzędzia, sklep (gdy gra ją ma)
+  const mining = w.mining ? new MiningClient({ wrap, canvas, conn, world: w, view, you: init.you, input }) : null;
+  /** plecak odrzutowy na poziomach "jetpack" bez kopalni */
+  const plainJet = newJetpack();
+  const jet = () => mining?.jet ?? plainJet;
   let disposed = false;
   let leaving = false;
   const back = () => go(params.back?.screen ?? "home", params.back?.params);
@@ -125,7 +131,7 @@ export function play2dScreen(
     ...w.physics,
     ...(jumpOverride !== null ? { jumpSpeed: jumpOverride } : {}),
   });
-  const maxSpeed = () => speedOverride ?? w.physics.maxSpeed;
+  const maxSpeed = () => speedOverride ?? (mining?.active ? mining.stats.speed : w.physics.maxSpeed);
 
   const makeActor = (charId: string, x: number, y: number): Actor | null => {
     const char = chars.get(charId) ?? w.characters[0];
@@ -172,12 +178,22 @@ export function play2dScreen(
       else if (o.role === "checkpoint") checkpoints.push({ inst: i, obj: o });
     }
     solids = new SolidWorld(list);
+    // teren z bloków: każdy blok to ściana (ten sam obiekt co w widoku - zmiany od serwera działają od razu)
+    solids.terrain = view.grid?.grid ?? null;
   }
 
   function applySync(sync: LevelSync & { character?: string }) {
     const l = w.levels.find((x) => x.id === sync.level) ?? w.levels[0];
     level = l;
     view.setLevel(l);
+    // teren z bloków: to, co gracze już wykopali na tym serwerze
+    if (sync.grid && view.grid) {
+      view.grid.grid.applySnapshot(sync.grid);
+      view.grid.invalidateAll();
+    }
+    // z plecakiem odrzutowym lata się też po skosie
+    input.joyFourWay = !l.jetpack;
+    mining?.setLevel(l);
     // poziom menu / GUI: bez postaci i sterowania
     wrap.classList.toggle("gui-place", !!l.menu);
     guiLayer?.setWhere(l.id);
@@ -586,6 +602,8 @@ export function play2dScreen(
     }
     // widok z góry: chodzenie w każdą stronę (w górę i w dół też)
     if (level.topDown) return Math.hypot(b.vx + b.force, b.vy) > 1 ? pick("walk") : pick("idle");
+    // plecak odrzutowy: "skok" = lot z płomieniem, "spadanie" = bez ciągu
+    if (level.jetpack && isMe && !b.onFloor) return jet().flying ? pick("jump") : pick("fall");
     if (!b.onFloor) return b.vy < 0 ? pick("jump") : pick("fall");
     if (Math.abs(b.vx + b.force) > 1) return pick("walk");
     const stand = b.floorObj ? objs.get(b.floorObj)?.standAnim : undefined;
@@ -715,7 +733,11 @@ export function play2dScreen(
       }
     } else {
       me.body.force = force;
-      const jumped = level.topDown ? (stepTopDown(solids, me.body, inp, dt, physics(), maxSpeed()), false) : stepBody(solids, me.body, inp, dt, physics(), maxSpeed());
+      const jumped = level.topDown
+        ? (stepTopDown(solids, me.body, inp, dt, physics(), maxSpeed()), false)
+        : level.jetpack
+          ? (stepJetpack(solids, me.body, inp, dt, physics(), jet(), maxSpeed(), view.grid?.grid.cell ?? 8), false)
+          : stepBody(solids, me.body, inp, dt, physics(), maxSpeed());
       if (jumped) assets.play(w.sounds.jump, { volume: 0.35 });
       if (inp.left && !inp.right) me.flip = true;
       else if (inp.right && !inp.left) me.flip = false;
@@ -773,6 +795,16 @@ export function play2dScreen(
       cam.y += (target.y - cam.y) * s;
     }
     if (level.cameraBottom !== null) cam.y = Math.min(cam.y, level.cameraBottom - H / cam.scale / 2);
+    if (mining) {
+      const others: OtherMiner[] = [];
+      for (const r of remotes.values()) {
+        const c = chars.get(r.net.character);
+        if (!c || r.net.hidden) continue;
+        others.push({ sid: r.net.sid, cx: r.x + c.w / 2, cy: r.y + c.h / 2, feetY: r.y + c.h, flip: r.net.flip, flying: r.anim === c.anims.jump });
+      }
+      const canAct = controls && dead <= 0 && !guiLayer.modal && input.enabled && menu.classList.contains("hidden") && !autoWalk;
+      mining.update(dt, { cx: sp.x + me.char.w / 2, cy: sp.y + me.char.h / 2, feetY: sp.y + me.char.h, flip: me.flip }, others, cam, W, H, canAct);
+    }
 
     // wysyłka pozycji
     sendTimer += dt;
@@ -876,7 +908,11 @@ export function play2dScreen(
     }
     const p = spritePos(me);
     ents.push({ obj: me.obj, x: p.x, y: p.y, w: me.char.w, h: me.char.h, flip: me.flip, anim: me.anim, animStart: me.animStart, paused: me.paused });
-    view.draw(ctx, W, H, cam, time, ents);
+    if (mining?.active) {
+      // trzęsienie kamery przy wybuchach (tylko obraz, kamera gry zostaje)
+      const sh = mining.shakeOffset();
+      view.draw(ctx, W, H, { ...cam, x: cam.x + sh.x, y: cam.y + sh.y }, time, ents, mining.drawOpts());
+    } else view.draw(ctx, W, H, cam, time, ents);
   }
 
   // ---------- testy automatyczne (tylko gdy włączone w localStorage) ----------
@@ -902,7 +938,13 @@ export function play2dScreen(
         allInst()
           .filter((i) => i.name === name || objs.get(i.obj)?.name === name)
           .map((i) => ({ ...view.pos(i), w: i.w, h: i.h, hidden: view.state.get(i.id)?.hidden ?? false, anim: view.state.get(i.id)?.anim })),
-      body: () => ({ ...me.body.box, pushT: me.body.pushT, vy: me.body.vy, char: me.char.name }),
+      body: () => ({ ...me.body.box, pushT: me.body.pushT, vy: me.body.vy, char: me.char.name, onFloor: me.body.onFloor }),
+      mining: () => mining?.debug() ?? null,
+      /** teren: materiał w punkcie świata (0 = powietrze) */
+      cell: (x: number, y: number) => {
+        const g = view.grid?.grid;
+        return g ? g.at(g.colOf(x), g.rowOf(y)) : -1;
+      },
       teleport: (x: number, y: number) => {
         placeActor(me, x, y);
         if (pet) placeActor(pet, x, y);
@@ -915,7 +957,7 @@ export function play2dScreen(
     loading.remove();
     last = performance.now();
     raf = requestAnimationFrame(frame);
-    if (isTouch()) toast("Joystick - ruch, ⤒ - skok");
+    if (isTouch()) toast(mining?.active ? "Lewy joystick - ruch i lot w górę, prawy (KOP) - celuj i kop" : "Joystick - ruch, ⤒ - skok");
   });
 
   return () => {
@@ -925,6 +967,7 @@ export function play2dScreen(
     window.removeEventListener("pointerdown", unlock);
     window.removeEventListener("keydown", unlock);
     input.dispose();
+    mining?.dispose();
     guiLayer.dispose();
     voice?.dispose();
     shop.dispose();

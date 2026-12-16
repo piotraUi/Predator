@@ -19,6 +19,7 @@ import { demoPrisonEscape } from "./prisonEscape.ts";
 import { demoPuzzleCastle } from "./puzzleCastle.ts";
 import { demoKino } from "./kino.ts";
 import { demoMukbang } from "./mukbang.ts";
+import { demoKopalnia } from "./kopalnia.ts";
 
 const ALL: [string, () => WorldData][] = [
   ["Tor przeszkód", demoObby],
@@ -35,6 +36,7 @@ const ALL: [string, () => WorldData][] = [
   ["Zamek zagadek", demoPuzzleCastle],
   ["Kino", demoKino],
   ["Mukbang", demoMukbang],
+  ["Kopalnia Iskier", demoKopalnia],
 ];
 
 test("gry demo: dane przechodzą sprawdzanie serwera i mieszczą się w limitach", () => {
@@ -64,7 +66,9 @@ test("gry demo: dane przechodzą sprawdzanie serwera i mieszczą się w limitach
     for (const s of data.scripts)
       for (const m of s.source.matchAll(/awardBadge\(\s*[^,()]+,\s*"([^"]+)"\s*\)/g)) assert.ok(badges.has(m[1]), `${name}: brak odznaki "${m[1]}"`);
     // spawn (poza światem z bloków) i nic pod podłogą świata
-    if (!data.blocks) assert.ok(data.parts.some((p) => p.kind === "spawn"), `${name}: brak spawnu`);
+    if (!data.blocks && data.mode !== "2d") assert.ok(data.parts.some((p) => p.kind === "spawn"), `${name}: brak spawnu`);
+    // gra 2D: każdy grywalny poziom ma start
+    if (data.mode === "2d") for (const l of clean.world2d!.levels) if (!l.menu) assert.ok(l.instances.some((i) => clean.world2d!.objects.find((o) => o.id === i.obj)?.role === "spawn"), `${name}: poziom ${l.name} bez startu`);
     for (const p of data.parts) assert.ok(Number.isFinite(p.x + p.y + p.z + p.sx + p.sy + p.sz) && p.sx > 0 && p.sy > 0 && p.sz > 0, `${name}: zły klocek ${p.name}`);
   }
 });

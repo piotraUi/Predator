@@ -1,6 +1,6 @@
 ---
 name: predator-map-design
-description: Designing maps and environments in Predator 3D: layout and flow, landmarks, scale, themes, sky/lighting/atmosphere (skyboxes, fog, day cycle, weather), places (multi-map games, lobby/arena/menu), water, particles, performance and VR-friendly design. Use when creating a map, level, world, arena, island, city, dungeon, or when the user wants a map "to look better".
+description: Designing maps and environments in Predator 3D: layout and flow, landmarks, scale, themes, sky/lighting/atmosphere (skyboxes, fog, day cycle, weather), places (multi-map games, lobby/arena/menu), water, particles, performance and accessibility. Use when creating a map, level, world, arena, island, city, dungeon, or when the user wants a map "to look better".
 ---
 
 # Map design for Predator 3D
@@ -43,9 +43,9 @@ Combine with `predator-3d-building` (how to build things) and `predator-game-des
 - Textures (`brick`, `planks`, `stone`, `cobble`, `grass`, `sand`, `dirt`, `checker`, `tiles`, `metal`, `concrete`, `hazard`) tinted by color make big surfaces interesting for free.
 - Lock decorations you don't want clicked in Studio (`locked`) - not required for play.
 
-## VR / accessibility friendly
+## Accessibility friendly
 
-- Predator supports VR (WebXR, Apex). Avoid sudden camera-like motion in scripts, keep stairs ≤ 1.2 per step, doors ≥ 4.5 wide, readable text on `label`s, and no critical UI in screen corners.
+- Avoid sudden camera-like motion in scripts, keep stairs ≤ 1.2 per step, doors ≥ 4.5 wide, readable text on `label`s, and no critical UI in screen corners.
 
 ## Checklist
 

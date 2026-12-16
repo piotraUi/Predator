@@ -537,8 +537,8 @@ admin.put("/big-battle", async (req, res) => {
   const b = req.body ?? {};
   const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
   const minutes = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-  bigBattleSettings.set({ enabled: flag(b.enabled), invites: flag(b.invites), worldGapMin: minutes(b.worldGapMin), globalGapMin: minutes(b.globalGapMin) });
-  log(req, "Wielka walka: ustawienia", "", JSON.stringify({ enabled: b.enabled, invites: b.invites, worldGapMin: b.worldGapMin, globalGapMin: b.globalGapMin }));
+  bigBattleSettings.set({ enabled: flag(b.enabled), invites: flag(b.invites), worldGapMin: minutes(b.worldGapMin), globalGapMin: minutes(b.globalGapMin), minutes: minutes(b.minutes), power: minutes(b.power) });
+  log(req, "Wielka walka: ustawienia", "", JSON.stringify({ enabled: b.enabled, invites: b.invites, worldGapMin: b.worldGapMin, globalGapMin: b.globalGapMin, minutes: b.minutes, power: b.power }));
   res.json(await bigBattleStatus());
 });
 /** pokaż wielką walkę teraz (bez czekania na przerwy) - tylko w publicznych grach z ludźmi */

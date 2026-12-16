@@ -43,9 +43,10 @@ export type Solid2D = "none" | "solid" | "jumpthru" | "ladder";
  *  spawn      - miejsce pojawienia się graczy
  *  respawn    - miejsce odrodzenia po śmierci (zamiast spawnu)
  *  spring     - trampolina: wyrzuca gracza (siła push przez sekundę, jak w GDevelopie)
+ *  shop       - baza kopalni: tu sprzedaje się rudy i kupuje ulepszenia (gry z terenem z bloków)
  */
 export type Role2D =
-  | "none" | "hazard" | "pickup" | "checkpoint" | "goal" | "enemy" | "jumpzone" | "button" | "gate" | "spawn" | "respawn" | "spring";
+  | "none" | "hazard" | "pickup" | "checkpoint" | "goal" | "enemy" | "jumpzone" | "button" | "gate" | "spawn" | "respawn" | "spring" | "shop";
 
 export interface Obj2D {
   id: string;
@@ -170,6 +171,106 @@ export interface Level2D {
   /** kamera stoi w miejscu w poziomie / w pionie (środek widoku), zamiast iść za graczem */
   cameraX?: number;
   cameraY?: number;
+  /** plecak odrzutowy: grawitacja jak w platformówce, a skok / "w górę" trzymane = lot (zużywa paliwo) */
+  jetpack?: boolean;
+  /** teren z małych bloków do niszczenia (kopalnia) - generowany z ziarna, serwer pilnuje zmian */
+  grid?: BlockGrid2D;
+}
+
+/** Rodzaj bloku terenu (0 = powietrze, więc id od 1) */
+export interface BlockMat2D {
+  id: number;
+  name: string;
+  color: string;
+  /** wytrzymałość (ile "mocy" trzeba, żeby zniszczyć); 0 = niezniszczalny */
+  hp: number;
+  /** ruda: cena za sztukę przy sprzedaży (0 / brak = zwykła skała) */
+  value?: number;
+  /** świeci w ciemności (rudy, kryształy) */
+  glow?: boolean;
+}
+
+/** Warstwa skały: od tego wiersza w dół (granica lekko faluje) */
+export interface BlockLayer2D {
+  from: number;
+  mat: number;
+}
+
+/** Ruda rozsiana w skale między wierszami from - to; chance = ułamek komórek (np. 0.02) */
+export interface BlockOre2D {
+  mat: number;
+  from: number;
+  to: number;
+  chance: number;
+}
+
+/** Prostokąt z jednego materiału wstawiony na siłę (np. niezniszczalna płyta pod bazą) */
+export interface BlockStamp2D {
+  c: number;
+  r: number;
+  w: number;
+  h: number;
+  /** 0 = powietrze */
+  mat: number;
+}
+
+export interface BlockGrid2D {
+  /** lewy górny róg terenu w świecie (px) */
+  x: number;
+  y: number;
+  cols: number;
+  rows: number;
+  /** bok bloku w pikselach */
+  cell: number;
+  seed: number;
+  mats: BlockMat2D[];
+  layers: BlockLayer2D[];
+  ores: BlockOre2D[];
+  /** ile jaskiń (0 - 1) */
+  caves: number;
+  /** pagórki na powierzchni: o ile wierszy (0 = płasko) */
+  hills: number;
+  /** niezniszczalna ramka po bokach i na dnie (id materiału, 0 = brak) */
+  border: number;
+  stamps: BlockStamp2D[];
+}
+
+/** Narzędzie do kopania (gry z terenem z bloków) */
+export interface DigTool2D {
+  id: string;
+  name: string;
+  /** drill = krótkie i mocne, flame = płomień topiący większy obszar, bomb = ładunek z opóźnieniem */
+  kind: "drill" | "flame" | "bomb";
+  /** obrażenia dla bloku za jedno użycie */
+  power: number;
+  /** promień niszczenia (w blokach) */
+  radius: number;
+  /** zasięg od gracza (w blokach) */
+  range: number;
+  /** użyć na sekundę */
+  rate: number;
+  /** cena odblokowania (0 = od początku) */
+  price: number;
+}
+
+/** Ulepszenie kopacza: poziomy 0..max, cena = price * growth^poziom */
+export interface MineUpgrade2D {
+  id: "power" | "radius" | "fuel" | "speed" | "cargo";
+  name: string;
+  max: number;
+  price: number;
+  growth: number;
+}
+
+/** Ekonomia kopalni: narzędzia, ulepszenia, bomby */
+export interface Mining2D {
+  tools: DigTool2D[];
+  upgrades: MineUpgrade2D[];
+  bombPrice: number;
+  /** bomby na start */
+  startBombs: number;
+  /** ile metrów to jeden blok (głębokość na ekranie) */
+  metersPerCell: number;
 }
 
 /** Postać do grania: sprite i nazwy jego animacji */
@@ -219,6 +320,8 @@ export interface World2D {
   sounds: { jump?: string; coin?: string; hurt?: string; checkpoint?: string; gate?: string };
   /** gra ma własne menu (GUI): menu ☰ Predatora nie pokazuje wyboru postaci ani poziomów */
   ownMenu?: boolean;
+  /** kopalnia: narzędzia, ulepszenia i sprzedaż rud (działa na poziomach z terenem z bloków) */
+  mining?: Mining2D;
 }
 
 /** Stan gracza 2D w sieci */

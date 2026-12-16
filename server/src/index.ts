@@ -189,7 +189,8 @@ for (const [name, make] of [["Predator City", demoCity] as const, ...MINIGAMES.m
   demos.push(["Mukbang", "Restauracja Mukbang: zamów burgera, ramen, sushi albo tort, odbierz danie z tacki i jedz gryz po gryzie! Studio LIVE z widzami, wyzwania na czas, quiz szefa kuchni i klienci czekający na zamówienia. Smacznego! 🍜🍔", demoMukbang, "mukbang"]);
 }
 // gry przeniesione z paczki GamesToadd (npm run port-games)
-for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"]]) {
+// Kopalnia Iskier: gra 2D z terenem z bloków (npm run kopalnia zapisuje games/Kopalnia Iskier.pgame)
+for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"], ["Kopalnia Iskier", "kopalnia"]]) {
   const f = path.join(config.gamesDir, file + ".pgame");
   if (!fs.existsSync(f)) continue;
   const text = fs.readFileSync(f, "utf8");
@@ -218,7 +219,7 @@ const DEMO_GENRES: Record<string, string> = {
   "Pizzeria Tycoon": "tycoon", "Fabryka Słodyczy Tycoon": "tycoon", Chowany: "minigames", "Wyścigi": "race", "Wieża Piekieł": "obby", "Hard Obby": "obby",
   "Tacos World": "adventure", "Tunnel Escape": "horror", "Spelling Bee": "puzzle",
   "Symulator Latania": "adventure", "Kolorowy Parkiet": "minigames", "Zamek Zagadek": "puzzle",
-  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle", Kino: "hangout", Mukbang: "hangout",
+  "Szpital Puls": "roleplay", "Ucieczka z Więzienia": "puzzle", Kino: "hangout", Mukbang: "hangout", "Kopalnia Iskier": "adventure",
 };
 // konto Predator: zawsze jest, ma swój wygląd, wszystkie przedmioty i jest adminem
 const owner = setupPredatorAccount();

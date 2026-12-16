@@ -15,6 +15,12 @@ export interface Solid {
 
 const CELL = 256;
 
+/** Teren z bloków widziany przez fizykę (BlockGrid z blockGrid.ts) */
+export interface TerrainLike {
+  eachSolid(b: Box, fn: (x: number, y: number, c: number, r: number) => void): void;
+  readonly cell: number;
+}
+
 /** Siatka przestrzenna ze statycznymi platformami + lista ruchomych (bramy, inni gracze) */
 export class SolidWorld {
   private grid = new Map<string, Solid[]>();
@@ -22,9 +28,31 @@ export class SolidWorld {
   dynamic: Solid[] = [];
   /** wyłączone instancje (np. otwarte bramy) */
   disabled = new Set<string>();
+  /**
+   * Teren z bloków: każdy blok w zapytaniu to ściana. Obiekty Solid bloków są wielokrotnego użytku -
+   * wynik zapytania jest ważny tylko do następnego zapytania (tak używa go fizyka).
+   */
+  terrain: TerrainLike | null = null;
+  private pool: Solid[] = [];
 
   constructor(solids: Solid[] = []) {
     for (const s of solids) this.add(s);
+  }
+
+  private terrainSolids(b: Box, out: Solid[]) {
+    const t = this.terrain!;
+    let n = 0;
+    const s = t.cell;
+    t.eachSolid(b, (x, y) => {
+      let o = this.pool[n];
+      if (!o) o = this.pool[n] = { box: { x: 0, y: 0, w: s, h: s }, type: "solid", obj: "", id: "" };
+      o.box.x = x;
+      o.box.y = y;
+      o.box.w = s;
+      o.box.h = s;
+      n++;
+      out.push(o);
+    });
   }
 
   add(s: Solid) {
@@ -57,6 +85,7 @@ export class SolidWorld {
       }
     for (const s of this.big) if (overlaps(b, s.box)) out.push(s);
     for (const s of this.dynamic) if (overlaps(b, s.box)) out.push(s);
+    if (this.terrain) this.terrainSolids(b, out);
     if (this.disabled.size) {
       let k = 0;
       for (const s of out) if (!this.disabled.has(s.id)) out[k++] = s;
@@ -344,6 +373,105 @@ export function stepTopDown(world: SolidWorld, b: Body2D, input: Input2D, dt: nu
       b.box.y += moved;
     }
   }
+}
+
+/** Plecak odrzutowy: paliwo (s) i siła ciągu. Zmieniany przez stepJetpack. */
+export interface Jetpack2D {
+  fuel: number;
+  maxFuel: number;
+  /** przyspieszenie w górę przy locie (px/s², większe od grawitacji) */
+  thrust: number;
+  /** najszybsze wznoszenie (px/s) */
+  maxRise: number;
+  /** ile paliwa wraca na sekundę na ziemi */
+  refill: number;
+  /** czy w tej klatce leciał (do efektów i animacji) */
+  flying: boolean;
+}
+
+export function newJetpack(maxFuel = 3, thrust = 1300, maxRise = 220): Jetpack2D {
+  return { fuel: maxFuel, maxFuel, thrust, maxRise, refill: maxFuel * 0.9, flying: false };
+}
+
+/**
+ * Ruch z plecakiem odrzutowym (kopalnie, kosmos): grawitacja, a skok albo "w górę" trzymane = lot,
+ * dopóki jest paliwo. Na ziemi paliwo wraca. Przy chodzeniu postać sama wchodzi na stopień wysoki
+ * na `stepUp` px (jeden blok terenu), żeby nie zacinać się w tunelach.
+ */
+export function stepJetpack(world: SolidWorld, b: Body2D, input: Input2D, dt: number, p: Physics2D, jet: Jetpack2D, maxSpeed = p.maxSpeed, stepUp = 8) {
+  const steps = Math.max(1, Math.ceil(dt / (1 / 60)));
+  const h = dt / steps;
+  jet.flying = false;
+  b.onLadder = false;
+  b.jumping = false;
+  b.jumpV = 0;
+  for (let i = 0; i < steps; i++) {
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    // w powietrzu skręca się trochę wolniej niż na ziemi
+    const acc = (b.onFloor ? p.acceleration : p.acceleration * 0.75) * h;
+    if (dir) {
+      // przy zmianie kierunku hamuje dwa razy mocniej
+      const a = Math.sign(b.vx) === -dir ? acc * 2 : acc;
+      b.vx += Math.max(-a, Math.min(a, dir * maxSpeed - b.vx));
+    } else {
+      const d = (b.onFloor ? p.deceleration : p.deceleration * 0.35) * h;
+      b.vx = Math.abs(b.vx) <= d ? 0 : b.vx - Math.sign(b.vx) * d;
+    }
+    if (Math.abs(b.vx) > maxSpeed) b.vx = Math.sign(b.vx) * maxSpeed;
+    const wantsUp = input.jump || input.up;
+    if (wantsUp && jet.fuel > 0) {
+      jet.flying = true;
+      jet.fuel = Math.max(0, jet.fuel - h);
+      b.vy -= jet.thrust * h;
+      if (b.vy < -jet.maxRise) b.vy = -jet.maxRise;
+    }
+    b.vy += p.gravity * (input.down ? 1.8 : 1) * h;
+    if (b.vy > p.maxFallSpeed) b.vy = p.maxFallSpeed;
+    if (b.onFloor && !jet.flying) jet.fuel = Math.min(jet.maxFuel, jet.fuel + jet.refill * h);
+
+    const pushing = b.pushT > 0;
+    if (pushing) b.pushT = Math.max(0, b.pushT - h);
+    const mx = (b.vx + b.force + (pushing ? b.pushX : 0)) * h;
+    const my = (b.vy + (pushing ? b.pushY : 0)) * h;
+    b.blocked = false;
+    if (mx) {
+      let moved = sweepAxis(world, b.box, mx, "x");
+      if (moved !== mx && b.onFloor && stepUp > 0) {
+        // stopień: podnosimy postać, jeśli nad nim jest miejsce
+        const up = sweepAxis(world, b.box, -stepUp, "y");
+        if (up === -stepUp) {
+          const raised = { ...b.box, y: b.box.y - stepUp };
+          const again = sweepAxis(world, raised, mx, "x");
+          if (Math.abs(again) > Math.abs(moved)) {
+            b.box.y -= stepUp;
+            moved = again;
+          }
+        }
+      }
+      if (moved !== mx) (b.blocked = true), (b.vx = 0);
+      b.box.x += moved;
+    }
+    const wasFloor = b.onFloor;
+    b.onFloor = false;
+    if (my) {
+      const moved = sweepAxis(world, b.box, my, "y");
+      if (moved !== my) {
+        if (my > 0) b.onFloor = true;
+        b.vy = 0;
+      }
+      b.box.y += moved;
+    }
+    if (!b.onFloor && b.vy >= 0) {
+      // stoimy - czy pod nogami dalej jest podłoga
+      const probe: Box = { x: b.box.x + EPS, y: b.box.y + b.box.h, w: b.box.w - 2 * EPS, h: wasFloor ? 1 : 0.05 };
+      for (const s of world.query(probe, tmp))
+        if (s.type === "solid" && Math.abs(s.box.y - (b.box.y + b.box.h)) <= 1) {
+          b.onFloor = true;
+          break;
+        }
+    }
+  }
+  b.fallV = Math.max(0, b.vy);
 }
 
 /** ile da się przesunąć prostokąt w jednej osi, zanim trafi w ścianę */

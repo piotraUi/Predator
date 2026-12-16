@@ -34,13 +34,15 @@ export interface QualityTier {
   lodDist: number;
   /** maks. odległość rysowania małych obiektów */
   drawDist: number;
+  /** najwięcej cząsteczek naraz (ogień, dym, iskry) - na słabych telefonach mniej */
+  particles: number;
 }
 
 export const TIERS: Record<TierId, QualityTier> = {
-  low: { id: "low", label: "Niska", renderScale: 0.75, dprCap: 1, shadows: true, shadowSize: 1024, cascades: 1, ssao: 0, dof: false, rays: false, reflections: false, grass: 0, grassRange: 0, msaa: 0, bloom: false, cull: true, lodDist: 70, drawDist: 420 },
-  medium: { id: "medium", label: "Średnia", renderScale: 1, dprCap: 1.5, shadows: true, shadowSize: 2048, cascades: 2, ssao: 0, dof: false, rays: true, reflections: false, grass: 0.5, grassRange: 45, msaa: 0, bloom: true, cull: true, lodDist: 110, drawDist: 700 },
-  high: { id: "high", label: "Wysoka", renderScale: 1, dprCap: 2, shadows: true, shadowSize: 2048, cascades: 2, ssao: 8, dof: false, rays: true, reflections: true, grass: 1, grassRange: 75, msaa: 4, bloom: true, cull: true, lodDist: 170, drawDist: 1200 },
-  ultra: { id: "ultra", label: "Ultra", renderScale: 1, dprCap: 2.5, shadows: true, shadowSize: 4096, cascades: 2, ssao: 14, dof: true, rays: true, reflections: true, grass: 1, grassRange: 115, msaa: 4, bloom: true, cull: true, lodDist: 260, drawDist: 2000 },
+  low: { id: "low", label: "Niska", renderScale: 0.75, dprCap: 1, shadows: true, shadowSize: 1024, cascades: 1, ssao: 0, dof: false, rays: false, reflections: false, grass: 0, grassRange: 0, msaa: 0, bloom: false, cull: true, lodDist: 70, drawDist: 420, particles: 450 },
+  medium: { id: "medium", label: "Średnia", renderScale: 1, dprCap: 1.5, shadows: true, shadowSize: 2048, cascades: 2, ssao: 0, dof: false, rays: true, reflections: false, grass: 0.5, grassRange: 45, msaa: 0, bloom: true, cull: true, lodDist: 110, drawDist: 700, particles: 850 },
+  high: { id: "high", label: "Wysoka", renderScale: 1, dprCap: 2, shadows: true, shadowSize: 2048, cascades: 2, ssao: 8, dof: false, rays: true, reflections: true, grass: 1, grassRange: 75, msaa: 4, bloom: true, cull: true, lodDist: 170, drawDist: 1200, particles: 1400 },
+  ultra: { id: "ultra", label: "Ultra", renderScale: 1, dprCap: 2.5, shadows: true, shadowSize: 4096, cascades: 2, ssao: 14, dof: true, rays: true, reflections: true, grass: 1, grassRange: 115, msaa: 4, bloom: true, cull: true, lodDist: 260, drawDist: 2000, particles: 1800 },
 };
 export const TIER_ORDER: TierId[] = ["low", "medium", "high", "ultra"];
 export const QUALITY_LABELS: Record<QualityId, string> = { auto: "Automatyczna (zalecana)", low: "Niska", medium: "Średnia", high: "Wysoka", ultra: "Ultra" };

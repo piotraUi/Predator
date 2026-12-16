@@ -1346,17 +1346,21 @@ function bigBattleBox(): HTMLElement {
   const draw = async () => {
     const g: BigBattleStatus | null = await run(adminApi.bigBattle());
     if (!g) return;
-    const set = async (b: { enabled?: boolean; invites?: boolean; worldGapMin?: number; globalGapMin?: number }) => (await run(adminApi.setBigBattle(b))) && draw();
+    const set = async (b: { enabled?: boolean; invites?: boolean; worldGapMin?: number; globalGapMin?: number; minutes?: number; power?: number }) => (await run(adminApi.setBigBattle(b))) && draw();
+    const mins = h("input", { type: "number", min: "2", max: "8", step: "0.5", value: String(g.minutes), style: "width:70px" }) as HTMLInputElement;
+    const POWERS = [[1, "1 - pokaz (bez obrażeń, mniej zniszczeń)"], [2, "2 - wielka (zniszczenia, gracze giną)"], [3, "3 - apokalipsa (wszystkiego więcej)"]] as const;
+    const power = h("select", null, ...POWERS.map(([v, t]) => h("option", { value: String(v), ...(g.power === v ? { selected: "selected" } : {}) }, t))) as HTMLSelectElement;
     const gapW = h("input", { type: "number", min: "10", max: "10080", value: String(g.worldGapMin), style: "width:80px" }) as HTMLInputElement;
     const gapG = h("input", { type: "number", min: "10", max: "10080", value: String(g.globalGapMin), style: "width:80px" }) as HTMLInputElement;
     const nick = h("input", { type: "text", placeholder: "Nick gracza (opcjonalnie)", style: "min-width:160px" }) as HTMLInputElement;
     const online = g.moderators.filter((m) => m.online).map((m) => m.username);
     box.replaceChildren(
       h("h3", null, "Wielka walka"),
-      h("p", { class: "muted small" }, "Rzadka akcja (ok. 2 minuty): GutoKid i ??? wchodzą RAZEM do publicznej gry, latają, gadają, rzucają mołotowami, ??? otwiera w świecie panel, po którego zamknięciu z nieba lecą kamienie. Potem wchodzi Predator, zaprasza moderatorów (najwyżej 3, tylko online) i jest walka w powietrzu z Ban Hammerem na koniec. Ogień, wybuchy, kratery i przewrócone dekoracje są tylko na chwilę - po walce wszystko wraca. Prawdziwi gracze nic nie tracą: bez obrażeń, przenoszenia i wyrzucania."),
+      h("p", { class: "muted small" }, "Rzadka akcja (domyślnie ok. 3,5 minuty): GutoKid i ??? wchodzą RAZEM do publicznej gry, latają, gadają i rzucają mołotowami - ogień wypala mapę i sam się rozchodzi. ??? otwiera w świecie panel i z nieba lecą meteoryty (czerwony krąg = miejsce upadku). Wchodzi Predator i zaprasza moderatorów (najwyżej 3, tylko online). Potem KONIEC ŚWIATA: niebo robi się piekielne i pęka, ziemia pęka z lawą, budynki się walą, biją pioruny, podłogi rozpadają się w otchłań, a gracze mogą zginąć (odradzają się na spawnie - wokół niego jest bezpieczna wyspa). Na koniec Ban Hammer i świat odbudowuje się na oczach graczy."),
+      h("p", { class: "muted small" }, "Wszystko jest chwilowe: po końcu walki, po „Przerwij” i po restarcie serwera świat, niebo, światło i zdrowie graczy wracają do normy. Zapisana gra twórcy nigdy nie jest zmieniana. Boty i moderatorzy w walce nie giną; nikt nie jest wyrzucany z gry."),
       h("p", { class: "muted small" }, "Moderator dostaje okno „Dołącz / Nie teraz” (30 s). Dopiero po „Dołącz” wchodzi do gry z Ban Hammerem (LPM - młot, PPM - kopnięcie, latanie). Boty mogą go przygnieść do podłogi - wtedy klika, żeby się uwolnić (najwyżej kilka sekund). Nie dla prywatnych serwerów, pokojów ani ukrytych gier botów."),
       h("p", null, g.enabled ? "Wielka walka jest włączona" : "Wielka walka jest wyłączona", g.enabled && !g.predatorBot ? " (ale bot Predator jest wyłączony - włącz go wyżej)" : "", g.invites ? " · zaproszenia dla moderatorów" : " · bez zaproszeń"),
-      g.now ? h("p", { class: "muted small" }, `⚡ Trwa w „${g.now.world}” od ${time(g.now.since)}${g.now.phase ? ` · faza: ${g.now.phase}` : ""}${g.now.invited.length ? ` · zaproszeni: ${g.now.invited.join(", ")}` : ""}${g.now.mods?.length ? ` · walczą: ${g.now.mods.join(", ")}` : ""}`) : h("span"),
+      g.now ? h("p", { class: "muted small" }, `⚡ Trwa w „${g.now.world}” od ${time(g.now.since)}${g.now.phase ? ` · faza: ${g.now.phase}` : ""}${g.now.stage ? ` · świat: ${g.now.stage}` : ""}${g.now.t !== undefined && g.now.length ? ` · ${g.now.t}/${g.now.length} s` : ""}${g.now.deaths ? ` · zginęło: ${g.now.deaths}` : ""}${g.now.invited.length ? ` · zaproszeni: ${g.now.invited.join(", ")}` : ""}${g.now.mods?.length ? ` · walczą: ${g.now.mods.join(", ")}` : ""}`) : h("span"),
       h("div", { class: "row" },
         h("button", { class: "btn small", onClick: () => set({ enabled: !g.enabled }) }, g.enabled ? "Wyłącz wielką walkę" : "Włącz wielką walkę"),
         h("button", { class: "btn small", onClick: () => set({ invites: !g.invites }) }, g.invites ? "Bez zaproszeń" : "Zapraszaj moderatorów"),
@@ -1364,6 +1368,10 @@ function bigBattleBox(): HTMLElement {
       h("div", { class: "row", style: "margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center" },
         h("span", { class: "small" }, "Ta sama gra najwcześniej co"), gapW, h("span", { class: "small" }, "min, gdziekolwiek co"), gapG, h("span", { class: "small" }, "min"),
         h("button", { class: "btn small", onClick: () => set({ worldGapMin: Number(gapW.value), globalGapMin: Number(gapG.value) }) }, "Zapisz limity"),
+      ),
+      h("div", { class: "row", style: "margin-top:8px;gap:6px;flex-wrap:wrap;align-items:center" },
+        h("span", { class: "small" }, "Długość"), mins, h("span", { class: "small" }, "min (2-8) · siła"), power,
+        h("button", { class: "btn small", onClick: () => set({ minutes: Number(mins.value), power: Number(power.value) }) }, "Zapisz długość i siłę"),
       ),
       h("div", { class: "row", style: "margin-top:8px" },
         nick,

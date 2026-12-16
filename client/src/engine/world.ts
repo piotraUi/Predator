@@ -24,6 +24,7 @@ import { buildToolModel } from "./toolModels.ts";
 import { hexColor } from "./color.ts";
 import { findSkybox, type SkyboxDef } from "../../../shared/skybox.ts";
 import { SkyDome } from "./skybox.ts";
+import { hellSkyDef } from "../../../shared/ruin.ts";
 import { TerrainView } from "./terrain.ts";
 import type { TerrainGrid } from "../../../shared/terrain.ts";
 
@@ -218,6 +219,8 @@ export class WorldView {
   private brightness = 1;
   private skyColor = "#8ec8ff";
   private skyDef: SkyboxDef | null = null;
+  /** piekielne niebo z wielkiej walki 0..1 (odcień nakładany na niebo gry - samo niebo gry się nie zmienia) */
+  private hell = 0;
   private dome: SkyDome | null = null;
   /** w edytorze klocek NPC jest widoczny (półprzezroczysty), w grze - tylko postać */
   private editor: boolean;
@@ -423,8 +426,16 @@ export class WorldView {
     }
   }
 
+  /** wielka walka: niebo w stronę piekła (0 = zwykłe niebo gry); zmiany co najmniej o 0.03 (kopuła nieba jest przeliczana) */
+  setHellTint(k: number) {
+    const v = Number.isFinite(k) ? Math.max(0, Math.min(1, k)) : 0;
+    if (Math.abs(v - this.hell) < 0.03 && (v > 0 || this.hell === 0)) return;
+    this.hell = v;
+    this.applySky();
+  }
+
   private applySky() {
-    const def = this.skyDef;
+    const def = this.hell > 0 ? hellSkyDef(this.skyDef, this.skyColor, this.hell) : this.skyDef;
     const b = this.brightness * (def?.light ?? 1);
     this.hemi.intensity = this.baseLight.hemi * b;
     this.sun.intensity = this.baseLight.sun * b;

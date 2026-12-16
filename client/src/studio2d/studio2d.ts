@@ -10,6 +10,7 @@ import type { WorldData, WorldInfo, WorldScript } from "../../../shared/types.ts
 import { MAX_PLAYERS_LIMIT } from "../../../shared/types.ts";
 import type { Anim2D, Asset2D, Character2D, Inst2D, Level2D, LevelBg2D, Obj2D, Role2D, Solid2D, World2D } from "../../../shared/types2d.ts";
 import { emptyLevel, instBox, MAX_ASSET_CHARS, newId2d, sanitizeWorld2D } from "../../../shared/world2d.ts";
+import { defaultGrid } from "../../../shared/blockGrid.ts";
 import { api } from "../api.ts";
 import { desktop, pickFile, pickFiles, saveTextFile } from "../files.ts";
 import { AssetStore, unlockAudio } from "../game2d/assets.ts";
@@ -58,6 +59,7 @@ const ROLE_LABELS: Record<Role2D, string> = {
   spawn: "Start graczy",
   respawn: "Odrodzenie po śmierci",
   spring: "Trampolina (wyrzuca gracza)",
+  shop: "Baza kopalni (skup rud i ulepszenia)",
 };
 const SOLID_LABELS: Record<Solid2D, string> = {
   none: "Brak (można przejść)",
@@ -968,6 +970,38 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
         l.ambient ? field("Kolor ciemności", colorIn(l.ambient, (v) => (l.ambient = v))) : "",
         checkIn("Śmierć bez checkpointu = poziom od nowa", !!l.restartOnDeath, (v) => (l.restartOnDeath = v || undefined)),
         checkIn("Widok z góry (bez grawitacji, ruch w 4 strony - jak w RPG)", !!l.topDown, (v) => (l.topDown = v || undefined)),
+        checkIn("Plecak odrzutowy (skok / w górę trzymane = lot, paliwo wraca na ziemi)", !!l.jetpack, (v) => (l.jetpack = v || undefined)),
+        checkIn("Teren z bloków do niszczenia (kopalnia)", !!l.grid, (v) => {
+          if (!v) return void delete l.grid;
+          l.grid = defaultGrid(Math.floor(Math.random() * 1e6));
+          // kopalnia potrzebuje narzędzi - nowa gra dostaje proste (wiertło, bomba)
+          w.mining ??= {
+            tools: [
+              { id: "wiertlo", name: "Wiertło", kind: "drill", power: 2, radius: 1.7, range: 3.2, rate: 7, price: 0 },
+              { id: "bomba", name: "Bomba", kind: "bomb", power: 12, radius: 4, range: 8, rate: 1.5, price: 100 },
+            ],
+            upgrades: [
+              { id: "power", name: "Moc narzędzi", max: 10, price: 60, growth: 1.6 },
+              { id: "cargo", name: "Plecak na rudy", max: 10, price: 40, growth: 1.6 },
+              { id: "fuel", name: "Zbiornik paliwa", max: 10, price: 50, growth: 1.5 },
+            ],
+            bombPrice: 15,
+            startBombs: 3,
+            metersPerCell: 0.5,
+          };
+          l.jetpack = true;
+        }),
+        l.grid
+          ? h(
+              "div",
+              { class: "prop" },
+              field("Ziarno terenu", numIn(l.grid.seed, (v) => (l.grid!.seed = Math.max(0, Math.round(v)))), "Inna liczba = inny teren (jaskinie, rudy)"),
+              field("Szerokość / głębokość (bloki)", h("div", { class: "xy" }, numIn(l.grid.cols, (v) => (l.grid!.cols = Math.min(2000, Math.max(8, Math.round(v))))), numIn(l.grid.rows, (v) => (l.grid!.rows = Math.min(4000, Math.max(8, Math.round(v))))))),
+              field("Lewy górny róg X / Y", h("div", { class: "xy" }, numIn(l.grid.x, (v) => (l.grid!.x = Math.round(v))), numIn(l.grid.y, (v) => (l.grid!.y = Math.round(v))))),
+              field("Jaskinie (0 - 1)", numIn(l.grid.caves, (v) => (l.grid!.caves = Math.min(1, Math.max(0, v))), 0.05)),
+              h("p", { class: "hint" }, "Rodzaje skał, rudy i ich ceny są w danych gry (mats / ores). Rudy sprzedaje się w obiekcie z rolą „Baza kopalni”."),
+            )
+          : "",
         checkIn("Gracze mogą stawać sobie na głowach", !!l.stackPlayers, (v) => (l.stackPlayers = v || undefined)),
         checkIn("Do wyboru z menu gry", !!l.selectable, (v) => (l.selectable = v || undefined)),
         checkIn("Poziom startowy", w.startLevel === l.id, (v) => v && (w.startLevel = l.id)),

@@ -35,7 +35,7 @@ export interface EscMenuHost {
   captures: () => { url: string; name: string; video: boolean }[];
   /** konto z cheatami: zakładka Cheaty z przyciskiem "Aktywuj cheaty" (otwiera okno executora) */
   cheats?: { activate: () => void };
-  /** dodatkowe przyciski na dole zakładki Ustawienia (VR, statystyki, autorzy dźwięków) */
+  /** dodatkowe przyciski na dole zakładki Ustawienia (statystyki, autorzy dźwięków) */
   extras: (HTMLElement | null)[];
 }
 

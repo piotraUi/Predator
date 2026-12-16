@@ -15,7 +15,8 @@
     "test": "npm test -w server",
     "export-games": "tsx scripts/export-games.ts",
     "port-games": "tsx scripts/port-games.ts",
-    "music": "tsx scripts/retro-music.ts"
+    "music": "tsx scripts/retro-music.ts",
+    "kopalnia": "tsx scripts/kopalnia.ts"
   },
   "engines": {
     "node": ">=22.13"

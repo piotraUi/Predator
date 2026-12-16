@@ -15,6 +15,7 @@ import { GpuPost, gpuPostSources } from "./gpuPost.ts";
 import { MAT, rgb, type ApexStats, type DynLight, type Look } from "./renderer.ts";
 import { cameraUp, mergeGrade } from "./cinema.ts";
 import { fitTileCode } from "./textureFit.ts";
+import { RIFT_COLOR, SkyOverrideState } from "./skyOverride.ts";
 import type { VoxBucket, VoxGeo } from "../engine/voxelAtlas.ts";
 
 void SKYBOXES;
@@ -487,6 +488,32 @@ fn vn(p: vec2<f32>) -> f32 {
     let a = smoothstep(0.52 - 0.34 * cover, 0.78 - 0.2 * cover, n) * U.clouds.w * smoothstep(0.02, 0.25, t);
     c = mix(c, U.clouds.xyz, a);
   }
+  let rift = U.cam.w;
+  if (rift > 0.005 && t > -0.12) {
+    // pęknięte niebo (wielka walka) - jak w shaderze WebGL2: świecące krawędzie komórek, odpadające kawałki nieba
+    let rp = d.xz / (abs(d.y) + 0.45) * 2.2;
+    let ip = floor(rp);
+    let fp = fract(rp);
+    var f1 = 8.0;
+    var f2 = 8.0;
+    var c1 = vec2<f32>(0.0, 0.0);
+    for (var j = -1; j <= 1; j++) {
+      for (var i = -1; i <= 1; i++) {
+        let g = vec2<f32>(f32(i), f32(j));
+        let q = vec2<f32>(h21(ip + g), h21(ip + g + 19.7));
+        let dd = length(g + q - fp);
+        if (dd < f1) { f2 = f1; f1 = dd; c1 = ip + g; } else if (dd < f2) { f2 = dd; }
+      }
+    }
+    let edge = f2 - f1;
+    let on = step(h21(c1 + 5.3), rift * 1.25) * smoothstep(-0.12, 0.12, t);
+    let rc = vec3<f32>(U.top.w, U.hor.w, U.bot.w) * (1.5 + 0.5 * sin(time * 4.0 + c1.x * 7.0 + c1.y * 3.0));
+    let gone = step(h21(c1 + 2.1), (rift - 0.55) * 1.3) * smoothstep(0.03, 0.12, edge) * on;
+    let voidc = vec3<f32>(0.05, 0.0, 0.02) + vec3<f32>(1.0, 0.35, 0.1) * step(0.985, h21(floor(rp * 40.0))) * 0.8;
+    c = mix(c, voidc, gone);
+    c = mix(c, rc, smoothstep(0.07, 0.0, edge) * on);
+    c += rc * smoothstep(0.3, 0.0, edge) * 0.3 * on;
+  }
   return mk(vec4<f32>(c, 1.0), 60000.0);
 }
 `;
@@ -705,6 +732,8 @@ export class GpuRenderer {
   private fogStart = 250;
   private fogEnd = 700;
   private skyLight = 1;
+  /** nakładka "piekielne niebo" i pęknięcia nieba (wielka walka) - skyOverride.ts */
+  private skyOv = new SkyOverrideState();
   private sky = { top: [0.24, 0.56, 0.88] as number[], hor: [0.73, 0.88, 1] as number[], bot: [0.85, 0.92, 1] as number[], fog: [0.73, 0.88, 1] as number[], tint: [1, 1, 1] as number[], ground: [0.55, 0.55, 0.6] as number[], stars: 0, clouds: [1, 1, 1, 0] as number[], sunDisc: [1, 0.97, 0.8, 0] as number[], sunDir: norm3([0.4, 0.8, 0.35]) };
   private atm: { hour: number; weather: WeatherId; wind: number } | null = null;
   private cover = 0;
@@ -1502,6 +1531,7 @@ export class GpuRenderer {
 
   setSky(color: string, def: SkyboxDef | null | undefined) {
     const s = this.sky;
+    this.skyOv.invalidate();
     if (def) {
       s.top = rgb(def.top); s.hor = rgb(def.horizon); s.bot = rgb(def.bottom); s.fog = rgb(def.fog);
       s.tint = rgb(def.tint); s.ground = rgb(def.ground);
@@ -1535,6 +1565,14 @@ export class GpuRenderer {
   }
   setIndoor(k: number) {
     this.indoorGoal = k;
+  }
+  /** piekielne niebo: k = 0..1 (0 = zwykłe niebo gry), rift = pęknięcia nieba 0..1 */
+  setSkyOverride(k: number, rift: number) {
+    this.skyOv.set(k, rift);
+  }
+  /** błysk nieba (piorun z wielkiej walki) */
+  skyFlash(v: number) {
+    if (Number.isFinite(v)) this.flash = Math.max(this.flash, Math.min(1.2, v));
   }
   indoorLevel() {
     return this.indoor;
@@ -1581,6 +1619,8 @@ export class GpuRenderer {
 
   /** przelicza niebo, mgłę, błyski burzy i wnętrze na bieżącą klatkę */
   private stepAtmosphere(fixedDt?: number) {
+    // zwykłe niebo wraca spod nakładki z poprzedniej klatki
+    this.skyLight = this.skyOv.begin(this.sky, this.skyLight);
     const now = performance.now();
     const dt = fixedDt !== undefined ? Math.max(0, Math.min(0.1, fixedDt)) : Math.min(0.1, (now - (this.lastRender || now)) / 1000);
     this.lastRender = now;
@@ -1658,10 +1698,11 @@ export class GpuRenderer {
     // układ SkyU: invvp(16) cam top hor bot sun sunDisc clouds misc = 16 + 8*4 = 48 floats
     const a = new Float32Array(48);
     a.set(invVp, 0);
-    a.set([eye[0], eye[1], eye[2], 0], 16);
-    a.set([sky.top[0] * dim, sky.top[1] * dim, sky.top[2] * dim, 0], 20);
-    a.set([sky.hor[0] * dim, sky.hor[1] * dim, sky.hor[2] * dim, 0], 24);
-    a.set([sky.bot[0] * dim, sky.bot[1] * dim, sky.bot[2] * dim, 0], 28);
+    // wolne miejsca (w) niosą pęknięcia nieba: cam.w = ile, top/hor/bot.w = kolor
+    a.set([eye[0], eye[1], eye[2], this.skyOv.rift], 16);
+    a.set([sky.top[0] * dim, sky.top[1] * dim, sky.top[2] * dim, RIFT_COLOR[0]], 20);
+    a.set([sky.hor[0] * dim, sky.hor[1] * dim, sky.hor[2] * dim, RIFT_COLOR[1]], 24);
+    a.set([sky.bot[0] * dim, sky.bot[1] * dim, sky.bot[2] * dim, RIFT_COLOR[2]], 28);
     a.set([sun[0], sun[1], sun[2], 0], 32);
     a.set(sky.sunDisc, 36);
     a.set(sky.clouds, 40);
@@ -1720,6 +1761,7 @@ export class GpuRenderer {
     const vpGpu = multiply(CLIP, this.vp, new Float32Array(16));
 
     this.stepAtmosphere(look.dt);
+    this.skyLight = this.skyOv.apply(this.sky, this.skyLight);
     const fogK = 1 - 0.55 * this.cover;
     const fogS = this.fogStart * fogK * fogK, fogE = this.fogEnd * fogK;
     const sky = this.sky;

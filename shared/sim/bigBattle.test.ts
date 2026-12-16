@@ -1,6 +1,7 @@
 // Wielka walka: GutoKid i ??? razem w jednej grze, mołotowy, panel ??? i kamienie, wejście Predatora i zaproszenie
 // moderatorów, moderator-gracz (młot, kopnięcie, latanie), chwyt i uwolnienie klikaniem, finał i pełne sprzątanie.
-// Prawdziwi gracze: bez obrażeń, bez przesuwania, bez wyrzucania; efekty z dala od nich.
+// Koniec świata (WorldRuin): niebo, meteoryty, ogień, rozpad mapy - po walce wszystko wraca; gracz na bezpiecznej wyspie
+// przy spawnie jest nietknięty, nikt nie jest wyrzucany ani przenoszony. Więcej o zniszczeniach: worldRuin.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_AVATAR } from "../catalog.ts";
@@ -8,7 +9,8 @@ import { filterChat } from "../chatFilter.ts";
 import { BAN_HAMMER, FX_LIMITS, MOLOTOV, type AnimeFx } from "../animePack.ts";
 import type { Part } from "../types.ts";
 import { baseplate, sanitizeWorld } from "../world.ts";
-import { BATTLE_LINES, BigBattle, MAX_MODS, MAX_SECS, PIN_CLICKS, PIN_SECS } from "./bigBattle.ts";
+import { BATTLE_LINES, BATTLE_MINUTES, BigBattle, MAX_MODS, MAX_SECS, PIN_CLICKS, PIN_SECS } from "./bigBattle.ts";
+import type { RuinState } from "../ruin.ts";
 import { bodyGap, MIN_GAP } from "./choreo.ts";
 import { run } from "./simHarness.ts";
 
@@ -42,14 +44,19 @@ function play(r: ReturnType<typeof setup>, b: BigBattle, each?: () => void, maxS
 
 const fxList = (r: ReturnType<typeof setup>) => r.sent.filter((s) => s.type === "afx").map((s) => s.msg as AnimeFx);
 
-test("wielka walka: oba boty razem, mołotowy, panel ???, kamienie, Predator, finał i sprzątanie", () => {
-  const r = setup();
+test("wielka walka: oba boty razem, mołotowy, panel ???, meteoryty, Predator, koniec świata, finał, odbudowa i sprzątanie", () => {
+  const data = world();
+  const original = JSON.stringify(data.parts);
+  const r = run(data);
+  r.join("h");
+  r.advance(3);
   const h = r.sim.players.get("h")!;
   const hAt = { x: h.x, y: h.y, z: h.z };
   let invites = 0, ended = 0;
   const left: string[] = [];
   const b = new BigBattle(r.sim, { ...BOTS, seed: 4, onInvite: () => invites++, onEnd: () => ended++, onLeave: (s) => left.push(s) });
-  assert.ok(b.length >= 90 && b.length <= 125, `długość ${b.length.toFixed(1)} s`);
+  assert.ok(Math.abs(b.length - BATTLE_MINUTES.def * 60) <= 20, `długość ${b.length.toFixed(1)} s`);
+  assert.ok(b.maxSecs > b.length && b.maxSecs <= MAX_SECS);
   let bothTogether = false;
   play(r, b, () => {
     const actors = [...r.sim.players.values()].filter((p) => p.actor);
@@ -66,11 +73,12 @@ test("wielka walka: oba boty razem, mołotowy, panel ???, kamienie, Predator, fi
   assert.ok(bothTogether, "GutoKid i ??? byli w grze razem");
   const ev = b.events;
   const idx = (e: string) => ev.indexOf(e);
-  for (const e of ["join:GutoKid", "join:???", "fly", "panel-open", "panel-close", "predator", "invite", "climax", "hammer", "hit:???", "fade:???", "left:???", "hit:GutoKid", "fade:GutoKid", "left:GutoKid", "wave", "left:Predator", "cleanup"]) assert.ok(ev.includes(e), e);
-  assert.ok(idx("join:GutoKid") < idx("join:???") && idx("join:???") < idx("panel-open") && idx("panel-close") < idx("predator") && idx("predator") < idx("climax") && idx("climax") < idx("left:???") && idx("left:GutoKid") < idx("left:Predator"));
+  for (const e of ["join:GutoKid", "join:???", "fly", "panel-open", "panel-close", "predator", "invite", "hell", "rift", "rebuild", "climax", "hammer", "hit:???", "fade:???", "left:???", "hit:GutoKid", "fade:GutoKid", "left:GutoKid", "wave", "left:Predator", "cleanup"]) assert.ok(ev.includes(e), e);
+  assert.ok(idx("join:GutoKid") < idx("join:???") && idx("join:???") < idx("panel-open") && idx("panel-close") < idx("predator") && idx("predator") < idx("hell") && idx("hell") < idx("rift") && idx("rift") < idx("climax") && idx("climax") < idx("left:???") && idx("left:GutoKid") < idx("left:Predator"));
+  assert.ok(idx("hit:GutoKid") < idx("rebuild") && idx("rebuild") < idx("cleanup"), "świat odbudowuje się po Ban Hammerze");
   assert.ok(ev.filter((e) => e === "molotov").length >= 6, "mołotowy");
-  assert.ok(ev.filter((e) => e === "rock").length >= 8, "kamienie z nieba");
-  assert.ok(ev.filter((e) => e === "rock").length && idx("rock") > idx("panel-close"), "kamienie po zamknięciu panelu");
+  assert.ok(ev.filter((e) => e === "rock").length >= 8, "meteoryty z panelu");
+  assert.ok(ev.filter((e) => e === "rock").length && idx("rock") > idx("panel-close"), "meteoryty po zamknięciu panelu");
   assert.ok(ev.includes("topple"), "przewrócone dekoracje");
   assert.ok(!ev.includes("stopped"));
   // komunikaty systemowe: wejścia i "opuścił grę"
@@ -89,6 +97,7 @@ test("wielka walka: oba boty razem, mołotowy, panel ???, kamienie, Predator, fi
   // panel: prawdziwy klocek z napisem (widzą go wszyscy), potem usunięty
   const add = r.sent.find((s) => s.type === "partAdd" && (s.msg as Part).id === "@battle-panel")?.msg as Part | undefined;
   assert.ok(add?.gui?.text?.includes("PANEL"), "panel w świecie");
+  assert.ok(r.sent.some((s) => s.type === "partAdd" && (s.msg as Part).id === "@battle-panel" && /KONIEC ŚWIATA/.test((s.msg as Part).gui?.text ?? "")), "drugi panel: koniec świata");
   assert.ok(r.sent.some((s) => s.type === "part" && (s.msg as { id: string; gui?: { text: string } }[]).some((c) => c.id === "@battle-panel" && /\b1\b/.test(c.gui?.text ?? ""))), "odliczanie na panelu");
   assert.ok(r.sent.some((s) => s.type === "partRemove" && s.msg === "@battle-panel"));
   assert.equal(r.sim.tiltedCount, 0, "dekoracje wróciły na miejsce");
@@ -98,15 +107,26 @@ test("wielka walka: oba boty razem, mołotowy, panel ???, kamienie, Predator, fi
   assert.ok(eq.some((e) => e.sid === "bot-1" && e.tool === BAN_HAMMER.id));
   // efekty: krótkie, kosmetyczne i z dala od gracza
   const fx = fxList(r);
-  for (const k of ["throw", "fire", "boom", "crater", "quake", "banner", "dissolve", "trail", "impact"]) assert.ok(fx.some((f) => f.k === k), k);
-  assert.ok(fx.some((f) => f.k === "throw" && f.item === "molotov") && fx.some((f) => f.k === "throw" && f.item === "rock"));
+  for (const k of ["throw", "boom", "quake", "banner", "dissolve", "trail", "impact", "meteor", "shock", "bolt", "skycrack"]) assert.ok(fx.some((f) => f.k === k), k);
+  assert.ok(fx.some((f) => f.k === "throw" && f.item === "molotov"));
   for (const f of fx) {
-    if (f.k === "fire") assert.ok(f.secs <= FX_LIMITS.fireSecs);
-    if (f.k === "crater") assert.ok(f.secs <= FX_LIMITS.craterSecs);
     if (f.k === "quake") assert.ok(f.secs <= FX_LIMITS.quakeSecs);
-    if (f.k === "throw") assert.ok(Math.hypot(f.to[0] - hAt.x, f.to[2] - hAt.z) >= 8, "mołotow / kamień nie spada na gracza");
+    if (f.k === "meteor") assert.ok(f.secs <= FX_LIMITS.meteorSecs);
+    if (f.k === "throw" || f.k === "meteor") assert.ok(Math.hypot(f.to[0] - hAt.x, f.to[2] - hAt.z) >= 8, "mołotow / meteoryt nie spada na bezpieczną wyspę z graczem");
   }
-  // prawdziwy gracz nietknięty
+  for (const t of ["⚡ WIELKA WALKA ⚡", "☄ DESZCZ METEORYTÓW ☄", "🔥 KONIEC ŚWIATA 🔥", "⚠ NIEBO PĘKA ⚠", "✨ ŚWIAT WRACA ✨"]) assert.ok(fx.some((f) => f.k === "banner" && f.text === t), t);
+  // niebo: coraz bardziej piekielne, pęka, a na końcu wraca do normy
+  const ruin = r.sent.filter((s) => s.type === "ruin").map((s) => s.msg as RuinState);
+  assert.ok(ruin.some((m) => m.sky >= 0.99 && m.rift >= 0.9), "piekło i pęknięte niebo");
+  assert.ok(ruin.some((m) => m.fires.length > 0), "ogień na mapie");
+  assert.deepEqual(ruin.at(-1), { on: false, sky: 0, rift: 0, embers: 0, rumble: 0, stage: "", fires: [] }, "niebo wraca");
+  assert.ok(r.sent.some((s) => s.type === "partAdd" && (s.msg as Part).id.startsWith("@ruin-")), "gruz i lawa");
+  // świat dokładnie taki jak przed walką (nic się nie zapisuje - to tylko pamięć pokoju)
+  const norm = (j: string) => (JSON.parse(j) as Part[]).map((p) => ({ ...p, rx: p.rx ?? 0, rz: p.rz ?? 0 }));
+  assert.deepEqual(norm(JSON.stringify(data.parts)), norm(original), "świat wrócił");
+  assert.ok(![...r.sim.allParts()].some((p) => p.id.startsWith("@")), "bez tymczasowych klocków");
+  assert.equal(r.sim.ruinHook, null);
+  // gracz na bezpiecznej wyspie przy spawnie nietknięty
   assert.equal(h.hp, h.maxHp);
   assert.deepEqual({ x: h.x, y: h.y, z: h.z }, hAt);
   assert.equal(r.kicked.length, 0);
@@ -243,7 +263,7 @@ test("zasady: walka tylko przy człowieku, moderatorów najwyżej trzech, boty n
   assert.deepEqual(added, [true, true, true, false, false]);
   assert.equal(b.mods.size, MAX_MODS);
   assert.equal(b.addModerator("bot-2"), false, "bot nie jest moderatorem");
-  assert.ok(MAX_SECS >= 120 && MAX_SECS <= 180);
+  assert.ok(b.maxSecs <= MAX_SECS && MAX_SECS <= 600, "czas ograniczony");
   // moderator wychodzi z gry - znika z walki
   r.sim.leave("m0");
   b.removeModerator("m0");

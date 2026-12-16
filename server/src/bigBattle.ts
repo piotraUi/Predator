@@ -18,6 +18,8 @@ import { predatorAccount, predatorBotSettings, predatorHold, releasePredator } f
 import { settings } from "./settings.ts";
 import { blocks, privacy } from "./social.ts";
 import { scaryWorldId, unknownBot } from "./unknownBot.ts";
+import { BATTLE_MINUTES } from "../../shared/sim/bigBattle.ts";
+import type { RuinPower } from "../../shared/ruin.ts";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const num = (key: string, def: number) => {
@@ -36,11 +38,20 @@ export const bigBattleSettings = {
   globalGapMin: () => clamp(num("big_battle_gap", 30), 10, 7 * 24 * 60),
   /** zaproszenia dla moderatorów */
   invites: () => settings.get("big_battle_invites") !== "0",
-  set(p: { enabled?: boolean; worldGapMin?: number; globalGapMin?: number; invites?: boolean }) {
+  /** długość walki w minutach (dłuższa = dłuższy etap końca świata) */
+  minutes: () => clamp(num("big_battle_minutes", BATTLE_MINUTES.def), BATTLE_MINUTES.min, BATTLE_MINUTES.max),
+  /** siła: 1 = pokaz bez obrażeń, 2 = wielka (zniszczenia i giną gracze), 3 = apokalipsa */
+  power: (): RuinPower => {
+    const v = Math.round(num("big_battle_power", 2));
+    return v === 1 || v === 3 ? v : 2;
+  },
+  set(p: { enabled?: boolean; worldGapMin?: number; globalGapMin?: number; invites?: boolean; minutes?: number; power?: number }) {
     if (p.enabled !== undefined) settings.set("big_battle_on", p.enabled ? "1" : "0");
     if (p.invites !== undefined) settings.set("big_battle_invites", p.invites ? "1" : "0");
     if (p.worldGapMin !== undefined && Number.isFinite(p.worldGapMin)) settings.set("big_battle_world_gap", String(Math.round(clamp(p.worldGapMin, 10, 7 * 24 * 60))));
     if (p.globalGapMin !== undefined && Number.isFinite(p.globalGapMin)) settings.set("big_battle_gap", String(Math.round(clamp(p.globalGapMin, 10, 7 * 24 * 60))));
+    if (p.minutes !== undefined && Number.isFinite(p.minutes)) settings.set("big_battle_minutes", String(Math.round(clamp(p.minutes, BATTLE_MINUTES.min, BATTLE_MINUTES.max) * 2) / 2));
+    if (p.power !== undefined && Number.isFinite(p.power)) settings.set("big_battle_power", String(Math.round(clamp(p.power, 1, 3))));
   },
 };
 
@@ -219,7 +230,7 @@ async function begin(room: RoomInfo, info: BattleRoomInfo): Promise<{ ok: boolea
     const where = presence.get(u.id).playing?.roomId;
     if (where && where !== room.roomId) await call(where, "removeBot", [u.id]);
   }
-  const ok = await call<boolean>(room.roomId, "startBigBattle", [{ predator: botInfo(pred), guto: botInfo(guto), unknown: botInfo(unk) }]);
+  const ok = await call<boolean>(room.roomId, "startBigBattle", [{ predator: botInfo(pred), guto: botInfo(guto), unknown: botInfo(unk), minutes: bigBattleSettings.minutes(), power: bigBattleSettings.power() }]);
   if (!ok) {
     predatorHold.on = false;
     return { ok: false, message: "Ta gra nie pozwala teraz na walkę" };
@@ -293,17 +304,19 @@ export async function stopBigBattle(): Promise<{ ok: boolean; message: string }>
   if (!current) return { ok: false, message: "Wielka walka nie trwa" };
   await call(current.roomId, "stopBigBattle");
   finished();
-  return { ok: true, message: "Przerwano wielką walkę - mapa posprzątana" };
+  return { ok: true, message: "Przerwano wielką walkę - świat, niebo i gracze wróciły do normy" };
 }
 
 export async function bigBattleStatus() {
-  const live = current ? await call<{ t: number; phase: string; mods: string[]; pinned: string | null }>(current.roomId, "bigBattleStatus") : undefined;
+  const live = current ? await call<{ t: number; length: number; phase: string; mods: string[]; pinned: string | null; power: number; stage: string; doom: number; deaths: number }>(current.roomId, "bigBattleStatus") : undefined;
   return {
     enabled: bigBattleSettings.enabled(),
     predatorBot: predatorBotSettings.enabled(),
     worldGapMin: bigBattleSettings.worldGapMin(),
     globalGapMin: bigBattleSettings.globalGapMin(),
     invites: bigBattleSettings.invites(),
+    minutes: bigBattleSettings.minutes(),
+    power: bigBattleSettings.power(),
     moderators: moderatorAccounts().map((u) => ({ username: u.username, online: presence.get(u.id).online })),
     now: current ? { world: current.world, since: current.since, invited: current.invited, ...(live ?? {}) } : null,
     last: history,
