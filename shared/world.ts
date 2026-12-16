@@ -39,7 +39,8 @@ import type {
   WeatherId,
   WorldSound,
 } from "./types.ts";
-import { PART_EMITTERS, PART_TEXTURES, WEATHERS } from "./types.ts";
+import { FACE_EXPRS, PART_EMITTERS, PART_TEXTURES, WEATHERS, type FaceExprId, type Pose } from "./types.ts";
+import { DEFAULT_BODY, isBodyId, LIMB_JOINTS } from "./rig.ts";
 import type { GuiFace, PartGui, PartScreen } from "./types.ts";
 import { findGenre, VEHICLE_TYPES, type VehicleType, JOINTS, MAX_BADGE_REWARD, MAX_PRODUCT_PRICE, type ProductDef } from "./types.ts";
 
@@ -349,6 +350,8 @@ export function sanitizeLook(input: unknown): Avatar {
     back: str(a.back, 30, "none") || "none",
     neck: str(a.neck, 30, "none") || "none",
     acc: str(a.acc, 30, "none") || "none",
+    // typ ciała tylko, gdy inny niż zwykły (stare zapisy się nie zmieniają)
+    ...(isBodyId(a.body) && a.body !== DEFAULT_BODY ? { body: a.body } : {}),
   };
 }
 
@@ -417,7 +420,14 @@ export function sanitizeAnimation(input: unknown): AnimDef {
         const r = rot(src[j]);
         if (r) joints[j] = r;
       }
-      return { t: num(k.t, 0, duration, 0), pose: { joints, y: num(pose.y, -10, 10, 0) } };
+      const out: Pose = { joints, y: num(pose.y, -10, 10, 0) };
+      // łokcie i kolana (stopnie) i mina twarzy - tylko gdy są (stare animacje zostają bez zmian)
+      const bendSrc = (pose.bend ?? {}) as Record<string, unknown>;
+      const bend: NonNullable<Pose["bend"]> = {};
+      for (const j of LIMB_JOINTS) if (typeof bendSrc[j] === "number" && Number.isFinite(bendSrc[j])) bend[j] = Math.round(num(bendSrc[j], -10, 150, 0) * 10) / 10;
+      if (Object.keys(bend).length) out.bend = bend;
+      if (FACE_EXPRS.includes(pose.face as FaceExprId)) out.face = pose.face as FaceExprId;
+      return { t: num(k.t, 0, duration, 0), pose: out };
     })
     .sort((x, y) => x.t - y.t);
   return {

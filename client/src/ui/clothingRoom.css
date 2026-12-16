@@ -89,6 +89,14 @@
 .dress-body .items { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 .dress-skin { margin-top: 14px; }
 .dress-skin .swatches { margin-top: 6px; }
+/* typy ciała: kafelki z podglądem całej postaci */
+.body-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin-top: 6px; }
+.body-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 6px; border-radius: 12px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.06); color: inherit; cursor: pointer; font: inherit; }
+.body-pick:hover { background: rgba(255, 255, 255, 0.12); }
+.body-pick.active { border-color: var(--accent, #4f8cff); background: rgba(79, 140, 255, 0.16); }
+.body-pick img { width: 100%; aspect-ratio: 1; object-fit: contain; pointer-events: none; }
+.body-pick-icon { font-size: 34px; line-height: 70px; }
+.body-pick-name { font-size: 12px; font-weight: 600; }
 
 /* telefon w pionie: kategorie w jednym przewijanym rzędzie, mniejsze przyciski paska */
 .dress.sheet .dress-cats { display: flex; overflow-x: auto; padding-bottom: 4px; }

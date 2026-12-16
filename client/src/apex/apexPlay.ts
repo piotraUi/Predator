@@ -49,6 +49,8 @@ import { BUILTIN_TOOLS, findAnimation, type AnimeFx } from "../../../shared/anim
 import { Hotbar } from "../game/hotbar.ts";
 import { toolAction } from "../../../shared/toolAnim.ts";
 import { EMOTE_ALIASES, EMOTE_LABELS } from "../game/emotes.ts";
+import { ownedUgcAnims, playAnimId, ugcEmoteLabel } from "../game/ugcEmotes.ts";
+import { ugcItemName } from "../engine/ugcItems.ts";
 import { gameShop } from "../game/gameShop.ts";
 import { VoiceChat } from "../game/voice.ts";
 import { openGameReport, playersPanel } from "../game/playersPanel.ts";
@@ -119,7 +121,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let disposed = false;
   let leaving = false;
   const back = () => go(params.back?.screen ?? "home", params.back?.params);
-  const me = session.user ?? { id: 0, username: "Gracz", coins: 0, avatar: DEFAULT_AVATAR, inventory: [] };
+  const me = session.user ?? { id: 0, username: "Gracz", coins: 0, avatar: DEFAULT_AVATAR, inventory: [] as string[] };
 
   let rend: Renderer;
   try {
@@ -210,7 +212,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       }
       if ((p.animId ?? "") !== (npcAnim.get(p.id) ?? "")) {
         npcAnim.set(p.id, p.animId ?? "");
-        n.playCustom(findAnimation(init.world.animations, p.animId));
+        playAnimId(n, init.world.animations, p.animId ?? null);
       }
       const at = shownPos(p);
       n.x = at[0]; n.y = at[1] - p.sy / 2; n.z = at[2];
@@ -330,6 +332,8 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let walkSpeed = WALK_SPEED;
   let jumpPower = JUMP_POWER;
   let swimming = false;
+  /** wspinanie po kratownicy (animacja "climb") */
+  let climbing = false;
   let boostUntil = 0;
   let boostMult = 1;
   let maxHp = 100;
@@ -458,7 +462,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     applyLook(av, p.avatar as Avatar, p.character);
     av.x = p.x; av.y = p.y; av.z = p.z; av.ry = p.ry;
     av.setTool(p.tool ? (toolsById.get(p.tool) ?? null) : null);
-    if (p.animation) av.playCustom(findAnimation(init.world.animations, p.animation));
+    if (p.animation) playAnimId(av, init.world.animations, p.animation);
     const hpFill = h("div", { class: "hp-fill" });
     const hpBar = h("div", { class: "apex-hp hidden" }, hpFill);
     const tag = h("div", { class: "apex-tag" }, h("span", null, p.username), hpBar);
@@ -511,7 +515,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       const em = /^\/e(?:mote)?\s+(\S+)/i.exec(t);
       if (em) {
         const e = EMOTE_ALIASES[em[1].toLowerCase()];
+        // animacja gracza ze sklepu po nazwie: /e mój taniec
+        const name = t.replace(/^\/e(?:mote)?\s+/i, "").trim().toLowerCase();
+        const own = ownedUgcAnims(me.inventory).find((id) => ugcItemName(id).toLowerCase() === name);
         if (e && hasEmote(e)) startEmote(e);
+        else if (own) startAnimEmote(own);
         else if (e) toast("Tę emotkę kupisz w sklepie: Awatar → Emotki", "info");
         else toast("Emotki: /e wave, dance, cheer, point, sit", "info");
       } else r.send("chat", t);
@@ -650,13 +658,19 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     EMOTES.filter(hasEmote).map((e) => h("button", { class: "btn small", onClick: () => (startEmote(e), emoteMenu.classList.add("hidden")) }, EMOTE_LABELS[e])),
     SHOP_EMOTES.some((e) => !hasEmote(e)) ? h("div", { class: "emote-more" }, "Więcej emotek: Awatar → Emotki") : null,
     init.world.animations.filter((a) => a.emote).map((a) => h("button", { class: "btn small", onClick: () => (startAnimEmote(a.id), emoteMenu.classList.add("hidden")) }, a.name)),
+    // animacje i tańce graczy kupione w sklepie (albo własne)
+    ownedUgcAnims(me.inventory).map((id) => {
+      const b = h("button", { class: "btn small", onClick: () => (startAnimEmote(id), emoteMenu.classList.add("hidden")) });
+      ugcEmoteLabel(id, (l) => (b.textContent = l));
+      return b;
+    }),
   );
   const startAnimEmote = (id: string) => {
     if (dead || myRide) return;
     emote = null;
     emoteAnim = id;
     hotbar.select(null);
-    local.playCustom(findAnimation(init.world.animations, id));
+    playAnimId(local, init.world.animations, id);
     r.send("anim", id);
   };
   const stopAnimEmote = () => {
@@ -1234,12 +1248,13 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       // animację włączoną przez skrypt gracz widzi u siebie; własną emotkę już odtwarza
       if (m.anim !== emoteAnim) {
         emoteAnim = null;
-        local.playCustom(findAnimation(init.world.animations, m.anim));
+        playAnimId(local, init.world.animations, m.anim);
       }
       return;
     }
-    // animacje gry albo wbudowane (pakiet anime: "@anime-dash"...)
-    remotes.get(m.sid)?.av.playCustom(findAnimation(init.world.animations, m.anim));
+    // animacje gry, wbudowane (pakiet anime: "@anime-dash"...) albo graczy ze sklepu ("ugc-anim-7")
+    const av = remotes.get(m.sid)?.av;
+    if (av) playAnimId(av, init.world.animations, m.anim);
   });
   // efekty walki anime (bot Predator): smugi, fale, trafienia, znikanie od stóp do głowy
   const animeFx = new AnimeFxPlayer(
@@ -1552,6 +1567,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       body.scale = local.scale;
       const res = stepBody(collisions, body, dt / steps, cheat.fly && !dead ? 0 : gravity, swimIn);
       swimming = res.swimming;
+      climbing = !!res.climbing;
       for (const p of res.touched) {
         newTouch.add(p.id);
         if (p.kind === "kill" && (!dead || ragSince)) die();
@@ -1597,7 +1613,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       while (d < -Math.PI) d += Math.PI * 2;
       ry += d * Math.min(1, dt * 14);
     }
-    if (!dead) anim = myRide ? (myRide.type === "skate" ? (drv?.vb.onGround === false ? "jump" : "skate") : myRide.type ? "drive" : "seated") : swimming ? (moving ? "swim" : "tread") : !body.onGround ? (body.vy > 0 ? "jump" : "fall") : moving ? "walk" : "idle";
+    if (!dead) anim = myRide ? (myRide.type === "skate" ? (drv?.vb.onGround === false ? "jump" : "skate") : myRide.type ? "drive" : "seated") : swimming ? (moving ? "swim" : "tread") : climbing && !body.onGround ? "climb" : !body.onGround ? (body.vy > 0 ? "jump" : "fall") : moving ? "walk" : "idle";
     // moderator w wielkiej walce lata jak boty (ta sama animacja lotu)
     if (!dead && !myRide && !body.onGround && battle.flying()) anim = "fly";
     // ruch albo skok przerywa emotkę

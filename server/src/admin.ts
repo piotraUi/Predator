@@ -22,6 +22,9 @@ import { forceDuel, predatorBotSettings, predatorBotStatus } from "./predatorBot
 import { bigBattleSettings, bigBattleStatus, forceBigBattle, stopBigBattle } from "./bigBattle.ts";
 import { mountMediaAdmin } from "./downloads.ts";
 import { mountFilmsAdmin } from "./films.ts";
+import { mountUgcAdmin, ugc } from "./ugc.ts";
+import { mountUgcItemsAdmin, ugcItems } from "./ugcItems.ts";
+import { robloxStatus, saveRobloxSettings } from "./roblox.ts";
 import { BACKUP_DIR, BACKUP_NAME_RE, backupNow, checkUpdates, isGitRepo, listBackups, runUpdate, supervised, updateState } from "./maintenance.ts";
 
 export const admin = express.Router();
@@ -31,6 +34,10 @@ admin.use(jsonBody("100kb"));
 const MOD_ROUTES: [string, RegExp][] = [
   ["GET", /^\/users$/], ["POST", /^\/users\/\d+\/ban$/], ["POST", /^\/users\/\d+\/mute$/], ["POST", /^\/users\/\d+\/kick$/],
   ["GET", /^\/reports$/], ["POST", /^\/reports\/\d+\/close$/], ["GET", /^\/bans$/], ["GET", /^\/stats$/], ["GET", /^\/log$/],
+  // ubrania graczy do sprawdzenia
+  ["GET", /^\/ugc-clothes$/], ["POST", /^\/ugc-clothes\/\d+\/(approve|reject)$/],
+  // czapki, włosy, plecy i animacje graczy
+  ["GET", /^\/ugc-items$/], ["POST", /^\/ugc-items\/\d+\/(approve|reject)$/],
 ];
 admin.use(requireAuth, (req, res, next) => {
   const name = (req as AuthedRequest).user.username;
@@ -47,6 +54,20 @@ const log = (req: express.Request, action: string, target = "", details = "") =>
 };
 mountMediaAdmin(admin, log);
 mountFilmsAdmin(admin, log);
+mountUgcAdmin(admin, log);
+mountUgcItemsAdmin(admin, log);
+
+/** Roblox: klucz API Open Cloud (pobieranie ubrań) i aplikacja OAuth ("Połącz z Robloxem") - wartości kluczy nigdy nie wracają */
+admin.get("/roblox", (_req, res) => res.json(robloxStatus()));
+admin.put("/roblox", (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const err = saveRobloxSettings(b);
+  if (err) return fail(res, 400, err);
+  const changed = ["apiKey", "oauthClientId", "oauthSecret", "oauthRedirect"].filter((k) => typeof b[k] === "string");
+  // do historii trafia tylko, CO zmieniono - bez wartości
+  if (changed.length) log(req, "Roblox: ustawienia", "", changed.join(", "));
+  res.json(robloxStatus());
+});
 const userOut = (u: ReturnType<typeof users.byId> & object) => ({
   id: u.id,
   username: u.username,
@@ -78,6 +99,7 @@ admin.get("/stats", async (_req, res) => {
     items: CATALOG.length,
     groups: groups.count(),
     reports: reports.openCount(),
+    ugcWaiting: ugc.reviewCount() + ugcItems.reviewCount(),
   });
 });
 

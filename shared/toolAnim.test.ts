@@ -52,7 +52,9 @@ test("Picie przechyla puszkę do ust, a głowa odchyla się do tyłu; jedzenie p
   const at = (type: ActionAnim, q: number, ch: string) => sampleAction(type, q).find((x) => x.ch === ch)!.v * (180 / Math.PI);
   assert.ok(at("drink", 0.5, "tool.x") > 60);
   assert.ok(at("drink", 0.5, "head.x") > 15);
-  assert.ok(at("drink", 0.5, "ra.x") > 100);
+  // ręka uniesiona do ust i zgięta w łokciu (dawniej sam bark: ra.x > 100)
+  assert.ok(at("drink", 0.5, "ra.x") > 60 && at("drink", 0.5, "ra.bend") > 30, "ręka przy ustach zgięta w łokciu");
+  assert.ok(at("eat", 0.32, "ra.bend") > at("eat", 0.42, "ra.bend"), "przy gryzie łokieć zgina się mocniej");
   assert.ok(at("eat", 0.32, "head.x") < -8, "gryz: głowa do przodu");
   assert.ok(at("eat", 0.42, "head.x") > at("eat", 0.32, "head.x"), "między gryzami głowa wraca");
 });

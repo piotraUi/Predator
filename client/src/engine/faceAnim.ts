@@ -3,9 +3,10 @@
 // otwarcia ust, trzy fazy mrugnięcia...), więc tekstura twarzy zmienia się tylko wtedy, gdy
 // naprawdę zmienia się obrazek - a te same klatki mogą być współdzielone przez wielu graczy.
 import { findItem } from "../../../shared/catalog.ts";
+import type { FaceExprId } from "../../../shared/types.ts";
 
-/** mina twarzy */
-export type FaceExpr = "neutral" | "happy" | "wink" | "wow" | "calm" | "zombie" | "ko";
+/** mina twarzy (lista w shared/types.ts FACE_EXPRS - animacje z edytora mogą ją ustawiać) */
+export type FaceExpr = FaceExprId;
 
 export interface FaceState {
   expr: FaceExpr;
@@ -123,13 +124,15 @@ export class FaceAnimator {
   }
 
   /**
-   * Krok animacji. `anim` - bieżąca animacja postaci (emotka zmienia minę), `talk` - poziom głosu 0..1.
+   * Krok animacji. `anim` - bieżąca animacja postaci (emotka zmienia minę), `talk` - poziom głosu 0..1,
+   * `override` - mina z klatki animacji z edytora (null = według animacji).
    * Zwraca true, gdy obrazek twarzy trzeba narysować od nowa.
    */
-  update(dt: number, anim: string, talk: number): boolean {
+  update(dt: number, anim: string, talk: number, override: FaceExpr | null = null): boolean {
     dt = Math.min(Math.max(dt, 0), 0.25);
     this.t += dt;
-    const expr = exprForAnim(anim);
+    // mina z animacji z edytora (klatka z ustawioną miną) ma pierwszeństwo przed miną emotki
+    const expr = override ?? exprForAnim(anim);
     const slow = this.opts.blinkSlow ?? 1;
 
     // mruganie: przymknięcie - zamknięcie - przymknięcie (czasem dwa razy pod rząd)

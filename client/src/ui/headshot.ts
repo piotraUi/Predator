@@ -5,6 +5,15 @@ import { drawShirtFront } from "../engine/clothes.ts";
 import { findItem } from "../../../shared/catalog.ts";
 import { headshot3d, portrait3d } from "./headshot3d.ts";
 import { wearReady } from "../engine/wearMesh.ts";
+import { pendingTemplates, templateImage } from "../engine/ugcCloth.ts";
+import { TORSO } from "../../../shared/ugcCloth.ts";
+import { isUgcItem, ugcAccessory } from "../engine/ugcItems.ts";
+
+/** czy szablony ubrań graczy na tej postaci są już wczytane (inaczej miniaturki nie trafiają do pamięci) */
+const templatesReady = (a: Avatar) =>
+  !pendingTemplates(findItem(a.shirt ?? "none")?.cloth, findItem(a.pants ?? "none")?.cloth).length &&
+  // czapki / włosy / plecy graczy: dane muszą być wczytane (ugcAccessory zaczyna wczytywanie, gdy ich nie ma)
+  [a.hat, a.hair, a.back].every((id) => !isUgcItem(id) || !!ugcAccessory(id));
 
 const cache = new Map<string, string>();
 
@@ -311,23 +320,23 @@ function drawHair(ctx: CanvasRenderingContext2D, a: Avatar, front: boolean) {
 const portraits = new Map<string, string>();
 /** Okrągły portret profilu w stylu Robloxa: zbliżenie na głowę 3D na kolorowym tle (gdy WebGL nie działa: płaski rysunek) */
 export function portrait(a: Avatar): string {
-  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.acc, a.hair, a.hairColor].join("|");
+  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.acc, a.hair, a.hairColor, a.back, a.body].join("|");
   const hit = portraits.get(key);
   if (hit) return hit;
   const url = portrait3d(a) ?? headshot(a);
-  if (wearReady()) portraits.set(key, url);
+  if (wearReady() && templatesReady(a)) portraits.set(key, url);
   return url;
 }
 
 /** Obrazek (data URL) z głową i ramionami postaci */
 export function headshot(a: Avatar): string {
-  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.acc, a.hair, a.hairColor].join("|");
+  const key = [a.head, a.torso, a.arms, a.legs, a.hat, a.face, a.shirt, a.pants, a.neck, a.acc, a.hair, a.hairColor, a.back, a.body].join("|");
   const hit = cache.get(key);
   if (hit) return hit;
   // najpierw prawdziwy render 3D; płaski rysunek tylko, gdy WebGL2 nie działa
   const r3 = headshot3d(a);
   if (r3) {
-    if (wearReady()) cache.set(key, r3);
+    if (wearReady() && templatesReady(a)) cache.set(key, r3);
     return r3;
   }
   const c = document.createElement("canvas");
@@ -338,7 +347,19 @@ export function headshot(a: Avatar): string {
   roundRect(ctx, 6, 100, 26, 40, 6);
   roundRect(ctx, 96, 100, 26, 40, 6);
   const shirt = findItem(a.shirt ?? "none")?.cloth;
-  if (shirt) {
+  const tpl = shirt?.template !== undefined ? templateImage(shirt.template) : null;
+  if (tpl) {
+    // ubranie gracza: przód tułowia z szablonu na kolorze tułowia
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(28, 96, 72, 44, 8);
+    ctx.clip();
+    ctx.fillStyle = a.torso;
+    ctx.fillRect(28, 96, 72, 44);
+    const [x, y, w, hh] = TORSO.front;
+    ctx.drawImage(tpl, x, y, w, hh, 28, 92, 72, 72);
+    ctx.restore();
+  } else if (shirt && shirt.template === undefined) {
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(28, 96, 72, 44, 8);
@@ -368,6 +389,6 @@ export function headshot(a: Avatar): string {
   drawHair(ctx, a, true);
   drawHat(ctx, a.hat);
   const url = c.toDataURL();
-  cache.set(key, url);
+  if (templatesReady(a)) cache.set(key, url);
   return url;
 }

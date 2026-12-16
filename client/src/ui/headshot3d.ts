@@ -4,6 +4,7 @@ import type { Avatar } from "../../../shared/types.ts";
 import { ApexAvatar } from "../apex/avatar.ts";
 import { TIERS } from "../apex/quality.ts";
 import { ApexRenderer } from "../apex/renderer.ts";
+import { bodyOf, CLASSIC_BODY, type BodyDef } from "../../../shared/rig.ts";
 
 const SIZE = 192;
 let rend: ApexRenderer | null | undefined;
@@ -34,6 +35,20 @@ const BUST: View = { yaw: -0.45, pitch: 0.1, dist: 7.4, target: [0, 4.05, 0], fo
 /** zbliżenie na głowę pod kątem 3/4, jak awatary w Robloxie */
 const PORTRAIT: View = { yaw: -0.6, pitch: 0.05, dist: 5.4, target: [0, 4.85, 0], fov: 0.5 };
 
+/** środek głowy ciała nad stopami (klasyczne: 4.6) */
+const headY = (b: BodyDef) => b.neck[1] + b.headUp;
+/**
+ * Kadr ustawiony dla klasycznej postaci przeniesiony na inne ciało: cel kamery w tym samym miejscu względem głowy,
+ * odległość w proporcji do wielkości głowy (portret) albo głowy z barkami (popiersie).
+ */
+function forBody(v: View, b: BodyDef, bust = false): View {
+  if (b === CLASSIC_BODY) return v;
+  const C = CLASSIC_BODY;
+  const size = (x: BodyDef) => (bust ? Math.max(x.head[1] + x.headUp, (x.limbs.la.root[0] + x.limbs.la.size[0] / 2) / 1.25) : Math.max(...x.head));
+  const k = size(b) / size(C);
+  return { ...v, dist: v.dist * k, target: [v.target[0], headY(b) + (v.target[1] - headY(C)) * k, v.target[2]] };
+}
+
 /** pastelowe tła portretów; wybór zależy od awatara, więc ten sam gracz ma zawsze to samo tło */
 const BACKGROUNDS: [string, string][] = [
   ["#f4f5f7", "#cfd4dc"], ["#fde9dc", "#f5b9a0"], ["#ece4fb", "#b9a6ee"], ["#dff5ea", "#9fd8b8"],
@@ -47,7 +62,7 @@ function hash(a: Avatar) {
 
 /** portret w stylu Robloxa: zbliżenie na głowę, kolorowe tło (data URL PNG) albo null */
 export function portrait3d(a: Avatar): string | null {
-  const shot = renderView(a, PORTRAIT);
+  const shot = renderView(a, forBody(PORTRAIT, bodyOf(a)));
   if (!shot) return null;
   const c = document.createElement("canvas");
   c.width = c.height = SIZE;
@@ -62,9 +77,22 @@ export function portrait3d(a: Avatar): string | null {
   return c.toDataURL("image/png");
 }
 
+/** miniaturka przedmiotu gracza na postaci: czapka / włosy z przodu pod kątem, rzecz na plecy - od tyłu (data URL PNG) */
+export function itemShot3d(a: Avatar, back: boolean): string | null {
+  const v: View = back ? { yaw: Math.PI - 0.55, pitch: 0.12, dist: 9.5, target: [0, 3.6, 0], fov: 0.62 } : { ...PORTRAIT, dist: 6.4, target: [0, 5.1, 0] };
+  return renderView(a, forBody(v, bodyOf(a), back))?.toDataURL("image/png") ?? null;
+}
+
 /** render 3D głowy i ramion (data URL PNG) albo null, gdy się nie da */
 export function headshot3d(a: Avatar): string | null {
-  return renderView(a, BUST)?.toDataURL("image/png") ?? null;
+  return renderView(a, forBody(BUST, bodyOf(a), true))?.toDataURL("image/png") ?? null;
+}
+
+/** cała postać od przodu pod kątem (miniaturka typu ciała w edytorze awatara) - data URL PNG albo null */
+export function bodyShot3d(a: Avatar): string | null {
+  const b = bodyOf(a);
+  const top = b.height;
+  return renderView(a, { yaw: -0.5, pitch: 0.12, dist: 1.5 + top * 1.6, target: [0, top / 2, 0], fov: 0.62 })?.toDataURL("image/png") ?? null;
 }
 
 function renderView(a: Avatar, v: View): HTMLCanvasElement | null {

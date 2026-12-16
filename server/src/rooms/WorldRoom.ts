@@ -19,6 +19,7 @@ import { battleEnded, inviteModerators, takeBattleSeat, type BattleRoomInfo } fr
 import { areFriends, blocks, mutes, privacy, privateServers, reports, type PrivateServerRow } from "../social.ts";
 import { filterChat } from "../../../shared/chatFilter.ts";
 import { PAID_EMOTES } from "../../../shared/catalog.ts";
+import { ownedUgcAnims } from "../ugcItems.ts";
 import { aiEnabled, moderateMessage } from "../moderation.ts";
 import { unknownBot } from "../unknownBot.ts";
 import { blood, BOT_NAME, FAST, hauntCaught, hauntWorldId, isSafeFromHaunt } from "../gutokid.ts";
@@ -279,7 +280,8 @@ export class WorldRoom extends Room {
       isOwner: user.id === this.world.owner_id,
       admin: this.isStaff(user),
       ...(canUseCheats(user.username) ? { cheats: true } : {}),
-      emotes: (JSON.parse(user.inventory) as string[]).filter((id) => PAID_EMOTES.includes(id)),
+      // emotki ze sklepu i kupione / własne animacje graczy ("ugc-anim-7")
+      emotes: [...(JSON.parse(user.inventory) as string[]).filter((id) => PAID_EMOTES.includes(id)), ...ownedUgcAnims(JSON.parse(user.inventory) as string[])],
       owned: this.products.length ? purchases.owned(this.world.id, user.id) : [],
     });
     if (this.isStaff(user)) this.clock.setTimeout(() => client.send("gadmin", { on: true, tools: this.sim instanceof GameSim ? this.sim.toolNames() : [] }), 1500);

@@ -17,9 +17,9 @@ function posed(type: ActionAnim, q: number) {
   p.ra.x = HOLD;
   applyAction(p, type, q);
   const f = rigFrames(p);
-  // tak samo jak silniki: uchwyt na końcu ręki, narzędzie wyprostowane (-HOLD), potem obrót z animacji
-  const grip = add(f.ra.p, app(f.ra.R, [0, -1, -0.1]));
-  const R = mulM(mulM(f.ra.R, eulerM({ x: -HOLD, y: 0, z: 0 })), eulerM(p.tool));
+  // tak samo jak silniki: uchwyt na końcu ręki (za łokciem - raf), narzędzie wyprostowane (-HOLD), potem obrót z animacji
+  const grip = add(f.raf.p, app(f.raf.R, [0, -1, -0.1]));
+  const R = mulM(mulM(f.raf.R, eulerM({ x: -HOLD, y: 0, z: 0 })), eulerM(p.tool));
   const at = (v: V3) => add(grip, app(R, v));
   const mouth = add(f.head.p, app(f.head.R, [0, -0.25, -0.62]));
   /** punkt w układzie głowy (do sprawdzenia, czy jest w środku sześcianu 1.2) */

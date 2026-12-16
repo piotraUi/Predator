@@ -120,22 +120,21 @@ function chunk(kind: string, body: Buffer) {
   return Buffer.concat([len, kb, crc]);
 }
 
-/** piksele RGB -> PNG */
-export function encodePng(img: Rgba): Buffer {
+/** piksele -> PNG: RGB (domyślnie, tło arkusza jest jednolite) albo RGBA (z przezroczystością, np. szablony ubrań) */
+export function encodePng(img: Rgba, alpha = false): Buffer {
+  const ch = alpha ? 4 : 3;
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(img.w, 0);
   ihdr.writeUInt32BE(img.h, 4);
   ihdr[8] = 8;
-  ihdr[9] = 2; // RGB (tło arkusza jest jednolite)
-  const raw = Buffer.alloc(img.h * (img.w * 3 + 1));
+  ihdr[9] = alpha ? 6 : 2;
+  const raw = Buffer.alloc(img.h * (img.w * ch + 1));
   for (let y = 0; y < img.h; y++)
     for (let x = 0; x < img.w; x++) {
-      const i = (y * img.w + x) * 4, o = y * (img.w * 3 + 1) + 1 + x * 3;
-      raw[o] = img.data[i];
-      raw[o + 1] = img.data[i + 1];
-      raw[o + 2] = img.data[i + 2];
+      const i = (y * img.w + x) * 4, o = y * (img.w * ch + 1) + 1 + x * ch;
+      for (let c = 0; c < ch; c++) raw[o + c] = img.data[i + c];
     }
-  return Buffer.concat([Buffer.from(SIG), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from(SIG), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
 /**

@@ -372,6 +372,8 @@ export interface StepResult {
   landedOn: Part | null;
   /** gracz pływa (klatka piersiowa w wodzie) */
   swimming: boolean;
+  /** gracz wspina się po kratownicy (animacja "climb") */
+  climbing?: boolean;
 }
 
 /** sterowanie w wodzie: w górę (skok), w dół, i ile ruchu idzie w pionie (patrzenie kamerą w górę / w dół) */
@@ -601,7 +603,8 @@ function stepBodyScaled(world: CollisionWorld, body: Body, dt: number, gravity: 
 
   // kratownica (truss): idąc na nią, wspinamy się
   const moving = Math.hypot(body.vx, body.vz);
-  if (moving > 1 && !swim?.up && touchesTruss(solids, body, body.vx / moving, body.vz / moving)) body.vy = Math.max(body.vy, CLIMB_SPEED);
+  const climbing = moving > 1 && !swim?.up && touchesTruss(solids, body, body.vx / moving, body.vz / moving);
+  if (climbing) body.vy = Math.max(body.vy, CLIMB_SPEED);
 
   const wasGrounded = body.onGround;
   body.onGround = false;
@@ -680,7 +683,7 @@ function stepBodyScaled(world: CollisionWorld, body: Body, dt: number, gravity: 
       }
     }
   }
-  return { touched, landedOn, swimming };
+  return { touched, landedOn, swimming, climbing: climbing && !body.onGround };
 }
 
 // ---------- promienie ----------

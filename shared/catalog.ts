@@ -52,6 +52,8 @@ export interface ClothSpec {
   skirt?: boolean;
   /** spodnie: kolor rajstop pod spódniczką */
   tights?: string;
+  /** ubranie gracza: numer szablonu 585x559 na serwerze (wtedy reszta pól to tylko kolory zastępcze) */
+  template?: number;
 }
 
 export interface CatalogItem {
@@ -80,6 +82,10 @@ export interface CatalogItem {
   stockLeft?: number;
   /** twarz animowana: mruga, rusza ustami przy mówieniu na czacie głosowym i zmienia minę przy emotkach */
   animated?: boolean;
+  /** ubranie zrobione przez gracza: nick twórcy */
+  creator?: string;
+  /** przedmiot gracza: adres miniaturki na serwerze (np. /api/ugc/items/3/thumb.png) */
+  thumb?: string;
 }
 
 const hat = (id: string, name: string, price: number, icon: string, color: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ id, name, type: "hat", price, icon, color, ...extra });
@@ -566,4 +572,11 @@ export const HAIR_COLORS = [
   "#c0c0c0", "#ffffff", "#e63946", "#ff6b6b", "#ff8fab", "#ff9f1c", "#52b788", "#2a9d8f", "#3a86ff", "#8338ec", "#c77dff",
 ];
 
-export const findItem = (id: string) => CATALOG.find((i) => i.id === id);
+/**
+ * Przedmioty spoza katalogu (ubrania graczy "ugc-shirt-12") rozpoznaje tylko klient - rejestruje tu funkcję,
+ * która je opisuje (wtedy renderery wiedzą, jaki szablon nałożyć). Serwer sprawdza je osobno w bazie.
+ */
+let extraItem: ((id: string) => CatalogItem | undefined) | null = null;
+export const setItemResolver = (fn: ((id: string) => CatalogItem | undefined) | null) => (extraItem = fn);
+const BY_ID = new Map(CATALOG.map((i) => [i.id, i]));
+export const findItem = (id: string): CatalogItem | undefined => BY_ID.get(id) ?? extraItem?.(id);

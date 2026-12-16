@@ -121,6 +121,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** cała odpowiedź serwera z błędem (np. needsKey przy imporcie z Robloxa) */
+    public data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -154,7 +156,7 @@ async function req<T>(method: string, path: string, body?: unknown, timeoutMs?: 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 403 && data.ban) banHandler?.(data.ban as BanInfo);
-    throw new ApiError(data.error ?? "Błąd serwera", res.status);
+    throw new ApiError(data.error ?? "Błąd serwera", res.status, data);
   }
   return data as T;
 }
@@ -526,3 +528,99 @@ export interface LibraryModel {
   mine: boolean;
   createdAt: number;
 }
+
+// ---------- ubrania graczy i konto Roblox ----------
+
+export type UgcStatus = "pending" | "flagged" | "approved" | "rejected";
+export interface UgcCloth {
+  id: number;
+  itemId: string;
+  type: "shirt" | "pants";
+  name: string;
+  price: number;
+  listed: boolean;
+  status: UgcStatus;
+  reason: string;
+  source: "upload" | "roblox";
+  robloxAssetId: number | null;
+  sales: number;
+  createdAt: number;
+  ownerName: string;
+}
+export interface UgcMine {
+  items: UgcCloth[];
+  limits: { pending: number; total: number; perDay: number; gapMs: number; maxPrice: number; creatorShare: number };
+  used: { pending: number; total: number; today: number };
+}
+export interface RobloxLink {
+  linked: { robloxId: number; name: string; method: "code" | "oauth"; linkedAt: number } | null;
+  pending: { name: string; code: string; until: number } | null;
+  /** czy serwer ma aplikację OAuth ("Połącz z Robloxem") */
+  oauth: boolean;
+  /** czy serwer ma klucz API Open Cloud (pobieranie ubrań) */
+  apiKey: boolean;
+  message?: string;
+}
+export interface RobloxImport {
+  importToken: string;
+  type: "shirt" | "pants";
+  name: string;
+  assetId: number;
+  /** szablon PNG (data URL) */
+  image: string;
+}
+export const ugcApi = {
+  mine: () => req<UgcMine>("GET", "/ugc/clothes/mine"),
+  publish: (b: { type?: "shirt" | "pants"; name: string; price: number; listed: boolean; image?: string; importToken?: string }) =>
+    req<UgcCloth & { message: string }>("POST", "/ugc/clothes", b),
+  remove: (id: number) => req<{ ok: true; removed: boolean; message?: string }>("DELETE", "/ugc/clothes/" + id),
+  robloxLink: () => req<RobloxLink>("GET", "/roblox/link"),
+  verifyStart: (username: string) => req<RobloxLink>("POST", "/roblox/verify/start", { username }),
+  verifyCheck: () => req<RobloxLink>("POST", "/roblox/verify/check"),
+  oauthStart: () => req<{ url: string }>("POST", "/roblox/oauth/start"),
+  unlink: () => req<RobloxLink>("DELETE", "/roblox/link"),
+  importFromRoblox: (url: string) => req<RobloxImport>("POST", "/roblox/import", { url }, 60_000),
+  // panel admina / moderatora
+  review: (status: "review" | "approved" | "rejected" = "review") => req<{ items: UgcCloth[]; waiting: number }>("GET", "/admin/ugc-clothes?status=" + status),
+  approve: (id: number) => req<{ ok: true }>("POST", `/admin/ugc-clothes/${id}/approve`),
+  reject: (id: number, reason: string) => req<{ ok: true }>("POST", `/admin/ugc-clothes/${id}/reject`, { reason }),
+  robloxSettings: () => req<AdminRoblox>("GET", "/admin/roblox"),
+  setRobloxSettings: (b: { apiKey?: string; oauthClientId?: string; oauthSecret?: string; oauthRedirect?: string }) => req<AdminRoblox>("PUT", "/admin/roblox", b),
+};
+export interface AdminRoblox {
+  apiKey: boolean;
+  apiKeyFromEnv: boolean;
+  oauthClientId: string;
+  oauthSecret: boolean;
+  oauthRedirect: string;
+  oauthFromEnv: boolean;
+  oauthReady: boolean;
+  links: number;
+}
+
+// ---------- czapki, włosy, plecy i animacje graczy ----------
+
+export interface UgcItemInfo {
+  id: number;
+  itemId: string;
+  kind: "hat" | "hair" | "back" | "anim";
+  name: string;
+  price: number;
+  listed: boolean;
+  status: UgcStatus;
+  reason: string;
+  source: string;
+  sales: number;
+  createdAt: number;
+  ownerName: string;
+  thumb: boolean;
+}
+export const ugcItemsApi = {
+  mine: () => req<{ items: UgcItemInfo[]; limits: UgcMine["limits"]; used: UgcMine["used"] }>("GET", "/ugc/items/mine"),
+  publish: (b: { kind: UgcItemInfo["kind"]; name: string; price: number; listed: boolean; data: unknown; thumb?: string; source?: "parts" | "obj" }) =>
+    req<UgcItemInfo & { message: string }>("POST", "/ugc/items", b, 30_000),
+  remove: (id: number) => req<{ ok: true; removed: boolean; message?: string }>("DELETE", "/ugc/items/" + id),
+  review: (status: "review" | "approved" | "rejected" = "review") => req<{ items: UgcItemInfo[]; waiting: number }>("GET", "/admin/ugc-items?status=" + status),
+  approve: (id: number) => req<{ ok: true }>("POST", `/admin/ugc-items/${id}/approve`),
+  reject: (id: number, reason: string) => req<{ ok: true }>("POST", `/admin/ugc-items/${id}/reject`, { reason }),
+};

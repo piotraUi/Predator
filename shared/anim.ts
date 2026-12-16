@@ -2,6 +2,7 @@
 import type { AnimDef, AnimKeyframe, Joint, JointRot, Pose } from "./types.ts";
 import { JOINTS } from "./types.ts";
 import { newId } from "./world.ts";
+import { LIMB_JOINTS } from "./rig.ts";
 
 export const JOINT_LABELS: Record<Joint, string> = {
   head: "Głowa",
@@ -22,7 +23,10 @@ export function emptyPose(): Pose {
 export function clonePose(p: Pose): Pose {
   const joints: Pose["joints"] = {};
   for (const j of JOINTS) if (p.joints[j]) joints[j] = [...p.joints[j]!] as JointRot;
-  return { joints, y: p.y ?? 0 };
+  const out: Pose = { joints, y: p.y ?? 0 };
+  if (p.bend && Object.keys(p.bend).length) out.bend = { ...p.bend };
+  if (p.face) out.face = p.face;
+  return out;
 }
 
 function lerpPose(a: Pose, b: Pose, k: number): Pose {
@@ -32,7 +36,21 @@ function lerpPose(a: Pose, b: Pose, k: number): Pose {
     const rb = b.joints[j] ?? ZERO;
     joints[j] = [ra[0] + (rb[0] - ra[0]) * k, ra[1] + (rb[1] - ra[1]) * k, ra[2] + (rb[2] - ra[2]) * k];
   }
-  return { joints, y: (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * k };
+  const out: Pose = { joints, y: (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * k };
+  // łokcie i kolana (stare animacje ich nie mają - wtedy zostają proste)
+  if (a.bend || b.bend) {
+    const bend: NonNullable<Pose["bend"]> = {};
+    for (const j of LIMB_JOINTS) {
+      const va = a.bend?.[j], vb = b.bend?.[j];
+      if (va === undefined && vb === undefined) continue;
+      bend[j] = (va ?? 0) + ((vb ?? 0) - (va ?? 0)) * k;
+    }
+    out.bend = bend;
+  }
+  // mina zmienia się skokowo: obowiązuje mina z klatki, od której liczymy
+  const face = k < 1 ? a.face : (b.face ?? a.face);
+  if (face) out.face = face;
+  return out;
 }
 
 /** Poza animacji w chwili t (sekundy). Zapętlona animacja przechodzi płynnie z ostatniej klatki do pierwszej. */
@@ -114,6 +132,20 @@ export function animTemplates(): Omit<AnimDef, "id">[] {
         { t: 0.4, pose: pose({ torso: [0, 0, 0], rightArm: [30, 0, 60], leftArm: [30, 0, -60], leftLeg: [20, 0, 0] }, 0) },
         { t: 0.8, pose: pose({ torso: [0, -20, 0], leftArm: [160, 0, 30], rightArm: [10, 0, -10], head: [0, -15, 0] }, 0.2) },
         { t: 1.2, pose: pose({ torso: [0, 0, 0], rightArm: [30, 0, 60], leftArm: [30, 0, -60], rightLeg: [20, 0, 0] }, 0) },
+      ],
+    },
+    {
+      // taniec z łokciami, kolanami i miną (widać ją na twarzach animowanych)
+      name: "Taniec (łokcie i kolana)",
+      duration: 1.2,
+      loop: true,
+      smooth: true,
+      emote: true,
+      keyframes: [
+        { t: 0, pose: { ...pose({ leftArm: [100, 0, 30], rightArm: [20, 0, -15], leftLeg: [25, 0, 0], torso: [0, 12, 0] }, -0.15), bend: { leftArm: 95, rightArm: 30, leftLeg: 50, rightLeg: 10 }, face: "happy" } },
+        { t: 0.3, pose: { ...pose({ leftArm: [40, 0, 10], rightArm: [40, 0, -10] }, 0.1), bend: { leftArm: 60, rightArm: 60, leftLeg: 5, rightLeg: 5 } } },
+        { t: 0.6, pose: { ...pose({ rightArm: [100, 0, -30], leftArm: [20, 0, 15], rightLeg: [25, 0, 0], torso: [0, -12, 0] }, -0.15), bend: { rightArm: 95, leftArm: 30, rightLeg: 50, leftLeg: 10 }, face: "wink" } },
+        { t: 0.9, pose: { ...pose({ leftArm: [40, 0, 10], rightArm: [40, 0, -10] }, 0.1), bend: { leftArm: 60, rightArm: 60, leftLeg: 5, rightLeg: 5 }, face: "happy" } },
       ],
     },
     {

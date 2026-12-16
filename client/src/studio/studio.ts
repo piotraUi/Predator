@@ -27,6 +27,9 @@ import { ask, h, isCompact, isTouch, logo, modal, toast } from "../ui/dom.ts";
 import { openScriptEditor } from "./scriptEditor.ts";
 import { openToolEditor } from "./toolEditor.ts";
 import { openCharacterEditor } from "./characterEditor.ts";
+import { openClothCreator } from "../ui/clothCreator.ts";
+import { openAccessoryCreator } from "../ui/accessoryCreator.ts";
+import { UGC_ACC_LIMITS, type UgcPart, type UgcShape } from "../../../shared/ugcItem.ts";
 import { openAnimEditor } from "./animEditor.ts";
 import { animTemplates, makeAnim } from "../../../shared/anim.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
@@ -1813,6 +1816,8 @@ export function studioScreen(
       h("button", { class: "tb-btn", onClick: () => openGuis(), title: "GUI: menu, okienka, przyciski i napisy na ekranie gracza" }, ic("window"), h("span", null, "GUI")),
       h("button", { class: "tb-btn", onClick: () => openGameSettings(), title: "Nazwa, opis, niebo, odznaki, publikacja" }, ic("settings"), h("span", null, "Gra")),
       h("button", { class: "tb-btn", onClick: () => openApexView(), title: "Podgląd w silniku Apex: niebo, światło, pora dnia, pogoda, trawa, drzewa i cząsteczki na żywo" }, ic("camera"), h("span", null, "Apex")),
+      h("button", { class: "tb-btn", onClick: () => openClothesTool(), title: "Ubrania: własna koszulka / spodnie z szablonu albo twoje ubranie z Robloxa (po linku) - opublikuj na koncie albo załóż postaci" }, ic("bag"), h("span", null, "Ubrania")),
+      h("button", { class: "tb-btn", onClick: () => openAccessoryTool(), title: "Akcesorium z zaznaczonych klocków: czapka, włosy albo rzecz na plecy - podgląd na postaci, cena i publikacja w sklepie" }, ic("person"), h("span", null, "Akcesorium")),
       h("button", { class: "tb-btn", onClick: () => openGuide("3d"), title: "Jak zrobić grę - przewodnik i skróty" }, ic("help"), h("span", null, "Pomoc")),
       themeButton(),
       // przyciski widoku (tylko w wyglądzie Roblox: panele jak w Roblox Studio)
@@ -2985,6 +2990,55 @@ export function studioScreen(
       if (i >= 0) data.characters[i] = c;
       else data.characters.push(c);
       afterCharsChanged();
+    }
+    /**
+     * Akcesorium z zaznaczonych klocków: środek zaznaczenia staje się środkiem akcesorium (potem przesuwa się je
+     * nad głowę / na plecy w oknie). Jednostki świata = jednostki postaci (postać ma 5.2 wysokości).
+     */
+    function openAccessoryTool() {
+      const sel = selParts();
+      if (!sel.length) return openAccessoryCreator({ kind: "hat" });
+      if (sel.length > UGC_ACC_LIMITS.parts) return toast(`Akcesorium może mieć najwyżej ${UGC_ACC_LIMITS.parts} klocków (zaznaczono ${sel.length})`, "error");
+      const b = bounds(sel);
+      const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2];
+      const shapes: UgcShape[] = ["box", "sphere", "cylinder", "wedge"];
+      const parts: UgcPart[] = sel.map((p) => ({
+        shape: shapes.includes(p.shape as UgcShape) ? (p.shape as UgcShape) : "box",
+        color: p.color,
+        ...(p.material === "neon" ? { neon: true } : {}),
+        p: [p.x - c[0], p.y - c[1], p.z - c[2]],
+        s: [p.sx, p.sy, p.sz],
+        r: [p.rx ?? 0, p.ry ?? 0, p.rz ?? 0],
+      }));
+      openAccessoryCreator({ kind: "hat", parts });
+    }
+    /** okno "Ubrania" (własne / z Robloxa): "Użyj na postaci" pyta, której postaci gry założyć ubranie */
+    function openClothesTool() {
+      openClothCreator({
+        studio: true,
+        start: "roblox",
+        onApply: (type, itemId) => {
+          const wear = (c: CharacterDef) => {
+            saveCharacter({ ...c, look: { ...c.look, [type]: itemId } });
+            toast(`Założono na postać „${c.name}”`, "good");
+          };
+          const fresh = () => {
+            if (data.characters.length >= MAX_CHARACTERS) return toast(`Maksymalnie ${MAX_CHARACTERS} postaci`, "error");
+            wear({ id: newId(), name: "Postać w ubraniu", look: { ...DEFAULT_AVATAR }, scale: 1, accessories: [] });
+          };
+          if (!data.characters.length) return fresh();
+          let close = () => {};
+          close = modal(
+            "Której postaci założyć ubranie?",
+            h(
+              "div",
+              { class: "ph-sheet" },
+              ...data.characters.map((c) => h("button", { class: "ph-sheet-btn", onClick: () => (close(), wear(c)) }, ic("person", 24), h("span", null, h("b", null, c.name)))),
+              h("button", { class: "ph-sheet-btn", onClick: () => (close(), fresh()) }, ic("plus", 24), h("span", null, h("b", null, "Nowa postać"))),
+            ),
+          );
+        },
+      });
     }
     function editCharacter(c: CharacterDef, opts?: { fitModel?: boolean }) {
       openCharacterEditor(c, data.animations, saveCharacter, opts);

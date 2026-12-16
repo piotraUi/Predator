@@ -28,6 +28,8 @@ import { getToken, wsUrl } from "../api.ts";
 import { GAME_PROTOCOL } from "../../../shared/types.ts";
 import { gameShop } from "./gameShop.ts";
 import { EMOTE_ALIASES, EMOTE_LABELS } from "./emotes.ts";
+import { ownedUgcAnims, playAnimId, ugcEmoteLabel } from "./ugcEmotes.ts";
+import { ugcItemName } from "../engine/ugcItems.ts";
 import { openGameReport, playersPanel } from "./playersPanel.ts";
 import { chaosFx } from "./chaosFx.ts";
 import { safety } from "../safety.ts";
@@ -126,7 +128,7 @@ export function playScreen(
   let disposed = false;
   const back = () => go(params.back?.screen ?? "home", params.back?.params);
   // w trybie offline gramy bez konta - domyślny wygląd
-  const me = session.user ?? { id: 0, username: "Gracz", coins: 0, avatar: DEFAULT_AVATAR, inventory: [] };
+  const me = session.user ?? { id: 0, username: "Gracz", coins: 0, avatar: DEFAULT_AVATAR, inventory: [] as string[] };
   // emotki ze sklepu - tylko kupione (w teście offline wszystkie)
   const hasEmote = (e: Emote) => (FREE_EMOTES as Emote[]).includes(e) || !!params.offline || me.inventory.includes(e);
 
@@ -307,6 +309,7 @@ export function playScreen(
     let walkSpeed = WALK_SPEED;
     /** gracz jest w wodzie */
     let swimming = false;
+    let climbing = false;
     let underwater = false;
     let jumpPower = JUMP_POWER;
     let sendTimer = 0;
@@ -397,7 +400,7 @@ export function playScreen(
       if (p.sid === init.you || remotes.has(p.sid)) return;
       const model = new AvatarModel(scene, p.avatar as Avatar, world.shadows, true);
       model.setLook(p.avatar as Avatar, charFor(p.character));
-      if (p.animation) model.playCustom(animsById.get(p.animation) ?? null);
+      if (p.animation) playAnimId(model, [], p.animation, (id) => animsById.get(id) ?? null);
       model.root.position.set(p.x, p.y, p.z);
       model.setTool(p.tool ? (toolsById.get(p.tool) ?? null) : null);
       const tag = makeTag(p.username);
@@ -570,7 +573,10 @@ export function playScreen(
         const em = /^\/e(?:mote)?\s+(\S+)/i.exec(t);
         if (em) {
           const e = EMOTE_ALIASES[em[1].toLowerCase()];
+          const name = t.replace(/^\/e(?:mote)?\s+/i, "").trim().toLowerCase();
+          const own = ownedUgcAnims(me.inventory).find((id) => ugcItemName(id).toLowerCase() === name);
           if (e && hasEmote(e)) startEmote(e);
+          else if (own) startAnimEmote(own);
           else if (e) toast("Tę emotkę kupisz w sklepie: Awatar → Emotki", "info");
           else toast("Emotki: /e wave, dance, cheer, point, sit", "info");
         } else r.send("chat", t);
@@ -708,13 +714,19 @@ export function playScreen(
         .map((a) =>
           h("button", { class: "btn small", onClick: () => (startAnimEmote(a.id), emoteMenu.classList.add("hidden")) }, a.name),
         ),
+      // animacje i tańce graczy kupione w sklepie (albo własne)
+      ownedUgcAnims(me.inventory).map((id) => {
+        const b = h("button", { class: "btn small", onClick: () => (startAnimEmote(id), emoteMenu.classList.add("hidden")) });
+        ugcEmoteLabel(id, (l) => (b.textContent = l));
+        return b;
+      }),
     );
     const startAnimEmote = (id: string) => {
       if (dead) return;
       emote = null;
       emoteAnim = id;
       hotbar.select(null);
-      local.playCustom(animsById.get(id) ?? null);
+      playAnimId(local, [], id, (x) => animsById.get(x) ?? null);
       r.send("anim", id);
     };
     const stopAnimEmote = () => {
@@ -910,11 +922,12 @@ export function playScreen(
         // animację włączoną przez skrypt gracz widzi u siebie; własną emotkę już odtwarza
         if (m.anim !== emoteAnim) {
           emoteAnim = null;
-          local.playCustom(m.anim ? (animsById.get(m.anim) ?? null) : null);
+          playAnimId(local, [], m.anim, (id) => animsById.get(id) ?? null);
         }
         return;
       }
-      remotes.get(m.sid)?.model.playCustom(m.anim ? (animsById.get(m.anim) ?? null) : null);
+      const model = remotes.get(m.sid)?.model;
+      if (model) playAnimId(model, [], m.anim, (id) => animsById.get(id) ?? null);
     });
     // ---------- GUI gry i miejsca (places) ----------
     const guiLayer = new GuiOverlay(wrap, init.world.guis ?? [], (g, e, t) => r.send("gui", t === undefined ? { g, e } : { g, e, t }));
@@ -1203,6 +1216,7 @@ export function playScreen(
       for (let i = 0; i < (myRide ? 0 : steps); i++) {
         const res = stepBody(collisions, body, dt / steps, gravity, swimIn);
         swimming = res.swimming;
+        climbing = !!res.climbing;
         for (const p of res.touched) {
           newTouch.add(p.id);
           if (p.kind === "kill" && !dead) die();
@@ -1268,7 +1282,7 @@ export function playScreen(
               : "seated"
           : swimming && !body.onGround
             ? moving ? "swim" : "tread"
-            : !body.onGround ? (body.vy > 0 ? "jump" : "fall") : moving ? "walk" : "idle";
+            : climbing && !body.onGround ? "climb" : !body.onGround ? (body.vy > 0 ? "jump" : "fall") : moving ? "walk" : "idle";
         // ruch albo skok przerywa emotkę
         if (anim !== "idle") {
           emote = null;

@@ -228,7 +228,14 @@ export interface Pose {
   joints: Partial<Record<Joint, JointRot>>;
   /** przesunięcie całego ciała w górę/dół */
   y?: number;
+  /** zgięcie łokci i kolan w stopniach (0 = prosto; brak = prosto, jak w starych animacjach) */
+  bend?: Partial<Record<"leftArm" | "rightArm" | "leftLeg" | "rightLeg", number>>;
+  /** mina twarzy od tej klatki (twarze animowane); brak = zwykła */
+  face?: FaceExprId;
 }
+/** miny twarzy, które animacja może ustawić */
+export const FACE_EXPRS = ["neutral", "happy", "wink", "wow", "calm", "zombie", "ko"] as const;
+export type FaceExprId = (typeof FACE_EXPRS)[number];
 export interface AnimKeyframe {
   t: number;
   pose: Pose;
@@ -598,6 +605,8 @@ export interface Avatar {
   neck: string;
   /** dodatek przy twarzy: okulary, kolczyki ("none" albo brak = nic); nosi się go razem z czapką */
   acc?: string;
+  /** typ ciała (shared/rig.ts BODIES); brak = klasyczne */
+  body?: string;
 }
 
 export interface PublicUser {
@@ -629,8 +638,8 @@ export type FreeEmote = "wave" | "dance" | "cheer" | "point" | "sit";
 /** emotki ze sklepu */
 export type ShopEmote = "flip" | "spin" | "clap" | "robotdance" | "floss" | "bow" | "jumpjacks" | "zombie";
 export type Emote = FreeEmote | ShopEmote;
-/** fly = lot w powietrzu (unoszenie się jak w anime: cheat latania, boty w walce) */
-export type Anim = "idle" | "walk" | "jump" | "fall" | "dead" | "ragdoll" | "swim" | "tread" | "seated" | "drive" | "skate" | "fly" | Emote;
+/** fly = lot w powietrzu (unoszenie się jak w anime: cheat latania, boty w walce), climb = wspinanie się po kratownicy */
+export type Anim = "idle" | "walk" | "jump" | "fall" | "dead" | "ragdoll" | "swim" | "tread" | "seated" | "drive" | "skate" | "fly" | "climb" | Emote;
 export const FREE_EMOTES: FreeEmote[] = ["wave", "dance", "cheer", "point", "sit"];
 export const SHOP_EMOTES: ShopEmote[] = ["flip", "spin", "clap", "robotdance", "floss", "bow", "jumpjacks", "zombie"];
 export const EMOTES: Emote[] = [...FREE_EMOTES, ...SHOP_EMOTES];

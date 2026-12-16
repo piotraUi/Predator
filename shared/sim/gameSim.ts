@@ -14,6 +14,7 @@ import { partHost } from "../scripting/partHost.ts";
 import { cleanLuaValue, LuaEngine, type ScriptHost, type LuaValue } from "../scripting/lua.ts";
 import { findItem } from "../catalog.ts";
 import type { ActionAnim, Anim, Atmosphere, Avatar, ChatMsg, NetPlayer, Part, ToolDef, WeatherId, WorldData } from "../types.ts";
+import { isUgcAnimId } from "../ugcItem.ts";
 import { DEFAULT_ATMOSPHERE, EMOTES, MAX_HP, MAX_INVENTORY, SHOP_EMOTES, WEATHERS, type ShopEmote } from "../types.ts";
 
 import { MAX_LABEL, MAX_TOOL_USES } from "../world.ts";
@@ -32,7 +33,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** zmiana klocka wysyłana graczom; tw = płynne przejście do nowej pozycji (sekundy) */
 export type PartChange = Partial<Part> & { tw?: number };
 
-const ANIMS: Anim[] =["idle", "walk", "jump", "fall", "dead", "ragdoll", "swim", "tread", "seated", "drive", "skate", "fly", ...EMOTES];
+const ANIMS: Anim[] = ["idle", "walk", "jump", "fall", "dead", "ragdoll", "swim", "tread", "seated", "drive", "skate", "fly", "climb", ...EMOTES];
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const LIMIT = 2000;
 const SPAWN_PROTECTION_MS = 2000;
@@ -817,6 +818,11 @@ export class GameSim {
     const p = this.players.get(sid);
     if (!p || p.dead) return;
     if (animId === null) return this.setAnimation(p, null);
+    // animacja / taniec ze sklepu (zrobiona przez gracza): tylko kupiona albo własna - serwer wie z ekwipunku przy wejściu
+    if (isUgcAnimId(animId)) {
+      if (!p.emotes || p.emotes.has(animId)) this.setAnimation(p, animId);
+      return;
+    }
     const anim = typeof animId === "string" ? this.data.animations.find((a) => a.id === animId) : undefined;
     if (anim?.emote) this.setAnimation(p, anim.id);
   }

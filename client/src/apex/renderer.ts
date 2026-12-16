@@ -77,6 +77,12 @@ void main(){
     if (an.y > 0.5) uv = vec2((aNrm.y > 0.0 ? 0.5 : 0.0) + uv.x * 0.5, uv.y / 3.0);
     else uv = vec2(an.z > 0.5 ? uv.x * 0.5 : 0.625 + uv.x * 0.25, (1.0 + 2.0 * uv.y) / 3.0);
   } else if (uTile < -2.5 && uTile > -3.5) uv.y = aNrm.y > 0.5 ? 0.25 * uv.y : (aNrm.y < -0.5 ? 0.25 + 0.25 * uv.y : 0.5 + 0.5 * uv.y);
+  // -5: atlas 3x2 bryły ciała (szablon ubrania gracza, shared/ugcCloth.ts): kratka wg normalnej, y w dół jak na płótnie
+  else if (uTile < -4.5 && uTile > -5.5) {
+    float c = aNrm.x > 0.5 ? 0.0 : (aNrm.x < -0.5 ? 1.0 : (aNrm.y > 0.5 ? 2.0 : (aNrm.y < -0.5 ? 3.0 : (aNrm.z > 0.5 ? 4.0 : 5.0))));
+    float cx = mod(c, 3.0), cy = floor(c / 3.0);
+    uv = vec2((cx * 136.0 + 4.0 + uv.x * 128.0) / 408.0, (cy * 136.0 + 4.0 + (1.0 - uv.y) * 128.0) / 272.0);
+  }
   vT = uTile > 0.0 ? tp / uTile : uv;
   // uTile <= -100 (textureFit.ts): całe zdjęcie na każdej ścianie, powtórzone round(bok ściany / kafelek) razy, prosto i bez lustra
   if (uTile < -99.5) {

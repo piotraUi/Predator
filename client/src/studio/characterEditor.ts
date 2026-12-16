@@ -10,6 +10,9 @@ import { JOINTS } from "../../../shared/types.ts";
 import { MAX_ACCESSORIES, MAX_MODEL_CHARS, newId } from "../../../shared/world.ts";
 import { pickDataUrl, saveTextFile } from "../files.ts";
 import { ask, h, toast } from "../ui/dom.ts";
+import { openClothCreator } from "../ui/clothCreator.ts";
+import { ugcApi, type UgcCloth } from "../api.ts";
+import { BODIES, bodyOf, DEFAULT_BODY } from "../../../shared/rig.ts";
 
 const SHAPES: [PartShape, string][] = [["box", "Klocek"], ["sphere", "Kula"], ["cylinder", "Walec"], ["wedge", "Klin"]];
 
@@ -55,19 +58,61 @@ export function openCharacterEditor(
     });
     return h("label", { class: "prop" }, h("span", null, label), inp);
   };
-  const itemSelect = (type: WearType) => {
-    const sel = h(
-      "select",
-      null,
-      type !== "hat" && type !== "face" ? h("option", { value: "none", selected: (c.look[type] ?? "none") === "none" }, "Brak") : null,
-      CATALOG.filter((i) => i.type === type).map((i) => h("option", { value: i.id, selected: c.look[type] === i.id }, i.icon + " " + i.name)),
+  /** moje ubrania (szablony) - do wyboru koszulki i spodni postaci */
+  let myClothes: UgcCloth[] = [];
+  const selects = new Map<WearType, HTMLSelectElement>();
+  const fillSelect = (type: WearType, sel: HTMLSelectElement) => {
+    const cur = c.look[type] ?? "none";
+    const own = myClothes.filter((m) => m.type === type && m.status !== "rejected");
+    sel.replaceChildren(
+      ...(type !== "hat" && type !== "face" ? [h("option", { value: "none", selected: cur === "none" }, "Brak")] : []),
+      ...(own.length
+        ? [h("optgroup", { label: "Moje ubrania" }, own.map((m) => h("option", { value: m.itemId, selected: cur === m.itemId }, `${type === "shirt" ? "👕" : "👖"} ${m.name}${m.status === "approved" ? "" : " (czeka na sprawdzenie)"}`)))]
+        : []),
+      // ubranie gracza, którego nie ma na mojej liście (np. kupione) - zostaje widoczne
+      ...(/^ugc-/.test(cur) && !own.some((m) => m.itemId === cur) ? [h("option", { value: cur, selected: true }, "👕 Ubranie gracza")] : []),
+      ...CATALOG.filter((i) => i.type === type).map((i) => h("option", { value: i.id, selected: cur === i.id }, i.icon + " " + i.name)),
     );
+  };
+  const itemSelect = (type: WearType) => {
+    const sel = h("select", null);
+    fillSelect(type, sel);
+    selects.set(type, sel);
     sel.addEventListener("change", () => {
       c.look[type] = sel.value;
       refresh();
     });
     return sel;
   };
+  const loadMine = () =>
+    ugcApi
+      .mine()
+      .then((m) => {
+        myClothes = m.items;
+        for (const t of ["shirt", "pants"] as const) {
+          const sel = selects.get(t);
+          if (sel) fillSelect(t, sel);
+        }
+      })
+      .catch(() => {});
+  void loadMine();
+  const clothesTool = () =>
+    openClothCreator({
+      studio: true,
+      look: c.look,
+      onApply: (type, itemId) => {
+        c.look[type] = itemId;
+        refresh();
+        void loadMine();
+      },
+    });
+  // typ ciała (shared/rig.ts) - jak w edytorze awatara; zwykłe ciało nie jest zapisywane
+  const bodySel = h("select", { "aria-label": "Typ ciała" }, BODIES.map((b) => h("option", { value: b.id, selected: bodyOf(c.look) === b, title: b.desc ?? "" }, `${b.icon} ${b.name}`)));
+  bodySel.addEventListener("change", () => {
+    if (bodySel.value === DEFAULT_BODY) delete c.look.body;
+    else c.look.body = bodySel.value;
+    refresh();
+  });
   const scale = h("input", { type: "range", min: "0.3", max: "3", step: "0.05", value: String(c.scale) });
   const scaleVal = h("b", null, c.scale.toFixed(2) + "×");
   scale.addEventListener("input", () => {
@@ -236,11 +281,18 @@ export function openCharacterEditor(
       h(
         "div",
         { class: "char-panel" },
+        h("label", { class: "prop" }, h("span", null, "Typ ciała"), bodySel),
         h("h3", null, "Kolory"),
         h("div", { class: "xyz2" }, colorField("head", "Głowa"), colorField("torso", "Tułów"), colorField("arms", "Ręce"), colorField("legs", "Nogi")),
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Twarz"), itemSelect("face")), h("label", { class: "prop" }, h("span", null, "Czapka"), itemSelect("hat"))),
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Włosy"), itemSelect("hair")), colorField("hairColor", "Kolor włosów")),
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Koszulka"), itemSelect("shirt")), h("label", { class: "prop" }, h("span", null, "Spodnie"), itemSelect("pants"))),
+        h(
+          "button",
+          { class: "btn small", title: "Własna koszulka / spodnie z szablonu 585x559 albo twoje ubranie z Robloxa (po linku)", onClick: clothesTool },
+          ic("download", 14),
+          "Ubrania z Robloxa / własne",
+        ),
         h("div", { class: "xyz2" }, h("label", { class: "prop" }, h("span", null, "Plecy"), itemSelect("back")), h("label", { class: "prop" }, h("span", null, "Szyja"), itemSelect("neck"))),
         h("label", { class: "prop" }, h("span", null, "Dodatki (okulary, kolczyki)"), itemSelect("acc")),
         h("label", { class: "prop" }, h("span", null, "Skala postaci: ", scaleVal), scale),

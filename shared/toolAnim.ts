@@ -3,14 +3,16 @@
 // a serwer bierze stąd czasy trwania (zużyty przedmiot znika z ręki dopiero po skończonym ruchu).
 //
 // Kanały (kąty w STOPNIACH, jak w edytorze animacji): la / ra / ll / rl = lewa / prawa ręka i noga, head = głowa,
-// upper = górna połowa zginana w pasie, tool = obrót narzędzia w dłoni (względem zwykłego trzymania), body.y = przesunięcie ciała.
+// upper = górna połowa zginana w pasie, tool = obrót narzędzia w dłoni (względem zwykłego trzymania), body.y = przesunięcie ciała,
+// ra.bend = zgięcie prawego łokcia (picie i jedzenie podnoszą rękę do ust zginając łokieć, jak prawdziwa ręka).
 // Dodatnie x: ręka do przodu / w górę; głowa i tułów - odchylenie do tyłu. Ręka trzymająca narzędzie przed sobą ma ra.x = 90.
 // `add: true` = dodaj do ruchu bazowego (oddech, chód), inaczej kanał jest ustawiany na wartość z klatek.
 import type { ActionAnim, ToolDef, ToolUseAnim } from "./types.ts";
 
 export type Ease = "smooth" | "easeOut" | "easeIn" | "linear";
 type Limb = "la" | "ra" | "ll" | "rl" | "head" | "upper" | "tool";
-export type ActionChannel = `${Limb}.${"x" | "y" | "z"}` | "body.y";
+/** `.bend` = zgięcie łokcia / kolana (stopnie, 0 = prosto) */
+export type ActionChannel = `${Limb}.${"x" | "y" | "z"}` | `${"la" | "ra" | "ll" | "rl"}.bend` | "body.y";
 /** klatka: [chwila 0-1 (ułamek czasu akcji), wartość, krzywa dojścia do tej klatki] */
 export type ActionKey = [number, number, Ease?];
 export interface ActionTrack {
@@ -37,6 +39,8 @@ export const ACTION_CLIPS: Record<ActionAnim, ActionClip> = {
       set("ra.z", [[0, 0], [0.32, -8.6], [0.56, 16, "easeIn"], [1, 0]]),
       add("upper.y", [[0, 0], [0.32, 13.8, "easeOut"], [0.56, -17.2, "easeIn"], [1, 0]]),
       add("upper.x", [[0, 0], [0.32, 3.4], [0.56, -6.9, "easeIn"], [1, 0]]),
+      // zamach z ugiętym łokciem, cięcie prostą ręką
+      set("ra.bend", [[0, 0], [0.32, 40, "easeOut"], [0.56, 0, "easeIn"], [1, 0]]),
       add("head.x", [[0, 0], [0.32, 2.9], [0.56, -3.4], [1, 0]]),
     ],
   },
@@ -57,34 +61,37 @@ export const ACTION_CLIPS: Record<ActionAnim, ActionClip> = {
     tracks: [
       set("ra.x", [[0, 90], [0.35, 144.4], [0.65, 144.4], [1, 90]]),
       set("ra.z", [[0, 0], [0.35, 35.5], [0.65, 35.5], [1, 0]]),
+      set("ra.bend", [[0, 0], [0.35, 30], [0.65, 30], [1, 0]]),
       add("head.x", [[0, 0], [0.35, 10.3], [0.65, 10.3], [1, 0]]),
       add("upper.x", [[0, 0], [0.35, 2.9], [0.65, 2.9], [1, 0]]),
     ],
   },
-  // picie: puszka do ust, przechylenie z odchyloną głową, trzy łyki, "aaach" i powrót
+  // picie: puszka do ust (zgięty łokieć), przechylenie z odchyloną głową, trzy łyki, "aaach" i powrót
   drink: {
     time: 1.7,
     tracks: [
-      set("ra.x", [[0, 90], [0.2, 75], [0.36, 110, "easeOut"], [0.48, 112], [0.6, 108], [0.72, 112], [0.8, 110], [0.88, 75, "easeIn"], [1, 90]]),
-      set("ra.y", [[0, 0], [0.2, 10], [0.88, 10], [1, 0]]),
-      set("ra.z", [[0, 0], [0.2, 65, "easeOut"], [0.36, 60], [0.8, 60], [0.88, 65], [1, 0]]),
-      set("tool.x", [[0, 0], [0.2, 70, "easeOut"], [0.88, 70], [1, 0]]),
-      set("tool.z", [[0, 0], [0.2, -40, "easeOut"], [0.88, -40], [1, 0]]),
+      set("ra.x", [[0, 90], [0.2, 70], [0.36, 75.4, "easeOut"], [0.48, 76.5], [0.6, 74.5], [0.72, 76.5], [0.8, 75.4], [0.88, 70, "easeIn"], [1, 90]]),
+      set("ra.y", [[0, 0], [0.2, -30], [0.36, -45.9], [0.8, -45.9], [0.88, -30], [1, 0]]),
+      set("ra.z", [[0, 0], [0.2, 8, "easeOut"], [0.36, 0.4], [0.8, 0.4], [0.88, 8], [1, 0]]),
+      set("ra.bend", [[0, 0], [0.2, 30, "easeOut"], [0.36, 45.5], [0.48, 48], [0.6, 44], [0.72, 48], [0.8, 45.5], [0.88, 30, "easeIn"], [1, 0]]),
+      set("tool.x", [[0, 0], [0.2, 69, "easeOut"], [0.88, 69], [1, 0]]),
+      set("tool.z", [[0, 0], [0.2, -64, "easeOut"], [0.88, -64], [1, 0]]),
       add("head.x", [[0, 0], [0.2, 10], [0.36, 25, "easeOut"], [0.48, 21], [0.54, 26], [0.6, 21], [0.66, 26], [0.72, 21], [0.8, 25], [0.88, 6, "easeIn"], [0.94, -4], [1, 0]]),
       add("upper.x", [[0, 0], [0.2, 4], [0.36, 8], [0.8, 8], [0.88, 2], [0.94, -3], [1, 0]]),
       set("la.x", [[0, 0], [0.3, 8], [0.85, 8], [1, 0]]),
       set("la.z", [[0, 4], [0.3, 14], [0.85, 14], [1, 4]]),
     ],
   },
-  // jedzenie: do ust, trzy gryzy (głowa i tułów pochylają się do jedzenia), przeżuwanie i powrót
+  // jedzenie: do ust (łokieć zgina się przy każdym gryzie), trzy gryzy (głowa i tułów pochylają się do jedzenia), przeżuwanie i powrót
   eat: {
     time: 1.5,
     tracks: [
-      set("ra.x", [[0, 90], [0.2, 80, "easeOut"], [0.32, 75], [0.42, 80], [0.52, 75], [0.62, 80], [0.72, 75], [0.84, 80], [1, 90]]),
-      set("ra.y", [[0, 0], [0.2, -30, "easeOut"], [0.32, -40], [0.42, -30], [0.52, -40], [0.62, -30], [0.72, -40], [0.84, -30], [1, 0]]),
-      set("ra.z", [[0, 0], [0.2, 20, "easeOut"], [0.32, 5], [0.42, 20], [0.52, 5], [0.62, 20], [0.72, 5], [0.84, 20], [1, 0]]),
-      set("tool.x", [[0, 0], [0.2, 80, "easeOut"], [0.84, 80], [1, 0]]),
-      set("tool.z", [[0, 0], [0.2, -40, "easeOut"], [0.84, -40], [1, 0]]),
+      set("ra.x", [[0, 90], [0.2, 55, "easeOut"], [0.32, 48.1], [0.42, 52], [0.52, 48.1], [0.62, 52], [0.72, 48.1], [0.84, 55], [1, 90]]),
+      set("ra.y", [[0, 0], [0.2, -30, "easeOut"], [0.32, -32.3], [0.84, -30], [1, 0]]),
+      set("ra.z", [[0, 0]]),
+      set("ra.bend", [[0, 0], [0.2, 45, "easeOut"], [0.32, 64.8], [0.42, 45], [0.52, 64.8], [0.62, 45], [0.72, 64.8], [0.84, 45], [1, 0]]),
+      set("tool.x", [[0, 0], [0.2, 79, "easeOut"], [0.84, 79], [1, 0]]),
+      set("tool.z", [[0, 0], [0.2, -79, "easeOut"], [0.84, -79], [1, 0]]),
       add("head.x", [[0, 0], [0.2, 2], [0.32, -12, "easeIn"], [0.42, 2], [0.52, -12, "easeIn"], [0.62, 2], [0.72, -12, "easeIn"], [0.84, 0], [1, 0]]),
       add("upper.x", [[0, 0], [0.32, -6, "easeIn"], [0.42, -1], [0.52, -6, "easeIn"], [0.62, -1], [0.72, -6, "easeIn"], [0.84, 0]]),
       // przeżuwanie: głowa lekko na boki

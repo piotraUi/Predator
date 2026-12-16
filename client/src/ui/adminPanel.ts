@@ -1,5 +1,7 @@
 // Panel admina (tylko dla kont z listy adminów - serwer i tak sprawdza każde żądanie).
 import { CATALOG } from "../../../shared/catalog.ts";
+import { ugcApi, ugcItemsApi, type AdminRoblox, type UgcCloth, type UgcItemInfo } from "../api.ts";
+import "./clothCreator.css";
 import { adminApi, getServerUrl, getToken, type AdminClaude, type AdminReport, type AdminUser, type AdminWorld, type BigBattleStatus, type PredatorBotStatus } from "../api.ts";
 import { ask, h, modal, toast } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
@@ -37,9 +39,9 @@ function inputModal(title: string, label: string, opts: { type?: string; value?:
 }
 
 export function adminPanel(el: HTMLElement, who: { admin: boolean; superAdmin: boolean } = { admin: true, superAdmin: false }) {
-  const all = ["Start", "Zgłoszenia", "Gracze", "Zbanowani", "Gry", "Ogłoszenie", "Moderacja", "Moderacja AI", "AI", "Aplikacje", "Serwer", "Historia"] as const;
+  const all = ["Start", "Zgłoszenia", "Gracze", "Zbanowani", "Gry", "Ubrania", "Ogłoszenie", "Moderacja", "Moderacja AI", "AI", "Aplikacje", "Serwer", "Historia"] as const;
   // moderator widzi tylko to, co mu wolno: zgłoszenia, gracze (ban, wyciszenie, wyrzucenie), zbanowani
-  const tabs = (who.admin ? all.filter((t) => t !== "Moderacja" || who.superAdmin) : (["Zgłoszenia", "Gracze", "Zbanowani"] as const)) as readonly (typeof all)[number][];
+  const tabs = (who.admin ? all.filter((t) => t !== "Moderacja" || who.superAdmin) : (["Zgłoszenia", "Gracze", "Zbanowani", "Ubrania"] as const)) as readonly (typeof all)[number][];
   let tab: (typeof all)[number] = tabs[0];
   const tabBar = h("div", { class: "shop-tabs adm-tabs" });
   const body = h("div", { class: "adm-body" });
@@ -64,6 +66,7 @@ export function adminPanel(el: HTMLElement, who: { admin: boolean; superAdmin: b
     else if (tab === "AI") aiTab(body);
     else if (tab === "Gracze") usersTab(body, who.admin);
     else if (tab === "Gry") worldsTab(body);
+    else if (tab === "Ubrania") clothesTab(body, who.admin);
     else announceTab(body);
   };
   show();
@@ -1528,4 +1531,187 @@ async function logTab(el: HTMLElement) {
         : h("div", { class: "muted" }, "Pusto - nikt jeszcze nic nie zrobił."),
     ),
   );
+}
+
+// ---------- ubrania graczy (szablony) do sprawdzenia i ustawienia Robloxa ----------
+
+/** podgląd szablonu (niezatwierdzone szablony serwer oddaje tylko z tokenem moderatora) */
+function ugcImage(id: number): HTMLImageElement {
+  const img = h("img", { alt: "Szablon ubrania", loading: "lazy" });
+  const token = getToken();
+  fetch(`${getServerUrl()}/api/ugc/clothes/${id}/template.png`, { headers: token ? { authorization: "Bearer " + token } : {} })
+    .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+    .then((b) => (img.src = URL.createObjectURL(b)))
+    .catch(() => (img.alt = "Nie udało się wczytać szablonu"));
+  return img;
+}
+
+async function clothesTab(el: HTMLElement, fullAdmin: boolean) {
+  let status: "review" | "approved" | "rejected" = "review";
+  const list = h("div", { class: "ugc-review" });
+  const head = h("div", { class: "row wrap" });
+  const STATUS_PL: Record<UgcCloth["status"], string> = { pending: "czeka", flagged: "AI: do sprawdzenia", approved: "zatwierdzone", rejected: "odrzucone" };
+  const load = async () => {
+    const r = await run(ugcApi.review(status));
+    if (!r) return;
+    head.replaceChildren(
+      ...(["review", "approved", "rejected"] as const).map((s) =>
+        h("button", { class: "btn small" + (s === status ? " primary" : ""), onClick: () => ((status = s), load()) }, s === "review" ? `Do sprawdzenia (${r.waiting})` : s === "approved" ? "Zatwierdzone" : "Odrzucone"),
+      ),
+    );
+    list.replaceChildren(
+      ...(r.items.length
+        ? r.items.map((it) =>
+            h(
+              "div",
+              { class: "ugc-card" },
+              ugcImage(it.id),
+              h("b", null, `${it.type === "shirt" ? "👕" : "👖"} ${it.name}`),
+              h("span", { class: "muted small" }, `${it.ownerName} · ${STATUS_PL[it.status]} · ${it.price} monet${it.listed ? "" : " · poza sklepem"}${it.source === "roblox" ? ` · z Robloxa #${it.robloxAssetId}` : ""}`),
+              it.reason ? h("span", { class: "form-error small" }, it.reason) : "",
+              h(
+                "div",
+                { class: "row" },
+                it.status !== "approved" ? h("button", { class: "btn small primary", onClick: async () => (await run(ugcApi.approve(it.id), "Zatwierdzono")) && load() }, icon("check", 14), "Zatwierdź") : "",
+                it.status !== "rejected"
+                  ? h("button", { class: "btn small danger", onClick: async () => {
+                      const reason = await inputModal("Odrzuć ubranie", "Powód (zobaczy go twórca)", { ok: "Odrzuć" });
+                      if (reason === null) return;
+                      if (await run(ugcApi.reject(it.id, reason), "Odrzucono")) load();
+                    } }, "Odrzuć")
+                  : "",
+              ),
+            ),
+          )
+        : [h("p", { class: "muted" }, "Pusto.")]),
+    );
+  };
+  el.append(
+    h(
+      "div",
+      { class: "adm-box" },
+      h("h3", null, "Ubrania graczy"),
+      h("p", { class: "muted small" }, "Nowe koszulki i spodnie graczy najpierw sprawdza moderacja AI (gdy jest włączona); gdy AI ją zatrzyma albo jest wyłączona - czekają tutaj. Inni gracze widzą tylko zatwierdzone. Odrzucenie zatwierdzonego ubrania chowa je u wszystkich."),
+      head,
+      list,
+    ),
+  );
+  void load();
+  el.append(itemsBox());
+  if (fullAdmin) el.append(await robloxBox());
+}
+
+/** czapki, włosy, plecy i animacje graczy do sprawdzenia: miniaturka na postaci (akcesoria) albo opis klatek (animacje) */
+function itemsBox(): HTMLElement {
+  let status: "review" | "approved" | "rejected" = "review";
+  const list = h("div", { class: "ugc-review" });
+  const head = h("div", { class: "row wrap" });
+  const KIND: Record<UgcItemInfo["kind"], string> = { hat: "🎩 czapka", hair: "💇 włosy", back: "🎒 plecy", anim: "💃 animacja" };
+  const STATUS_PL: Record<UgcItemInfo["status"], string> = { pending: "czeka", flagged: "AI: do sprawdzenia", approved: "zatwierdzone", rejected: "odrzucone" };
+  const thumb = (it: UgcItemInfo) => {
+    if (!it.thumb) return h("span", { style: "font-size:40px" }, KIND[it.kind].split(" ")[0]);
+    const img = h("img", { alt: "Miniaturka przedmiotu", loading: "lazy" });
+    const token = getToken();
+    fetch(`${getServerUrl()}/api/ugc/items/${it.id}/thumb.png`, { headers: token ? { authorization: "Bearer " + token } : {} })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => (img.src = URL.createObjectURL(b)))
+      .catch(() => (img.alt = "Brak miniaturki"));
+    return img;
+  };
+  const load = async () => {
+    const r = await run(ugcItemsApi.review(status));
+    if (!r) return;
+    head.replaceChildren(
+      ...(["review", "approved", "rejected"] as const).map((x) =>
+        h("button", { class: "btn small" + (x === status ? " primary" : ""), onClick: () => ((status = x), load()) }, x === "review" ? `Do sprawdzenia (${r.waiting})` : x === "approved" ? "Zatwierdzone" : "Odrzucone"),
+      ),
+    );
+    list.replaceChildren(
+      ...(r.items.length
+        ? r.items.map((it) =>
+            h(
+              "div",
+              { class: "ugc-card" },
+              thumb(it),
+              h("b", null, `${KIND[it.kind]}: ${it.name}`),
+              h("span", { class: "muted small" }, `${it.ownerName} · ${STATUS_PL[it.status]} · ${it.price} monet${it.listed ? "" : " · poza sklepem"}${it.source === "obj" ? " · model z Blendera" : ""}`),
+              it.reason ? h("span", { class: "form-error small" }, it.reason) : "",
+              h(
+                "div",
+                { class: "row" },
+                it.status !== "approved" ? h("button", { class: "btn small primary", onClick: async () => (await run(ugcItemsApi.approve(it.id), "Zatwierdzono")) && load() }, icon("check", 14), "Zatwierdź") : "",
+                it.status !== "rejected"
+                  ? h("button", { class: "btn small danger", onClick: async () => {
+                      const reason = await inputModal("Odrzuć przedmiot", "Powód (zobaczy go twórca)", { ok: "Odrzuć" });
+                      if (reason === null) return;
+                      if (await run(ugcItemsApi.reject(it.id, reason), "Odrzucono")) load();
+                    } }, "Odrzuć")
+                  : "",
+              ),
+            ),
+          )
+        : [h("p", { class: "muted" }, "Pusto.")]),
+    );
+  };
+  void load();
+  return h(
+    "div",
+    { class: "adm-box" },
+    h("h3", null, "Akcesoria i animacje graczy"),
+    h("p", { class: "muted small" }, "Czapki, włosy i rzeczy na plecy (z klocków albo z Blendera) oraz animacje i tańce. AI sprawdza nazwę i miniaturkę; przedmioty bez miniaturki (animacje) zawsze zatwierdza człowiek."),
+    head,
+    list,
+  );
+}
+
+async function robloxBox(): Promise<HTMLElement> {
+  const box = h("div", { class: "adm-box" });
+  const draw = (s: AdminRoblox) => {
+    const keyIn = h("input", { type: "password", autocomplete: "off", placeholder: s.apiKey ? "Klucz zapisany (wpisz nowy, żeby zmienić)" : "Klucz API z create.roblox.com" });
+    const idIn = h("input", { value: s.oauthClientId, placeholder: "Client ID (liczba)", autocomplete: "off" });
+    const secretIn = h("input", { type: "password", autocomplete: "off", placeholder: s.oauthSecret ? "Sekret zapisany (wpisz nowy, żeby zmienić)" : "Client secret" });
+    const suggested = `${getServerUrl()}/api/roblox/oauth/callback`;
+    const redirIn = h("input", { value: s.oauthRedirect, placeholder: suggested, autocomplete: "off" });
+    const save = async (b: Parameters<typeof ugcApi.setRobloxSettings>[0]) => {
+      const r = await run(ugcApi.setRobloxSettings(b), "Zapisano");
+      if (r) draw(r);
+    };
+    box.replaceChildren(
+      h("h3", null, "Roblox: pobieranie ubrań i łączenie kont"),
+      h("p", { class: "muted small" }, `Połączonych kont Roblox: ${s.links}. Klucze nie są nigdy pokazywane ani wysyłane do graczy.`),
+      h("b", null, "Klucz API Open Cloud (asset delivery)"),
+      h("p", { class: "muted small" }, "Roblox może wymagać klucza do pobierania plików ubrań. Utwórz go na create.roblox.com → Open Cloud → API Keys z uprawnieniem legacy-asset (manage). Bez klucza gracze mogą wgrać plik szablonu sami."),
+      s.apiKeyFromEnv
+        ? h("p", { class: "muted small" }, "Klucz jest ustawiony w zmiennej ROBLOX_API_KEY na serwerze.")
+        : h(
+            "div",
+            { class: "row" },
+            keyIn,
+            h("button", { class: "btn small primary", onClick: () => save({ apiKey: keyIn.value }) }, "Zapisz"),
+            s.apiKey ? h("button", { class: "btn small danger", onClick: () => save({ apiKey: "" }) }, "Usuń") : "",
+          ),
+      h("p", null, s.apiKey ? "✅ Klucz API ustawiony" : "Brak klucza API"),
+      h("b", null, "„Połącz z Robloxem” (aplikacja OAuth 2.0)"),
+      h("p", { class: "muted small" }, `Utwórz aplikację na create.roblox.com → Open Cloud → OAuth 2.0 Apps, zakresy: openid i profile, adres przekierowania: ${suggested}`),
+      s.oauthFromEnv
+        ? h("p", { class: "muted small" }, "Aplikacja OAuth jest ustawiona w zmiennych ROBLOX_OAUTH_* na serwerze.")
+        : h(
+            "div",
+            { class: "form" },
+            h("label", { class: "field" }, h("span", null, "Client ID"), idIn),
+            h("label", { class: "field" }, h("span", null, "Client secret"), secretIn),
+            h("label", { class: "field" }, h("span", null, "Adres przekierowania"), redirIn),
+            h(
+              "div",
+              { class: "row" },
+              h("button", { class: "btn small primary", onClick: () => save({ oauthClientId: idIn.value, oauthRedirect: redirIn.value || suggested, ...(secretIn.value ? { oauthSecret: secretIn.value } : {}) }) }, "Zapisz"),
+              s.oauthClientId || s.oauthSecret ? h("button", { class: "btn small danger", onClick: () => save({ oauthClientId: "", oauthSecret: "", oauthRedirect: "" }) }, "Wyłącz") : "",
+            ),
+          ),
+      h("p", null, s.oauthReady ? "✅ „Połącz z Robloxem” działa" : "„Połącz z Robloxem” wyłączone (gracze mogą użyć kodu w opisie profilu)"),
+    );
+  };
+  const s = await run(ugcApi.robloxSettings());
+  if (s) draw(s);
+  return box;
 }

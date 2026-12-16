@@ -106,6 +106,13 @@ fn shade_vs(pos: vec3<f32>, nrm: vec3<f32>, uv0: vec2<f32>, M: mat4x4<f32>, col:
     }
   } else if (tile < -2.5 && tile > -3.5) {
     if (nrm.y > 0.5) { uv.y = 0.25 * uv.y; } else if (nrm.y < -0.5) { uv.y = 0.25 + 0.25 * uv.y; } else { uv.y = 0.5 + 0.5 * uv.y; }
+  } else if (tile < -4.5 && tile > -5.5) {
+    // atlas 3x2 bryły ciała (szablon ubrania gracza, shared/ugcCloth.ts): kratka wg normalnej, y w dół jak na płótnie
+    var c = 5.0;
+    if (nrm.x > 0.5) { c = 0.0; } else if (nrm.x < -0.5) { c = 1.0; } else if (nrm.y > 0.5) { c = 2.0; } else if (nrm.y < -0.5) { c = 3.0; } else if (nrm.z > 0.5) { c = 4.0; }
+    let cx = c - 3.0 * floor(c / 3.0);
+    let cy = floor(c / 3.0);
+    uv = vec2<f32>((cx * 136.0 + 4.0 + uv.x * 128.0) / 408.0, (cy * 136.0 + 4.0 + (1.0 - uv.y) * 128.0) / 272.0);
   }
   if (tile > 0.0) { o.t = tp / tile; } else { o.t = uv; }
   // tile <= -100 (textureFit.ts): całe zdjęcie na każdej ścianie, powtórzone round(bok ściany / kafelek) razy, prosto i bez lustra

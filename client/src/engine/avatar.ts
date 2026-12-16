@@ -1,6 +1,8 @@
-// Klockowa postać gracza (w stylu R6): głowa, tułów, ręce, nogi, czapka i twarz.
+// Klockowa postać gracza: głowa, tułów, ręce i nogi z łokciami i kolanami, czapka i twarz.
+// Części, stawy i wymiary ciała opisuje shared/rig.ts (BodyDef) - ten sam opis rysuje Apex (apex/avatar.ts).
 import {
   AbstractMesh,
+  CreateBoxVertexData,
   AnimationGroup,
   Color3,
   DynamicTexture,
@@ -12,14 +14,21 @@ import {
   TransformNode,
   Vector3,
   Vector4,
+  VertexBuffer,
   type ShadowGenerator,
 } from "@babylonjs/core";
 import type { ActionAnim, AnimDef, Anim, Avatar, CharacterDef, Joint, Pose, ToolDef } from "../../../shared/types.ts";
 import { AvatarAnimator, HOLD, type Rot3 } from "./avatarAnim.ts";
+import { bendSign, bodyOf, extraColor, LIMB_KEYS, visibleExtras, wearScale, type BodyDef, type LimbKey } from "../../../shared/rig.ts";
+import { limbMidColor, splitLimbCanvas, type LimbLayout } from "./limbSplit.ts";
+import { buildUgcWear } from "./ugcWearBabylon.ts";
+import { onUgcItemLoaded } from "./ugcItems.ts";
 import { hexColor } from "./color.ts";
 import { drawFace } from "./face.ts";
 import { faceAnimatorFor, type FaceAnimator } from "./faceAnim.ts";
 import { clothCanvas } from "./clothes.ts";
+import { pendingTemplates, templateAtlases, whenTemplate } from "./ugcCloth.ts";
+import { atlasUV, boxFaceUV } from "../../../shared/ugcCloth.ts";
 import { buildAcc, buildBack, buildHat, buildNeck, hatHairCut } from "./wearables.ts";
 import { buildHair, hairFit } from "./hair.ts";
 import { loadWear, wearReady } from "./wearMesh.ts";
@@ -29,6 +38,17 @@ import { buildToolModel, type ToolModelNode } from "./toolModels.ts";
 import { createWedge } from "./world.ts";
 
 const DEG = Math.PI / 180;
+
+/** bryła o kształcie dodatku (klocek, kula, walec, klin) o wymiarach 1 - skalowana przez `scaling` */
+function shapeMesh(shape: string, name: string, scene: Scene): Mesh {
+  return shape === "sphere"
+    ? MeshBuilder.CreateSphere(name, { diameter: 1, segments: 12 }, scene)
+    : shape === "cylinder"
+      ? MeshBuilder.CreateCylinder(name, { diameter: 1, height: 1, tessellation: 16 }, scene)
+      : shape === "wedge"
+        ? createWedge(name, scene)
+        : MeshBuilder.CreateBox(name, { size: 1 }, scene);
+}
 
 function mat(scene: Scene, color: string | Color3, emissive = false) {
   const m = new StandardMaterial("av", scene);
@@ -43,9 +63,17 @@ function mat(scene: Scene, color: string | Color3, emissive = false) {
 }
 
 
+/** kończyna: staw u nasady, segment górny, łokieć / kolano z segmentem dolnym, przegub wypełniający zgięcie */
 interface Limb {
   pivot: TransformNode;
-  mesh: Mesh;
+  upper: Mesh;
+  elbow: TransformNode;
+  lower: Mesh;
+  filler: Mesh;
+  /** układ całej prostej kończyny (środek) - dodatki z górnej połowy */
+  ref: TransformNode;
+  /** to samo za łokciem / kolanem - dodatki z dolnej połowy, dłoń z narzędziem */
+  foreRef: TransformNode;
 }
 
 /** Postać złożona z klocków. Pozycja = środek stóp. */
@@ -59,9 +87,23 @@ export class AvatarModel {
   private upper: TransformNode;
   private neck: TransformNode;
   private animator = new AvatarAnimator(Math.random() * 10);
-  private head: Mesh;
-  private torso: Mesh;
-  private limbs: { la: Limb; ra: Limb; ll: Limb; rl: Limb };
+  private head!: Mesh;
+  private torso!: Mesh;
+  private limbs!: Record<LimbKey, Limb>;
+  private facePlane!: Mesh;
+  /** opis ciała (shared/rig.ts) */
+  private bodyDef!: BodyDef;
+  /** węzły czapek / włosów (przy głowie) i plecaków / szyi (przy tułowiu), przeskalowane do brył tego ciała (shared/rig.ts wearScale) */
+  private headWear!: TransformNode;
+  private torsoWear!: TransformNode;
+  /** stałe elementy ciała (uszy, ogon, antena...) i ich materiały */
+  private extraMeshes: Mesh[] = [];
+  private extraMats: StandardMaterial[] = [];
+  /** materiały przegubów w łokciach i kolanach */
+  private fillerMats: StandardMaterial[] = [];
+  /** czapki / włosy / plecy graczy (klocki i siatki) */
+  private ugcNode: TransformNode | null = null;
+  private ugcOff: (() => void) | null = null;
   private allMeshes: Mesh[] = [];
   private hatNode: TransformNode | null = null;
   private hairNode: TransformNode | null = null;
@@ -81,6 +123,8 @@ export class AvatarModel {
   private dead = false;
   private debris: { mesh: Mesh; v: Vector3; spin: Vector3 }[] = [];
   private bodyMats: StandardMaterial[] = [];
+  /** UV brył: zwykłe (płótna clothCanvas) i atlasu 3x2 szablonu ubrania gracza (shared/ugcCloth.ts) */
+  private uvSets = new Map<Mesh, { normal: Float32Array; atlas: Float32Array }>();
   private flashT = 0;
   private tool: ToolModelNode | null = null;
   private accessories: TransformNode[] = [];
@@ -112,64 +156,114 @@ export class AvatarModel {
     this.neck.parent = this.upper;
     this.neck.position.y = 2;
 
+    this.faceTex = new DynamicTexture("face", { width: 128, height: 128 }, scene, true);
+    this.faceTex.hasAlpha = true;
+    this.buildBody(bodyOf(avatar));
+    this.setAvatar(avatar);
+  }
+
+  /** buduje bryły ciała z opisu (shared/rig.ts); przy zmianie typu ciała stare bryły są usuwane */
+  private buildBody(def: BodyDef) {
+    const scene = this.scene;
+    this.bodyDef = def;
+    this.animator.setBody(def);
+    // głowa zostaje tym samym obiektem (nazwa gracza i pasek życia są do niej przypięte) - zmieniamy tylko jej bryłę
+    for (const c of this.head?.getChildren() ?? []) c.dispose();
+    for (const m of this.allMeshes) if (m !== this.head) m.dispose();
+    if (this.limbs) for (const l of Object.values(this.limbs)) l.pivot.dispose(false, true);
+    this.uvSets.clear();
+    this.upper.position.set(def.waist[0], def.waist[1], def.waist[2]);
+    this.neck.position.set(def.neck[0] - def.waist[0], def.neck[1] - def.waist[1], def.neck[2] - def.waist[2]);
     // układ płótna opisany przy clothCanvas: przód i tył (nadruk), boki, wierzch i spód (ten sam układ co w Apexie)
     // wrap: boki pudełka mają teksturę pionowo (bez tego Babylon obraca ją o 90° i wzór nie pasuje)
     const front = new Vector4(0, 1 / 3, 0.5, 1), side = new Vector4(0.625, 1 / 3, 0.875, 1);
     const top = new Vector4(0.5, 0, 1, 1 / 3), bottom = new Vector4(0, 0, 0.5, 1 / 3);
-    this.torso = MeshBuilder.CreateBox("torso", { width: 2, height: 2, depth: 1, wrap: true, faceUV: [front, front, side, side, top, bottom] }, scene);
+    const [tw, th, td] = def.torso;
+    this.torso = MeshBuilder.CreateBox("torso", { width: tw, height: th, depth: td, wrap: true, faceUV: [front, front, side, side, top, bottom] }, scene);
     this.torso.parent = this.upper;
-    this.torso.position.y = 1;
+    this.torso.position.set(def.torsoCenter[0] - def.waist[0], def.torsoCenter[1] - def.waist[1], def.torsoCenter[2] - def.waist[2]);
 
-    this.head = MeshBuilder.CreateBox("head", { width: 1.2, height: 1.2, depth: 1.2 }, scene);
+    if (this.head) CreateBoxVertexData({ width: def.head[0], height: def.head[1], depth: def.head[2] }).applyToMesh(this.head);
+    else this.head = MeshBuilder.CreateBox("head", { width: def.head[0], height: def.head[1], depth: def.head[2] }, scene);
     this.head.parent = this.neck;
-    this.head.position.y = 0.6;
+    this.head.position.y = def.headUp;
 
     // twarz jako przezroczysta płaszczyzna przed głową (przód postaci = -z)
-    this.faceTex = new DynamicTexture("face", { width: 128, height: 128 }, scene, true);
-    this.faceTex.hasAlpha = true;
     const faceMat = new StandardMaterial("faceMat", scene);
     faceMat.diffuseTexture = this.faceTex;
     faceMat.useAlphaFromDiffuseTexture = true;
     faceMat.specularColor = Color3.Black();
-    const facePlane = MeshBuilder.CreatePlane("facePlane", { size: 1.1 }, scene);
+    const facePlane = MeshBuilder.CreatePlane("facePlane", { width: def.head[0] * 0.917, height: def.head[1] * 0.917 }, scene);
     facePlane.parent = this.head;
-    facePlane.position.z = -0.61;
+    facePlane.position.z = -(def.head[2] / 2 + 0.01);
     facePlane.material = faceMat;
     facePlane.isPickable = false;
+    this.facePlane = facePlane;
+    // rzeczy zrobione do klasycznej głowy 1.2³ i tułowia 2×2×1 - skalowane do brył tego ciała
+    const wk = wearScale(def);
+    this.headWear = new TransformNode("headWear", scene);
+    this.headWear.parent = this.head;
+    this.headWear.scaling.set(wk.head[0], wk.head[1], wk.head[2]);
+    this.torsoWear = new TransformNode("torsoWear", scene);
+    this.torsoWear.parent = this.torso;
+    this.torsoWear.scaling.set(wk.torso[0], wk.torso[1], wk.torso[2]);
+    this.extraMeshes = [];
 
-    const limb = (name: string, x: number, y: number): Limb => {
-      const pivot = new TransformNode(name + "Pivot", scene);
+    // boki: górna połowa płótna rękawa / nogawki, wierzch i spód mają własne pola pod nią (płótno segmentu ma ten sam układ)
+    const full = new Vector4(0, 0.5, 1, 1);
+    const segUV = [full, full, full, full, new Vector4(0, 0, 1, 0.25), new Vector4(0, 0.25, 1, 0.5)];
+    const limb = (k: LimbKey): Limb => {
+      const d = def.limbs[k];
+      const arm = k === "la" || k === "ra";
+      const pivot = new TransformNode(k + "Pivot", scene);
       // ręce wiszą na górnej połowie ciała (barki), nogi w biodrach
-      pivot.parent = y > 3 ? this.upper : this.inner;
-      pivot.position.set(x, y > 3 ? y - 2 : y, 0);
-      // boki: górna połowa płótna rękawa / nogawki, wierzch i spód mają własne pola pod nią
-      const full = new Vector4(0, 0.5, 1, 1);
-      const mesh = MeshBuilder.CreateBox(
-        name,
-        { width: 1, height: 2, depth: 1, wrap: true, faceUV: [full, full, full, full, new Vector4(0, 0, 1, 0.25), new Vector4(0, 0.25, 1, 0.5)] },
-        scene,
-      );
-      mesh.parent = pivot;
-      mesh.position.y = -1;
-      return { pivot, mesh };
+      pivot.parent = arm ? this.upper : this.inner;
+      pivot.position.set(d.root[0] - (arm ? def.waist[0] : 0), d.root[1] - (arm ? def.waist[1] : 0), d.root[2] - (arm ? def.waist[2] : 0));
+      const [w, len, dep] = d.size;
+      const lowLen = len - d.upper;
+      const upper = MeshBuilder.CreateBox(k + "Upper", { width: w, height: d.upper, depth: dep, wrap: true, faceUV: segUV }, scene);
+      upper.parent = pivot;
+      upper.position.y = -d.upper / 2;
+      const elbow = new TransformNode(k + "Elbow", scene);
+      elbow.parent = pivot;
+      elbow.position.y = -d.upper;
+      const lower = MeshBuilder.CreateBox(k + "Lower", { width: w, height: lowLen, depth: dep, wrap: true, faceUV: segUV }, scene);
+      lower.parent = elbow;
+      lower.position.y = -lowLen / 2;
+      const ref = new TransformNode(k + "Ref", scene);
+      ref.parent = pivot;
+      ref.position.y = -len / 2;
+      const foreRef = new TransformNode(k + "ForeRef", scene);
+      foreRef.parent = elbow;
+      foreRef.position.y = d.upper - len / 2;
+      const filler = MeshBuilder.CreateBox(k + "Joint", { width: w * 0.96, height: Math.min(w, dep) * 0.96, depth: dep * 0.96 }, scene);
+      filler.parent = pivot;
+      filler.position.y = -d.upper;
+      filler.isVisible = false;
+      return { pivot, upper, elbow, lower, filler, ref, foreRef };
     };
-    this.limbs = {
-      // przód postaci to -z, więc prawa strona ciała to -x
-      la: limb("leftArm", 1.5, 4),
-      ra: limb("rightArm", -1.5, 4),
-      ll: limb("leftLeg", 0.5, 2),
-      rl: limb("rightLeg", -0.5, 2),
-    };
-    this.allMeshes = [this.head, this.torso, facePlane, ...Object.values(this.limbs).map((l) => l.mesh)];
-    for (const m of this.allMeshes) {
-      m.isPickable = pickable && m !== facePlane;
-      if (m !== facePlane) shadows?.addShadowCaster(m);
+    // przód postaci to -z, więc prawa strona ciała to -x
+    this.limbs = { la: limb("la"), ra: limb("ra"), ll: limb("ll"), rl: limb("rl") };
+    const segs = LIMB_KEYS.flatMap((k) => [this.limbs[k].upper, this.limbs[k].lower]);
+    this.allMeshes = [this.head, this.torso, facePlane, ...segs, ...LIMB_KEYS.map((k) => this.limbs[k].filler)];
+    this.uvSets.set(this.torso, atlasUVs(this.torso, def.torso));
+    for (const k of LIMB_KEYS) {
+      const d = def.limbs[k];
+      this.uvSets.set(this.limbs[k].upper, atlasUVs(this.limbs[k].upper, [d.size[0], d.upper, d.size[2]]));
+      this.uvSets.set(this.limbs[k].lower, atlasUVs(this.limbs[k].lower, [d.size[0], d.size[1] - d.upper, d.size[2]]));
     }
-    this.setAvatar(avatar);
+    for (const m of this.allMeshes) {
+      m.isPickable = this.pickable && m !== facePlane;
+      if (m !== facePlane) this.shadows?.addShadowCaster(m);
+    }
+    if (this.toolDef) this.setTool(this.toolDef);
   }
 
   setAvatar(a: Avatar) {
     const s = this.scene;
+    // inny typ ciała: nowe bryły (stawy, wymiary) z opisu
+    const def = bodyOf(a);
+    if (def !== this.bodyDef) this.buildBody(def);
     for (const m of this.bodyMats) m.dispose();
     for (const t of this.clothTex) t.dispose();
     this.clothTex = [];
@@ -184,21 +278,86 @@ export class AvatarModel {
     };
     const shirt = findItem(a.shirt ?? "none")?.cloth;
     const pants = findItem(a.pants ?? "none")?.cloth;
+    const procShirt = shirt && shirt.template === undefined ? shirt : null;
+    const procPants = pants && pants.template === undefined ? pants : null;
+    // ubrania graczy (szablony): osobny atlas na każdą bryłę i UV atlasu; zwykłe ubrania - płótna clothCanvas
+    const tpl = templateAtlases(a, shirt, pants);
     const head = mat(s, a.head);
-    const torso = shirt ? texMat(clothCanvas("shirt", shirt, a.arms)) : mat(s, a.torso);
-    const arms = shirt ? texMat(clothCanvas("sleeve", shirt, a.arms)) : mat(s, a.arms);
-    const legs = pants ? texMat(clothCanvas("leg", pants, a.legs)) : mat(s, a.legs);
-    this.bodyMats = [head, torso, arms, legs];
+    const torso = procShirt ? texMat(clothCanvas("shirt", procShirt, a.arms)) : tpl?.torso ? texMat(tpl.torso) : mat(s, a.torso);
+    const armMat = mat(s, a.arms), legMat = mat(s, a.legs);
+    const useUV = (m: Mesh, atlas: boolean) => {
+      const set = this.uvSets.get(m);
+      if (set) m.setVerticesData(VertexBuffer.UVKind, atlas ? set.atlas : set.normal);
+    };
+    for (const m of this.fillerMats) m.dispose();
+    this.fillerMats = [];
+    const sleeveCv = procShirt ? clothCanvas("sleeve", procShirt, a.arms) : null;
+    const legCv = procPants ? clothCanvas("leg", procPants, a.legs) : null;
+    const TPL: Record<LimbKey, HTMLCanvasElement | null | undefined> = { la: tpl?.leftArm, ra: tpl?.rightArm, ll: tpl?.leftLeg, rl: tpl?.rightLeg };
+    const limbMats: StandardMaterial[] = [];
+    for (const k of LIMB_KEYS) {
+      const L = this.limbs[k];
+      const arm = k === "la" || k === "ra";
+      const d = this.bodyDef.limbs[k];
+      const frac = d.upper / d.size[1];
+      const atlas = TPL[k];
+      const src = arm ? sleeveCv : legCv;
+      const cv = src ?? atlas ?? null;
+      const layout: LimbLayout = src ? "sleeve" : "atlas";
+      let up: StandardMaterial, lo: StandardMaterial;
+      if (cv) {
+        // płótno całej kończyny dzielone na segmenty (shared układ - engine/limbSplit.ts)
+        up = texMat(splitLimbCanvas(cv, layout, "upper", frac));
+        lo = texMat(splitLimbCanvas(cv, layout, "lower", frac));
+      } else up = lo = arm ? armMat : legMat;
+      L.upper.material = up;
+      L.lower.material = lo;
+      useUV(L.upper, !src && !!atlas);
+      useUV(L.lower, !src && !!atlas);
+      const mid = cv ? limbMidColor(cv, layout, frac) : null;
+      const fm = mid ? mat(s, new Color3(mid[0], mid[1], mid[2])) : arm ? armMat : legMat;
+      if (mid) this.fillerMats.push(fm);
+      L.filler.material = fm;
+      limbMats.push(up, lo);
+    }
+    this.bodyMats = [...new Set([head, torso, armMat, legMat, ...limbMats, ...this.fillerMats])];
     this.head.material = head;
     this.torso.material = torso;
-    this.limbs.la.mesh.material = this.limbs.ra.mesh.material = arms;
-    this.limbs.ll.mesh.material = this.limbs.rl.mesh.material = legs;
+    useUV(this.torso, !procShirt && !!tpl?.torso);
+    // szablon jeszcze się wczytuje - po wczytaniu przebudowujemy wygląd (jeśli się nie zmienił)
+    for (const id of pendingTemplates(shirt, pants))
+      void whenTemplate(id).then((ok) => {
+        if (ok && this.look === a && !this.root.isDisposed()) this.setAvatar(a);
+      });
     if (a.face !== this.faceId) {
       this.faceId = a.face;
       this.faceAnim = faceAnimatorFor(a.face);
       this.drawFaceTex();
     }
+    this.buildExtras(a);
     this.buildWear(a);
+  }
+
+  /** stałe elementy ciała (uszy, antena, rogi przy głowie; ogon, kolce przy tułowiu) w kolorach awatara */
+  private buildExtras(a: Avatar) {
+    for (const m of this.extraMeshes) m.dispose();
+    for (const m of this.extraMats) m.dispose();
+    this.extraMeshes = [];
+    this.extraMats = [];
+    for (const e of visibleExtras(this.bodyDef, a)) {
+      const m = shapeMesh(e.shape, "bodyExtra", this.scene);
+      m.parent = e.at === "head" ? this.head : this.torso;
+      m.position.set(e.p[0], e.p[1], e.p[2]);
+      m.scaling.set(e.s[0], e.s[1], e.s[2]);
+      if (e.r) m.rotation.set(e.r[0] * DEG, e.r[1] * DEG, e.r[2] * DEG);
+      const mt = mat(this.scene, extraColor(e, a), !!e.neon);
+      m.material = mt;
+      m.isPickable = false;
+      m.isVisible = !this.bodyHidden;
+      this.shadows?.addShadowCaster(m);
+      this.extraMeshes.push(m);
+      this.extraMats.push(mt);
+    }
   }
 
   private drawFaceTex() {
@@ -220,37 +379,49 @@ export class AvatarModel {
     this.backNode?.dispose();
     this.neckNode?.dispose();
     this.accNode?.dispose();
+    this.ugcNode?.dispose();
+    this.ugcNode = null;
     this.spinning = [];
+    // czapki / włosy / plecy graczy: dane w tle - po wczytaniu przebudowa (jeśli wygląd się nie zmienił)
+    const ugc = buildUgcWear(s, a, this.headWear, this.torsoWear);
+    this.ugcNode = ugc.node;
+    this.ugcOff?.();
+    this.ugcOff = ugc.pending ? onUgcItemLoaded(() => !this.root.isDisposed() && this.look === a && this.buildWear(a)) : null;
     // najpierw włosy (czapka ścina je albo dopasowuje się do ich wymiarów)
     if (wearReady()) {
       const style = hatHairCut(a.hat);
-      const hair = babylonHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.head, a.hat, style)!;
-      const hat = babylonHat(s, a.hat, this.head, style, hair.fit);
-      const back = babylonItem(s, "back", a.back ?? "none", this.torso);
-      const neck = babylonItem(s, "neck", a.neck ?? "none", this.torso);
-      this.accNode = babylonItem(s, "acc", a.acc ?? "none", this.head).node;
+      const hair = babylonHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.headWear, a.hat, style)!;
+      const hat = babylonHat(s, a.hat, this.headWear, style, hair.fit);
+      const back = babylonItem(s, "back", a.back ?? "none", this.torsoWear);
+      const neck = babylonItem(s, "neck", a.neck ?? "none", this.torsoWear);
+      this.accNode = babylonItem(s, "acc", a.acc ?? "none", this.headWear).node;
       this.hairNode = hair.node;
       this.hatNode = hat.node;
       this.backNode = back.node;
       this.neckNode = neck.node;
       this.spinning.push(...hat.spins, ...back.spins);
     } else {
-      this.hairNode = buildHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.head, mat, hatHairCut(a.hat));
-      const hat = buildHat(s, a.hat, this.head, mat, hairFit(this.hairNode));
-      const back = buildBack(s, a.back ?? "none", this.torso, mat);
+      this.hairNode = buildHair(s, a.hair ?? "none", a.hairColor ?? "#4a2f1b", this.headWear, mat, hatHairCut(a.hat));
+      const hat = buildHat(s, a.hat, this.headWear, mat, hairFit(this.hairNode));
+      const back = buildBack(s, a.back ?? "none", this.torsoWear, mat);
       this.hatNode = hat.node;
       this.backNode = back.node;
-      this.neckNode = buildNeck(s, a.neck ?? "none", this.torso, mat);
-      this.accNode = buildAcc(s, a.acc ?? "none", this.head, mat);
+      this.neckNode = buildNeck(s, a.neck ?? "none", this.torsoWear, mat);
+      this.accNode = buildAcc(s, a.acc ?? "none", this.headWear, mat);
       if (hat.spin) this.spinning.push(hat.spin);
       if (back.spin) this.spinning.push(back.spin);
     }
-    for (const n of [this.hatNode, this.backNode, this.neckNode, this.accNode, this.hairNode])
-      for (const m of n.getChildMeshes()) {
+    for (const n of [this.hatNode, this.backNode, this.neckNode, this.accNode, this.hairNode, ...this.ugcParts()])
+      for (const m of n?.getChildMeshes() ?? []) {
         m.isPickable = false;
         this.shadows?.addShadowCaster(m);
         if (this.bodyHidden) m.isVisible = false;
       }
+  }
+
+  /** węzły rzeczy graczy (doczepione do głowy / tułowia) */
+  private ugcParts(): TransformNode[] {
+    return (this.ugcNode?.metadata as TransformNode[] | undefined) ?? [];
   }
 
   get headNode() {
@@ -265,15 +436,8 @@ export class AvatarModel {
     this.accessories = [];
     for (const a of character?.accessories ?? []) {
       const s = this.scene;
-      const m =
-        a.shape === "sphere"
-          ? MeshBuilder.CreateSphere("acc", { diameter: 1, segments: 12 }, s)
-          : a.shape === "cylinder"
-            ? MeshBuilder.CreateCylinder("acc", { diameter: 1, height: 1, tessellation: 16 }, s)
-            : a.shape === "wedge"
-              ? createWedge("acc", s)
-              : MeshBuilder.CreateBox("acc", { size: 1 }, s);
-      m.parent = this.jointMesh(a.joint);
+      const m = shapeMesh(a.shape, "acc", s);
+      m.parent = this.jointNode(a.joint, a.y);
       m.position.set(a.x, a.y, a.z);
       m.scaling.set(a.sx, a.sy, a.sz);
       m.rotation.set(a.rx * DEG, a.ry * DEG, a.rz * DEG);
@@ -285,22 +449,14 @@ export class AvatarModel {
     this.setModel(character?.model ?? null);
   }
 
-  /** Mesh części ciała, do której doczepiamy dodatki */
-  jointMesh(j: Joint): Mesh {
-    switch (j) {
-      case "head":
-        return this.head;
-      case "torso":
-        return this.torso;
-      case "leftArm":
-        return this.limbs.la.mesh;
-      case "rightArm":
-        return this.limbs.ra.mesh;
-      case "leftLeg":
-        return this.limbs.ll.mesh;
-      default:
-        return this.limbs.rl.mesh;
-    }
+  /**
+   * Węzeł części ciała, do którego doczepiamy dodatki: dla kończyny układ całej kończyny (jak dawniej), a dodatek z dolnej
+   * połowy (y < 0) jedzie z przedramieniem / goleniem - zgięty łokieć zabiera np. bransoletkę ze sobą.
+   */
+  jointNode(j: Joint, y = 0): TransformNode {
+    const k: LimbKey | null = j === "leftArm" ? "la" : j === "rightArm" ? "ra" : j === "leftLeg" ? "ll" : j === "rightLeg" ? "rl" : null;
+    if (!k) return j === "head" ? this.head : this.torso;
+    return y < 0 ? this.limbs[k].foreRef : this.limbs[k].ref;
   }
 
   /** Model .glb zaimportowany do postaci (ładuje się w tle) */
@@ -353,8 +509,9 @@ export class AvatarModel {
   private setBodyHidden(hidden: boolean) {
     this.bodyHidden = hidden;
     for (const m of this.allMeshes) m.isVisible = !hidden;
-    for (const n of [this.hatNode, this.backNode, this.neckNode, this.accNode, this.hairNode]) for (const m of n?.getChildMeshes() ?? []) m.isVisible = !hidden;
+    for (const n of [this.hatNode, this.backNode, this.neckNode, this.accNode, this.hairNode, ...this.ugcParts()]) for (const m of n?.getChildMeshes() ?? []) m.isVisible = !hidden;
     for (const m of this.accessories) (m as Mesh).isVisible = !hidden;
+    for (const m of this.extraMeshes) m.isVisible = !hidden;
   }
 
   /** Skala i przesunięcie, przy których model ma wysokość zwykłej postaci i stoi na ziemi */
@@ -398,10 +555,15 @@ export class AvatarModel {
   private applyRig() {
     const p = this.animator.pose;
     const rot = (n: TransformNode, r: Rot3) => n.rotation.set(r.x, r.y, r.z);
-    rot(this.limbs.la.pivot, p.la);
-    rot(this.limbs.ra.pivot, p.ra);
-    rot(this.limbs.ll.pivot, p.ll);
-    rot(this.limbs.rl.pivot, p.rl);
+    for (const k of LIMB_KEYS) {
+      const L = this.limbs[k];
+      rot(L.pivot, p[k]);
+      // łokieć / kolano i przegub obrócony o pół kąta (wypełnia szczelinę po zewnętrznej stronie zgięcia)
+      const a = bendSign(k) * p.bend[k];
+      L.elbow.rotation.x = a;
+      L.filler.rotation.x = a / 2;
+      L.filler.isVisible = !this.bodyHidden && Math.abs(a) > 0.04;
+    }
     rot(this.neck, p.head);
     rot(this.upper, p.upper);
     const b = p.body;
@@ -449,13 +611,16 @@ export class AvatarModel {
     this.toolGrip?.dispose();
     this.toolGrip = null;
     this.tool = null;
+    this.toolDef = def;
     if (!def) return;
     const t = buildToolModel(this.scene, def);
     // uchwyt w dłoni: ramię jest obrócone do przodu - narzędzie prostujemy z powrotem,
     // a w nim obrót z animacji (picie: przechylenie kubka do ust), ta sama kolejność co w Apeksie
     const grip = new TransformNode("toolGrip", this.scene);
-    grip.parent = this.limbs.ra.mesh;
-    grip.position.set(0, -1, -0.1);
+    // dłoń na końcu prawej ręki, za łokciem (ten sam punkt co toolGrip w Apeksie)
+    grip.parent = this.limbs.ra.foreRef;
+    const g = this.bodyDef.attach.grip;
+    grip.position.set(g[0], g[1], g[2]);
     grip.rotation.x = -HOLD;
     t.root.parent = grip;
     for (const m of t.meshes) this.shadows?.addShadowCaster(m);
@@ -463,6 +628,7 @@ export class AvatarModel {
     this.toolGrip = grip;
   }
   private toolGrip: TransformNode | null = null;
+  private toolDef: (Pick<ToolDef, "model" | "color"> & Partial<Pick<ToolDef, "parts" | "tip">>) | null = null;
 
   /** Pozycja końca lufy / ostrza w świecie */
   toolTip(): Vector3 | null {
@@ -492,7 +658,7 @@ export class AvatarModel {
       for (const m of this.bodyMats) m.emissiveColor.set(k * 0.8, 0, 0);
     }
     // twarz animowana: nowa klatka tylko wtedy, gdy obrazek naprawdę się zmienia
-    if (this.faceAnim?.update(dt, this.anim, this.talk) && !this.firstPerson) this.drawFaceTex();
+    if (this.faceAnim?.update(dt, this.anim, this.talk, this.animator.face) && !this.firstPerson) this.drawFaceTex();
     if (this.anim === "dead") {
       if (!this.dead) this.explode();
       for (const d of this.debris) {
@@ -515,7 +681,8 @@ export class AvatarModel {
   /** Postać rozpada się na kawałki (jak w Robloxie) */
   private explode() {
     this.dead = true;
-    this.debris = [this.head, this.torso, ...Object.values(this.limbs).map((l) => l.mesh)].map((mesh) => ({
+    for (const l of Object.values(this.limbs)) l.filler.isVisible = false;
+    this.debris = [this.head, this.torso, ...Object.values(this.limbs).flatMap((l) => [l.upper, l.lower])].map((mesh) => ({
       mesh,
       v: new Vector3((Math.random() - 0.5) * 20, 10 + Math.random() * 12, (Math.random() - 0.5) * 20),
       spin: new Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
@@ -525,21 +692,43 @@ export class AvatarModel {
   private reassemble() {
     this.dead = false;
     this.debris = [];
-    this.head.position.set(0, 0.6, 0);
+    const def = this.bodyDef;
+    this.head.position.set(0, def.headUp, 0);
     this.head.rotation.setAll(0);
-    this.torso.position.set(0, 1, 0);
+    this.torso.position.set(def.torsoCenter[0] - def.waist[0], def.torsoCenter[1] - def.waist[1], def.torsoCenter[2] - def.waist[2]);
     this.torso.rotation.setAll(0);
-    for (const l of Object.values(this.limbs)) {
-      l.mesh.position.set(0, -1, 0);
-      l.mesh.rotation.setAll(0);
+    for (const k of LIMB_KEYS) {
+      const l = this.limbs[k], d = def.limbs[k];
+      l.upper.position.set(0, -d.upper / 2, 0);
+      l.upper.rotation.setAll(0);
+      l.lower.position.set(0, -(d.size[1] - d.upper) / 2, 0);
+      l.lower.rotation.setAll(0);
     }
   }
 
   dispose() {
     this.modelToken++;
+    this.ugcOff?.();
+    for (const m of this.fillerMats) m.dispose();
+    for (const m of this.extraMats) m.dispose();
     for (const g of this.model?.groups ?? []) g.dispose();
     for (const m of this.bodyMats) m.dispose();
     this.root.dispose(false, true);
     this.faceTex.dispose();
   }
+}
+
+/** UV bryły ciała: zapamiętane zwykłe i policzone z wierzchołków UV atlasu 3x2 (v w górę, jak w Babylonie) */
+function atlasUVs(m: Mesh, size: readonly number[]): { normal: Float32Array; atlas: Float32Array } {
+  const pos = m.getVerticesData(VertexBuffer.PositionKind)!;
+  const nrm = m.getVerticesData(VertexBuffer.NormalKind)!;
+  const normal = new Float32Array(m.getVerticesData(VertexBuffer.UVKind)!);
+  const atlas = new Float32Array((pos.length / 3) * 2);
+  for (let i = 0; i < pos.length / 3; i++) {
+    const f = boxFaceUV([pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]], [nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]], size);
+    const [u, v] = atlasUV(f.face, f.u, f.v);
+    atlas[i * 2] = u;
+    atlas[i * 2 + 1] = 1 - v;
+  }
+  return { normal, atlas };
 }

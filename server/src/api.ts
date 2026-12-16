@@ -28,6 +28,12 @@ import { scary } from "./unknownBot.ts";
 import { answerInvite } from "./bigBattle.ts";
 import { blocks, mutes, privacy, sanitizePrivacy, stock, trades } from "./social.ts";
 import { beforePublish, moderateMessage, moderateName, queueWorldScan } from "./moderation.ts";
+import { buyUgc, ugcCatalog, ugcWearError } from "./ugc.ts";
+import { buyUgcItem, ugcItemsCatalog, ugcItemWearError } from "./ugcItems.ts";
+import { parseUgcItemId } from "../../shared/ugcItem.ts";
+import { DEFAULT_BODY, isBodyId } from "../../shared/rig.ts";
+import { parseUgcId } from "../../shared/ugcCloth.ts";
+import { userFromToken } from "./auth.ts";
 
 export const api = express.Router();
 // gry mogą zawierać modele 3D postaci (.glb), więc limit jest duży
@@ -142,9 +148,11 @@ api.put("/privacy", requireAuth, (req, res) => {
 
 // ---------- Awatar i sklep ----------
 
-api.get("/catalog", (_req, res) => {
+api.get("/catalog", (req, res) => {
   const sold = stock.all();
-  res.json(CATALOG.map((i) => (i.limited ? { ...i, stockLeft: Math.max(0, i.limited - (sold[i.id] ?? 0)) } : i)));
+  // ubrania graczy (zatwierdzone): wystawione + moje i kupione; token jest opcjonalny
+  const me = userFromToken(req.headers.authorization?.replace(/^Bearer /, ""));
+  res.json([...CATALOG.map((i) => (i.limited ? { ...i, stockLeft: Math.max(0, i.limited - (sold[i.id] ?? 0)) } : i)), ...ugcCatalog(me), ...ugcItemsCatalog(me)]);
 });
 
 /** sprawdza i składa nowy wygląd (kolory, przedmioty, które gracz ma) - albo zwraca błąd */
@@ -153,11 +161,31 @@ function buildAvatar(user: ReturnType<typeof toPublicUser>, a: Partial<Avatar>):
   for (const k of ["head", "torso", "arms", "legs", "hairColor"] as const) {
     if (typeof a[k] === "string" && COLOR_RE.test(a[k]!)) next[k] = a[k]!;
   }
+  // typ ciała (shared/rig.ts): każdy jest darmowy; zwykłe ciało nie jest zapisywane (stare awatary bez zmian)
+  if (a.body !== undefined) {
+    if (!isBodyId(a.body)) return { error: "Nieznany typ ciała", status: 400 };
+    if (a.body === DEFAULT_BODY) delete next.body;
+    else next.body = a.body;
+  }
   for (const k of ["hair", "hat", "face", "shirt", "pants", "back", "neck", "acc"] as const) {
     const id = a[k];
     if (typeof id !== "string") continue;
     if (id === "none" && k !== "face") {
       next[k] = "none";
+      continue;
+    }
+    // ubranie gracza ("ugc-shirt-12"): tylko zatwierdzone, własne / kupione / darmowe
+    if ((k === "shirt" || k === "pants") && parseUgcId(id)) {
+      const err = ugcWearError(user, id, k);
+      if (err) return { error: err, status: err === "Nieznany przedmiot" ? 400 : 403 };
+      next[k] = id;
+      continue;
+    }
+    // czapka, włosy, plecy zrobione przez gracza ("ugc-hat-3"): zatwierdzone, własne / kupione / darmowe
+    if ((k === "hat" || k === "hair" || k === "back") && parseUgcItemId(id)) {
+      const err = ugcItemWearError(user, id, k);
+      if (err) return { error: err, status: err === "Nieznany przedmiot" ? 400 : 403 };
+      next[k] = id;
       continue;
     }
     const item = findItem(id);
@@ -228,6 +256,16 @@ api.delete("/skins/:id", requireAuth, (req, res) => {
 
 api.post("/buy", requireAuth, (req, res) => {
   const user = toPublicUser((req as AuthedRequest).user);
+  if (parseUgcId(String(req.body?.itemId))) {
+    const err = buyUgc((req as AuthedRequest).user, String(req.body?.itemId));
+    if (err) return fail(res, err.status, err.error);
+    return res.json({ user: toPublicUser(users.byId(user.id)!) });
+  }
+  if (parseUgcItemId(req.body?.itemId)) {
+    const err = buyUgcItem((req as AuthedRequest).user, String(req.body?.itemId));
+    if (err) return fail(res, err.status, err.error);
+    return res.json({ user: toPublicUser(users.byId(user.id)!) });
+  }
   const item = findItem(String(req.body?.itemId));
   if (!item) return fail(res, 404, "Nie ma takiego przedmiotu");
   if (user.inventory.includes(item.id)) return fail(res, 400, "Już to masz");

@@ -6,6 +6,7 @@ import { HAIR_COLORS, ITEM_TYPES, RARITY_LABELS, WEAR_TYPES, type CatalogItem, t
 import type { Anim, Emote } from "../../../shared/types.ts";
 import { drawLeg, drawShirtFront } from "../engine/clothes.ts";
 import { headshot } from "./headshot.ts";
+import { bodyShot3d } from "./headshot3d.ts";
 import type { Avatar } from "../../../shared/types.ts";
 import { api, type SavedSkin } from "../api.ts";
 import { session } from "../state.ts";
@@ -15,6 +16,12 @@ import { createClothingRoom, MOODS, PODIUM_Y } from "./clothingRoom.ts";
 import { drawFace } from "../engine/face.ts";
 import { demoTalkLevel, FaceAnimator, voiceLevel, type FaceExpr } from "../engine/faceAnim.ts";
 import "./clothingRoom.css";
+import { rememberUgcItems, templateThumb } from "../engine/ugcCloth.ts";
+import { openClothCreator } from "./clothCreator.ts";
+import { openAccessoryCreator } from "./accessoryCreator.ts";
+import { openAnimPublisher } from "./animPublisher.ts";
+import { BODIES, bodyOf } from "../../../shared/rig.ts";
+import { getServerUrl } from "../api.ts";
 
 const PALETTE = [
   "#f5cd30", "#f8d9b4", "#d6a47a", "#a0694b", "#6b4430", "#3b2418",
@@ -110,6 +117,8 @@ export function avatarEditor(el: HTMLElement): () => void {
     renderWorn();
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(async () => {
+      // podglądy typów ciała w nowych kolorach / ubraniach
+      renderBodies();
       try {
         session.set((await api.saveAvatar(avatar)).user);
       } catch (e) {
@@ -164,6 +173,54 @@ export function avatarEditor(el: HTMLElement): () => void {
     );
   };
   renderColors();
+  // typ ciała (shared/rig.ts): kształt i proporcje postaci; każdy jest darmowy. Każdy przycisk ma podgląd
+  // całej postaci w tym ciele (render 3D w kolorach i ubraniach gracza; odświeżany po zapisaniu wyglądu)
+  const bodyRow = h("div", { class: "dress-skin" });
+  const bodyShots = new Map<string, string>();
+  const shotKey = (id: string) => [id, avatar.head, avatar.torso, avatar.arms, avatar.legs, avatar.shirt, avatar.pants, avatar.hat, avatar.hair, avatar.hairColor, avatar.face, avatar.back].join("|");
+  const bodyShot = (id: string) => {
+    const key = shotKey(id);
+    let url = bodyShots.get(key);
+    if (url === undefined) {
+      url = bodyShot3d({ ...avatar, body: id }) ?? "";
+      if (bodyShots.size > 60) bodyShots.clear();
+      bodyShots.set(key, url);
+    }
+    return url;
+  };
+  const renderBodies = () =>
+    bodyRow.replaceChildren(
+      h("span", { class: "muted small" }, "Typ ciała (wszystkie za darmo):"),
+      h(
+        "div",
+        { class: "body-picks", role: "radiogroup", "aria-label": "Typ ciała" },
+        ...BODIES.map((b) => {
+          const on = bodyOf(avatar) === b;
+          const url = bodyShot(b.id);
+          return h(
+            "button",
+            {
+              class: "body-pick" + (on ? " active" : ""),
+              role: "radio",
+              "aria-checked": String(on),
+              title: b.desc ?? b.name,
+              "data-body": b.id,
+              onClick: () => {
+                if (bodyOf(avatar) === b) return;
+                mark();
+                // "classic" też wysyłamy (serwer go nie zapisuje) - inaczej serwer zostawiłby poprzedni typ
+                avatar.body = b.id;
+                save();
+                renderBodies();
+              },
+            },
+            url ? h("img", { src: url, alt: "", draggable: false }) : h("span", { class: "body-pick-icon" }, b.icon),
+            h("span", { class: "body-pick-name" }, b.name),
+          );
+        }),
+      ),
+    );
+  renderBodies();
   // szybki odcień skóry: głowa i ręce naraz
   const SKIN = ["#f8d9b4", "#f1c27d", "#d6a47a", "#a0694b", "#6b4430", "#f5cd30"];
   const skinRow = h(
@@ -341,11 +398,34 @@ export function avatarEditor(el: HTMLElement): () => void {
     h("input", { type: "checkbox", checked: showOwned, onChange: (e: Event) => ((showOwned = (e.target as HTMLInputElement).checked), catalogCache && renderGrid(catalogCache)) }),
     "Tylko moje",
   );
+  // własne koszulki i spodnie (szablon 585x559 albo własne ubranie z Robloxa)
+  const createBtn = h(
+    "button",
+    {
+      class: "btn small",
+      title: "Zrób własną koszulkę albo spodnie z szablonu i opublikuj na swoim koncie",
+      onClick: () => openClothCreator({ start: "file" }),
+    },
+    icon("brush", 14),
+    "Stwórz ubranie",
+  );
+  // własne czapki, włosy, plecy (klocki / Blender) i animacje / tańce
+  const accBtn = h("button", { class: "btn small", title: "Zrób własną czapkę, włosy albo rzecz na plecy z klocków lub z Blendera", onClick: () => openAccessoryCreator({ kind: tab === "hair" || tab === "back" ? tab : "hat" }) }, icon("brush", 14), "Stwórz akcesorium");
+  const animBtn = h("button", { class: "btn small", title: "Zrób własną animację albo taniec i sprzedawaj w sklepie", onClick: () => openAnimPublisher() }, icon("brush", 14), "Stwórz taniec");
   const tools = h("div", { class: "dress-tools" }, search, ownedToggle);
   const thumb = (item: CatalogItem): Node => {
     if (item.animated) return animThumb(item);
+    // przedmiot gracza z miniaturką z serwera (czapka, włosy, plecy)
+    if (item.thumb) return h("img", { class: "item-thumb", alt: "", loading: "lazy", src: getServerUrl() + item.thumb });
+    if (item.creator && item.type === "emote") return h("span", { class: "item-thumb", style: "font-size:30px;display:grid;place-items:center" }, item.icon);
     if (item.type === "hair" || item.type === "hat" || item.type === "face" || item.type === "neck")
       return h("img", { class: "item-thumb", alt: "", src: headshot({ ...user.avatar, ...avatar, shirt: "none", [item.type]: item.id } as Avatar) });
+    if (item.cloth?.template !== undefined && (item.type === "shirt" || item.type === "pants")) {
+      // ubranie gracza: miniaturka z szablonu
+      const c = templateThumb(item.cloth.template, item.type, 64);
+      c.className = "item-thumb";
+      return c;
+    }
     if (item.cloth) {
       const c = document.createElement("canvas");
       c.width = c.height = 64;
@@ -452,6 +532,7 @@ export function avatarEditor(el: HTMLElement): () => void {
         item.isNew && !owned ? h("span", { class: "item-new" }, "Nowość") : null,
         thumb(item),
         h("div", { class: "item-name" }, item.name),
+        item.creator ? h("div", { class: "item-rarity" }, "od " + item.creator) : null,
         item.rarity && item.rarity !== "common" ? h("div", { class: "item-rarity" }, RARITY_LABELS[item.rarity]) : null,
         item.limited
           ? h("div", { class: "item-limited" + (soldOut ? " out" : "") }, soldOut ? "Wyprzedane" : `Limitowany · ${item.stockLeft ?? item.limited}/${item.limited}`)
@@ -482,6 +563,7 @@ export function avatarEditor(el: HTMLElement): () => void {
   };
   const renderShop = (catalog: CatalogItem[]) => {
     catalogCache = catalog;
+    rememberUgcItems(catalog);
     tabs.replaceChildren(
       ...TABS.map((t) => {
         const info = tabInfo(t.type);
@@ -508,6 +590,12 @@ export function avatarEditor(el: HTMLElement): () => void {
     search.placeholder = `Szukaj: ${tabInfo(tab).label.toLowerCase()}...`;
     renderWorn();
     renderGrid(catalog);
+    if (tab === "shirt" || tab === "pants") tools.append(createBtn);
+    else createBtn.remove();
+    if (tab === "hat" || tab === "hair" || tab === "back") tools.append(accBtn);
+    else accBtn.remove();
+    if (tab === "emote") tools.append(animBtn);
+    else animBtn.remove();
     shop.replaceChildren(worn, tabs, tools, tab === "hair" ? hairColors : "", tab === "animface" ? facePreview() : "", grid);
     renderHairColors();
   };
@@ -600,7 +688,7 @@ export function avatarEditor(el: HTMLElement): () => void {
   // ---------- panel nad sceną ----------
   const sections = [
     { label: "Ubrania", node: h("div", null, shop) },
-    { label: "Kolory", node: h("div", null, partBtns, swatches, skinRow) },
+    { label: "Kolory", node: h("div", null, partBtns, swatches, skinRow, bodyRow) },
     { label: "Skiny", node: h("div", null, skinBox) },
   ];
   const body = h("div", { class: "dress-body" }, ...sections.map((x) => x.node));

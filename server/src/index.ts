@@ -24,6 +24,9 @@ import { demoHospital } from "../../shared/demos/hospital.ts";
 import { demoPrisonEscape } from "../../shared/demos/prisonEscape.ts";
 import { CATALOG } from "../../shared/catalog.ts";
 import { api } from "./api.ts";
+import { ugcRouter } from "./ugc.ts";
+import { ugcItemsRouter } from "./ugcItems.ts";
+import { robloxRouter } from "./roblox.ts";
 import { admin } from "./admin.ts";
 import { assistantRouter } from "./assistant.ts";
 import { initClaude } from "./claudeCode.ts";
@@ -60,6 +63,10 @@ app.use("/api/ai", assistantRouter);
 // paczka skilli dla AI: publiczna, bez logowania (curl | tar)
 app.use("/skills", skillsRouter);
 app.use("/api/ai", mediaRouter);
+// ubrania graczy i konto Roblox (własne limity treści zapytań, więc przed głównym API)
+app.use("/api", ugcRouter);
+app.use("/api", ugcItemsRouter);
+app.use("/api", robloxRouter);
 app.use("/api", api);
 app.use("/api", social);
 app.get("/health", (_req, res) => res.json({ ok: true, name: "Predator" }));
