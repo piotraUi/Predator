@@ -99,6 +99,17 @@ export async function pingServer(url = getServerUrl(), ms = 5000): Promise<{ has
 export const getToken = () => read(LS_TOKEN);
 export const setToken = (t: string | null) => write(LS_TOKEN, t);
 
+export interface WnVersion {
+  id: number;
+  /** kiedy powstała (ms) */
+  at: number;
+  label: string;
+  /** auto: kopia sprzed zapisu, manual: nazwana przez twórcę, restore: stan sprzed przywrócenia */
+  kind: "auto" | "manual" | "restore" | string;
+  bytes: number;
+  files: number;
+}
+
 export interface SavedSkin {
   id: number;
   name: string;
@@ -193,12 +204,20 @@ export const api = {
   wnGame: (id: number) => req<{ id: number; name: string; pack: string; ownerName: string; maxPlayers: number; net?: { enabled: boolean; maxPlayers: number } }>("GET", `/worlds/${id}/wn`),
   /** narzędzia asystenta/MCP dla gier Waternelo: check albo run (zrzut ekranu jako data URL) */
   wnTool: (body: Record<string, unknown>) => req<Record<string, unknown>>("POST", "/wn/tool", body),
+  /** historia wersji projektu gry Waternelo (serwer trzyma kilka ostatnich) */
+  wnVersions: (id: number) => req<{ versions: WnVersion[] }>("GET", `/worlds/${id}/wn/versions`),
+  wnSaveVersion: (id: number, label: string) => req<{ versions: WnVersion[] }>("POST", `/worlds/${id}/wn/versions`, { label }),
+  wnRestoreVersion: (id: number, versionId: number) => req<{ pack: string; versions: WnVersion[] }>("POST", `/worlds/${id}/wn/versions/${versionId}/restore`),
+  wnDeleteVersion: (id: number, versionId: number) => req<{ versions: WnVersion[] }>("DELETE", `/worlds/${id}/wn/versions/${versionId}`),
   htmlVisit: (id: number) => req<{ ok: true }>("POST", `/worlds/${id}/visit`),
   saveWorld: (
     id: number,
     body: Partial<{ name: string; description: string; maxPlayers: number; published: boolean; data: WorldData; thumbnail: string }>,
   ) => req<WorldInfo & { moderation?: string | null }>("PUT", "/worlds/" + id, body),
   deleteWorld: (id: number) => req("DELETE", "/worlds/" + id),
+  /** własna miniaturka gry (tylko twórca); remove = z powrotem automatyczna */
+  setThumbnail: (id: number, image: string) => req<WorldInfo>("PUT", `/worlds/${id}/thumbnail`, { image }),
+  removeThumbnail: (id: number) => req<WorldInfo>("DELETE", `/worlds/${id}/thumbnail`),
   friends: () => req<FriendInfo[]>("GET", "/friends"),
   addFriend: (username: string) => req<{ ok: true; accepted?: boolean }>("POST", "/friends/request", { username }),
   acceptFriend: (id: number) => req("POST", `/friends/${id}/accept`),
@@ -326,6 +345,8 @@ export interface AdminWorld {
   visits: number;
   playing: number;
   updatedAt: number;
+  /** ile osób edytuje teraz w Studiu (tylko gry ze wspólną edycją) */
+  studio?: number;
 }
 
 /** Claude Code jako silnik asystenta - status dla panelu admina */
@@ -383,6 +404,12 @@ export const roomsApi = {
   byCode: (worldId: number, code: string) => req<RoomListItem>("GET", `/worlds/${worldId}/rooms?code=${encodeURIComponent(code)}`),
 };
 
+/** pokoje gier 2D Waternelo */
+export const wnRoomsApi = {
+  list: (worldId: number) => req<RoomListItem[]>("GET", `/worlds/${worldId}/wn/rooms`),
+  byCode: (worldId: number, code: string) => req<RoomListItem>("GET", `/worlds/${worldId}/wn/rooms?code=${encodeURIComponent(code)}`),
+};
+
 /** asystent AI w Studio */
 export interface AiPart {
   text?: string;
@@ -400,7 +427,7 @@ export const aiApi = {
   status: () => req<{ enabled: boolean; model: string; used: number; limit: number | null; pack?: { steps: number; coins: number }; coins?: number }>("GET", "/ai/status"),
   /** przedłużenie na dziś za monety */
   buy: () => req<{ ok: true; limit: number; used: number; coins: number; user: PublicUser }>("POST", "/ai/buy"),
-  step: (mode: "3d" | "2d", contents: AiContent[], signal?: AbortSignal) =>
+  step: (mode: "3d" | "2d" | "wn", contents: AiContent[], signal?: AbortSignal) =>
     req<{ content: AiContent; finish: string; used: number; limit: number | null }>("POST", "/ai/assistant", { mode, contents }, 200_000, signal),
   mediaStatus: () =>
     req<{ enabled: boolean; image: { model: string; coins: number; left: number | null }; video: { model: string; coins: number; left: number | null }; coins: number }>("GET", "/ai/media-status"),

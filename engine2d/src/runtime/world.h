@@ -4,6 +4,7 @@
 #include "wn/font.h"
 #include "wn/platform.h"
 #include <chrono>
+#include <array>
 #include <deque>
 #include <map>
 #include <functional>
@@ -103,25 +104,11 @@ namespace wn::runtime
         void invoke(const EntityPtr& e, const char* function, std::vector<script::Value> args);
 
         // Efekty, kamera, mapy kafelków, animacje i teksty (effects.cpp)
-        struct ParticleSpec
-        {
-            int count = 12;
-            double speedMin = 40, speedMax = 120;
-            double angle = 0, spread = 360;     // stopnie; spread 360 = we wszystkich kierunkach
-            double lifeMin = 0.4, lifeMax = 0.9;
-            double sizeStart = 4, sizeEnd = 0;
-            Color colorStart{ 255, 255, 255, 255 }, colorEnd{ 255, 255, 255, 255 };
-            double gravity = 0;
-            bool fade = true;
-            int shape = 0;                      // 0 koło, 1 kwadrat, 2 iskra (linia)
-        };
-        struct Particle
-        {
-            double x = 0, y = 0, vx = 0, vy = 0, life = 0, maxLife = 1, size0 = 4, size1 = 0, gravity = 0;
-            Color c0, c1;
-            bool fade = true;
-            int shape = 0;
-        };
+        using ParticleSpec = runtime::ParticleSpec;
+        using Particle = runtime::Particle;
+        struct EntityEmitter { EmitterConfig config; bool ok = false; std::string key; };
+        std::map<uint64_t, EntityEmitter> entityEmitters; // emitery przypięte do obiektów (pole "emitter")
+        uint64_t spawnEmitterFromAsset(const std::string& path, double x, double y, std::string& error);
         struct Emitter
         {
             uint64_t id = 0;
@@ -173,8 +160,34 @@ namespace wn::runtime
             Json state = Json::object();
             std::deque<NetSnap> history; // klient: ostatnie stany do interpolacji
             Json data = Json::object();  // serwer: zapisane dane gracza (player_get / player_set)
+            // serwer: kontrola ruchu (net.movement): ostatnia zaakceptowana pozycja, zapas przemieszczenia w pikselach, naruszenia
+            bool hasPos = false;
+            double px = 0, py = 0, budget = 0;
+            int violations = 0, lastSeq = 0;
         };
-        struct NetEvent { int kind = 0; std::string name; Json data; int from = 0; }; // 0 wiadomość, 1 dołączył, 2 wyszedł
+        // Kontrola ruchu graczy na serwerze: prędkość (worek pikseli uzupełniany w czasie), teleporty, granice świata.
+        // Ustawiana w project.json ("net": {"movement": {...}}) albo ze skryptu serwera (net_set_movement).
+        struct NetMovement
+        {
+            double maxSpeed = 0;      // piksele na sekundę; 0 = kontrola prędkości wyłączona
+            double teleport = 0;      // skok większy niż to jest odrzucany od razu; 0 = max(300, 1,5 * maxSpeed)
+            double burst = 0.6;       // zapas na opóźnienia sieci: tyle sekund ruchu z pełną prędkością
+            double tolerance = 12;    // dodatkowy zapas w pikselach
+            bool bounds = false;
+            double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+            std::string xField = "x", yField = "y", entity; // entity: obiekt gracza u klienta, który cofa się przy korekcie
+            bool enabled() const { return maxSpeed > 0 || bounds; }
+        };
+        NetMovement netMove;
+        int netSeq = 0, netCorrectionFloor = 0;
+        std::deque<std::array<double, 3>> netSentStates; // klient: wysłane stany {seq, x, y} do uzgodnienia z korektami serwera
+        Json netRoom = Json::object();             // informacje o pokoju z serwera: name, code, host, max, private
+        int netHost = 0;
+        void netLoadMovement(const Json& j);
+        void netValidate(NetPlayer& p, Json& state);
+        void netServerCorrect(NetPlayer& p, double x, double y, const std::string& reason, double fromX, double fromY, int seq, bool absolute);
+        void netApplyCorrection(const Json& c);
+        struct NetEvent { int kind = 0; std::string name; Json data; int from = 0; }; // 0 wiadomość, 1 dołączył, 2 wyszedł, 3 naruszenie ruchu (serwer), 4 korekta ruchu (klient)
         NetHost* net = nullptr;
         bool netServer = false;
         int netMe = 0;

@@ -13,6 +13,15 @@ export interface WnMcpHost {
 
 export class WnToolError extends Error {}
 
+/** wynik narzędzia dla okna asystenta: zrzut ekranu (png) trafia do pola image, które asystent dołącza do rozmowy jako obrazek */
+export const withImage = (res: unknown): unknown => {
+  if (res && typeof res === "object" && typeof (res as { png?: unknown }).png === "string") {
+    const { png, ...rest } = res as { png: string } & Record<string, unknown>;
+    return { ...rest, image: png };
+  }
+  return res;
+};
+
 export async function handleWnTool(host: WnMcpHost, name: string, args: Record<string, unknown>): Promise<unknown> {
   const str = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : "");
   try {

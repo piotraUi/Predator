@@ -584,6 +584,8 @@ export interface WorldInfo {
   playing: number;
   updatedAt: number;
   hasThumbnail: boolean;
+  /** miniaturkę wybrał twórca (nie jest automatyczna) */
+  customThumbnail?: boolean;
   likes: number;
   dislikes: number;
   /** kategoria gry (id z GENRES) */

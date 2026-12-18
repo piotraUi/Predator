@@ -42,10 +42,10 @@ namespace wn
         };
 
         // Rozmiar przycięty do 4..256 i zaokrąglony do ćwierci piksela
-        float cleanSize(float px)
+        float cleanSize(float px, float limit = 256.0f)
         {
             if (!(px == px)) return 16;
-            return std::floor(std::max(4.0f, std::min(px, 256.0f)) * 4 + 0.5f) / 4;
+            return std::floor(std::max(4.0f, std::min(px, limit)) * 4 + 0.5f) / 4;
         }
 
         class TrueTypeFont;
@@ -104,9 +104,12 @@ namespace wn
             void draw(const gfx::TextTarget& t, double x, double y, const std::string& utf8, uint32_t color, float px) const override
             {
                 const std::lock_guard<std::mutex> lock(m_mutex);
-                const float size = cleanSize(px);
-                const double line = lineHeight(size), margin = 2.0 * size;
-                double baseline = std::floor(y + 0.5) + ascent(size);
+                // Rysowanie dopuszcza większe glify niż mierzenie: ekrany o dużej gęstości mnożą rozmiar
+                const float size = cleanSize(px, 1024.0f);
+                const double unit = double(size) / face.unitsPerEm();
+                const double line = std::max(1.0, std::floor((face.ascender() - face.descender() + face.lineGap()) * unit + 0.5));
+                const double margin = 2.0 * size;
+                double baseline = std::floor(y + 0.5) + std::floor(face.ascender() * unit + 0.5);
                 double pen = 0;
                 Previous previous;
                 for (size_t pos = 0; pos < utf8.size();)

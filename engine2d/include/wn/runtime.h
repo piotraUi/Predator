@@ -46,7 +46,7 @@ namespace wn::runtime
         virtual void send(const std::string& name, const Json& data, int target) = 0;
         // klient: nowy publiczny stan własnego gracza (replikowany do innych)
         virtual void setState(const Json& state) = 0;
-        // serwer: operacje platformy (give_coins, give_badge, player_data, global_data, score, kick, chat), patrz net.cpp
+        // serwer: operacje platformy (give_coins, give_badge, player_data, global_data, score, kick, chat, correct), patrz net.cpp
         virtual void serverCall(const std::string& kind, const Json& args) = 0;
     };
 
@@ -78,6 +78,9 @@ namespace wn::runtime
         void netPlayerState(int id, const Json& state);                 // replikowany stan innego gracza
         void netMessage(const std::string& name, const Json& data, int from); // from: id gracza albo 0 = serwer
         void netPersisted(int playerId, const Json& data);              // serwer: zapisane dane gracza (id 0 = dane całej gry)
+        void netCorrect(const Json& correction);                        // klient: korekta ruchu z serwera {seq, x, y, dx, dy, reason, absolute}
+        void netRoom(const Json& room);                                 // informacje o pokoju: {name, code, host, max, private}; host zmienia się w trakcie gry
+        void netResync(int meId, const std::string& meName, const Json& players); // po ponownym połączeniu: lista graczy bez zdarzeń dołączenia
         bool netConnected() const;
 
         const std::vector<LogLine>& log() const;
@@ -125,6 +128,28 @@ namespace wn::runtime
     bool exportWindows(const std::string& projectDir, const std::string& outExe, const std::string& playerExe, std::string& error);
     // Format dołączonych danych: [exe][paczka JSON z packDirectory][uint64 LE długość paczki]["WNPACK01"]
     bool readEmbeddedPack(const std::string& exePath, std::string& packJson, std::string& error);
+
+    // Podgląd efektu cząsteczek poza grą (edytor): ten sam opis i ta sama symulacja co emiter obiektu albo plik particles/*.json.
+    // Format opisu: docs/FORMAT.md ("emitter"). Cząsteczki rysowane są w układzie, w którym punkt emisji to (0,0).
+    class ParticlePreview
+    {
+    public:
+        ParticlePreview();
+        ~ParticlePreview();
+        ParticlePreview(const ParticlePreview&) = delete;
+        ParticlePreview& operator=(const ParticlePreview&) = delete;
+        bool configure(const Json& options, std::string& error); // false: błędny opis (poprzedni zostaje)
+        void restart();                      // czyści cząsteczki i zaczyna od początku (jednorazowy wybuch, jeśli jest)
+        void step(double seconds);
+        void draw(Canvas& canvas, float originX, float originY, float scale = 1.0f) const;
+        size_t count() const;
+        double rate() const;
+    private:
+        struct Impl;
+        std::unique_ptr<Impl> m_impl;
+    };
+    // Sprawdza opis emitera (obiekt "emitter" albo plik particles/*.json); pusty tekst = poprawny
+    std::string checkParticleOptions(const Json& options);
 
     struct HeadlessInput { int fromFrame = 0, toFrame = 0; std::vector<std::string> keys; int mouseX = -1, mouseY = -1; bool mouseDown = false; };
     struct HeadlessResult { bool ok = false; std::string error; Image screen; Json state; std::vector<LogLine> log; int framesRun = 0; };

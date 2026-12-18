@@ -2,6 +2,8 @@
 #include "wn/editor.h"
 #include "wn/platform.h"
 
+#include "../editor/common.h"
+
 #include <cstdio>
 #include <exception>
 #include <filesystem>
@@ -11,6 +13,23 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#endif
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+extern "C"
+{
+    // Testy przeglądarkowe (scripts/e2e): prostokąt widżetu z ostatniej klatki jako "x,y,w,h" (puste, gdy brak)
+    EMSCRIPTEN_KEEPALIVE const char* wn_editor_widget(const char* id)
+    {
+        static std::string text;
+        wn::Rect r;
+        text.clear();
+        if (wn::editor::hooks::find(id, r))
+            text = std::to_string(r.x) + "," + std::to_string(r.y) + "," + std::to_string(r.w) + "," + std::to_string(r.h);
+        return text.c_str();
+    }
+}
 #endif
 
 namespace

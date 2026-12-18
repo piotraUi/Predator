@@ -615,6 +615,18 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
     return;
   }
   const mine = w.ownerId === session.user!.id;
+  let thumbEl = thumb(w, "pv-game-thumb");
+  const changeThumb = async () => {
+    const { openThumbnailDialog } = await import("./thumbnailDialog.ts");
+    openThumbnailDialog(w.id, {
+      onChange: (next) => {
+        w = { ...w, ...next };
+        const el2 = thumb(w, "pv-game-thumb");
+        thumbEl.replaceWith(el2);
+        thumbEl = el2;
+      },
+    });
+  };
   const likeBtn = h("button", { class: "pv-vote" });
   const dislikeBtn = h("button", { class: "pv-vote" });
   const bar = h("div", { class: "pv-vote-bar" }, h("div"));
@@ -665,7 +677,7 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
     h(
       "div",
       { class: "pv-game-top" },
-      thumb(w, "pv-game-thumb"),
+      thumbEl,
       h(
         "div",
         { class: "pv-game-side" },
@@ -697,6 +709,7 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
         mine
           ? h("button", { class: "btn", onClick: () => ctx.go("studio", { worldId: w.id }) }, icon("edit", 18), "Edytuj w Studio")
           : null,
+        mine ? h("button", { class: "btn small ghost", onClick: () => void changeThumb() }, "Zmień miniaturkę") : null,
       ),
     ),
     h(
@@ -1132,6 +1145,23 @@ async function createView(el: HTMLElement, ctx: Ctx) {
                   w.coEditor
                     ? h("span", { class: "pv-pill co", title: `Twórca: ${w.ownerName}` }, icon("users", 12), "Współtworzysz")
                     : h("span", { class: "pv-pill " + (w.published ? "on" : "") }, w.published ? "Publiczna" : "Prywatna"),
+                  w.coEditor
+                    ? null
+                    : h(
+                        "button",
+                        {
+                          class: "btn small ghost",
+                          title: "Ustaw miniaturkę gry",
+                          onClick: async (e: Event) => {
+                            e.stopPropagation();
+                            const card = (e.target as HTMLElement).closest(".g-card");
+                            const { openThumbnailDialog } = await import("./thumbnailDialog.ts");
+                            openThumbnailDialog(w.id, { onChange: (next) => (Object.assign(w, next), card?.querySelector(".g-thumb")?.replaceWith(thumb(w))) });
+                          },
+                          onKeydown: (e: Event) => e.stopPropagation(),
+                        },
+                        "Miniaturka",
+                      ),
                   h(
                     "button",
                     { class: "pv-icon-btn", title: "Strona gry", onClick: (e: Event) => (e.stopPropagation(), ctx.nav({ v: "game", id: w.id })) },

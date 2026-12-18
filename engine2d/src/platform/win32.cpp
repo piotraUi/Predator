@@ -13,6 +13,11 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <mmsystem.h>
+#include <mfapi.h>
+#include <mferror.h>
+#include <mfidl.h>
+#include <mfreadwrite.h>
+#include <shlwapi.h>
 
 #include "platform_internal.h"
 #include <cstring>
@@ -260,7 +265,10 @@ namespace wn
             Viewport viewport(int imageW, int imageH) const
             {
                 const SIZE c = clientSize();
-                if (config.fixedResolution) return letterbox(c.cx, c.cy, imageW, imageH);
+                if (config.fixedResolution)
+                    return letterbox(c.cx, c.cy, config.nativeResolution ? config.width : imageW,
+                                     config.nativeResolution ? config.height : imageH);
+                if (config.nativeResolution) return { 0, 0, c.cx, c.cy };
                 const int s = uiScale(dpi / 96.0);
                 return { 0, 0, imageW * s, imageH * s };
             }
@@ -268,7 +276,24 @@ namespace wn
             void sizeScreen()
             {
                 int w = std::max(1, config.width), h = std::max(1, config.height);
-                if (!config.fixedResolution)
+                if (config.nativeResolution)
+                {
+                    const SIZE c = clientSize();
+                    if (c.cx <= 0 || c.cy <= 0) // zminimalizowane: zostaje poprzedni rozmiar
+                    {
+                        if (!screen.empty()) return;
+                    }
+                    else
+                    {
+                        const Viewport v = viewport(w, h);
+                        w = std::max(1, v.w);
+                        h = std::max(1, v.h);
+                        limitPixels(w, h, 2560.0 * 1440.0);
+                        input.uiScale = config.fixedResolution ? 1.0f
+                            : float(uiScale(dpi / 96.0) * (double(w) / std::max(1, v.w)));
+                    }
+                }
+                else if (!config.fixedResolution)
                 {
                     const SIZE c = clientSize();
                     if (c.cx <= 0 || c.cy <= 0) // zminimalizowane: zostaje poprzedni rozmiar
@@ -302,7 +327,9 @@ namespace wn
                 info.bmiHeader.biPlanes = 1;
                 info.bmiHeader.biBitCount = 32;
                 info.bmiHeader.biCompression = BI_RGB;
-                SetStretchBltMode(dc, COLORONCOLOR);
+                const bool smooth = config.nativeResolution && std::abs(v.w - bgraW) > 2 && v.w % bgraW != 0;
+                SetStretchBltMode(dc, smooth ? HALFTONE : COLORONCOLOR);
+                if (smooth) SetBrushOrgEx(dc, 0, 0, nullptr);
                 StretchDIBits(dc, v.x, v.y, v.w, v.h, 0, 0, bgraW, bgraH, bgra.data(), &info, DIB_RGB_COLORS, SRCCOPY);
             }
 
@@ -900,7 +927,112 @@ namespace wn
         closeClipboard(temporary);
     }
 
-    bool decodeAudioAsync(const std::string&, std::function<void(bool, std::vector<float>)>) { return false; }
+    namespace
+    {
+        // MP3 dekoduje Media Foundation - część Windows. Funkcje pobieramy przy pierwszym użyciu, żeby gra
+        // uruchamiała się także tam, gdzie tego składnika nie ma (np. Windows w wydaniu N).
+        struct MediaFoundation
+        {
+            decltype(&MFStartup) startup = nullptr;
+            HRESULT(WINAPI* byteStream)(IStream*, IMFByteStream**) = nullptr; // brak w nagłówkach MinGW
+            decltype(&MFCreateMediaType) mediaType = nullptr;
+            decltype(&MFCreateSourceReaderFromByteStream) sourceReader = nullptr;
+            bool ok = false;
+
+            template <class F> static void load(HMODULE module, const char* name, F& out)
+            {
+                if (module) out = reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(module, name)));
+            }
+            MediaFoundation()
+            {
+                const HMODULE plat = LoadLibraryW(L"mfplat.dll"), rw = LoadLibraryW(L"mfreadwrite.dll");
+                load(plat, "MFStartup", startup);
+                load(plat, "MFCreateMFByteStreamOnStream", byteStream);
+                load(plat, "MFCreateMediaType", mediaType);
+                load(rw, "MFCreateSourceReaderFromByteStream", sourceReader);
+                if (!startup || !byteStream || !mediaType || !sourceReader) return;
+                const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                if (FAILED(com) && com != RPC_E_CHANGED_MODE) return;
+                ok = SUCCEEDED(startup(MF_VERSION, MFSTARTUP_LITE)); // zamyka się razem z procesem
+            }
+        };
+
+        template <class T> struct ComPtr
+        {
+            T* p = nullptr;
+            ~ComPtr() { if (p) p->Release(); }
+            T* operator->() const { return p; }
+        };
+
+        bool decodeMp3(MediaFoundation& mf, const std::string& bytes, std::vector<float>& mono)
+        {
+            constexpr size_t maxSamples = 44100u * 60u * 10u; // najwyżej 10 minut
+            ComPtr<IStream> stream;
+            stream.p = SHCreateMemStream(reinterpret_cast<const BYTE*>(bytes.data()), UINT(bytes.size()));
+            ComPtr<IMFByteStream> byteStream;
+            ComPtr<IMFSourceReader> reader;
+            ComPtr<IMFMediaType> wanted, actual;
+            const DWORD audio = DWORD(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+            if (!stream.p || FAILED(mf.byteStream(stream.p, &byteStream.p)) || FAILED(mf.sourceReader(byteStream.p, nullptr, &reader.p))) return false;
+            if (FAILED(mf.mediaType(&wanted.p))) return false;
+            wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
+            wanted->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_Float);
+            if (FAILED(reader->SetCurrentMediaType(audio, nullptr, wanted.p)) || FAILED(reader->GetCurrentMediaType(audio, &actual.p))) return false;
+            UINT32 channels = 0, rate = 0;
+            actual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &channels);
+            actual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &rate);
+            if (channels < 1 || channels > 8 || rate < 4000 || rate > 192000) return false;
+
+            std::vector<float> source; // mono w częstotliwości pliku
+            const size_t maxSource = maxSamples / 44100u * rate;
+            while (source.size() < maxSource)
+            {
+                DWORD flags = 0;
+                ComPtr<IMFSample> sample;
+                if (FAILED(reader->ReadSample(audio, 0, nullptr, &flags, nullptr, &sample.p))) return false;
+                if (sample.p)
+                {
+                    ComPtr<IMFMediaBuffer> buffer;
+                    BYTE* data = nullptr;
+                    DWORD length = 0;
+                    if (FAILED(sample->ConvertToContiguousBuffer(&buffer.p)) || FAILED(buffer->Lock(&data, nullptr, &length))) return false;
+                    const float* in = reinterpret_cast<const float*>(data);
+                    const size_t frames = length / sizeof(float) / channels;
+                    for (size_t i = 0; i < frames; i++)
+                    {
+                        float sum = 0;
+                        for (UINT32 c = 0; c < channels; c++) sum += in[i * channels + c];
+                        source.push_back(sum / float(channels));
+                    }
+                    buffer->Unlock();
+                }
+                if (flags & (MF_SOURCE_READERF_ENDOFSTREAM | MF_SOURCE_READERF_ERROR)) break;
+            }
+            if (source.empty()) return false;
+            mono = resampleTo44100(std::move(source), rate);
+            return true;
+        }
+    }
+
+    // Natywnie dekodujemy MP3 (Media Foundation) i OGG (stb_vorbis) od razu ('done' przed powrotem).
+    bool decodeAudioAsync(const std::string& bytes, std::function<void(bool, std::vector<float>)> done)
+    {
+        const bool mp3 = bytes.size() > 3 && (bytes.compare(0, 3, "ID3") == 0 || (static_cast<unsigned char>(bytes[0]) == 0xFF && (static_cast<unsigned char>(bytes[1]) & 0xE0) == 0xE0));
+        if (bytes.compare(0, 4, "OggS") == 0)
+        {
+            std::vector<float> pcm;
+            const bool decoded = decodeOgg(bytes, pcm);
+            done(decoded, std::move(pcm));
+            return true;
+        }
+        if (!mp3) return false;
+        static MediaFoundation mf;
+        if (!mf.ok) return false;
+        std::vector<float> mono;
+        const bool ok = decodeMp3(mf, bytes, mono);
+        done(ok, std::move(mono));
+        return true;
+    }
     bool hostActive() { return false; }
     bool hostTakeMessage(std::string&, std::string&) { return false; }
     void hostSend(const std::string&, const std::string&) {}

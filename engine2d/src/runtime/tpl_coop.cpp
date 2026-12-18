@@ -11,13 +11,14 @@ namespace wn::runtime
 //  - klient: porusza własnym kółkiem (strzałki / WASD / joystick), wysyła swój stan (net_set_state) i rysuje wszystko;
 //  - serwer: trzyma prawdziwą listę monet, sprawdza, kto jest blisko monety, i dopiero wtedy daje nagrodę
 //    (give_coins, score_add, player_set). Klient nie może sam sobie niczego przyznać.
+//  - ruch: serwer sprawdza prędkość i teleporty (project.json: net.movement); oszusta cofa, a klient
+//    stosuje korektę w on_net_correct.
 
 var coins = {}        // klucz: numer monety jako napis, wartość: { id, x, y }
 var next_id = 1
 var me_x = 320
 var me_y = 180
 var score = 0         // klient: moje zebrane monety (liczy serwer)
-var last = {}         // serwer: ostatnie położenie gracza (wykrywanie teleportów)
 var banner = 6
 
 func spawn_coin() {
@@ -42,8 +43,15 @@ func on_player_join(p) {
   }
 }
 
-func on_player_leave(p) {
-  if net_is_server() { remove(last, str(p.id)) }
+// klient: serwer odrzucił nasz ruch (za szybko, teleport, poza planszą) - przesuwamy się o podaną różnicę
+func on_net_correct(c) {
+  me_x += c.dx
+  me_y += c.dy
+}
+
+// serwer: ktoś próbował oszukać (info.reason: speed, teleport albo bounds)
+func on_net_violation(p, info) {
+  if info.count == 1 { print("Korekta ruchu gracza " + p.name + ": " + info.reason) }
 }
 
 func on_net(name, data, from) {
@@ -64,11 +72,6 @@ func on_net(name, data, from) {
 func serve(dt) {
   for p in net_players() {
     if p.x == nil or p.y == nil { continue }
-    var key = str(p.id)
-    var before = last[key]
-    last[key] = { x: p.x, y: p.y }
-    // teleport (więcej niż 250 px między aktualizacjami) nie zbiera monet
-    if before != nil and distance(before.x, before.y, p.x, p.y) > 250 { continue }
     for k in keys(coins) {
       var c = coins[k]
       if distance(c.x, c.y, p.x, p.y) < 26 {
@@ -111,12 +114,15 @@ func draw() {
   for p in net_remote_players() {
     if p.x != nil and p.y != nil {
       draw_circle(p.x, p.y, 12, "#38bdf8")
-      draw_text(p.name, p.x - text_width(p.name) / 2, p.y - 28, "#e2e8f0")
+      var tag = p.name
+      if net_host() == p.id { tag = "[gospodarz] " + p.name }
+      draw_text(tag, p.x - text_width(tag) / 2, p.y - 28, "#e2e8f0")
     }
   }
   var me = net_me()
   var label = "Ty"
   if me != nil { label = me.name }
+  if net_is_host() { label = "[gospodarz] " + label }
   draw_circle(me_x, me_y, 12, "#4ade80")
   draw_text(label, me_x - text_width(label) / 2, me_y - 28, "#ffffff")
 
@@ -140,6 +146,13 @@ func draw() {
         TemplateFiles t;
         t.net = Json::object();
         t.net.set("enabled", true).set("maxPlayers", 8);
+        // gracz idzie 180 px/s w każdej osi (po skosie ok. 255 px/s); szybciej się nie da
+        Json movement = Json::object();
+        movement.set("maxSpeed", 270);
+        Json bounds = Json::array();
+        for (int v : { 0, 0, 640, 360 }) bounds.push(v);
+        movement.set("bounds", bounds);
+        t.net.set("movement", movement);
         Json badge = Json::object();
         badge.set("id", "pierwsza").set("name", "Pierwsza moneta").set("description", "Zbierz pierwszą monetę w grze wieloosobowej")
             .set("icon", "🪙").set("reward", 5);

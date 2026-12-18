@@ -23,8 +23,9 @@ import {
 } from "./auth.ts";
 import { config } from "./config.ts";
 import { live } from "./live.ts";
-import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, plugins, purchases, messages, sessions, toPublicUser, users, votes, wnScores, worlds, type MessageRow, type WorldListRow } from "./db.ts";
+import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, plugins, purchases, messages, sessions, toPublicUser, users, votes, wnScores, wnVersions, WN_VERSION_GAP_MS, worlds, type MessageRow, type WorldListRow } from "./db.ts";
 import { presence } from "./presence.ts";
+import { parseThumbnail } from "./thumbnail.ts";
 import { blood } from "./gutokid.ts";
 import { scary } from "./unknownBot.ts";
 import { answerInvite } from "./bigBattle.ts";
@@ -59,6 +60,7 @@ function worldInfo(w: WorldListRow): WorldInfo {
     playing: presence.worldCount(w.id),
     updatedAt: w.updated_at,
     hasThumbnail: !!w.has_thumb,
+    ...(w.thumb_custom ? { customThumbnail: true } : {}),
     likes: w.likes,
     dislikes: w.dislikes,
     ...(w.genre ? { genre: w.genre } : {}),
@@ -78,10 +80,6 @@ export const parseAvatar = (json: string): Avatar => {
     return DEFAULT_AVATAR;
   }
 };
-
-/** Miniaturka gry: obrazek JPEG/PNG/WebP jako data URL, maks. ~300 KB */
-const THUMB_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-const MAX_THUMB = 400_000;
 
 // ---------- Konta ----------
 
@@ -428,6 +426,23 @@ api.get("/worlds/:id/thumbnail", (req, res) => {
   res.end(Buffer.from(m[2], "base64"));
 });
 
+/** Własna miniaturka (tylko twórca gry, każdy rodzaj gry): obrazek z dysku albo zdjęcie z gry */
+function changeThumbnail(req: express.Request, res: Response, thumb: string | null) {
+  const w = worlds.byId(Number(req.params.id));
+  if (!w) return fail(res, 404, "Nie ma takiej gry");
+  if (w.owner_id !== (req as AuthedRequest).user.id) return fail(res, 403, "Tylko twórca gry może zmieniać miniaturkę");
+  worlds.setCustomThumbnail(w.id, thumb);
+  // opublikowana gra: moderacja sprawdza nowy obrazek
+  if (thumb && w.published) queueWorldScan(w.id, 1000);
+  res.json(infoById(w.id));
+}
+api.put("/worlds/:id/thumbnail", requireAuth, (req, res) => {
+  const thumb = parseThumbnail(req.body?.image);
+  if (!thumb) return fail(res, 400, "Miniaturka musi być obrazkiem JPEG, PNG albo WebP (do 300 KB)");
+  changeThumbnail(req, res, thumb);
+});
+api.delete("/worlds/:id/thumbnail", requireAuth, (req, res) => changeThumbnail(req, res, null));
+
 api.post("/worlds/:id/vote", requireAuth, (req, res) => {
   const me = (req as AuthedRequest).user;
   const info = infoById(Number(req.params.id));
@@ -607,6 +622,36 @@ api.get("/worlds/:id/rooms", requireAuth, async (req, res) => {
   );
 });
 
+/** Pokoje gry 2D Waternelo (wnlobby). ?code=ABCDE - pokój o tym kodzie; kodów nie ma na liście. */
+const codeLookups = new Map<number, { at: number; n: number }>();
+api.get("/worlds/:id/wn/rooms", requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const me = (req as AuthedRequest).user;
+  const w = worlds.byId(id);
+  if (!w || w.kind !== "wn" || (!w.published && !canEdit(w, me.id))) return fail(res, 404, "Nie ma takiej gry");
+  const rooms = (await matchMaker.query({ name: "wnlobby" })).filter((r) => r.metadata?.worldId === id);
+  const info = (r: (typeof rooms)[number]) => ({
+    roomId: r.roomId,
+    name: String(r.metadata?.lobby ?? "Pokój"),
+    players: r.clients,
+    max: r.maxClients,
+    private: !!r.metadata?.lobbyCode,
+    full: r.clients >= r.maxClients || r.locked,
+  });
+  const code = String(req.query.code ?? "").toUpperCase().trim();
+  if (code) {
+    // zgadywanie kodów: najwyżej 15 prób na minutę
+    const now = Date.now();
+    const seen = codeLookups.get(me.id);
+    const cur = seen && now - seen.at < 60_000 ? seen : { at: now, n: 0 };
+    if (++cur.n > 15) return fail(res, 429, "Za dużo prób - poczekaj chwilę");
+    codeLookups.set(me.id, cur);
+    const r = rooms.find((x) => x.metadata?.lobbyCode === code);
+    return r ? res.json(info(r)) : fail(res, 404, "Nie ma pokoju z takim kodem");
+  }
+  res.json(rooms.sort((a, b) => (a.metadata?.lobbyStarted ?? 0) - (b.metadata?.lobbyStarted ?? 0)).map(info));
+});
+
 /** Lista działających serwerów gry (publicznych): ilu graczy, czy pełny, które miejsce i od kiedy działa */
 api.get("/worlds/:id/servers", requireAuth, async (req, res) => {
   const id = Number(req.params.id);
@@ -668,6 +713,14 @@ api.put("/worlds/:id", requireAuth, (req, res) => {
     // odznaki gry zadeklarowane w project.json trafiają do strony gry (przyznaje je tylko skrypt serwera: give_badge)
     nextData.badges = wnProjectInfo(nextData.wn?.pack ?? "").badges;
   }
+  // historia wersji: stan sprzed zapisu trafia do wersji, ale najwyżej raz na kilka minut (autozapis działa co kilka sekund)
+  if (nextData.mode === "wn") {
+    const before = (JSON.parse(w.data) as { wn?: { pack?: string } }).wn?.pack ?? "";
+    if (before && before !== (nextData.wn?.pack ?? "")) {
+      const last = wnVersions.latest(w.id);
+      if (!last || Date.now() - last.created_at >= WN_VERSION_GAP_MS) wnVersions.add(w.id, before, "", "auto", parseWnPack(before).files.size);
+    }
+  }
   // gra zatrzymana przez moderację czeka na ponowne sprawdzenie, zanim znów będzie widoczna
   const mod = beforePublish(w.id, wantPublish, !!w.published);
   worlds.update(w.id, {
@@ -677,11 +730,73 @@ api.put("/worlds/:id", requireAuth, (req, res) => {
     published: mod.publish,
     data: nextData,
   });
-  if (typeof b.thumbnail === "string" && b.thumbnail.length <= MAX_THUMB && THUMB_RE.test(b.thumbnail))
-    worlds.setThumbnail(w.id, b.thumbnail);
+  const thumb = parseThumbnail(b.thumbnail);
+  if (thumb) {
+    // studia HTML i Waternelo wysyłają tylko obrazek wybrany ręcznie; 3D i 2D - automatyczne zdjęcie widoku
+    if (w.kind && w.owner_id === meId) worlds.setCustomThumbnail(w.id, thumb);
+    else if (!worlds.isCustomThumbnail(w.id)) worlds.setThumbnail(w.id, thumb);
+  }
   // opublikowane gry sprawdza moderacja AI (teksty, obrazki, dźwięki) - w tle
   if (wantPublish) queueWorldScan(w.id, mod.message ? 1000 : 8000);
   res.json({ ...infoById(w.id), moderation: mod.message });
+});
+
+// ---------- Historia wersji projektu gry Waternelo ----------
+
+const versionInfo = (v: { id: number; created_at: number; label: string; kind: string; bytes: number; files: number }) => ({ id: v.id, at: v.created_at, label: v.label, kind: v.kind, bytes: v.bytes, files: v.files });
+function wnVersionWorld(req: express.Request, res: Response) {
+  const w = worlds.byId(Number(req.params.id));
+  if (!w) return void fail(res, 404, "Nie ma takiej gry");
+  if (!canEdit(w, (req as AuthedRequest).user.id)) return void fail(res, 403, "To nie twoja gra");
+  if (JSON.parse(w.data).mode !== "wn") return void fail(res, 400, "To nie jest gra 2D silnika Waternelo");
+  return w;
+}
+const currentWnPack = (w: { data: string }) => (JSON.parse(w.data) as { wn?: { pack?: string } }).wn?.pack ?? "";
+
+api.get("/worlds/:id/wn/versions", requireAuth, (req, res) => {
+  const w = wnVersionWorld(req, res);
+  if (w) res.json({ versions: wnVersions.list(w.id).map(versionInfo) });
+});
+
+/** zapisuje bieżący (zapisany na serwerze) stan projektu jako nazwaną wersję */
+api.post("/worlds/:id/wn/versions", requireAuth, (req, res) => {
+  const w = wnVersionWorld(req, res);
+  if (!w) return;
+  const pack = currentWnPack(w);
+  if (!pack) return fail(res, 400, "Projekt jest jeszcze pusty");
+  const label = String(req.body?.label ?? "").trim().slice(0, 60) || "Moja wersja";
+  const v = wnVersions.add(w.id, pack, label, "manual", parseWnPack(pack).files.size);
+  if (!v) {
+    // taki stan już jest zapisany: nadajemy mu nazwę (ale nie zamazujemy nazwy nadanej wcześniej przez twórcę)
+    const last = wnVersions.latest(w.id)!;
+    if (last.kind !== "manual" || !last.label) db.prepare("UPDATE wn_versions SET label = ?, kind = 'manual' WHERE id = ?").run(label, last.id);
+  }
+  res.json({ versions: wnVersions.list(w.id).map(versionInfo) });
+});
+
+/** przywraca wersję: obecny stan trafia najpierw do historii, więc przywrócenie też można cofnąć */
+api.post("/worlds/:id/wn/versions/:vid/restore", requireAuth, (req, res) => {
+  const w = wnVersionWorld(req, res);
+  if (!w) return;
+  const pack = wnVersions.pack(w.id, Number(req.params.vid));
+  if (pack === null) return fail(res, 404, "Nie ma takiej wersji");
+  const checked = parseWnPack(pack);
+  if (!checked.ok) return fail(res, 400, checked.error ?? "Wersja jest uszkodzona");
+  const current = currentWnPack(w);
+  if (current && current !== pack) wnVersions.add(w.id, current, "Przed przywróceniem wersji", "restore", parseWnPack(current).files.size);
+  const data = JSON.parse(w.data);
+  data.wn = { ...(data.wn ?? {}), pack };
+  data.badges = wnProjectInfo(pack).badges;
+  worlds.update(w.id, { name: w.name, description: w.description, maxPlayers: w.max_players, published: !!w.published, data: sanitizeWorld(data) });
+  if (w.published) queueWorldScan(w.id, 8000);
+  res.json({ pack, versions: wnVersions.list(w.id).map(versionInfo) });
+});
+
+api.delete("/worlds/:id/wn/versions/:vid", requireAuth, (req, res) => {
+  const w = wnVersionWorld(req, res);
+  if (!w) return;
+  wnVersions.remove(w.id, Number(req.params.vid));
+  res.json({ versions: wnVersions.list(w.id).map(versionInfo) });
 });
 
 api.delete("/worlds/:id", requireAuth, (req, res) => {

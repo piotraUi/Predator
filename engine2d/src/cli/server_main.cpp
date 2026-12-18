@@ -123,6 +123,11 @@ extern "C"
     {
         if (server && server->game) server->game->netPersisted(id, parse(json));
     }
+    // informacje o pokoju (nazwa, kod, gospodarz, limit): net_room(), net_host()
+    EMSCRIPTEN_KEEPALIVE void wn_srv_room(const char* json)
+    {
+        if (server && server->game) server->game->netRoom(parse(json));
+    }
     EMSCRIPTEN_KEEPALIVE int wn_srv_has_errors() { return server && server->game && server->game->hasErrors() ? 1 : 0; }
 }
 

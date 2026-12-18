@@ -37,7 +37,8 @@ namespace wn::editor
     public:
         ~UiPreview();
         // 'shown': elementy pokazywane mimo visible=false (zaznaczone w edytorze). nullptr: nie udało się.
-        const Image* render(const Document& doc, const std::set<int>& shown, double time);
+        // 'scale': gęstość ekranu edytora, żeby podgląd był tak samo ostry jak reszta okna
+        const Image* render(const Document& doc, const std::set<int>& shown, double time, float scale = 1);
         const std::string& error() const { return m_error; }
 
     private:

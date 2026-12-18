@@ -8,6 +8,7 @@ import { applyOps2d, flatten2d } from "../../../shared/collab2d.ts";
 import { userFromToken } from "../auth.ts";
 import { canEdit, worlds, type UserRow } from "../db.ts";
 import { queueWorldScan } from "../moderation.ts";
+import { studioHub, type StudioSession } from "../studioHub.ts";
 
 /** pola gry (poza klockami), które synchronizujemy w całości */
 export const STUDIO_FIELDS = [
@@ -36,6 +37,10 @@ export class StudioRoom extends Room {
   private data!: WorldData;
   private editors = new Map<string, Editor>();
   private dirty = false;
+  /** ostatnie położenie każdego twórcy - dla ukrytego podglądu admina, który dołącza później */
+  private cursors = new Map<string, [type: "cursor" | "cursor2d", payload: unknown]>();
+  /** to, co widzi ukryty podgląd admina (tylko odczyt, przez studioHub) */
+  private session: StudioSession = { data: () => this.data, editors: () => [...this.editors.values()], cursors: () => [...this.cursors.values()] };
 
   onCreate(options: { worldId?: number }) {
     const w = worlds.byId(Number(options.worldId));
@@ -44,6 +49,7 @@ export class StudioRoom extends Room {
     this.data = sanitizeWorld(JSON.parse(w.data));
     this.maxClients = 11;
     this.autoDispose = true;
+    studioHub.open(this.worldId, this.session);
 
     this.onMessage("ops", (client, m: { parts?: unknown; del?: unknown; fields?: unknown }) => this.onOps(client, m));
     this.onMessage("ops2d", (client, m: { set?: unknown }) => this.onOps2d(client, m));
@@ -51,14 +57,14 @@ export class StudioRoom extends Room {
       const x = Number(m?.x), y = Number(m?.y);
       if (!Number.isFinite(x) || !Number.isFinite(y) || typeof m.level !== "string") return;
       const sel = typeof m.sel === "string" ? m.sel.slice(0, 40) : null;
-      this.broadcast("cursor2d", { sid: client.sessionId, x: Math.round(x), y: Math.round(y), level: m.level.slice(0, 40), sel }, { except: client });
+      this.cursor(client, "cursor2d", { sid: client.sessionId, x: Math.round(x), y: Math.round(y), level: m.level.slice(0, 40), sel });
     });
     this.onMessage("cursor", (client, m: { p?: unknown; t?: unknown; sel?: unknown }) => {
       const nums = (v: unknown) => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? (v as number[]) : null);
       const p = nums(m?.p), t = nums(m?.t);
       if (!p || !t) return;
       const sel = typeof m.sel === "string" ? m.sel.slice(0, 40) : null;
-      this.broadcast("cursor", { sid: client.sessionId, p, t, sel }, { except: client });
+      this.cursor(client, "cursor", { sid: client.sessionId, p, t, sel });
     });
     this.clock.setInterval(() => this.save(), SAVE_EVERY_MS);
   }
@@ -78,17 +84,27 @@ export class StudioRoom extends Room {
     this.editors.set(client.sessionId, ed);
     client.send("state", { you: client.sessionId, data: this.data, editors: [...this.editors.values()] });
     this.broadcast("joined", ed, { except: client });
+    studioHub.emit(this.worldId, "joined", ed);
   }
 
   onLeave(client: Client) {
     this.editors.delete(client.sessionId);
+    this.cursors.delete(client.sessionId);
     this.broadcast("left", client.sessionId);
+    studioHub.emit(this.worldId, "left", client.sessionId);
     // ostatni wychodzi - zapisujemy od razu
     if (this.editors.size === 0) this.save();
   }
 
   onDispose() {
     this.save();
+    studioHub.close(this.worldId, this.session);
+  }
+
+  private cursor(client: Client, type: "cursor" | "cursor2d", payload: unknown) {
+    this.cursors.set(client.sessionId, [type, payload]);
+    this.broadcast(type, payload, { except: client });
+    studioHub.emit(this.worldId, type, payload);
   }
 
   private onOps(client: Client, m: { parts?: unknown; del?: unknown; fields?: unknown }) {
@@ -133,6 +149,7 @@ export class StudioRoom extends Room {
     if (!out.parts && !out.del && !out.fields) return;
     this.dirty = true;
     this.broadcast("ops", out, { except: client });
+    studioHub.emit(this.worldId, "ops", out);
   }
 
   /** gra 2D: zmienione kawałki (obrazek, obiekt, poziom, instancja...) - klucz -> wartość albo null */
@@ -153,6 +170,7 @@ export class StudioRoom extends Room {
     for (const k of keys) out[k] = flat.get(k) ?? null;
     this.dirty = true;
     this.broadcast("ops2d", { from: client.sessionId, set: out }, { except: client });
+    studioHub.emit(this.worldId, "ops2d", { from: client.sessionId, set: out });
   }
 
   private save() {

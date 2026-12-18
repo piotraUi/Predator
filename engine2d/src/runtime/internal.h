@@ -5,6 +5,7 @@
 #include "wn/util.h"
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -69,6 +70,41 @@ namespace wn::runtime
         bool loop = true;
     };
 
+    // Opis efektu cząsteczek (opcje burst/emitter, zasób particles/*.json, pole "emitter" obiektu)
+    struct ParticleSpec
+    {
+        int count = 12;
+        double speedMin = 40, speedMax = 120;
+        double angle = 0, spread = 360;     // stopnie; spread 360 = we wszystkich kierunkach
+        double lifeMin = 0.4, lifeMax = 0.9;
+        double sizeStart = 4, sizeEnd = 0;
+        Color colorStart{ 255, 255, 255, 255 }, colorEnd{ 255, 255, 255, 255 };
+        double gravity = 0;
+        bool fade = true;
+        int shape = 0;                      // 0 koło, 1 kwadrat, 2 iskra (linia)
+    };
+    struct Particle
+    {
+        double x = 0, y = 0, vx = 0, vy = 0, life = 0, maxLife = 1, size0 = 4, size1 = 0, gravity = 0;
+        Color c0, c1;
+        bool fade = true;
+        int shape = 0;
+    };
+    // Pełny opis emitera z JSON-a: efekt + tempo (rate, 0 = bez strumienia), czas trwania (duration, <0 = bez końca),
+    // jednorazowy wybuch na starcie (burst) i przesunięcie względem obiektu (offsetX/offsetY)
+    struct EmitterConfig
+    {
+        ParticleSpec spec;
+        double rate = 0, duration = -1, offsetX = 0, offsetY = 0;
+        bool burst = false;
+    };
+    // Czyta opis emitera z JSON-a (patrz docs/FORMAT.md). false + komunikat po polsku przy błędnej wartości.
+    bool particleConfigFromJson(const Json& j, EmitterConfig& out, std::string& error);
+    void spawnParticleBatch(std::vector<Particle>& out, size_t limit, double x, double y, const ParticleSpec& spec, int count,
+                            const std::function<double()>& random);
+    void stepParticleList(std::vector<Particle>& list, double dt);
+    void drawParticleList(Canvas& canvas, const std::vector<Particle>& list, double ox, double oy);
+
     struct Entity
     {
         uint64_t id = 0;
@@ -97,6 +133,9 @@ namespace wn::runtime
         std::string font;          // pusta: domyślna czcionka gry
 
         std::shared_ptr<UiData> ui; // niepusty: element interfejsu (bez fizyki, współrzędne ekranu)
+        Json emitter;               // obiekt: emiter cząsteczek przypięty do obiektu (patrz EmitterConfig)
+        double emitAccumulator = 0, emitRemaining = -1;
+        bool emitStarted = false;
 
         BodyType body = BodyType::None;
         bool gravity = true, solid = true;
@@ -105,6 +144,11 @@ namespace wn::runtime
         bool oneWay = false;           // platforma jednokierunkowa: da się wskoczyć od dołu, staje się podłogą od góry
         bool ladder = false;           // drabina: ciała dynamiczne w niej nie spadają i mogą się wspinać (self.on_ladder)
         double spring = 0;             // sprężyna: lądujące ciało dostaje prędkość odbicia (piksele/s)
+        bool hasSlope = false;         // pochylnia: powierzchnia biegnie od wysokości slopeL (lewa krawędź) do slopeR (prawa), 0..1 wysokości obiektu
+        double slopeL = 0, slopeR = 1;
+        bool onSlope = false;          // w poprzednim kroku stało na pochylni (żeby zejść z niej na ziemię bez wiszenia)
+        double slopeGrade = 0;
+        double stepHeight = 0;         // ciało wchodzi samo na stopnie niższe niż tyle pikseli (schody z kafelków)
         bool onLadder = false;
         bool onGround = false;
         uint64_t groundId = 0;         // obiekt, na którym stoi
@@ -138,6 +182,7 @@ namespace wn::runtime
         std::vector<int> data;          // cols * rows
         std::set<int> solid;            // identyfikatory kafelków pełnych (blokują ciała)
         std::set<int> oneWay;           // kafelki jednokierunkowe (platformy)
+        std::map<int, std::pair<double, double>> slopes; // kafelki-pochylnie: wysokość powierzchni na lewej i prawej krawędzi (0..1 kafelka)
         std::map<int, Color> colors;    // kolor kafelka bez obrazu
         int at(int cx, int cy) const { return cx < 0 || cy < 0 || cx >= cols || cy >= rows ? 0 : data[size_t(cy) * size_t(cols) + size_t(cx)]; }
         bool isSolid(int cx, int cy) const { return solid.count(at(cx, cy)) != 0; }
@@ -166,6 +211,9 @@ namespace wn::runtime
                     std::vector<Problem>& problems);
     // propsBudget: ile bajtów napisów z 'props' może jeszcze trafić do wyniku (nullptr = bez wspólnego limitu)
     Json entityToJson(const Entity& e, size_t* propsBudget = nullptr);
+    // Kształt pochylni z JSON-a: [lewa, prawa] (wysokości 0..1) albo nazwa: ramp-right (/), ramp-left (\), ramp-right-low,
+    // ramp-right-high (łagodna na dwóch kafelkach), ramp-left-high, ramp-left-low. false przy złej wartości.
+    bool slopeShapeFromJson(const Json& j, double& left, double& right);
     // tilemap.cpp: mapy kafelków sceny
     bool parseTilemap(const Json& j, Tilemap& out, std::vector<Problem>& problems);
     Json tilemapToJson(const Tilemap& map);

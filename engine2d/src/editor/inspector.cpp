@@ -116,6 +116,8 @@ void EditorApp::Impl::drawInspector(Rect r)
     };
 
     if (playing()) note("Gra działa. Zmiany zobaczysz po restarcie (F6).", ui.theme.success);
+    if (selection().size() > 1)
+        note("Zaznaczono " + std::to_string(selection().size()) + " obiektów. Przeciąganie, strzałki, Delete, Ctrl+D i wyrównanie działają na wszystkich; pola poniżej dotyczą obiektu głównego.", ui.theme.accent);
 
     const std::vector<std::string> scripts = doc->scriptPaths();
 
@@ -362,6 +364,32 @@ void EditorApp::Impl::drawInspector(Rect r)
             check("body", "gravity", "Grawitacja", true);
             check("body", "solid", "Twardy (solid)", true);
             number("body", "bounce", rows.row("Odbicie"), 0, 0.01, 0, 2);
+            if (type == "static")
+            {
+                // Pochylnia z obiektu: powierzchnia od lewej do prawej krawędzi prostokąta
+                static const std::vector<std::string> names{ "ramp-right", "ramp-left", "ramp-right-low", "ramp-right-high", "ramp-left-high", "ramp-left-low" };
+                std::vector<std::string> shapes{ "Brak (prostokąt)", "45° w górę w prawo", "45° w górę w lewo", "łagodna w prawo, dolna połowa",
+                    "łagodna w prawo, górna połowa", "łagodna w lewo, górna połowa", "łagodna w lewo, dolna połowa" };
+                int shape = 0;
+                const Json& cur = (*e)["body"]["slope"];
+                if (cur.isString())
+                    for (size_t i = 0; i < names.size(); i++)
+                        if (names[i] == cur.asString()) shape = int(i) + 1;
+                if (cur.isArray())
+                {
+                    shapes.push_back("własna [" + formatNumber(cur.at(0).asNumber()) + ", " + formatNumber(cur.at(1).asNumber()) + "]");
+                    shape = 7;
+                }
+                const Rect slopeField = rec("body.slope", rows.row("Pochylnia"));
+                if (ui.dropdown(rows.id("body.slope"), slopeField, shape, shapes) && shape < 7)
+                {
+                    if (shape == 0) (*e)["body"].isObject() ? (void)e->find("body")->erase("slope") : (void)0;
+                    else setNested(*e, "body", "slope", names[size_t(shape - 1)]);
+                    scene.touch();
+                }
+                ui.tooltip(slopeField, "Powierzchnia biegnie skosem przez prostokąt obiektu; ciała z fizyką wchodzą po niej płynnie");
+            }
+            if (type == "dynamic") number("body", "step", rows.row("Schody (px)"), 0, 1, 0, 64);
             // Prędkość początkowa
             const Rect velocity = rows.row("Prędkość");
             const float half = std::floor((velocity.w - 6) / 2);

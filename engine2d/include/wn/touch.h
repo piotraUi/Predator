@@ -12,7 +12,8 @@ namespace wn::runtime
     // project.json -> "touch":
     //   { "mode": "auto" | "on" | "off",
     //     "stick": { "keys": ["left","right","up","down"], "x": 0.14, "y": 0.78, "radius": 0.2 },   // lub false
-    //     "buttons": [ { "label": "Skok", "key": "space", "x": 0.9, "y": 0.8, "radius": 0.1 }, ... ] }
+    //     "aim": { "label": "KOP", "x": 0.86, "y": 0.7, "radius": 0.18 },               // drugi joystick (touch_aim())
+//     "buttons": [ { "label": "Skok", "key": "space", "x": 0.9, "y": 0.8, "radius": 0.1 }, ... ] }
     // x,y,radius to ułamki ekranu (promień względem krótszego boku); brak = układ domyślny.
     class TouchControls
     {
@@ -35,10 +36,14 @@ namespace wn::runtime
 
         std::string m_mode = "auto";
         bool m_stick = true;
+        bool m_aim = false, m_aimHeld = false;
+        std::string m_aimLabel;
+        float m_ax = 0.86f, m_ay = 0.7f, m_ar = 0.18f, m_aimX = 0, m_aimY = 0;
+        Layout aimLayout(int w, int h) const;
         int m_stickKeys[4] = {};      // lewo, prawo, góra, dół (indeks Key)
         float m_sx = -1, m_sy = -1, m_sr = -1;
         std::vector<Button> m_buttons;
-        // palec -> kontrolka: -1 brak, 0 joystick, 1+i przycisk i
+        // palec -> kontrolka: -1 brak, 0 joystick, 1+i przycisk i, -2 joystick celowania
         struct Owner { int touch = 0; int control = 0; float dx = 0, dy = 0; };
         std::vector<Owner> m_owners;
         bool m_keyState[int(Key::Count)] = {};

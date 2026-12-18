@@ -8,6 +8,7 @@
 //    działają tylko w skrypcie na serwerze, a serwer dodatkowo stosuje dzienne limity (config.wnCoinsPerGamePerDay).
 // Szczegóły i uzasadnienie: docs/engine2d-net.md
 import { Room, type Client } from "colyseus";
+import { randomInt } from "node:crypto";
 import { filterChat } from "../../../shared/chatFilter.ts";
 import type { BadgeDef } from "../../../shared/types.ts";
 import { sanitizeWorld } from "../../../shared/world.ts";
@@ -21,6 +22,10 @@ import { WnGameServer } from "../wnServer.ts";
 import { parseWnPack, wnProjectInfo } from "../wnPack.ts";
 
 const TICK_MS = 50;
+/** tyle sekund czeka miejsce gracza, któremu zerwało się połączenie */
+const RECONNECT_SECONDS = 30;
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newRoomCode = () => Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
 /** stan gracza: płaska mapa krótkich wartości, żeby nikt nie wysyłał śmieci do wszystkich */
 export function cleanState(input: unknown): Record<string, unknown> | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
@@ -44,6 +49,8 @@ interface Member {
   /** worek na wiadomości: 40 na sekundę, uzupełniany co tick */
   tokens: number;
   lastChat: number;
+  /** zerwane połączenie: miejsce czeka na powrót */
+  away?: { reject(): void };
 }
 
 export class WnRoom extends Room {
@@ -60,8 +67,14 @@ export class WnRoom extends Room {
   private dirtyGlobal: unknown = null;
   private lastTick = Date.now();
   private errorLog = 0;
+  /** pokój założony przez gracza (nazwa, kod, limit); null = zwykła gra "Graj" */
+  private lobby: { name: string; code: string; max: number } | null = null;
+  private creator = 0;
+  private host = 0;
+  private banned = new Set<number>();
+  private badCodes = new Map<number, number>();
 
-  async onCreate(options: { worldId?: number }) {
+  async onCreate(options: { worldId?: number; token?: string; lobby?: { name?: unknown; private?: unknown; max?: unknown } }) {
     const world = worlds.byId(Number(options.worldId));
     if (!world || world.kind !== "wn") throw new Error("Nie ma takiej gry");
     this.world = world;
@@ -73,7 +86,19 @@ export class WnRoom extends Room {
     if (!project.net.enabled) throw new Error("Ta gra nie jest wieloosobowa");
     this.badgeDefs = data.badges ?? project.badges;
     this.maxClients = Math.max(1, Math.min(project.net.maxPlayers, world.max_players));
-    this.setMetadata({ worldId: world.id });
+    if (this.roomName === "wnlobby") {
+      const l = options.lobby ?? {};
+      const creator = userFromToken(options.token);
+      if (!creator) throw new Error("Zaloguj się ponownie");
+      this.creator = creator.id;
+      const max = Math.max(2, Math.min(this.maxClients, Math.round(Number(l.max) || this.maxClients)));
+      this.lobby = { name: filterChat(String(l.name ?? "").trim().slice(0, 30)) || "Pokój", code: l.private ? newRoomCode() : "", max };
+      this.maxClients = max;
+    }
+    this.setMetadata({
+      worldId: world.id,
+      ...(this.lobby ? { lobby: this.lobby.name, lobbyCode: this.lobby.code, lobbyStarted: Date.now() } : {}),
+    });
     this.server = await WnGameServer.start(pack, {
       send: (name, payload, target) => {
         if (target < 0) this.broadcast("msg", { name, data: payload });
@@ -91,16 +116,27 @@ export class WnRoom extends Room {
     this.clock.setInterval(() => this.replicate(), 66);
   }
 
-  onAuth(_client: Client, options: { token?: string }) {
+  onAuth(_client: Client, options: { token?: string; code?: unknown }) {
     const user = userFromToken(options.token);
     if (!user) throw new Error("Zaloguj się ponownie");
     if (!this.world.published && !canEdit(this.world, user.id)) throw new Error("Ta gra nie jest opublikowana");
     const wb = worldBans.get(this.world.id, user.id);
     if (wb) throw new Error(`Masz bana w tej grze${wb.reason ? " (" + wb.reason + ")" : ""}`);
+    if (this.banned.has(user.id)) throw new Error("Gospodarz wyrzucił cię z tego pokoju");
+    if (this.lobby?.code && user.id !== this.creator) {
+      const fails = this.badCodes.get(user.id) ?? 0;
+      if (fails >= 5) throw new Error("Za dużo błędnych kodów");
+      if (String(options.code ?? "").toUpperCase().trim() !== this.lobby.code) {
+        this.badCodes.set(user.id, fails + 1);
+        throw new Error("To prywatny pokój - wpisz jego kod");
+      }
+    }
     return user;
   }
 
   onJoin(client: Client, _options: unknown, user: UserRow) {
+    // gracz wraca nową kartą, a jego stare miejsce jeszcze czeka na powrót: zwalniamy je
+    for (const old of this.members.values()) if (old.userId === user.id && old.away) old.away.reject();
     const id = this.nextId++;
     const m: Member = { id, userId: user.id, name: user.username.slice(0, 40), state: {}, tokens: 40, lastChat: 0 };
     this.members.set(client.sessionId, m);
@@ -108,15 +144,41 @@ export class WnRoom extends Room {
     presence.setPlaying(user.id, { worldId: this.world.id, worldName: this.world.name, roomId: this.roomId });
     presence.setWorldCount(this.world.id, 1);
     // gracz widzi, kto już jest w grze; serwer gry dostaje jego zapisane dane przed zdarzeniem on_player_join
-    client.send("hello", {
-      me: { id, name: m.name },
-      coins: users.byId(user.id)?.coins ?? 0,
-      players: [...this.members.values()].filter((o) => o.id !== id).map((o) => ({ id: o.id, name: o.name, state: o.state })),
-      badges: badges.mine(user.id, this.world.id),
-    });
+    if (this.lobby && !this.host) this.host = id;
+    this.hello(client, m, false);
     this.broadcast("join", { id, name: m.name }, { except: client });
     this.server?.join(id, m.name);
     this.server?.persisted(id, gameData.load(this.world.id, user.id));
+    this.announceRoom();
+  }
+
+  private hello(client: Client, m: Member, resync: boolean) {
+    client.send("hello", {
+      me: { id: m.id, name: m.name },
+      coins: users.byId(m.userId)?.coins ?? 0,
+      players: [...this.members.values()].filter((o) => o.id !== m.id).map((o) => ({ id: o.id, name: o.name, state: o.state })),
+      badges: badges.mine(m.userId, this.world.id),
+      room: this.roomInfo(),
+      ...(resync ? { resync: true } : {}),
+    });
+  }
+
+  private roomInfo() {
+    return {
+      name: this.lobby?.name ?? "",
+      code: this.lobby?.code ?? "",
+      max: this.maxClients,
+      private: !!this.lobby?.code,
+      lobby: !!this.lobby,
+      host: this.host,
+    };
+  }
+
+  /** informacje o pokoju dla graczy i dla skryptu serwera (net_room, net_host) */
+  private announceRoom() {
+    const info = this.roomInfo();
+    this.server?.room(info);
+    this.broadcast("room", { room: info });
   }
 
   /** wiadomości od graczy (jedna rejestracja na pokój; nadawcę wskazuje sesja) */
@@ -143,6 +205,15 @@ export class WnRoom extends Room {
       const json = JSON.stringify(msg.data ?? null);
       if (json.length > 4096) return;
       this.server?.message(m.id, name, msg.data ?? null);
+    });
+    // gospodarz pokoju może wyrzucić gracza (nie wróci do tego pokoju)
+    this.onMessage("kick", (client, msg: { id?: unknown }) => {
+      const m = this.members.get(client.sessionId);
+      if (!m || !this.lobby || m.id !== this.host) return;
+      const target = this.memberOf(Number(msg?.id));
+      if (!target || target.m.id === m.id) return;
+      this.banned.add(target.m.userId);
+      this.remove(target.sid, target.m, "Gospodarz pokoju cię wyrzucił");
     });
     this.onMessage("chat", (c, text: unknown) => {
       const m = this.members.get(c.sessionId);
@@ -186,6 +257,13 @@ export class WnRoom extends Room {
     } catch (e) {
       if (this.errorLog++ < 50) console.warn(`[gra ${this.world.id}] błąd serwera gry:`, (e as Error).message);
     }
+  }
+
+  private remove(sid: string, m: Member, reason: string) {
+    if (m.away) return m.away.reject();
+    const c = this.clients.find((x) => x.sessionId === sid);
+    c?.send("kicked", { reason });
+    setTimeout(() => c?.leave(4000), 200);
   }
 
   private clientOf(playerId: number): Client | undefined {
@@ -236,11 +314,18 @@ export class WnRoom extends Room {
         break;
       }
       case "kick": {
-        if (who) {
-          const c = this.clientOf(who.m.id);
-          c?.send("kicked", { reason: filterChat(String(a.reason ?? "").slice(0, 100)) });
-          setTimeout(() => c?.leave(4000), 200);
-        }
+        if (who) this.remove(who.sid, who.m, filterChat(String(a.reason ?? "").slice(0, 100)));
+        break;
+      }
+      case "correct": {
+        // skrypt serwera odrzucił ruch: inni dostają poprawioną pozycję, a gracz polecenie powrotu
+        if (!who) return;
+        const x = Number(a.x);
+        const y = Number(a.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+        who.m.state = { ...who.m.state, [String(a.xf ?? "x").slice(0, 24)]: x, [String(a.yf ?? "y").slice(0, 24)]: y };
+        this.dirtyStates.add(who.m.id);
+        this.clientOf(who.m.id)?.send("correct", { id: who.m.id, x, y, seq: Number(a.seq) || 0, reason: String(a.reason ?? ""), absolute: a.absolute === true });
         break;
       }
       case "chat": {
@@ -258,9 +343,24 @@ export class WnRoom extends Room {
     this.dirtyGlobal = null;
   }
 
-  onLeave(client: Client) {
+  async onLeave(client: Client, consented?: boolean) {
     const m = this.members.get(client.sessionId);
     if (!m) return;
+    // zerwane połączenie (nie wyjście z gry ani wyrzucenie): miejsce i gracz w grze czekają na powrót
+    if (!consented && !this.banned.has(m.userId)) {
+      try {
+        const waiting = this.allowReconnection(client, RECONNECT_SECONDS);
+        m.away = { reject: () => waiting.reject() };
+        const back = await waiting;
+        m.away = undefined;
+        m.tokens = 40;
+        this.hello(back, m, true);
+        back.send("room", { room: this.roomInfo() });
+        return;
+      } catch {
+        m.away = undefined;
+      }
+    }
     this.server?.leave(m.id);
     try {
       this.server?.tick(0.02); // skrypt obsługuje on_player_leave i może jeszcze zapisać dane
@@ -272,6 +372,8 @@ export class WnRoom extends Room {
     presence.setPlaying(m.userId, null);
     presence.setWorldCount(this.world.id, -1);
     this.broadcast("leave", { id: m.id });
+    if (this.host === m.id) this.host = this.members.values().next().value?.id ?? 0;
+    if (this.lobby) this.announceRoom();
   }
 
   onDispose() {
@@ -281,7 +383,12 @@ export class WnRoom extends Room {
 
   /** wyrzuca zablokowanego gracza (kick.ts) */
   kickUser(userId: number) {
-    for (const [sid, m] of this.members) if (m.userId === userId) this.clients.find((c) => c.sessionId === sid)?.leave(4000);
+    this.banned.add(userId);
+    for (const [sid, m] of this.members)
+      if (m.userId === userId) {
+        if (m.away) m.away.reject();
+        else this.clients.find((c) => c.sessionId === sid)?.leave(4000);
+      }
   }
 
   /** do testów i panelu: ilu graczy */

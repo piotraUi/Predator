@@ -23,6 +23,7 @@ namespace wn::test
 #ifdef WN_TEST_MAIN
 int main()
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0); // wynik widać także, gdy test się wysypie
     for (auto& c : wn::test::cases())
     {
         const int before = wn::test::failures();

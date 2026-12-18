@@ -472,6 +472,51 @@ namespace wn
             }
         }
 
+        // Czcionka 8x16 przy niecałkowitym powiększeniu: piksel obrazu dostaje tyle koloru, jaka jego część
+        // leży w zapalonych polach glifu (krawędzie zostają ostre, kreski nie wychodzą nierówne).
+        void drawTextScaled(const Surface& s, double left, double top, const std::string& utf8, uint32_t color,
+                            double kx, double ky)
+        {
+            const double cellW = Canvas::GlyphWidth * kx, cellH = Canvas::GlyphHeight * ky;
+            const gfx::TextTarget target{ s.data, s.stride, s.box.x0, s.box.y0, s.box.x1, s.box.y1 };
+            std::vector<uint8_t> mask;
+            double x = left, y = top;
+            size_t pos = 0;
+            while (pos < utf8.size())
+            {
+                if (y >= s.box.y1) return;
+                const uint32_t cp = utf8Next(utf8, pos);
+                if (cp == '\n') { x = left; y += cellH; continue; }
+                if (cp == '\r') continue;
+                const double gx = x;
+                x += cellW;
+                if (cp == ' ' || cp == '\t' || gx >= s.box.x1 || gx + cellW <= s.box.x0 || y + cellH <= s.box.y0) continue;
+                const uint8_t* rows = gfx::glyphRows(cp);
+                const int x0 = int(std::floor(gx)), y0 = int(std::floor(y));
+                const int w = int(std::ceil(gx + cellW)) - x0, h = int(std::ceil(y + cellH)) - y0;
+                if (w <= 0 || h <= 0 || w > 4096 || h > 8192) continue;
+                mask.assign(size_t(w) * size_t(h), 0);
+                for (int py = 0; py < h; py++)
+                {
+                    const double a = (y0 + py - y) / ky, b = (y0 + py + 1 - y) / ky;
+                    for (int px = 0; px < w; px++)
+                    {
+                        const double c = (x0 + px - gx) / kx, d = (x0 + px + 1 - gx) / kx;
+                        double sum = 0;
+                        for (int r = std::max(0, int(std::floor(a))); r < std::min(16, int(std::ceil(b))); r++)
+                        {
+                            const double tall = std::min(b, r + 1.0) - std::max(a, double(r));
+                            for (int col = std::max(0, int(std::floor(c))); col < std::min(8, int(std::ceil(d))); col++)
+                                if (rows[r] & (0x80u >> col)) sum += tall * (std::min(d, col + 1.0) - std::max(c, double(col)));
+                        }
+                        const double part = sum * kx * ky;
+                        mask[size_t(py) * size_t(w) + size_t(px)] = uint8_t(std::min(1.0, std::max(0.0, part)) * 255 + 0.5);
+                    }
+                }
+                gfx::blendMask(target, mask.data(), w, h, x0, y0, color);
+            }
+        }
+
         int hexDigit(char c)
         {
             if (c >= '0' && c <= '9') return c - '0';
@@ -481,10 +526,41 @@ namespace wn
         }
     }
 
-    Canvas::Canvas(Image& target) : m_target(target) {}
+    Canvas::Canvas(Image& target, float scaleX, float scaleY) : m_target(target)
+    {
+        if (scaleY == 0) scaleY = scaleX;
+        m_sx = scaleX > 0 && std::isfinite(scaleX) ? std::min(scaleX, 64.0f) : 1;
+        m_sy = scaleY > 0 && std::isfinite(scaleY) ? std::min(scaleY, 64.0f) : 1;
+    }
 
-    int Canvas::width() const { return m_target.width; }
-    int Canvas::height() const { return m_target.height; }
+    int Canvas::width() const { return m_sx == 1 ? m_target.width : int(std::lround(m_target.width / m_sx)); }
+    int Canvas::height() const { return m_sy == 1 ? m_target.height : int(std::lround(m_target.height / m_sy)); }
+
+    Rect Canvas::snapped(Rect r) const
+    {
+        if (m_sx == 1 && m_sy == 1) return r;
+        if (!(r.w > 0 && r.h > 0)) return { 0, 0, 0, 0 };
+        const double x0 = std::floor(double(r.x) * m_sx + 0.5), x1 = std::floor((double(r.x) + r.w) * m_sx + 0.5);
+        const double y0 = std::floor(double(r.y) * m_sy + 0.5), y1 = std::floor((double(r.y) + r.h) * m_sy + 0.5);
+        return { float(x0), float(y0), float(x1 - x0), float(y1 - y0) };
+    }
+
+    void Canvas::fillEllipse(float cx, float cy, float rx, float ry, Color c)
+    {
+        if (c.a == 0 || !(rx > 0) || !(ry > 0) || !finite(rx) || !finite(ry) || !finite(cx) || !finite(cy)) return;
+        constexpr int Sides = 96;
+        Point pts[Sides];
+        const double x = double(cx) * m_sx, y = double(cy) * m_sy, a = double(rx) * m_sx, b = double(ry) * m_sy;
+        for (int i = 0; i < Sides; i++)
+            pts[i] = { x + a * std::cos(i * 2 * Pi / Sides), y + b * std::sin(i * 2 * Pi / Sides) };
+        fillConvex(surfaceOf(m_target, m_clip), pts, Sides, c.pack());
+    }
+
+    int Canvas::scaledThickness(int t) const
+    {
+        if (t <= 0) return t;
+        return std::max(1, int(std::lround(std::min(double(t) * (m_sx + m_sy) * 0.5, 1e6))));
+    }
 
     void Canvas::clear(Color c)
     {
@@ -493,6 +569,7 @@ namespace wn
 
     void Canvas::pixel(int x, int y, Color c)
     {
+        if (m_sx != 1 || m_sy != 1) { fillRect({ float(x), float(y), 1, 1 }, c); return; }
         const Surface s = surfaceOf(m_target, m_clip);
         if (x >= s.box.x0 && x < s.box.x1 && y >= s.box.y0 && y < s.box.y1) blendPixel(s.row(y)[x], c.pack());
     }
@@ -500,7 +577,7 @@ namespace wn
     void Canvas::fillRect(Rect r, Color c)
     {
         Edges e;
-        if (c.a == 0 || !edgesOf(r, e)) return;
+        if (c.a == 0 || !edgesOf(snapped(r), e)) return;
         const Surface s = surfaceOf(m_target, m_clip);
         fillBox(s, intersectRect(s.box, e.x0, e.y0, e.x1, e.y1), c.pack());
     }
@@ -508,12 +585,12 @@ namespace wn
     void Canvas::strokeRect(Rect r, Color c, int thickness)
     {
         Edges e;
-        if (c.a == 0 || thickness <= 0 || !edgesOf(r, e)) return;
+        if (c.a == 0 || thickness <= 0 || !edgesOf(snapped(r), e)) return;
         const Surface s = surfaceOf(m_target, m_clip);
         // zaokrąglenie przed odjęciem grubości, żeby wszystkie boki miały równą szerokość
         const double x0 = std::floor(e.x0 + 0.5), y0 = std::floor(e.y0 + 0.5);
         const double x1 = std::floor(e.x1 + 0.5), y1 = std::floor(e.y1 + 0.5);
-        const double t = thickness;
+        const double t = scaledThickness(thickness);
         const uint32_t color = c.pack();
         if (!(x1 - x0 > 2 * t) || !(y1 - y0 > 2 * t))
         {
@@ -530,7 +607,8 @@ namespace wn
     void Canvas::fillRoundRect(Rect r, float radius, Color c)
     {
         Edges e;
-        if (c.a == 0 || !edgesOf(r, e)) return;
+        if (c.a == 0 || !edgesOf(snapped(r), e)) return;
+        radius = scaledSize(radius);
         const Surface s = surfaceOf(m_target, m_clip);
         const double x0 = std::floor(e.x0 + 0.5), y0 = std::floor(e.y0 + 0.5);
         const double x1 = std::floor(e.x1 + 0.5), y1 = std::floor(e.y1 + 0.5);
@@ -578,11 +656,11 @@ namespace wn
     void Canvas::fillRectRotated(Rect r, float degrees, Color c)
     {
         Edges e;
-        if (c.a == 0 || !edgesOf(r, e) || !finite(degrees)) return;
+        if (c.a == 0 || !edgesOf(scaled(r), e) || !finite(degrees)) return;
         if (!(std::fabs(e.x0) < Far && std::fabs(e.y0) < Far && std::fabs(e.x1) < Far && std::fabs(e.y1) < Far))
         {
             // prostokąt o nieskończonym lub olbrzymim boku: obrót nie ma praktycznego znaczenia
-            fillRect(r, c);
+            fillBox(surfaceOf(m_target, m_clip), intersectRect(surfaceOf(m_target, m_clip).box, e.x0, e.y0, e.x1, e.y1), c.pack());
             return;
         }
         double cs, sn;
@@ -603,6 +681,7 @@ namespace wn
         if (s.box.empty()) return;
         const int t = std::min(thickness, 4096);
         const uint32_t color = c.pack();
+        const double sx = m_sx, sy = m_sy;
 
         // linie osiowe: ostry prostokąt
         const double ax = std::floor(double(x0) + 0.5), ay = std::floor(double(y0) + 0.5);
@@ -610,19 +689,19 @@ namespace wn
         const int before = (t - 1) / 2;
         if (ay == by)
         {
-            fillBox(s, intersectRect(s.box, std::min(ax, bx), ay - before, std::max(ax, bx) + 1, ay - before + t), color);
+            fillBox(s, intersectRect(s.box, std::min(ax, bx) * sx, (ay - before) * sy, (std::max(ax, bx) + 1) * sx, (ay - before + t) * sy), color);
             return;
         }
         if (ax == bx)
         {
-            fillBox(s, intersectRect(s.box, ax - before, std::min(ay, by), ax - before + t, std::max(ay, by) + 1), color);
+            fillBox(s, intersectRect(s.box, (ax - before) * sx, std::min(ay, by) * sy, (ax - before + t) * sx, (std::max(ay, by) + 1) * sy), color);
             return;
         }
 
         // skośne: odległość od odcinka (zaokrąglone końce)
-        const double half = t / 2.0;
+        const double half = t * (sx + sy) * 0.25;
         const double reach = half + 0.5;
-        Point a{ x0 + 0.5, y0 + 0.5 }, b{ x1 + 0.5, y1 + 0.5 };
+        Point a{ (x0 + 0.5) * sx, (y0 + 0.5) * sy }, b{ (x1 + 0.5) * sx, (y1 + 0.5) * sy };
         const double margin = reach + 2;
         if (!clipSegment(a, b, s.box.x0 - margin, s.box.y0 - margin, s.box.x1 + margin, s.box.y1 + margin)) return;
         const double dx = b.x - a.x, dy = b.y - a.y;
@@ -657,20 +736,20 @@ namespace wn
     void Canvas::fillCircle(float cx, float cy, float radius, Color c)
     {
         if (c.a == 0 || !(radius > 0) || !finite(radius) || !finite(cx) || !finite(cy)) return;
-        drawDisc(surfaceOf(m_target, m_clip), cx, cy, radius, 0, c.pack());
+        drawDisc(surfaceOf(m_target, m_clip), cx * m_sx, cy * m_sy, scaledSize(radius), 0, c.pack());
     }
 
     void Canvas::strokeCircle(float cx, float cy, float radius, Color c, int thickness)
     {
         if (c.a == 0 || thickness <= 0 || !(radius > 0) || !finite(radius) || !finite(cx) || !finite(cy)) return;
-        const double inner = double(radius) - thickness;
-        drawDisc(surfaceOf(m_target, m_clip), cx, cy, radius, std::max(0.0, inner), c.pack());
+        const double outer = scaledSize(radius), inner = outer - scaledThickness(thickness);
+        drawDisc(surfaceOf(m_target, m_clip), cx * m_sx, cy * m_sy, outer, std::max(0.0, inner), c.pack());
     }
 
     void Canvas::fillTriangle(Vec2 a, Vec2 b, Vec2 c, Color color)
     {
         if (color.a == 0) return;
-        const Point pts[3] = { { a.x, a.y }, { b.x, b.y }, { c.x, c.y } };
+        const Point pts[3] = { { a.x * m_sx, a.y * m_sy }, { b.x * m_sx, b.y * m_sy }, { c.x * m_sx, c.y * m_sy } };
         fillConvex(surfaceOf(m_target, m_clip), pts, 3, color.pack());
     }
 
@@ -686,7 +765,7 @@ namespace wn
             || src.pixels.size() < size_t(src.width) * size_t(src.height))
             return;
         Edges e;
-        if (!edgesOf(dst, e) || !(std::fabs(e.x0) < Far && std::fabs(e.y0) < Far && std::fabs(e.x1) < Far && std::fabs(e.y1) < Far))
+        if (!edgesOf(scaled(dst), e) || !(std::fabs(e.x0) < Far && std::fabs(e.y0) < Far && std::fabs(e.x1) < Far && std::fabs(e.y1) < Far))
             return;
         Axis u, v;
         if (!u.init(srcRect.x, srcRect.w, src.width) || !v.init(srcRect.y, srcRect.h, src.height)) return;
@@ -800,8 +879,14 @@ namespace wn
         if (c.a == 0 || !(std::fabs(x) < Far) || !(std::fabs(y) < Far)) return;
         const Surface s = surfaceOf(m_target, m_clip);
         if (s.box.empty()) return;
-        drawText(s, std::floor(double(x) + 0.5), std::floor(double(y) + 0.5), utf8, c.pack(),
-                 std::max(1, std::min(scale, MaxTextScale)));
+        scale = std::max(1, std::min(scale, MaxTextScale));
+        const double kx = double(scale) * m_sx, ky = double(scale) * m_sy;
+        const double k = std::floor(kx + 0.5);
+        const double px = std::floor(double(x) + 0.5) * m_sx, py = std::floor(double(y) + 0.5) * m_sy;
+        if (k >= 1 && k <= MaxTextScale && std::fabs(kx - k) < 0.02 && std::fabs(ky - k) < 0.02)
+            drawText(s, std::floor(px + 0.5), std::floor(py + 0.5), utf8, c.pack(), int(k));
+        else
+            drawTextScaled(s, px, py, utf8, c.pack(), kx, ky);
     }
 
     namespace gfx
@@ -812,12 +897,25 @@ namespace wn
             const int x1 = std::min(x + width, t.x1), y1 = std::min(y + height, t.y1);
             if (x0 >= x1) return;
             const uint32_t alpha = color >> 24, rgb = color & 0x00FFFFFFu;
+            // Korekta grubości: mieszanie w sRGB robi jasny tekst na ciemnym tle cienkim i poszarpanym,
+            // a ciemny na jasnym za ciężkim
+            struct Curve
+            {
+                uint8_t v[256];
+                explicit Curve(double power)
+                {
+                    for (int i = 0; i < 256; i++) v[i] = uint8_t(std::pow(i / 255.0, power) * 255 + 0.5);
+                }
+            };
+            static const Curve light(0.82), dark(1.08);
+            const uint32_t luma = ((color & 255) * 3 + ((color >> 8) & 255) * 6 + ((color >> 16) & 255)) / 10;
+            const uint8_t* curve = luma >= 128 ? light.v : dark.v;
             for (int py = y0; py < y1; py++)
             {
                 const uint8_t* in = coverage + std::ptrdiff_t(py - y) * width + (x0 - x);
                 uint32_t* out = t.data + std::ptrdiff_t(py) * t.stride + x0;
                 for (int i = 0; i < x1 - x0; i++)
-                    if (in[i]) blendPixel(out[i], rgb | (div255(alpha * in[i]) << 24));
+                    if (in[i]) blendPixel(out[i], rgb | (div255(alpha * curve[in[i]]) << 24));
             }
         }
     }
@@ -829,7 +927,10 @@ namespace wn
         if (!outline) { text(x, y, utf8, c, gfx::pixelScale(px)); return; }
         const Surface s = surfaceOf(m_target, m_clip);
         if (s.box.empty()) return;
-        outline->draw({ s.data, s.stride, s.box.x0, s.box.y0, s.box.x1, s.box.y1 }, x, y, utf8, c.pack(), px);
+        // glify rasteryzujemy w rozmiarze docelowym (rozmiar w jednostkach przycięty tak samo jak przy mierzeniu)
+        const float size = m_sy == 1 ? px : std::max(4.0f, std::min(px == px ? px : 16.0f, 256.0f)) * m_sy;
+        outline->draw({ s.data, s.stride, s.box.x0, s.box.y0, s.box.x1, s.box.y1 }, double(x) * m_sx, double(y) * m_sy,
+                      utf8, c.pack(), size);
     }
 
     int Canvas::textWidth(const std::string& utf8, int scale)
@@ -864,7 +965,7 @@ namespace wn
         }
         Edges e;
         Rect result{ 0, 0, 0, 0 };
-        if (edgesOf(r, e))
+        if (edgesOf(snapped(r), e))
         {
             const Box b = intersectRect(current, e.x0, e.y0, e.x1, e.y1);
             if (!b.empty()) result = { float(b.x0), float(b.y0), float(b.x1 - b.x0), float(b.y1 - b.y0) };

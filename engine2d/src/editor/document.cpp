@@ -423,6 +423,14 @@ namespace wn::editor
         return false;
     }
 
+    size_t Document::scriptRevision() const
+    {
+        size_t revision = 0;
+        for (const auto& s : m_scripts)
+            if (s.second.dirty()) revision = revision * 1000003u + std::hash<std::string>()(s.first) + std::hash<std::string>()(s.second.text);
+        return revision;
+    }
+
     void Document::refresh()
     {
         m_project.refresh();

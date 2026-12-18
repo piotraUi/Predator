@@ -43,6 +43,8 @@ namespace wn
         bool mousePressed[3] = {};
         bool mouseReleased[3] = {};
         float wheel = 0;                     // + w górę, 1.0 na ząbek
+        bool aimActive = false;              // trzymany drugi joystick ekranowy (wn/touch.h)
+        float aimX = 0, aimY = 0;            // jego wychylenie -1..1
         std::string text;                    // wpisane znaki UTF-8 (bez sterujących)
         // Wielodotyk (przeglądarka na telefonie/tablecie). Pierwszy palec dodatkowo działa jak lewy przycisk myszy,
         // dopóki nie dotknie drugi (wtedy mysz jest puszczana, żeby szczypanie nie przeciągało obiektów).
@@ -50,6 +52,8 @@ namespace wn
         TouchPoint touches[MaxTouches];
         int touchCount = 0;
         bool touchDevice = false;            // urządzenie z ekranem dotykowym (pokazuj sterowanie ekranowe)
+        // Okno o zmiennym rozmiarze z nativeResolution: ile pikseli obrazu ma jedna jednostka interfejsu
+        float uiScale = 1;
 
         bool isDown(Key k) const { return down[int(k)]; }
         bool wasPressed(Key k) const { return pressed[int(k)]; }
@@ -78,6 +82,9 @@ namespace wn
         bool resizable = true;
         bool fixedResolution = true;   // true: obraz ma stały rozmiar i jest skalowany z czarnymi pasami
                                        // false: obraz zmienia rozmiar razem z oknem (edytor)
+        // true: obraz ma tyle pikseli, ile naprawdę zajmuje na ekranie (najwyżej ok. 2560x1440), a aplikacja sama
+        // przelicza 'width' x 'height' na te piksele (Canvas ze skalą). Mysz i dotyk są w pikselach obrazu.
+        bool nativeResolution = false;
         bool fullscreen = false;       // start na pełnym ekranie (bez ramki); Alt+Enter i F11 przełączają
     };
 
@@ -128,7 +135,8 @@ namespace wn
         std::function<void(const PickedFile&)> done);
 
     // Dekoduje plik dźwiękowy (OGG, MP3, WAV...) do próbek mono 44100 Hz. Przeglądarka: asynchronicznie przez WebAudio
-    // ('done' wywoływane później z pętli głównej). Natywnie false (silnik ma własny dekoder WAV).
+    // ('done' wywoływane później z pętli głównej). Windows: MP3 przez Media Foundation, OGG przez stb_vorbis
+    // ('done' od razu, przed powrotem), inne formaty false (silnik ma własny dekoder WAV).
     bool decodeAudioAsync(const std::string& bytes, std::function<void(bool ok, std::vector<float> mono44100)> done);
 
     // Strona-gospodarz (tylko przeglądarka): aplikacja osadzona w innej stronie (np. w ramce Predatora) rozmawia z nią

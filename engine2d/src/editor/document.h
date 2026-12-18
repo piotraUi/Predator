@@ -93,6 +93,8 @@ namespace wn::editor
         std::string uniqueName(const std::string& base) const;
 
         bool dirty() const;
+        // Odcisk niezapisanych skryptów (zmienia się przy każdej edycji): strona-gospodarz zapisuje wtedy projekt na serwerze
+        size_t scriptRevision() const;
         void refresh();
         // Pliki, które zmieniły się na dysku od ostatniego odczytu, a mają niezapisane zmiany
         std::vector<std::string> conflicts();

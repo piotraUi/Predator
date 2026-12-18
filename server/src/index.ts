@@ -38,6 +38,7 @@ import { config } from "./config.ts";
 import { sourceHash } from "../../shared/sourceHash.ts";
 import { users, worlds } from "./db.ts";
 import { StudioRoom } from "./rooms/StudioRoom.ts";
+import { StudioWatchRoom } from "./rooms/StudioWatchRoom.ts";
 import { WnRoom } from "./rooms/WnRoom.ts";
 import { startBackups, updateState } from "./maintenance.ts";
 import { appUpdateRouter } from "./appUpdate.ts";
@@ -118,8 +119,12 @@ gameServer.define("world", WorldRoom).filterBy(["worldId", "placeId"]);
 gameServer.define("private", WorldRoom).filterBy(["worldId", "privateCode", "placeId"]);
 // wspólna edycja w Studiu - jeden pokój na grę
 gameServer.define("studio", StudioRoom).filterBy(["worldId"]);
+// ukryty podgląd Studia dla admina - zawsze nowy, prywatny pokój (dołącza się przez "create")
+gameServer.define("studiowatch", StudioWatchRoom);
 // gry 2D silnika Waternelo (wieloosobowe): jeden pokój na grę, dopóki są wolne miejsca
 gameServer.define("wn", WnRoom).filterBy(["worldId"]);
+// pokoje gier 2D zakładane przez graczy (publiczne i prywatne z kodem) - zawsze nowy pokój, dołącza się po id
+gameServer.define("wnlobby", WnRoom);
 // pokoje gier (multiplayer) zakładane przez graczy z okna "Pokoje" - zawsze nowy pokój, dołącza się po id
 gameServer.define("lobby", WorldRoom);
 
@@ -192,13 +197,13 @@ for (const [name, make] of [["Predator City", demoCity] as const, ...MINIGAMES.m
   demos.push(["Mukbang", "Restauracja Mukbang: zamów burgera, ramen, sushi albo tort, odbierz danie z tacki i jedz gryz po gryzie! Studio LIVE z widzami, wyzwania na czas, quiz szefa kuchni i klienci czekający na zamówienia. Smacznego! 🍜🍔", demoMukbang, "mukbang"]);
 }
 // gry przeniesione z paczki GamesToadd (npm run port-games)
-// Kopalnia Iskier: gra 2D z terenem z bloków (npm run kopalnia zapisuje games/Kopalnia Iskier.pgame)
-for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"], ["Kopalnia Iskier", "kopalnia"]]) {
+// Kopalnia Iskier: port na silnik 2D Waternelo (npm run kopalnia:wn). Stary plik games/Kopalnia Iskier.pgame zostaje w repo.
+for (const [file, thumb, name = file] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel"], ["Spelling Bee", "spelling"], ["Apex Showcase", "apex"], ["Spokojnie", "ragebait"], ["Kopalnia Iskier (Waternelo)", "kopalnia", "Kopalnia Iskier"]]) {
   const f = path.join(config.gamesDir, file + ".pgame");
   if (!fs.existsSync(f)) continue;
   const text = fs.readFileSync(f, "utf8");
-  fileHashes.set(file, crypto.createHash("sha1").update(text).digest("hex"));
-  demos.push([file, parseGameFile(text).description, fromFile(file + ".pgame"), thumb]);
+  fileHashes.set(name, crypto.createHash("sha1").update(text).digest("hex"));
+  demos.push([name, parseGameFile(text).description, fromFile(file + ".pgame"), thumb]);
 }
 // Katalog Avatara: natywna gra 3D z całym katalogiem (przymierzalnia); aktualizuje się, gdy zmieni się katalog
 fileHashes.set("Katalog Avatara", crypto.createHash("sha1").update("v2:" + CATALOG.map((i) => i.id).join(",") + JSON.stringify(demoAvatarCatalog().guis)).digest("hex"));

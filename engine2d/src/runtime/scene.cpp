@@ -241,7 +241,7 @@ namespace wn::runtime
         e.name = j["name"].asString(e.name);
         const Reader r{ j, "obiekt '" + e.name + "': ", problems };
         r.known({ "name", "tags", "x", "y", "w", "h", "rotation", "visible", "layer", "sprite", "text", "body",
-                  "script", "props", "vx", "vy", "flipX", "ui" }, "");
+                  "script", "props", "vx", "vy", "flipX", "ui", "emitter" }, "");
         if (j.has("name") && !j["name"].isString()) r.fail("pole 'name' musi być napisem");
         if (e.name.size() > MaxTextBytes) { r.fail("pole 'name' jest zbyt długie"); e.name.clear(); }
         if (j.has("tags"))
@@ -324,7 +324,7 @@ namespace wn::runtime
         if (r.object("body"))
         {
             const Reader b{ j["body"], r.where, problems };
-            b.known({ "type", "gravity", "bounce", "solid", "oneWay", "ladder", "spring", "hard" }, "body.");
+            b.known({ "type", "gravity", "bounce", "solid", "oneWay", "ladder", "spring", "hard", "slope", "step" }, "body.");
             std::string type = "dynamic";
             b.string("type", type);
             if (type == "dynamic") e.body = BodyType::Dynamic;
@@ -339,9 +339,28 @@ namespace wn::runtime
             b.boolean("ladder", e.ladder);
             b.number("spring", e.spring);
             e.spring = std::clamp(e.spring, 0.0, 5000.0);
+            if (j["body"].has("slope"))
+            {
+                if (!slopeShapeFromJson(j["body"]["slope"], e.slopeL, e.slopeR))
+                    b.fail("pole 'slope': kształt to [lewa, prawa] (wysokości 0-1) albo ramp-right, ramp-left, ramp-right-low, ramp-right-high, ramp-left-high, ramp-left-low");
+                else e.hasSlope = true;
+            }
+            b.number("step", e.stepHeight);
+            e.stepHeight = std::clamp(e.stepHeight, 0.0, 64.0);
             e.bounce = std::clamp(e.bounce, 0.0, 2.0);
         }
         r.path("script", e.script);
+        if (r.object("emitter"))
+        {
+            e.emitter = j["emitter"];
+            Json merged = e.emitter;
+            // Zasób może zawierać wartości domyślne; tu sprawdzamy tylko pola podane w scenie
+            EmitterConfig probe;
+            std::string error;
+            if (!e.emitter.has("asset") && !particleConfigFromJson(merged, probe, error)) r.fail("pole 'emitter': " + error);
+            else if (e.emitter["asset"].isString() && !isSafeRelativePath(e.emitter["asset"].asString()))
+                r.fail("pole 'emitter.asset': niedozwolona ścieżka");
+        }
         if (r.object("ui"))
         {
             e.ui = std::make_shared<UiData>();
@@ -354,6 +373,29 @@ namespace wn::runtime
             for (const auto& member : j["props"].members()) (*e.props)[member.first] = jsonToValue(member.second);
         e.lastX = e.x;
         e.lastY = e.y;
+    }
+
+    bool slopeShapeFromJson(const Json& j, double& left, double& right)
+    {
+        if (j.isString())
+        {
+            const std::string& s = j.asString();
+            if (s == "ramp-right") { left = 0; right = 1; }
+            else if (s == "ramp-left") { left = 1; right = 0; }
+            else if (s == "ramp-right-low") { left = 0; right = 0.5; }
+            else if (s == "ramp-right-high") { left = 0.5; right = 1; }
+            else if (s == "ramp-left-high") { left = 1; right = 0.5; }
+            else if (s == "ramp-left-low") { left = 0.5; right = 0; }
+            else return false;
+            return true;
+        }
+        if (j.isArray() && j.size() == 2 && j.at(0).isNumber() && j.at(1).isNumber())
+        {
+            left = std::clamp(j.at(0).asNumber(), 0.0, 1.0);
+            right = std::clamp(j.at(1).asNumber(), 0.0, 1.0);
+            return true;
+        }
+        return false;
     }
 
     constexpr int MaxTilemapCells = 1 << 20;
@@ -369,7 +411,7 @@ namespace wn::runtime
         map.name = j["name"].asString("mapa");
         const Reader r{ j, "mapa kafelków '" + map.name + "': ", problems };
         r.known({ "name", "x", "y", "tileWidth", "tileHeight", "layer", "visible", "image", "rows", "legend", "data", "cols",
-                  "solid", "oneWay", "colors" }, "");
+                  "solid", "oneWay", "colors", "slopes" }, "");
         r.number("x", map.x);
         r.number("y", map.y);
         r.number("tileWidth", map.tileW);
@@ -463,6 +505,18 @@ namespace wn::runtime
         };
         ids("solid", map.solid);
         ids("oneWay", map.oneWay);
+        if (j.has("slopes"))
+        {
+            if (!j["slopes"].isObject()) r.fail("pole 'slopes' musi być obiektem {id kafelka: kształt}");
+            else
+                for (const auto& m : j["slopes"].members())
+                {
+                    double l = 0, rr = 1;
+                    if (!slopeShapeFromJson(m.second, l, rr))
+                        r.fail("pochylnia kafelka '" + m.first + "': kształt to [lewa, prawa] (0-1) albo ramp-right, ramp-left, ramp-right-low, ramp-right-high, ramp-left-high, ramp-left-low");
+                    else map.slopes[std::atoi(m.first.c_str())] = { l, rr };
+                }
+        }
         for (const auto& m : j["colors"].members())
         {
             Color c;
@@ -486,6 +540,12 @@ namespace wn::runtime
         for (int id : map.oneWay) oneWay.push(id);
         for (const auto& c : map.colors) colors.set(std::to_string(c.first), colorToString(c.second));
         j.set("solid", solid).set("oneWay", oneWay).set("colors", colors);
+        if (!map.slopes.empty())
+        {
+            Json slopes = Json::object();
+            for (const auto& s : map.slopes) slopes.set(std::to_string(s.first), Json(Json::Array{ Json(s.second.first), Json(s.second.second) }));
+            j.set("slopes", slopes);
+        }
         return j;
     }
 
@@ -644,9 +704,12 @@ namespace wn::runtime
             if (e.oneWay) b.set("oneWay", true);
             if (e.ladder) b.set("ladder", true);
             if (e.spring > 0) b.set("spring", e.spring);
+            if (e.hasSlope) b.set("slope", Json(Json::Array{ Json(e.slopeL), Json(e.slopeR) }));
+            if (e.stepHeight > 0) b.set("step", e.stepHeight);
             j.set("body", b);
         }
         if (!e.script.empty()) j.set("script", e.script);
+        if (e.emitter.isObject()) j.set("emitter", e.emitter);
         if (e.props && !e.props->empty())
         {
             Json props = Json::object();

@@ -95,6 +95,7 @@ namespace wn::runtime
             game.netAttach(&hostNet, false, me["id"].asInt(), me["name"].asString());
             for (const Json& p : hello["players"].items()) game.netPlayerJoin(p["id"].asInt(), p["name"].asString(), p["state"]);
             game.netPlayerJoin(me["id"].asInt(), me["name"].asString());
+            if (hello["room"].isObject()) game.netRoom(hello["room"]);
         }
 
         // Wiadomości sieciowe od strony-gospodarza: net-in {k: hello|join|leave|state|msg|disconnected, ...}
@@ -109,11 +110,21 @@ namespace wn::runtime
                 std::string error;
                 if (!Json::parse(payload, j, error) || !j.isObject() || !ok) continue;
                 const std::string kind = j["k"].asString();
-                if (kind == "hello")
+                if (kind == "hello" && j["resync"].asBool(false) && hello.isObject())
+                {
+                    // ponowne połączenie z tym samym pokojem: lista graczy bez zdarzeń dołączenia, gra trwa dalej
+                    hello = j;
+                    Json players = j["players"];
+                    game.netResync(j["me"]["id"].asInt(), j["me"]["name"].asString(), players);
+                    if (j["room"].isObject()) game.netRoom(j["room"]);
+                }
+                else if (kind == "hello")
                 {
                     hello = j;
                     applyHello();
                 }
+                else if (kind == "correct") game.netCorrect(j);
+                else if (kind == "room") game.netRoom(j["room"]);
                 else if (kind == "disconnected")
                 {
                     hello = Json();
@@ -208,6 +219,7 @@ namespace wn::runtime
         config.height = m_impl->game.config().height;
         config.resizable = true;
         config.fixedResolution = true;
+        config.nativeResolution = true;
         config.fullscreen = m_impl->game.config().fullscreen;
         return config;
     }
@@ -216,19 +228,31 @@ namespace wn::runtime
     {
         Impl& app = *m_impl;
         app.pollNet();
+        // Obraz może być gęstszy niż gra: rysujemy w skali, a wskaźniki wracają do jednostek gry
+        const int gameW = std::max(1, app.game.config().width), gameH = std::max(1, app.game.config().height);
+        const float sx = screen.width > 0 ? float(screen.width) / float(gameW) : 1;
+        const float sy = screen.height > 0 ? float(screen.height) / float(gameH) : 1;
+        InputState local = input;
+        local.mouseX /= sx;
+        local.mouseY /= sy;
+        for (int i = 0; i < local.touchCount; i++)
+        {
+            local.touches[i].x /= sx;
+            local.touches[i].y /= sy;
+        }
         const bool reload = input.isDown(Key::Ctrl) && input.wasPressed(Key::R);
         if (reload) app.reload();
         else
         {
             if (input.wasPressed(Key::F8) && !app.errors.empty()) app.hidden = !app.hidden;
-            if (app.ok) app.game.update(app.touch.process(input, app.ok ? app.game.config().width : 0, app.ok ? app.game.config().height : 0), dt);
+            if (app.ok) app.game.update(app.touch.process(local, gameW, gameH), dt);
         }
         if (screen.width <= 0 || screen.height <= 0) return;
-        Canvas canvas(screen);
+        Canvas canvas(screen, sx, sy);
         if (app.ok)
         {
             app.game.render(canvas);
-            if (app.touch.visible(input) && !app.game.wantsTextInput()) app.touch.draw(canvas, screen.width, screen.height);
+            if (app.touch.visible(local) && !app.game.wantsTextInput()) app.touch.draw(canvas, gameW, gameH);
         }
         else canvas.clear({ 30, 12, 18, 255 });
         app.collect();

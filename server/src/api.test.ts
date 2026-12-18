@@ -28,7 +28,7 @@ const freePort = () =>
 before(async () => {
   const port = await freePort();
   base = `http://127.0.0.1:${port}`;
-  const env = { ...process.env, PORT: String(port), HOST: "127.0.0.1", DATA_DIR: dataDir, GROQ_API_KEY: "" };
+  const env = { ...process.env, PORT: String(port), HOST: "127.0.0.1", DATA_DIR: dataDir, GROQ_API_KEY: "", WN_VERSION_GAP_MS: "0" };
   server = spawn(process.execPath, ["--import", "tsx", path.join(import.meta.dirname, "index.ts")], { cwd: path.join(import.meta.dirname, ".."), env });
   server.stdout!.on("data", (d) => (output += d));
   server.stderr!.on("data", (d) => (output += d));
@@ -244,6 +244,48 @@ test("gry Waternelo (wn): tworzenie, zapis paczki, walidacja, publikacja, odtwar
   // serwer gry Predatora odmawia wejścia do gry Waternelo
   const client = new Client(base.replace("http", "ws"));
   await assert.rejects(client.joinOrCreate("world", { worldId: w.id, token: eve.token }));
+});
+
+test("gry Waternelo: historia wersji - kopie przy zapisie, własne wersje, przywracanie, limit i uprawnienia", async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Gra z historią", mode: "wn" });
+  const full = await ok("GET", `/api/worlds/${w.id}`, ala.token);
+  const save = (pack: string, token = ala.token) => call("PUT", `/api/worlds/${w.id}`, token, { data: { ...full.data, wn: { pack } } });
+  const versions = async (token = ala.token) => (await ok("GET", `/api/worlds/${w.id}/wn/versions`, token)).versions as { id: number; label: string; kind: string; files: number; bytes: number }[];
+  assert.deepEqual(await versions(), []);
+  const pack = (n: number) => wnPack({ "scripts/a.wl": `// wersja ${n}\n` });
+  assert.equal((await save(pack(1))).status, 200);
+  assert.deepEqual(await versions(), [], "pierwszy zapis nie ma czego archiwizować");
+  assert.equal((await save(pack(2))).status, 200);
+  let list = await versions();
+  assert.equal(list.length, 1, "stan sprzed zapisu trafia do historii");
+  assert.equal(list[0].kind, "auto");
+  assert.ok(list[0].files >= 2 && list[0].bytes > 0);
+  assert.equal((await save(pack(2))).status, 200);
+  assert.equal((await versions()).length, 1, "identyczny zapis nie dubluje wersji");
+  // własna, nazwana wersja bieżącego stanu
+  list = (await ok("POST", `/api/worlds/${w.id}/wn/versions`, ala.token, { label: "Przed bossem" })).versions;
+  assert.equal(list[0].label, "Przed bossem");
+  assert.equal(list[0].kind, "manual");
+  // przywracanie: wersja 1 wraca, a stan wersji 2 zostaje w historii
+  const first = list.find((v) => v.kind === "auto")!;
+  const restored = await ok("POST", `/api/worlds/${w.id}/wn/versions/${first.id}/restore`, ala.token);
+  assert.equal(restored.pack, pack(1));
+  assert.equal((await ok("GET", `/api/worlds/${w.id}`, ala.token)).data.wn.pack, pack(1));
+  assert.ok(restored.versions.some((v: { kind: string }) => v.kind === "restore" || v.kind === "manual"), "obecny stan jest zachowany");
+  const backToTwo = (await versions()).find((v) => v.label === "Przed bossem")!;
+  assert.equal((await ok("POST", `/api/worlds/${w.id}/wn/versions/${backToTwo.id}/restore`, ala.token)).pack, pack(2));
+  // uprawnienia: obca osoba nic nie widzi i nie przywraca, nieistniejąca wersja to 404
+  assert.equal((await call("GET", `/api/worlds/${w.id}/wn/versions`, eve.token)).status, 403);
+  assert.equal((await call("POST", `/api/worlds/${w.id}/wn/versions/${first.id}/restore`, eve.token)).status, 403);
+  assert.equal((await call("POST", `/api/worlds/${w.id}/wn/versions/99999/restore`, ala.token)).status, 404);
+  // limit: serwer trzyma tylko kilka ostatnich wersji
+  for (let i = 10; i < 40; i++) assert.equal((await save(pack(i))).status, 200);
+  const many = await versions();
+  assert.ok(many.length <= 15 && many.length >= 10, "historia jest ograniczona (jest " + many.length + ")");
+  // zwykła gra nie ma historii wersji Waternelo
+  const normal = (await ok("GET", "/api/worlds/mine", ala.token)).find((x: { kind?: string }) => !x.kind);
+  assert.equal((await call("GET", `/api/worlds/${normal.id}/wn/versions`, ala.token)).status, 400);
 });
 
 test("gry Waternelo w sieci: dwóch graczy, stan, wiadomości, ekonomia tylko z serwera, limity", { skip: wnEngineDir() === null && "silnik 2D nie jest zbudowany (npm run build:engine2d)" }, async () => {
@@ -564,7 +606,7 @@ test("każda wbudowana gra: dwóch graczy wchodzi, rusza się i rozmawia bez bł
   const list = (await ok("GET", "/api/worlds", ala.token)) as { id: number; name: string; mode?: string; kind?: string; ownerName: string }[];
   const problems: string[] = [];
   let played = 0;
-  for (const w of list.filter((x) => x.ownerName === "Predator" && x.kind !== "html")) {
+  for (const w of list.filter((x) => x.ownerName === "Predator" && x.kind !== "html" && x.kind !== "wn")) {
     try {
       const a = await join("world", ala, { worldId: w.id });
       const b = await join("world", bob, { worldId: w.id });
@@ -746,4 +788,199 @@ test("Kino: film z biblioteki gra u wszystkich, dołączający dostaje bieżąc�
   assert.equal(ci.videos?.[0]?.video, "piotr-w-kosmosie-odc-1");
   assert.ok(ci.videos[0].t > 0.5 && ci.videos[0].t < 10, "pozycja " + ci.videos[0].t);
   for (const x of [a, b, c]) await x.r.leave();
+});
+
+test("pokoje gier Waternelo: publiczne i prywatne z kodem, gospodarz, wyrzucanie, powrót po zerwaniu, cofanie oszusta", { skip: wnEngineDir() === null && "silnik 2D nie jest zbudowany" }, async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Pokojowa 2D", mode: "wn" });
+  const full = await ok("GET", `/api/worlds/${w.id}`, ala.token);
+  const pack = testPack("func update(dt) {}", {}, { net: { enabled: true, maxPlayers: 4, movement: { maxSpeed: 200, teleport: 300 } } });
+  await ok("PUT", `/api/worlds/${w.id}`, ala.token, { data: { ...full.data, wn: { pack } }, published: true });
+  const client = new Client(base.replace("http", "ws"));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const listen = (room: any) => {
+    const got = { hellos: [] as any[], rooms: [] as any[], states: [] as any[], corrects: [] as any[], kicked: [] as any[], joins: [] as any[], leaves: [] as any[] };
+    room.onMessage("hello", (m: any) => got.hellos.push(m));
+    room.onMessage("room", (m: any) => got.rooms.push(m.room));
+    room.onMessage("state", (m: any) => got.states.push(m));
+    room.onMessage("correct", (m: any) => got.corrects.push(m));
+    room.onMessage("kicked", (m: any) => got.kicked.push(m));
+    room.onMessage("join", (m: any) => got.joins.push(m));
+    room.onMessage("leave", (m: any) => got.leaves.push(m));
+    return { room, got };
+  };
+  const pub = listen(await client.create("wnlobby", { worldId: w.id, token: ala.token, lobby: { name: "Otwarty", max: 3 } }));
+  const priv = listen(await client.create("wnlobby", { worldId: w.id, token: ala.token, lobby: { name: "Tajny", private: true, max: 99 } }));
+  await pause(600);
+  const code = priv.got.hellos[0].room.code;
+  assert.match(code, /^[A-Z0-9]{5}$/);
+  assert.equal(priv.got.hellos[0].room.max, 4, "limit graczy nie przekracza limitu gry");
+  const list = await ok("GET", `/api/worlds/${w.id}/wn/rooms`, eve.token);
+  assert.deepEqual(list.map((r: { name: string; private: boolean }) => [r.name, r.private]), [["Otwarty", false], ["Tajny", true]]);
+  assert.ok(!JSON.stringify(list).includes(code), "lista nie zdradza kodu");
+  assert.equal((await ok("GET", `/api/worlds/${w.id}/wn/rooms?code=${code.toLowerCase()}`, eve.token)).roomId, priv.room.roomId);
+  assert.equal((await call("GET", `/api/worlds/${w.id}/wn/rooms?code=ZZZZZ`, eve.token)).status, 404);
+  await assert.rejects(client.joinById(priv.room.roomId, { token: eve.token }), /kod/);
+  await assert.rejects(client.joinById(priv.room.roomId, { token: eve.token, code: "ZZZZZ" }), /kod/);
+  // "Graj" bez pokoju nigdy nie trafia do pokoju gracza
+  const quick = await client.joinOrCreate("wn", { worldId: w.id, token: eve.token });
+  assert.ok(quick.roomId !== pub.room.roomId && quick.roomId !== priv.room.roomId);
+  await quick.leave();
+
+  const guest = listen(await client.joinById(priv.room.roomId, { token: eve.token, code }));
+  await pause(500);
+  assert.equal(guest.got.hellos[0].room.host, priv.got.hellos[0].me.id, "gospodarzem jest ten, kto założył");
+  // gość nie może wyrzucać
+  guest.room.send("kick", { id: priv.got.hellos[0].me.id });
+  await pause(300);
+  assert.equal(priv.got.kicked.length, 0);
+
+  // oszust: teleport i speedhack - drugi gracz widzi tylko dozwoloną pozycję, oszust dostaje korektę
+  guest.room.send("state", { x: 100, y: 100, seq: 1 });
+  await pause(300);
+  guest.room.send("state", { x: 4000, y: 100, seq: 2 });
+  await pause(400);
+  assert.equal(guest.got.corrects.at(-1)?.reason, "teleport");
+  assert.equal(guest.got.corrects.at(-1)?.x, 100);
+  assert.equal(priv.got.states.at(-1)?.state.x, 100, "inni nie widzą teleportu");
+  for (let i = 3; i < 12; i++) {
+    guest.room.send("state", { x: 100 + (i - 2) * 250, y: 100, seq: i });
+    await pause(66);
+  }
+  await pause(400);
+  assert.ok(guest.got.corrects.some((c) => c.reason === "speed"));
+  assert.ok(priv.got.states.at(-1)!.state.x < 700, "speedhack przycięty: " + priv.got.states.at(-1)!.state.x);
+
+  // zerwane połączenie: miejsce czeka, gracz wraca z tym samym numerem, inni nie widzą wyjścia
+  const token = guest.room.reconnectionToken;
+  const myId = guest.got.hellos[0].me.id;
+  await guest.room.leave(false);
+  await pause(500);
+  const back = listen(await client.reconnect(token));
+  await pause(600);
+  assert.equal(back.got.hellos[0]?.me.id, myId);
+  assert.equal(back.got.hellos[0]?.resync, true);
+  assert.equal(priv.got.leaves.length, 0);
+
+  // gospodarz wyrzuca: gracz nie wraca do tego pokoju
+  priv.room.send("kick", { id: myId });
+  await pause(800);
+  assert.equal(back.got.kicked.length, 1);
+  assert.equal(priv.got.leaves.length, 1);
+  await assert.rejects(client.joinById(priv.room.roomId, { token: eve.token, code }), /wyrzucił/);
+
+  // gospodarz wychodzi - rolę przejmuje następny
+  const second = listen(await client.joinById(pub.room.roomId, { token: eve.token }));
+  await pause(400);
+  await pub.room.leave();
+  await pause(600);
+  assert.equal(second.got.rooms.at(-1).host, second.got.hellos[0].me.id);
+  await second.room.leave();
+  await priv.room.leave();
+});
+
+test("miniaturki: tylko twórca, sprawdzony typ i rozmiar, zdjęcia ze Studia nie nadpisują własnej", async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Z miniaturką", mode: "3d" });
+  const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString("base64");
+  const png = "data:image/png;base64," + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString("base64");
+  const url = `/api/worlds/${w.id}/thumbnail`;
+  assert.equal((await call("PUT", url, eve.token, { image: jpeg })).status, 403);
+  assert.equal((await call("DELETE", url, eve.token)).status, 403);
+  assert.equal((await call("PUT", url, undefined, { image: jpeg })).status, 401);
+  for (const bad of [undefined, "abc", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64," + Buffer.from("<html>").toString("base64"), jpeg + "A".repeat(400_000)])
+    assert.equal((await call("PUT", url, ala.token, { image: bad })).status, 400);
+  assert.equal((await ok("PUT", url, ala.token, { image: jpeg })).customThumbnail, true);
+  // automatyczne zdjęcie z zapisu Studia nie nadpisuje własnej miniaturki
+  await ok("PUT", `/api/worlds/${w.id}`, ala.token, { thumbnail: png });
+  assert.equal((await fetch(base + url)).headers.get("content-type"), "image/jpeg");
+  await ok("DELETE", url, ala.token);
+  assert.equal((await fetch(base + url)).status, 404);
+  await ok("PUT", `/api/worlds/${w.id}`, ala.token, { thumbnail: png });
+  assert.equal((await fetch(base + url)).headers.get("content-type"), "image/png");
+  // każdy rodzaj gry
+  for (const mode of ["2d", "html", "wn"]) {
+    const g = await ok("POST", "/api/worlds", ala.token, { name: "Rodzaj " + mode, mode });
+    await ok("PUT", `/api/worlds/${g.id}/thumbnail`, ala.token, { image: png });
+    assert.equal((await fetch(base + `/api/worlds/${g.id}/thumbnail`)).status, 200);
+  }
+});
+
+test("Studio: ukryty podgląd admina - twórcy nic nie dostają, a nie-admin jest odrzucany", async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Podglądana", mode: "3d" });
+  await ok("POST", "/api/friends/request", ala.token, { username: bob.name });
+  await call("POST", `/api/friends/${ala.id}/accept`, bob.token);
+  await ok("POST", `/api/worlds/${w.id}/editors`, ala.token, { username: bob.name });
+  const client = new Client(base.replace("http", "ws"));
+  // drugi admin i moderator
+  await ok("POST", `/api/admin/users/${eve.id}/role`, boss.token, { role: "moderator" });
+  const otherAdmin = await register("Drugi_admin");
+  await ok("POST", `/api/admin/users/${otherAdmin.id}/role`, boss.token, { role: "admin" });
+
+  for (const token of [ala.token, bob.token, eve.token, undefined, "zly"])
+    await assert.rejects(client.create("studiowatch", { worldId: w.id, token }), /Brak dostępu/);
+
+  // wszystko, co dostaje twórca (także wiadomości bez własnej obsługi)
+  const record = <R extends { onMessage: (t: "*", cb: (type: string | number, m: unknown) => void) => unknown }>(room: R) => {
+    const got: { type: string; m: any }[] = [];
+    room.onMessage("*", (type, m) => got.push({ type: String(type), m }));
+    return { room, got };
+  };
+  const a = record(await client.joinOrCreate("studio", { worldId: w.id, token: ala.token }));
+  await pause(300);
+  a.got.length = 0;
+  // wyjście serwera od tego miejsca: same wejścia adminów (odrzucone próby innych wcześniej wolno logować)
+  const mark = output.length;
+  const spy = record(await client.create("studiowatch", { worldId: w.id, token: boss.token }));
+  await pause(300);
+  assert.equal(spy.got[0].type, "state");
+  assert.equal(spy.got[0].m.editors.length, 1);
+  // obserwator próbuje nadawać - nic z tego nie wychodzi i nic się nie zmienia
+  spy.room.send("cursor", { p: [1, 2, 3], t: [0, 0, 0], sel: "x" });
+  spy.room.send("ops", { del: spy.got[0].m.data.parts.map((p: { id: string }) => p.id) });
+  spy.room.send("chat", "hej");
+  await pause(300);
+  assert.deepEqual(a.got, [], "twórca nie dostaje nic, gdy admin wchodzi i próbuje nadawać");
+
+  // drugi twórca wchodzi po obserwatorze: na liście tylko twórcy
+  const b = record(await client.joinOrCreate("studio", { worldId: w.id, token: bob.token }));
+  await pause(300);
+  assert.equal(b.room.roomId, a.room.roomId);
+  const state = b.got.find((x) => x.type === "state")!.m;
+  assert.deepEqual(state.editors.map((e: { username: string }) => e.username).sort(), [ala.name, bob.name].sort());
+  assert.equal(state.data.parts.length, spy.got[0].m.data.parts.length);
+  // admin widzi ruchy, zaznaczenia i zmiany
+  a.room.send("cursor", { p: [1, 2, 3], t: [0, 0, 0], sel: "abc" });
+  b.room.send("ops", { parts: [{ id: "nowy", name: "Klocek Boba", shape: "box", x: 0, y: 1, z: 0, sx: 2, sy: 2, sz: 2, ry: 0, color: "#ff0000" }] });
+  await pause(400);
+  assert.equal(spy.got.find((x) => x.type === "joined")!.m.username, bob.name);
+  assert.equal(spy.got.find((x) => x.type === "cursor")!.m.sel, "abc");
+  assert.equal(spy.got.find((x) => x.type === "ops")!.m.parts[0].name, "Klocek Boba");
+  // drugi admin dołącza jako drugi obserwator - nie widzi pierwszego, a pierwszy jego
+  const before = spy.got.length;
+  const spy2 = record(await client.create("studiowatch", { worldId: w.id, token: otherAdmin.token }));
+  await pause(300);
+  assert.equal(spy.got.length, before);
+  assert.equal(spy2.got[0].m.editors.length, 2);
+  await assert.rejects(client.joinById(spy.room.roomId, { token: otherAdmin.token }));
+  const quiet = output.slice(mark);
+  assert.ok(!/studiowatch|StudioWatch|piotrek53_3|Drugi_admin|podgląd/i.test(quiet), quiet.slice(-2000));
+  const count = (await ok("GET", "/api/admin/worlds?q=Podgl", boss.token))[0];
+  assert.equal(count.studio, 2, "obserwatorzy nie liczą się do osób w Studiu");
+
+  const beforeLeave = { a: a.got.length, b: b.got.length };
+  await spy.room.leave();
+  await spy2.room.leave();
+  await pause(300);
+  assert.deepEqual({ a: a.got.length, b: b.got.length }, beforeLeave);
+  for (const x of [...a.got, ...b.got]) assert.ok(!JSON.stringify(x.m).includes("piotrek53_3") && !JSON.stringify(x.m).includes("Drugi_admin"), x.type);
+
+  // wejście nie zostawia śladu w historii adminów
+  const log = await ok("GET", "/api/admin/log", boss.token);
+  assert.ok(log.every((l: { action: string; admin: string }) => !/podgląd/i.test(l.action) && l.admin !== "Drugi_admin"));
+
+  await a.room.leave();
+  await b.room.leave();
+  await ok("POST", `/api/admin/users/${eve.id}/role`, boss.token, { role: "" });
 });

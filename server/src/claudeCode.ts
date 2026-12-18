@@ -6,6 +6,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { TOOLS_2D, TOOLS_3D } from "../../shared/ai/assistantTools.ts";
+import { TOOLS_WN } from "../../shared/ai/wnAssistant.ts";
 import { assistantPrompt } from "../../shared/ai/assistantPrompt.ts";
 import { validateToolCall } from "../../shared/ai/toolSchema.ts";
 import { config } from "./config.ts";
@@ -249,8 +250,8 @@ const lower = (s: unknown): unknown => {
     return Object.fromEntries(Object.entries(s as Record<string, unknown>).map(([k, v]) => [k, k === "type" && typeof v === "string" ? v.toLowerCase() : lower(v)]));
   return s;
 };
-const toolDocs = (mode: "2d" | "3d") =>
-  (mode === "2d" ? TOOLS_2D : TOOLS_3D)
+const toolDocs = (mode: "2d" | "3d" | "wn") =>
+  (mode === "wn" ? TOOLS_WN : mode === "2d" ? TOOLS_2D : TOOLS_3D)
     .map((t) => `### ${t.name}\n${t.description}${"parameters" in t && t.parameters ? "\nparametry: " + JSON.stringify(lower(t.parameters)) : "\nbez parametrów"}`)
     .join("\n\n");
 
@@ -290,7 +291,7 @@ const SCHEMA = JSON.stringify({
   required: ["text", "calls"],
 });
 
-export function buildPrompt(contents: GeminiContent[], mode: "2d" | "3d", userName: string, retryNote = ""): string {
+export function buildPrompt(contents: GeminiContent[], mode: "2d" | "3d" | "wn", userName: string, retryNote = ""): string {
   return [
     assistantPrompt(mode, userName, false),
     FORMAT,
@@ -381,7 +382,7 @@ async function ask(prompt: string, timeoutMs: number): Promise<{ text: string; t
 }
 
 /** jeden krok asystenta przez Claude Code */
-export async function claudeChat(contents: GeminiContent[], mode: "2d" | "3d", userName: string, timeoutMs = 240_000): Promise<{ parts: GeminiPart[]; tokens: number }> {
+export async function claudeChat(contents: GeminiContent[], mode: "2d" | "3d" | "wn", userName: string, timeoutMs = 240_000): Promise<{ parts: GeminiPart[]; tokens: number }> {
   if (!claudeReady()) throw new ClaudeError("Claude Code nie jest gotowy (zainstaluj go i zaloguj w panelu admina, zakładka AI)", 503);
   let tokens = 0;
   let note = "";

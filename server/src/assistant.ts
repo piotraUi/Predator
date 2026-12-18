@@ -4,6 +4,7 @@
 import { jsonBody } from "./body.ts";
 import express from "express";
 import { MAX_ASSISTANT_STEPS, TOOLS_2D, TOOLS_3D } from "../../shared/ai/assistantTools.ts";
+import { TOOLS_WN } from "../../shared/ai/wnAssistant.ts";
 import { requireAuth, type AuthedRequest } from "./auth.ts";
 import { db, isAdminName, toPublicUser, users } from "./db.ts";
 import { gemini, GeminiError, geminiModel, geminiReady, isOpenModel, type GeminiContent, type GeminiPart } from "./gemini.ts";
@@ -16,7 +17,7 @@ import { normalizeContents } from "../../shared/ai/contents.ts";
 export const assistantRouter = express.Router();
 
 /** własny model obsługuje tylko gry 3D (mapy i skrypty); 2D zawsze przez Gemini */
-const useLocal = (mode: "2d" | "3d") => aiProvider() === "local" && localReady() && mode === "3d";
+const useLocal = (mode: "2d" | "3d" | "wn") => aiProvider() === "local" && localReady() && mode === "3d";
 const enabled = (u?: { id: number; username: string }) => (geminiReady() || (aiProvider() === "local" && localReady()) || (!!u && claudeAllowed(u))) && settings.get("ai_assistant") !== "0";
 const dailyLimit = () => Number(settings.get("ai_daily_limit") ?? 300);
 
@@ -50,7 +51,7 @@ function used(userId: number) {
 }
 export const assistantStats = () => (totals.day === today() ? { requests: totals.requests, tokens: totals.tokens, users: totals.users.size } : { requests: 0, tokens: 0, users: 0 });
 
-const FUNCTION_DECLS = { "3d": TOOLS_3D, "2d": TOOLS_2D };
+const FUNCTION_DECLS = { "3d": TOOLS_3D, "2d": TOOLS_2D, wn: TOOLS_WN };
 
 // ---------- sprawdzanie zapytania ----------
 
@@ -112,7 +113,7 @@ assistantRouter.post("/buy", requireAuth, (req, res) => {
 assistantRouter.post("/assistant", jsonBody("12mb"), requireAuth, async (req, res) => {
   const u = (req as AuthedRequest).user;
   if (!enabled(u)) return void res.status(503).json({ error: "Asystent AI jest wyłączony na tym serwerze (admin musi wgrać klucz Gemini albo włączyć Claude Code i dać Ci dostęp)" });
-  const mode = req.body?.mode === "2d" ? "2d" : "3d";
+  const mode = req.body?.mode === "wn" ? "wn" : req.body?.mode === "2d" ? "2d" : "3d";
   const contents = cleanContents(req.body?.contents);
   if (typeof contents === "string") return void res.status(400).json({ error: contents });
   const admin = isAdminName(u.username);

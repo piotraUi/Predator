@@ -1,6 +1,7 @@
 // Instrukcje (prompt systemowy) asystenta AI w Studio: wspólne dla serwera (Gemini) i dla Studia z własnym kluczem API.
 import { groupLuaHelp, LUA_HELP, LUA_HELP_2D } from "../luaHelp.ts";
 import { exampleOf } from "../blueprints/catalog.ts";
+import { PROMPT_WN } from "./wnAssistant.ts";
 
 const COMMON = `You are Predator Studio Assistant - an expert game-building agent inside Predator, a Roblox-like platform where kids and teens make and play games. You work directly on the game open in Studio by calling tools. The user sees every change live and can undo the whole request with Ctrl+Z.
 
@@ -74,7 +75,7 @@ ${luaList(LUA_HELP_2D)}
 
 
 
-const PROMPTS = { "3d": PROMPT_3D + EXAMPLES_BLOCK, "2d": PROMPT_2D };
+const PROMPTS = { "3d": PROMPT_3D + EXAMPLES_BLOCK, "2d": PROMPT_2D, wn: PROMPT_WN };
 
 /** dodatkowe zasady dla modeli open weights (DeepSeek...) - wybrane testami: kod, budowanie, GUI i polski */
 export const OPEN_MODEL_RULES = `# Working rules (always follow)
@@ -109,5 +110,6 @@ onTouch("Moneta1", function(p)
 end)`;
 
 /** pełna instrukcja dla modelu (tryb gry + nick twórcy; openModel = DeepSeek i inne open weights) */
-export const assistantPrompt = (mode: "3d" | "2d", userName: string, openModel = false) =>
+export type AssistantMode = "3d" | "2d" | "wn";
+export const assistantPrompt = (mode: AssistantMode, userName: string, openModel = false) =>
   PROMPTS[mode] + (openModel ? "\n\n" + OPEN_MODEL_RULES : "") + `\n\nThe user's name is ${userName}.`;

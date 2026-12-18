@@ -6,6 +6,8 @@
 #include "../../src/editor/document.h"
 #include "../../src/editor/import.h"
 #include "../../src/editor/presets.h"
+#include "../../src/editor/tilemap_edit.h"
+#include "wn/canvas.h"
 #include "wn/editor.h"
 #include "wn/runtime.h"
 #include "wn/util.h"
@@ -1123,4 +1125,429 @@ WN_TEST(screens_v2_small)
     d.release();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / 62;
     std::printf("  przeciąganie elementu UI: %.1f ms na klatkę\n", ms);
+}
+
+// ---------------------------------------------------------------- narzędzia: kafelki, animacje, cząsteczki, zaznaczanie wielu
+
+namespace
+{
+    // Lista rozwijana obsługiwana klawiaturą: otwórz, strzałkami do pozycji, Enter
+    void choose(Driver& d, const std::string& id, int index)
+    {
+        d.click(id);
+        for (int i = 0; i < index; i++) d.key(Key::Down);
+        d.key(Key::Enter);
+        d.frames(3);
+    }
+
+    void openTool(Driver& d, int which) // 1 kafelki, 2 animacje, 3 cząsteczki
+    {
+        choose(d, "tab.tools", which);
+        d.frames(4);
+    }
+
+    Json savedScene(Driver& d, const std::string& dir)
+    {
+        d.key(Key::S, true);
+        d.frames(3);
+        return readJson(dir + "/" + mainScene(dir));
+    }
+
+    int countTiles(const Json& map, int id = -1)
+    {
+        int n = 0;
+        for (const Json& v : map["data"].items())
+            if (id < 0 ? v.asInt(0) > 0 : v.asInt(0) == id) n++;
+        return n;
+    }
+}
+
+WN_TEST(tilemap_model_paint_fill_rect_grow_and_flags)
+{
+    Json map = newTilemap("teren", 100, 50, 16, 16, 8, 6, 0, "");
+    CHECK(map["cols"].asInt() == 8 && map["data"].size() == 48);
+    CHECK(tilePut(map, 2, 3, 5, false));
+    CHECK(tileAt(map, 2, 3) == 5 && tileAt(map, 0, 0) == 0 && tileAt(map, 99, 99) == 0);
+    CHECK(!tilePut(map, 20, 3, 5, false)); // poza mapą bez rośnięcia
+    CHECK(tilePut(map, 12, 3, 4, true));   // rośnie w prawo
+    CHECK(tilemapInfo(map).cols == 13 && tileAt(map, 12, 3) == 4 && tileAt(map, 2, 3) == 5);
+    CHECK(tilePut(map, -2, 1, 7, true));   // rośnie w lewo: początek mapy się przesuwa, kafelki zostają w świecie
+    TileInfo info = tilemapInfo(map);
+    CHECK(info.cols == 15 && info.x == 100 - 2 * 16);
+    CHECK(tileAt(map, 0, 1) == 7 && tileAt(map, 4, 3) == 5 && tileAt(map, 14, 3) == 4);
+    CHECK(tilePut(map, 3, -3, 9, true));   // rośnie w górę
+    info = tilemapInfo(map);
+    CHECK(info.rows == 9 && info.y == 50 - 3 * 16 && tileAt(map, 3, 0) == 9 && tileAt(map, 4, 6) == 5);
+    CHECK(!tilePut(map, -5, -5, 0, true)); // gumka poza mapą nic nie robi
+    CHECK(tilePut(map, 4, 6, 0, false) && tileAt(map, 4, 6) == 0);
+
+    Json block = newTilemap("b", 0, 0, 16, 16, 6, 6, 0, "");
+    CHECK(tileRect(block, 1, 1, 4, 3, 2, false) == 12);
+    CHECK(countTiles(block, 2) == 12);
+    CHECK(tileFill(block, 0, 0, 3) == 36 - 12); // wypełnia pustą resztę, nie wchodzi w prostokąt
+    CHECK(tileAt(block, 2, 2) == 2 && tileAt(block, 0, 0) == 3);
+    CHECK(tileFill(block, 2, 2, 2) == 0); // ten sam kafelek: nic do zmiany
+    CHECK(tileRect(block, -2, -2, 0, 0, 8, true) > 0 && tilemapInfo(block).x == -32);
+    CHECK(tilemapResize(block, 4, 4) && tilemapInfo(block).cols == 4 && tilemapInfo(block).rows == 4);
+    CHECK(!tilemapResize(block, 0, 4) && !tilemapResize(block, 5000, 4));
+
+    tileSetFlag(block, "solid", 3, true);
+    tileSetFlag(block, "solid", 2, true);
+    tileSetFlag(block, "solid", 3, true);
+    CHECK(tileFlag(block, "solid", 3) && block["solid"].size() == 2);
+    tileSetFlag(block, "solid", 3, false);
+    CHECK(!tileFlag(block, "solid", 3) && tileFlag(block, "solid", 2));
+
+    // rows/legend dostaje postać data/cols bez zmiany znaczenia
+    Json legacy;
+    std::string error;
+    CHECK(Json::parse(R"({"name":"x","tileWidth":8,"tileHeight":8,"rows":["#..#",".##."],"legend":{"#":3}})", legacy, error));
+    CHECK(tilemapNormalize(legacy, error));
+    CHECK(!legacy.has("rows") && legacy["cols"].asInt() == 4 && tileAt(legacy, 0, 0) == 3 && tileAt(legacy, 1, 0) == 0 && tileAt(legacy, 2, 1) == 3);
+    Json broken = Json::object();
+    CHECK(!tilemapNormalize(broken, error));
+    int col = 0, row = 0;
+    tileCellAt(map, map["x"].asNumber() + 40, map["y"].asNumber() + 17, col, row);
+    CHECK(col == 2 && row == 1);
+}
+
+WN_TEST(tiles_tab_paints_layers_palette_and_collision)
+{
+    const std::string dir = makeProject("kafelki");
+    Driver d(dir);
+    openTool(d, 1);
+    CHECK(d.has("tiles.tool.0") && d.has("tiles.add"));
+    d.shot("100-tiles-empty");
+    d.click("tiles.add");
+    d.frames(3);
+    CHECK(d.has("tiles.pal.1") && d.has("tiles.pal.8"));
+    d.shot("101-tiles-layer-added");
+
+    Json scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].size() == 1 && countTiles(scene["tilemaps"].at(0)) == 0);
+
+    // Pędzel: pociągnięcie myszą maluje ciągłą kreskę
+    const Rect view = d.rect("view");
+    d.click("tiles.pal.2");
+    d.drag(view.x + 60, view.y + 90, view.x + 220, view.y + 90);
+    scene = savedScene(d, dir);
+    const int brushed = countTiles(scene["tilemaps"].at(0), 2);
+    CHECK(brushed >= 4);
+    d.shot("102-tiles-brushed");
+
+    // Prostokąt
+    d.click("tiles.tool.2");
+    d.click("tiles.pal.3");
+    d.drag(view.x + 60, view.y + 140, view.x + 180, view.y + 200);
+    scene = savedScene(d, dir);
+    CHECK(countTiles(scene["tilemaps"].at(0), 3) >= 6);
+
+    // Wypełnienie pustego obszaru kafelkiem 4: nie rusza istniejących kafelków 2 i 3
+    d.click("tiles.tool.1");
+    d.click("tiles.pal.4");
+    d.clickAt(view.x + view.w - 40, view.y + 40);
+    scene = savedScene(d, dir);
+    CHECK(countTiles(scene["tilemaps"].at(0), 4) > 100);
+    CHECK(countTiles(scene["tilemaps"].at(0), 2) == brushed);
+
+    // Gumka
+    const int before = countTiles(scene["tilemaps"].at(0));
+    d.click("tiles.tool.3");
+    d.drag(view.x + 60, view.y + 90, view.x + 100, view.y + 90);
+    scene = savedScene(d, dir);
+    CHECK(countTiles(scene["tilemaps"].at(0)) < before);
+
+    // Kolizja kafelka i platforma jednokierunkowa
+    d.click("tiles.pal.2");
+    d.click("tiles.solid");
+    scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].at(0)["solid"].size() == 1 && scene["tilemaps"].at(0)["solid"].at(0).asInt() == 2);
+    d.click("tiles.pal.3");
+    d.click("tiles.oneway");
+    scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].at(0)["oneWay"].size() == 1);
+    d.shot("103-tiles-painted");
+
+    // Pochylnia: kafelek 5 staje się rampą 45 stopni (nie jest już "pełny"), a silnik czyta ten zapis
+    d.click("tiles.pal.5");
+    choose(d, "tiles.slope", 1);
+    scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].at(0)["slopes"]["5"].asString() == "ramp-right");
+    CHECK(!tileFlag(scene["tilemaps"].at(0), "solid", 5));
+    d.shot("1031-tiles-slope");
+    {
+        bool errors = false;
+        for (const auto& l : runtime::runHeadless(dir, 3, {}).log) errors |= l.isError;
+        CHECK(!errors);
+    }
+    d.click("tiles.slope");
+    d.key(Key::Up);
+    d.key(Key::Enter);
+    d.frames(3);
+    scene = savedScene(d, dir);
+    CHECK(!scene["tilemaps"].at(0).has("slopes"));
+
+    // Cofnięcie ostatniej zmiany
+    d.click("tiles.pal.3");
+    d.key(Key::Z, true);
+    d.key(Key::Z, true);
+    d.key(Key::Z, true);
+    scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].at(0)["oneWay"].size() == 0);
+
+    // Druga warstwa i kasowanie
+    d.click("tiles.add");
+    scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].size() == 2);
+    d.click("tiles.del");
+    scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].size() == 1);
+
+    // Gra z namalowaną mapą: kafelek 2 jest pełny, więc gracz na nim stanie
+    const runtime::HeadlessResult run = runtime::runHeadless(dir, 5, {});
+    CHECK(run.ok);
+    d.shot("104-tiles-end");
+}
+
+WN_TEST(tiles_tab_on_phone_layout)
+{
+    const std::string dir = makeProject("kafelki-tel");
+    Driver d(dir, 390, 844);
+    d.click("toolbar.more");
+    d.shot("105-phone-more");
+    d.click("dialog.tool.tiles");
+    d.frames(3);
+    CHECK(d.has("tiles.tool.0"));
+    d.click("tiles.add");
+    d.frames(3);
+    d.shot("106-phone-tiles");
+    const Rect view = d.rect("view");
+    d.click("tiles.pal.2");
+    d.drag(view.x + 40, view.y + 60, view.x + 200, view.y + 60);
+    const Json scene = savedScene(d, dir);
+    CHECK(countTiles(scene["tilemaps"].at(0), 2) >= 4);
+    d.shot("107-phone-tiles-painted");
+}
+
+WN_TEST(anim_tab_builds_clips_from_sheet)
+{
+    const std::string dir = makeProject("animacje", "empty");
+    // arkusz 4 klatek 16x16, każda w innym kolorze
+    Image sheet(64, 16, { 0, 0, 0, 0 });
+    Canvas sc(sheet);
+    const Color colors[4] = { { 255, 80, 80, 255 }, { 80, 255, 80, 255 }, { 80, 80, 255, 255 }, { 255, 255, 80, 255 } };
+    for (int i = 0; i < 4; i++) sc.fillRect({ float(i * 16 + 2), 2, 12, 12 }, colors[i]);
+    CHECK(writeFile(dir + "/assets/arkusz.png", encodePng(sheet)));
+    Json scene = readJson(dir + "/" + mainScene(dir));
+    Json hero = Json::object(), sprite = Json::object();
+    sprite.set("image", "assets/arkusz.png").set("frameWidth", 16).set("frameHeight", 16).set("shape", "rect");
+    hero.set("name", "Bohater").set("x", 100).set("y", 100).set("w", 16).set("h", 16).set("sprite", sprite);
+    scene.set("entities", Json(Json::Array{ hero }));
+    writeText(dir + "/" + mainScene(dir), scene.dump(2));
+    const int player = 0;
+
+    Driver d(dir);
+    d.click("tree.item.0");
+    openTool(d, 2);
+    CHECK(d.has("anim.add") && d.has("anim.sheetview"));
+    d.click("anim.add");
+    d.frames(3);
+    const Rect sheetView = d.rect("anim.sheetview");
+    CHECK(sheetView.w >= 64);
+    // klatki 1 i 2 z arkusza dołączają do klipu (nowy klip startuje od klatki 0)
+    const float fw = sheetView.w / 4;
+    d.clickAt(sheetView.x + fw * 1.5f, sheetView.y + sheetView.h / 2);
+    d.clickAt(sheetView.x + fw * 2.5f, sheetView.y + sheetView.h / 2);
+    d.shot("110-anim-editor");
+    d.fill("anim.fps", "12");
+    d.click("anim.start");
+    scene = savedScene(d, dir);
+    const Json& sp = scene["entities"].at(player)["sprite"];
+    CHECK(sp["clips"].isObject() && sp["clips"].members().size() == 1);
+    const Json& clip = sp["clips"].members().front().second;
+    CHECK(clip["frames"].size() == 3 && clip["frames"].at(0).asInt() == 0 && clip["frames"].at(1).asInt() == 1 && clip["frames"].at(2).asInt() == 2);
+    CHECK(clip["fps"].asNumber() == 12 && clip["loop"].asBool(false));
+    CHECK(sp["anim"].asString() == sp["clips"].members().front().first);
+
+    // usunięcie klatki z klipu i odwrócenie
+    d.click("anim.chip.0");
+    scene = savedScene(d, dir);
+    CHECK(scene["entities"].at(player)["sprite"]["clips"].members().front().second["frames"].size() == 2);
+    d.click("anim.reverse");
+    scene = savedScene(d, dir);
+    const Json& clip2 = scene["entities"].at(player)["sprite"]["clips"].members().front().second;
+    CHECK(clip2["frames"].size() == 2 && clip2["frames"].at(0).asInt() == 2 && clip2["frames"].at(1).asInt() == 1);
+    d.shot("111-anim-edited");
+    // silnik czyta ten klip bez błędów
+    const runtime::HeadlessResult run = runtime::runHeadless(dir, 30, {});
+    CHECK(run.ok);
+    bool errors = false;
+    for (const auto& l : run.log) errors |= l.isError;
+    CHECK(!errors);
+    CHECK(runtime::checkProject(dir).empty() || [&] { for (auto& p : runtime::checkProject(dir)) if (p.isError) return false; return true; }());
+}
+
+WN_TEST(particles_tab_presets_asset_and_assign)
+{
+    const std::string dir = makeProject("czastki", "empty");
+    {
+        Json scene = readJson(dir + "/" + mainScene(dir));
+        Json thing = Json::object();
+        thing.set("name", "Pochodnia").set("x", 100).set("y", 100).set("w", 16).set("h", 32);
+        scene.set("entities", Json(Json::Array{ thing }));
+        writeText(dir + "/" + mainScene(dir), scene.dump(2));
+    }
+    Driver d(dir);
+    d.click("tree.item.0");
+    openTool(d, 3);
+    CHECK(d.has("particles.preset.fire") && d.has("particles.save"));
+    d.frames(30);
+    d.shot("120-particles-fire");
+    d.click("particles.preset.sparks");
+    d.frames(10);
+    d.shot("121-particles-sparks");
+    d.click("particles.preset.magic");
+    d.fill("particles.name", "magiczny blysk");
+    d.click("particles.save");
+    d.click("particles.assign");
+    d.key(Key::S, true);
+    d.frames(3);
+    const std::string asset = dir + "/particles/magiczny blysk.json";
+    CHECK(fileExists(asset));
+    const Json saved = readJson(asset);
+    CHECK(saved["rate"].asNumber() == 30 && saved["shape"].asString() == "spark");
+    CHECK(runtime::checkParticleOptions(saved).empty());
+    const Json scene = readJson(dir + "/" + mainScene(dir));
+    CHECK(scene["entities"].at(0)["emitter"]["asset"].asString() == "particles/magiczny blysk.json");
+    // Zmiana parametru
+    d.fill("particles.rate", "100");
+    d.frames(5);
+    d.shot("122-particles-rate");
+    d.click("particles.unassign");
+    d.key(Key::S, true);
+    CHECK(!readJson(dir + "/" + mainScene(dir))["entities"].at(0).has("emitter"));
+}
+
+WN_TEST(multi_select_box_shift_move_align_copy_paste_across_scenes)
+{
+    const std::string dir = makeProject("wiele");
+    const int count = int(readJson(dir + "/" + mainScene(dir))["entities"].size());
+    CHECK(count >= 4);
+    Driver d(dir);
+    d.key(Key::A, true); // zaznacz wszystko
+    CHECK(d.has("sel.align.0"));
+    d.shot("130-select-all");
+    // strzałki ruszają wszystkimi
+    const Json before = readJson(dir + "/" + mainScene(dir));
+    d.key(Key::Right, false, true);
+    Json after = savedScene(d, dir);
+    int moved = 0;
+    for (int i = 0; i < count; i++)
+        if (!before["entities"].at(i).has("ui") && after["entities"].at(i)["x"].asNumber() == before["entities"].at(i)["x"].asNumber() + 16) moved++;
+    CHECK(moved >= count - 2);
+    // cofnięcie przywraca wszystkie jednym krokiem
+    d.key(Key::Z, true);
+    after = savedScene(d, dir);
+    CHECK(after["entities"].at(0)["x"].asNumber() == before["entities"].at(0)["x"].asNumber());
+
+    // zaznaczanie z Shiftem na liście: dwa pierwsze obiekty
+    d.key(Key::Escape);
+    d.treeTop();
+    d.click("tree.item.0");
+    d.in.down[int(Key::Shift)] = true;
+    d.click("tree.item.1");
+    d.in.down[int(Key::Shift)] = false;
+    CHECK(d.has("sel.align.0"));
+    // wyrównanie do lewej: oba mają tę samą lewą krawędź
+    d.click("sel.align.0");
+    after = savedScene(d, dir);
+    const EntityBox a = boxOf(after["entities"].at(0)), b = boxOf(after["entities"].at(1));
+    CHECK(std::fabs((a.x - a.w / 2) - (b.x - b.w / 2)) < 0.01);
+
+    // kopiuj i wklej do innej sceny (to samo miejsce), z cofaniem
+    d.click("sel.copy");
+    d.click("toolbar.newscene");
+    d.fill("dialog.field", "druga");
+    d.frames(3);
+    CHECK(d.has("sel.paste"));
+    d.click("sel.paste");
+    Json second = savedScene(d, dir);
+    (void)second;
+    const Json other = readJson(dir + "/scenes/druga.scene.json");
+    CHECK(other["entities"].size() == 2);
+    CHECK(other["entities"].at(0)["name"].asString() == after["entities"].at(0)["name"].asString());
+    CHECK(other["entities"].at(0)["x"].asNumber() == after["entities"].at(0)["x"].asNumber());
+    d.key(Key::V, true); // drugie wklejenie: nowe nazwy i przesunięcie o oczko
+    d.key(Key::S, true);
+    const Json twice = readJson(dir + "/scenes/druga.scene.json");
+    CHECK(twice["entities"].size() == 4);
+    CHECK(twice["entities"].at(2)["name"].asString() != twice["entities"].at(0)["name"].asString());
+    CHECK(twice["entities"].at(2)["x"].asNumber() == twice["entities"].at(0)["x"].asNumber() + 16);
+    d.key(Key::Z, true);
+    d.key(Key::S, true);
+    CHECK(readJson(dir + "/scenes/druga.scene.json")["entities"].size() == 2);
+
+    // usuwanie wielu naraz, duplikowanie wielu
+    d.key(Key::A, true);
+    d.key(Key::D, true);
+    d.key(Key::S, true);
+    CHECK(readJson(dir + "/scenes/druga.scene.json")["entities"].size() == 4);
+    d.key(Key::A, true);
+    d.key(Key::Delete);
+    d.key(Key::S, true);
+    CHECK(readJson(dir + "/scenes/druga.scene.json")["entities"].size() == 0);
+    d.key(Key::Z, true);
+    d.key(Key::S, true);
+    CHECK(readJson(dir + "/scenes/druga.scene.json")["entities"].size() == 4);
+    d.shot("131-multi-after");
+}
+
+WN_TEST(multi_select_box_with_mouse)
+{
+    const std::string dir = makeProject("ramka");
+    Driver d(dir);
+    const Rect view = d.rect("view");
+    // Shift + przeciągnięcie po całym widoku zaznacza obiekty świata (ramka)
+    d.in.down[int(Key::Shift)] = true;
+    d.drag(view.x + view.w / 2, view.y + 30, view.x + view.w - 12, view.y + view.h - 4);
+    d.shot("132-box-select");
+    d.in.down[int(Key::Shift)] = false;
+    CHECK(d.has("sel.align.0"));
+    // tryb "Wiele" dla dotyku: stuknięcie w pusty obszar niczego nie zmienia, przeciągnięcie rysuje ramkę
+    d.key(Key::Escape);
+    CHECK(!d.has("sel.align.0"));
+    d.click("sel.multi");
+    d.drag(view.x + view.w / 2, view.y + 30, view.x + view.w - 12, view.y + view.h - 4);
+    d.shot("133-box-select-touch-mode");
+    CHECK(d.has("sel.align.0"));
+}
+
+WN_TEST(tiles_tab_palette_comes_from_tileset_image)
+{
+    const std::string dir = makeProject("kafelki-arkusz", "empty");
+    // arkusz 4 x 2 kafelków 16 x 16 (8 kafelków), każdy w innym kolorze
+    Image sheet(64, 32, { 0, 0, 0, 0 });
+    Canvas sc(sheet);
+    for (int i = 0; i < 8; i++) sc.fillRect({ float(i % 4 * 16), float(i / 4 * 16), 16, 16 }, { uint8_t(40 + i * 25), uint8_t(200 - i * 20), uint8_t(60 + i * 10), 255 });
+    CHECK(writeFile(dir + "/assets/kafelki.png", encodePng(sheet)));
+    Driver d(dir);
+    openTool(d, 1);
+    d.click("tiles.add");
+    choose(d, "tiles.sheet", 1);
+    CHECK(d.has("tiles.pal.8") && !d.has("tiles.pal.9") && !d.has("tiles.newcolor"));
+    d.shot("108-tiles-sheet-palette");
+    const Rect view = d.rect("view");
+    d.click("tiles.pal.6");
+    d.drag(view.x + 40, view.y + 60, view.x + 120, view.y + 60);
+    Json scene = savedScene(d, dir);
+    CHECK(scene["tilemaps"].at(0)["image"].asString() == "assets/kafelki.png");
+    CHECK(countTiles(scene["tilemaps"].at(0), 6) >= 3);
+    // własności kafelka z arkusza: pełny i pochylnia (nie ma koloru)
+    d.click("tiles.solid");
+    scene = savedScene(d, dir);
+    CHECK(tileFlag(scene["tilemaps"].at(0), "solid", 6));
+    // narzędzia na telefonie nie przesłaniają planszy: ten sam arkusz w małym oknie
+    d.resize(390, 844);
+    CHECK(d.has("tiles.pal.6"));
+    d.shot("109-tiles-sheet-phone");
 }

@@ -134,7 +134,7 @@ namespace wn::editor
 
     UiPreview::~UiPreview() { removeDirectoryTree(m_dir); }
 
-    const Image* UiPreview::render(const Document& doc, const std::set<int>& shown, double time)
+    const Image* UiPreview::render(const Document& doc, const std::set<int>& shown, double time, float scale)
     {
         Json entities = Json::array();
         std::set<std::string> assets;
@@ -178,7 +178,7 @@ namespace wn::editor
                 m_assetStamp += "#" + std::to_string(hash);
             }
         }
-        const std::string key = config.dump() + scene.dump() + m_assetStamp;
+        const std::string key = config.dump() + scene.dump() + m_assetStamp + "@" + std::to_string(scale);
         if (key == m_key) return m_ok ? &m_layer : nullptr;
         m_key = key;
         m_ok = false;
@@ -206,8 +206,9 @@ namespace wn::editor
                 m_error = error.empty() ? "Nie można zapisać plików podglądu interfejsu." : error;
                 return nullptr;
             }
-            passes[pass] = Image(game.config().width, game.config().height, { 0, 0, 0, 255 });
-            Canvas canvas(passes[pass]);
+            passes[pass] = Image(std::max(1, int(std::lround(game.config().width * scale))),
+                std::max(1, int(std::lround(game.config().height * scale))), { 0, 0, 0, 255 });
+            Canvas canvas(passes[pass], scale);
             game.render(canvas);
         }
         m_layer = Image(passes[0].width, passes[0].height, { 0, 0, 0, 0 });

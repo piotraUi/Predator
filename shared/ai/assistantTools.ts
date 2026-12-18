@@ -427,7 +427,7 @@ const MEDIA_TOOLS = [
   ),
 ];
 
-const READ_SKILL = fn(
+export const READ_SKILL = fn(
   "read_skill",
   "Read an expert guide for the task BEFORE doing it (once per conversation for each skill): " + ASSISTANT_SKILLS.map(([n, d]) => `${n} (${d})`).join("; ") + ".",
   obj({ name: str("Skill name", { enum: ASSISTANT_SKILLS.map(([n]) => n) }) }, ["name"]),

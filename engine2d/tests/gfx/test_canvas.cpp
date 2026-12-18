@@ -512,3 +512,33 @@ WN_TEST(colors)
     CHECK(colorToString({ 56, 189, 248, 255 }) == "#38bdf8");
     CHECK(colorToString({ 1, 2, 3, 4 }) == "#01020304");
 }
+
+WN_TEST(scaled_canvas_draws_in_full_resolution)
+{
+    Image im(300, 150, { 0, 0, 0, 255 });
+    Canvas c(im, 3);
+    CHECK(c.width() == 100 && c.height() == 50);
+    c.fillRect({ 1, 1, 2, 2 }, { 255, 255, 255, 255 });
+    auto lit = [&](int x, int y) { return (im.pixels[size_t(y) * 300 + size_t(x)] & 0xFFFFFF) != 0; };
+    CHECK(lit(3, 3) && lit(8, 8) && !lit(2, 3) && !lit(9, 8));
+    // obraz pikselowy zostaje ostry: każdy piksel źródła to równy blok 3x3
+    Image sprite(2, 1, { 255, 0, 0, 255 });
+    sprite.pixels[1] = Color{ 0, 255, 0, 255 }.pack();
+    c.blit(sprite, { 0, 0, 2, 1 }, { 10, 10, 2, 1 });
+    CHECK(im.pixels[size_t(30) * 300 + 32] == (Color{ 255, 0, 0, 255 }.pack()));
+    CHECK(im.pixels[size_t(30) * 300 + 33] == (Color{ 0, 255, 0, 255 }.pack()));
+    // koło jest wygładzone w pikselach ekranu, nie powiększone z małego
+    Image round(90, 90, { 0, 0, 0, 255 });
+    Canvas(round, 3).fillCircle(15, 15, 10, { 255, 255, 255, 255 });
+    bool blocks = true;
+    for (int y = 0; y < 90; y += 3)
+        for (int x = 0; x < 90; x += 3)
+            for (int k = 1; k < 3; k++)
+                if (round.pixels[size_t(y) * 90 + size_t(x)] != round.pixels[size_t(y + k) * 90 + size_t(x + k)]) blocks = false;
+    CHECK(!blocks);
+    // tekst pikselowy przy całkowitej skali to ten sam tekst w większym rozmiarze
+    Image a(96, 48, { 0, 0, 0, 255 }), b = a;
+    Canvas(a, 3).text(0, 0, "Żó", { 255, 255, 255, 255 }, 1);
+    Canvas(b).text(0, 0, "Żó", { 255, 255, 255, 255 }, 3);
+    CHECK(a.pixels == b.pixels);
+}

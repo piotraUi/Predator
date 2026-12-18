@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace wn::platform_detail
 {
@@ -115,6 +116,37 @@ namespace wn::platform_detail
         v.x = (surfaceW - v.w) / 2;
         v.y = (surfaceH - v.h) / 2;
         return v;
+    }
+
+    // Próbki mono o częstotliwości 'rate' -> 44100 Hz (interpolacja liniowa)
+    inline std::vector<float> resampleTo44100(std::vector<float> source, unsigned rate)
+    {
+        if (rate == 44100 || rate == 0 || source.empty()) return source;
+        const size_t count = size_t(double(source.size()) * 44100.0 / rate);
+        std::vector<float> out(count);
+        for (size_t i = 0; i < count; i++)
+        {
+            const double at = double(i) * rate / 44100.0;
+            const size_t a = std::min(size_t(at), source.size() - 1), b = a + 1 < source.size() ? a + 1 : a;
+            const float t = float(at - double(a));
+            out[i] = source[a] + (source[b] - source[a]) * t;
+        }
+        return out;
+    }
+
+#ifndef __EMSCRIPTEN__
+    // false gdy to nie jest poprawny plik OGG Vorbis (np. Opus w kontenerze OGG)
+    bool decodeOgg(const std::string& bytes, std::vector<float>& mono);
+#endif
+
+    // Zmniejsza rozmiar obrazu (z zachowaniem proporcji), gdy ma więcej niż 'maxPixels' pikseli
+    inline void limitPixels(int& w, int& h, double maxPixels)
+    {
+        const double area = double(w) * double(h);
+        if (!(area > maxPixels) || !(maxPixels > 0)) return;
+        const double k = std::sqrt(maxPixels / area);
+        w = std::max(1, int(std::lround(w * k)));
+        h = std::max(1, int(std::lround(h * k)));
     }
 
     // Punkt powierzchni -> piksel obrazu (może wyjść poza obraz, np. na czarnych pasach)

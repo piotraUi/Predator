@@ -5,6 +5,7 @@
 #include "document.h"
 #include "draw.h"
 #include "presets.h"
+#include "wn/runtime.h"
 #include "ui_layer.h"
 #include "wn/editor.h"
 #include "wn/runtime.h"
@@ -24,7 +25,42 @@ namespace wn::editor
     struct ConsoleLine { std::string text; LogKind kind = LogKind::Info; };
 
     enum class Modal { None, Confirm, Help, NewScene, NewScript, Export, Import, AddMenu, Fonts, ExportWindows };
-    enum class CenterTab { Scene, Script };
+    enum class CenterTab { Scene, Script, Tiles, Anim, Particles };
+
+    // Narzędzie malowania map kafelków (tools_tiles.cpp)
+    struct TileTools
+    {
+        int map = 0;            // indeks w "tilemaps" sceny
+        int tool = 0;           // 0 pędzel, 1 wypełnienie, 2 prostokąt, 3 gumka, 4 ręka (przesuwanie widoku)
+        int tile = 1;           // wybrany kafelek (id)
+        bool stroke = false;    // trwa pociągnięcie
+        int startCol = 0, startRow = 0, lastCol = 0, lastRow = 0, hoverCol = -99999, hoverRow = -99999;
+        bool showCollision = true;
+        float panelScroll = 0;
+        std::string newName;
+    };
+
+    // Edytor klipów animacji (tools_anim.cpp)
+    struct AnimTools
+    {
+        std::string clip;       // edytowany klip
+        bool playing = true;
+        double time = 0;        // czas podglądu
+        int object = -1;        // obiekt, którego klipy edytujemy (-1: zaznaczony)
+        std::string newName;
+    };
+
+    // Edytor cząsteczek (tools_particles.cpp)
+    struct ParticleTools
+    {
+        Json options = Json::object();   // opis edytowanego efektu (format pola "emitter")
+        std::string name = "ogien";      // nazwa zasobu przy zapisie
+        std::string loadedAsset;         // zasób, z którego wczytano opcje (pusty: nowy)
+        bool initialized = false;
+        std::string applied, error;      // ostatnio przekazany do podglądu opis (JSON) i błąd opisu
+        double sinceRestart = 0;
+        bool loop = true;
+    };
 
     struct DialogButton
     {
@@ -39,7 +75,7 @@ namespace wn::editor
         bool initialized = false;
     };
 
-    enum class DragMode { None, Pan, Move, Resize, Camera };
+    enum class DragMode { None, Pan, Move, Resize, Camera, Box };
 
     struct ViewDrag
     {
@@ -94,6 +130,20 @@ struct wn::editor::EditorApp::Impl
     bool compact = false;   // wąski ekran: jeden panel naraz + dolny pasek kart
     std::string activeScript, selectedFile;
     int selected = -1;
+    std::set<int> multi;             // zaznaczone razem (puste: tylko 'selected'); 'selected' jest wtedy głównym obiektem
+    bool multiMode = false;          // dotyk: stuknięcie dodaje/odejmuje z zaznaczenia, przeciągnięcie po pustym rysuje ramkę
+    bool boxSelecting = false;
+    Vec2 boxStart, boxEnd;           // ramka zaznaczania w świecie
+    std::vector<int> boxBase;        // zaznaczenie sprzed rysowania ramki
+    std::vector<std::pair<int, EntityBox>> dragGroup; // zaznaczone obiekty na początku przeciągania
+    std::vector<Json> clipboard;     // skopiowane obiekty (żyją między scenami i projektami w jednej sesji edytora)
+    std::string clipboardScene;
+    std::map<std::string, int> pasteCounts; // ile razy wklejono do danej sceny (kolejne wklejenia przesuwają kopie)
+    TileTools tiles;
+    AnimTools anim;
+    ParticleTools particleTools;
+    float animContent = 600, particleContent = 800;
+    std::unique_ptr<runtime::ParticlePreview> particlePreview;
     int generation = 0; // zmienia się, gdy pola mają zapomnieć wpisywany tekst
     std::map<std::string, SceneView> views;
     bool showGrid = true, snap = true;
@@ -163,7 +213,9 @@ struct wn::editor::EditorApp::Impl
     Rect menuAnchor;
 
     // osadzenie w stronie-gospodarzu (Predator): projekt przychodzi i wychodzi wiadomościami, bez localStorage
-    bool host = false, hostNew = false, hostDirtySent = false;
+    bool host = false, hostNew = false, hostDirtySent = false, hostChanged = false;
+    double hostChangedAt = -10, hostScriptsAt = 0;
+    size_t hostScriptRevision = 0;
     std::string hostDefaultName;
     void pollHost();
     bool packCurrent(std::string& pack, std::string& error);
@@ -195,6 +247,29 @@ struct wn::editor::EditorApp::Impl
 
     // ------------------------------------------------------------ edycja (project.cpp)
     void select(int index);
+    // zaznaczanie wielu obiektów i schowek (tools_select.cpp)
+    std::vector<int> selection() const;      // posortowane indeksy zaznaczonych (pusta lista: nic)
+    bool isSelected(int index) const;
+    void toggleSelected(int index);
+    void selectMany(const std::vector<int>& indices, int primary = -1);
+    void selectAll();
+    void copySelected(bool cut);
+    void pasteClipboard();
+    void alignSelected(int mode);            // 0 lewo, 1 środek poziomo, 2 prawo, 3 góra, 4 środek pionowo, 5 dół, 6/7 rozmieść
+    void drawSceneTab(Rect r);               // pasek zaznaczenia + widok sceny
+    void drawCenter(Rect body);              // zawartość środkowego panelu według aktywnej karty
+    void drawSelectionBar(Rect r);
+    std::vector<int> withChildren(const std::vector<int>& indices) const; // panele interfejsu razem z zawartością
+    void insertCopies(std::vector<Json> copies, float dx, float dy, bool select);
+    void navigate(Rect r);                   // szczypanie i kółko myszy w widoku sceny
+    // narzędzia w osobnych kartach
+    void drawToolTabs(Rect r, float& x, float y, float h, bool tiny); // przyciski kart narzędzi na pasku kart
+    void openTool(CenterTab tool);
+    void drawTilesTab(Rect r);
+    void drawAnimTab(Rect r);
+    void drawParticlesTab(Rect r);
+    void drawMaps(Rect r, int maxLayer, std::vector<int>& order, size_t& next); // mapy kafelków pod obiektami o warstwie >= maxLayer
+    std::vector<int> sortedMapOrder();
     void addPreset(const std::string& id);
     void addUi(const std::string& id); // element interfejsu albo zestaw
     void duplicateSelected();

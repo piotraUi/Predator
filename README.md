@@ -234,7 +234,14 @@ Oprócz gier Predatora można publikować **gry HTML**: własną stronę interne
 
 Studio ma dwa wyglądy (przycisk **🎨 Wygląd** na pasku albo Ustawienia): **oryginalny Predator** i **jak Roblox Studio** (szare, z kartami wstążki PLIK / HOME / GRA / WIDOK, kartą gry nad widokiem oraz Eksploratorem i Właściwościami po prawej). Działa w Studio 3D, 2D i HTML i zapamiętuje się na urządzeniu.
 
-## Gry 2D
+## Nowy silnik 2D (Waternelo)
+
+Nowe gry 2D (Twórz -> Nowa gra -> **Gra 2D**) powstają w silniku Waternelo (C++ -> WebAssembly, katalog `engine2d/`) z edytorem w Studio, odtwarzaczem w ekranie gry,
+sterowaniem dotykowym i klawiaturą ekranową na telefonach, grą wieloosobową z serwerem jako autorytetem dla monet i odznak, kafelkami i niszczalnym terenem,
+cząsteczkami, światłami, dźwiękiem z plików i narzędziami MCP/AI (`wn_*`). Stary silnik 2D (Lua) działa dalej dla istniejących gier.
+Budowanie: `npm run build:engine2d` (MSYS2 + Emscripten). Testy przeglądarkowe: `npm run e2e:engine2d`. Dokumentacja: [docs/engine2d.md](docs/engine2d.md), [docs/engine2d-net.md](docs/engine2d-net.md).
+
+## Gry 2D (stary silnik, Lua)
 
 Oprócz gier 3D w Predatorze można robić **platformówki 2D** z obrazków (pixel art). Przy tworzeniu gry wybierz **Gra 2D**.
 Gra 2D działa tak samo jak 3D: na serwerze z multiplayerem, w przeglądarce, na telefonie (joystick i przycisk skoku) i offline w Studio.

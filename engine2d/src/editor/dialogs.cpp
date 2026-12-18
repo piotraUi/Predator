@@ -343,7 +343,7 @@ void EditorApp::Impl::drawModal()
                 stopPlay();
                 if (doc->newScene(dialogField, message))
                 {
-                    selected = -1;
+                    selected = -1; multi.clear();
                     tab = CenterTab::Scene;
                     drag = ViewDrag{};
                     hierarchyScroll = 0;

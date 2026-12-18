@@ -12,7 +12,7 @@ import { activeByok, byokStep, ByokError } from "./aiProviders.ts";
 import { byokLabel, openAiSettings } from "./aiSettings.ts";
 
 export interface AiHost {
-  mode: "3d" | "2d";
+  mode: "3d" | "2d" | "wn";
   /** rozmowa zostaje po zamknięciu okna (osobno dla każdej gry) */
   key: string;
   run(name: string, args: Args): Promise<unknown>;
@@ -47,10 +47,17 @@ function takeScreenshot(result: unknown): string | undefined {
   return src;
 }
 
-const READ_ONLY = new Set(["read_skill", "render_gui", "list_gui_components", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
+const READ_ONLY = new Set(["wn_docs", "wn_list_files", "wn_read_file", "wn_check", "wn_run", "read_skill", "render_gui", "list_gui_components", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const q = (v: unknown) => `„${String(v ?? "")}”`;
 const LABELS: Record<string, (a: Args) => string> = {
+  wn_docs: (a) => `Czytam dokumentację silnika 2D (${q(a.topic)})`,
+  wn_list_files: () => "Oglądam pliki projektu",
+  wn_read_file: (a) => `Czytam ${q(a.path)}`,
+  wn_write_file: (a) => `Zapisuję ${q(a.path)}`,
+  wn_delete_file: (a) => `Usuwam ${q(a.path)}`,
+  wn_check: () => "Sprawdzam projekt",
+  wn_run: (a) => `Uruchamiam grę (${a.frames ?? 120} klatek) i patrzę na obraz`,
   get_overview: () => "Oglądam grę",
   find_parts: () => "Szukam klocków",
   find_instances: () => "Szukam obiektów na poziomie",
@@ -112,7 +119,14 @@ function resultNote(name: string, res: unknown): { ok: boolean; note: string } {
   return { ok: true, note: "" };
 }
 
-const SUGGEST: Record<"3d" | "2d", string[]> = {
+const SUGGEST: Record<"3d" | "2d" | "wn", string[]> = {
+  wn: [
+    "Zrób platformówkę z monetami, kolcami i metą",
+    "Namaluj teren z kafelków i dodaj ruchome platformy",
+    "Dodaj animację biegu i skoku postaci",
+    "Zrób menu startowe z przyciskiem Graj",
+    "Sprawdź grę, uruchom ją i napraw błędy",
+  ],
   "3d": [
     "Zrób tor przeszkód z lawą, 10 skokami i metą",
     "Dodaj monety do zbierania i licznik monet na ekranie",

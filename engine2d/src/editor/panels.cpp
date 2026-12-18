@@ -26,7 +26,10 @@ void EditorApp::Impl::drawCenterTabs(Rect r)
     const bool narrow = r.w < 640;
     const bool tiny = r.w < 480; // telefon w pionie: karta skryptu tylko jako ikona, krótsze przyciski widoku
     const float controls = sceneTab ? (tiny ? 5 * 4 + 30 + 30 + 50 + 46 + 46 : narrow ? 5 * 4 + 36 + 54 + 52 + 52 + 50 : 5 * 4 + 44 + 70 + 118 + 62 + 90) : 0;
-    const float room = r.w - controls - 16;
+    const bool toolTab = tab == CenterTab::Tiles || tab == CenterTab::Anim || tab == CenterTab::Particles;
+    // Karty narzędzi: lista rozwijana (telefon: w menu "...", a przy aktywnej karcie jej nazwa)
+    const float toolsW = tiny ? (toolTab ? 84.0f : 0.0f) : 116.0f;
+    const float room = r.w - controls - toolsW - (toolsW > 0 ? 4 : 0) - 16;
     const float sceneW = tiny ? std::floor(std::clamp(room - 4 - 36, 40.0f, 180.0f))
         : std::floor(std::min(180.0f, std::max(70.0f, (room - 4) * 0.5f)));
     const std::string sceneName = shortName(doc->scenePath()) + (doc->isDirtyFile(doc->scenePath()) ? " *" : "");
@@ -36,7 +39,7 @@ void EditorApp::Impl::drawCenterTabs(Rect r)
     ui::drawText(c, x + 26, y + 5, fitText(narrow || sceneW < 130 ? sceneName : "Scena: " + sceneName, sceneW - 30), ui.theme.text);
     x += sceneW + 4;
     const float scriptW = tiny ? 36.0f : std::floor(std::min(180.0f, std::max(70.0f, room - sceneW - 4)));
-    if (toggle(ui, "tab.script", { x, y, scriptW, h }, "", !sceneTab))
+    if (toggle(ui, "tab.script", { x, y, scriptW, h }, "", tab == CenterTab::Script))
     {
         if (activeScript.empty() || !doc->script(activeScript))
         {
@@ -51,6 +54,8 @@ void EditorApp::Impl::drawCenterTabs(Rect r)
     const std::string scriptName = activeScript.empty() ? std::string("Skrypt")
         : fileName(activeScript) + (doc->isDirtyFile(activeScript) ? " *" : "");
     if (!tiny) ui::drawText(c, x + 26, y + 5, fitText(scriptName, scriptW - 30), ui.theme.text);
+    x += scriptW + 4;
+    drawToolTabs(r, x, y, h, tiny);
 
     if (tab != CenterTab::Scene || !sceneTab) return;
     float right = r.x + r.w - 6;
@@ -274,7 +279,7 @@ void EditorApp::Impl::drawFiles(Rect r)
     else if (clicked == "project.json")
     {
         selectedFile.clear();
-        selected = -1;
+        selected = -1; multi.clear();
         tab = CenterTab::Scene;
     }
     else selectedFile = clicked;

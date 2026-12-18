@@ -23,6 +23,17 @@ namespace wn::runtime
         std::fill(std::begin(m_buttonDown), std::end(m_buttonDown), false);
 
         bool customButtons = false;
+        m_aim = m_aimHeld = false;
+        m_aimX = m_aimY = 0;
+        if (touch.isObject() && touch["aim"].isObject())
+        {
+            const Json& aim = touch["aim"];
+            m_aim = true;
+            m_aimLabel = aim["label"].asString();
+            m_ax = float(aim["x"].asNumber(0.86));
+            m_ay = float(aim["y"].asNumber(0.7));
+            m_ar = float(aim["radius"].asNumber(0.18));
+        }
         if (touch.isObject())
         {
             const std::string mode = touch["mode"].asString("auto");
@@ -85,6 +96,15 @@ namespace wn::runtime
         return l;
     }
 
+    TouchControls::Layout TouchControls::aimLayout(int w, int h) const
+    {
+        Layout l;
+        l.r = std::clamp(m_ar * float(std::min(w, h)), 24.0f, 120.0f);
+        l.cx = m_ax * w;
+        l.cy = m_ay * h;
+        return l;
+    }
+
     TouchControls::Layout TouchControls::buttonLayout(size_t index, int w, int h) const
     {
         const Button& b = m_buttons[index];
@@ -115,6 +135,7 @@ namespace wn::runtime
             m_owners.clear();
             m_stickX = m_stickY = 0;
             m_stickHeld = false;
+            m_aimHeld = false;
             return out;
         }
 
@@ -150,7 +171,13 @@ namespace wn::runtime
                 const float dx = p.x - l.cx, dy = p.y - l.cy;
                 if (std::sqrt(dx * dx + dy * dy) <= l.r * 1.25f) control = 1 + int(i);
             }
-            if (control >= 0)
+            if (control < 0 && m_aim)
+            {
+                const Layout l = aimLayout(width, height);
+                const float dx = p.x - l.cx, dy = p.y - l.cy;
+                if (std::sqrt(dx * dx + dy * dy) <= l.r * 1.4f) control = -2;
+            }
+            if (control != -1)
             {
                 m_owners.push_back({ p.id, control, 0, 0 });
                 if (in.touchCount == 1) claimedMouse = true;
@@ -162,12 +189,24 @@ namespace wn::runtime
         m_stickHeld = false;
         m_stickX = m_stickY = 0;
         bool buttons[16] = {};
+        m_aimHeld = false;
+        m_aimX = m_aimY = 0;
         for (const Owner& o : m_owners)
         {
             const TouchPoint* p = nullptr;
             for (int t = 0; t < in.touchCount; t++) if (in.touches[t].id == o.touch) p = &in.touches[t];
             if (!p) continue;
-            if (o.control == 0)
+            if (o.control == -2)
+            {
+                const Layout l = aimLayout(width, height);
+                float dx = (p->x - l.cx) / l.r, dy = (p->y - l.cy) / l.r;
+                const float len = std::sqrt(dx * dx + dy * dy);
+                if (len > 1) { dx /= len; dy /= len; }
+                m_aimX = dx;
+                m_aimY = dy;
+                m_aimHeld = true;
+            }
+            else if (o.control == 0)
             {
                 float dx = p->x - stick.cx, dy = p->y - stick.cy;
                 const float len = std::sqrt(dx * dx + dy * dy);
@@ -189,6 +228,9 @@ namespace wn::runtime
             }
         }
         for (int i = 0; i < 16; i++) m_buttonDown[i] = buttons[i];
+        out.aimActive = m_aimHeld;
+        out.aimX = m_aimX;
+        out.aimY = m_aimY;
 
         for (int i = 1; i < int(Key::Count); i++)
         {
@@ -222,6 +264,20 @@ namespace wn::runtime
             const float knob = l.r * 0.45f;
             c.fillCircle(l.cx + m_stickX * (l.r - knob * 0.4f), l.cy + m_stickY * (l.r - knob * 0.4f), knob,
                          m_stickHeld ? Color{ 255, 255, 255, 190 } : Color{ 255, 255, 255, 100 });
+        }
+        if (m_aim)
+        {
+            const Layout l = aimLayout(width, height);
+            c.fillCircle(l.cx, l.cy, l.r, { 255, 160, 60, 45 });
+            c.strokeCircle(l.cx, l.cy, l.r, { 255, 200, 120, 150 }, 2);
+            const float knob = l.r * 0.45f;
+            c.fillCircle(l.cx + m_aimX * (l.r - knob * 0.4f), l.cy + m_aimY * (l.r - knob * 0.4f), knob,
+                         m_aimHeld ? Color{ 255, 190, 110, 210 } : Color{ 255, 190, 110, 120 });
+            if (!m_aimLabel.empty() && !m_aimHeld)
+            {
+                const float tw = float(Canvas::textWidth(m_aimLabel));
+                c.text(std::floor(l.cx - tw / 2), std::floor(l.cy - Canvas::GlyphHeight / 2.0f), m_aimLabel, { 30, 20, 10, 255 }, 1);
+            }
         }
         for (size_t i = 0; i < m_buttons.size(); i++)
         {

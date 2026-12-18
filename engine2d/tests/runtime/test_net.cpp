@@ -2,6 +2,8 @@
 #include "wn/test.h"
 #include "wn/runtime.h"
 #include "wn/util.h"
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -32,7 +34,16 @@ namespace
                     if (target < 0 || target == c.first) c.second->netMessage(name, data, 0);
             }
             void setState(const Json&) override {}
-            void serverCall(const std::string& kind, const Json& args) override { hub.calls.push_back({ kind, args }); }
+            void serverCall(const std::string& kind, const Json& args) override
+            {
+                hub.calls.push_back({ kind, args });
+                // korekta ruchu wraca do gracza (tak robi pokój na serwerze: WnRoom -> klient -> silnik)
+                if (kind == "correct")
+                {
+                    const int id = args["id"].asInt();
+                    hub.pending.push_back([this, id, args] { if (hub.clients.count(id)) hub.clients[id]->netCorrect(args); });
+                }
+            }
         } serverHost{ *this };
         struct ClientHost : NetHost
         {
@@ -107,11 +118,11 @@ namespace
         }
     };
 
-    std::string project(const std::string& name, const std::string& script)
+    std::string project(const std::string& name, const std::string& script, const std::string& net = "")
     {
         const std::string dir = joinPath((std::filesystem::temp_directory_path() / "waternelo-test-net").u8string(), name);
         removeTree(dir);
-        writeText(joinPath(dir, "project.json"), "{\"name\":\"N\",\"width\":320,\"height\":180}");
+        writeText(joinPath(dir, "project.json"), "{\"name\":\"N\",\"width\":320,\"height\":180" + (net.empty() ? "" : ",\"net\":" + net) + "}");
         writeText(joinPath(dir, "scenes/main.scene.json"), "{\"script\":\"scripts/scene.wl\",\"entities\":[]}");
         writeText(joinPath(dir, "scripts/scene.wl"), script);
         return dir;
@@ -450,8 +461,36 @@ func update(dt) {
     CHECK(log.find("brak pliku 'assets/nie-ma.wav'") != std::string::npos);
     CHECK(log.find("niedozwolona ścieżka") != std::string::npos);
     CHECK(log.find("assets/zly.wav") != std::string::npos);   // nieudane wczytanie przy starcie
-    CHECK(log.find("działają tylko w przeglądarce") != std::string::npos); // OGG natywnie
+    CHECK(log.find("nie da się zdekodować") != std::string::npos); // uszkodzony OGG
 }
+
+#ifdef _WIN32
+WN_TEST(mp3_plays_natively_through_media_foundation)
+{
+    // ramki MPEG1 Layer III (128 kb/s, 44100 Hz) z samymi zerami: poprawny plik MP3 z ciszą
+    Bytes mp3;
+    for (int frame = 0; frame < 40; frame++)
+    {
+        const size_t at = mp3.size();
+        mp3.resize(at + 417, 0);
+        mp3[at] = 0xFF;
+        mp3[at + 1] = 0xFB;
+        mp3[at + 2] = 0x90;
+        mp3[at + 3] = 0x64;
+    }
+    const std::string dir = project("audio-mp3", R"(
+func start() { sound("assets/cisza.mp3") }
+func update(dt) {}
+)");
+    writeFile(joinPath(dir, "assets/cisza.mp3"), mp3);
+    Game g;
+    std::string error;
+    CHECK(g.load(dir, error));
+    g.update(InputState(), 1.0f / 60);
+    CHECK(!g.hasErrors());
+    CHECK(loudest(g) < 0.001f);
+}
+#endif
 
 WN_TEST(wav_decoder_handles_formats)
 {
@@ -463,4 +502,175 @@ WN_TEST(wav_decoder_handles_formats)
     Bytes truncated = makeWav(44100, 1, 0.1);
     truncated.resize(60);
     CHECK(decodeWavFile(truncated, error)); // ucięty plik: bierzemy to, co jest
+}
+
+// ---------------------------------------------------------------- kontrola ruchu, korekty, uzgadnianie
+
+namespace
+{
+    // Klient idzie w prawo ('speed' px/s), serwer co 0,25 s zapisuje w logu to, co wie o graczach. Korekty klient liczy do 'fixes'.
+    const char* kMover = R"WL(
+var x = 100
+var y = 100
+var speed = 100
+var fixes = 0
+var t = 0
+func update(dt) {
+  t += dt
+  if net_is_server() {
+    if t > 0.25 {
+      t = 0
+      for p in net_players() { if p.x != nil { print("S" + str(p.id) + " x=" + str(floor(p.x))) } }
+    }
+    return
+  }
+  x += speed * dt
+  net_set_state({ x: x, y: y })
+  if t > 0.25 { t = 0; print("C x=" + str(floor(x)) + " fixes=" + str(fixes)) }
+}
+func on_net(name, data, from) {
+  if net_is_server() { return }
+  if name == "teleport" { x = data.x }
+  if name == "speed" { speed = data.v }
+}
+func on_net_correct(c) {
+  x += c.dx
+  y += c.dy
+  fixes += 1
+  print("FIX " + c.reason + " dx=" + str(floor(c.dx)))
+}
+func on_net_violation(p, info) { print("VIOLATION " + str(p.id) + " " + info.reason + " n=" + str(info.count)) }
+)WL";
+
+    // Ostatnia liczba za prefiksem w logu (np. "S1 x=")
+    double lastNumber(const Game& g, const std::string& prefix, double fallback = -1e9)
+    {
+        double value = fallback;
+        for (const auto& l : g.log())
+        {
+            const size_t at = l.text.find(prefix);
+            if (at != std::string::npos) value = std::atof(l.text.c_str() + at + prefix.size());
+        }
+        return value;
+    }
+    size_t countLog(const Game& g, const std::string& text)
+    {
+        size_t n = 0;
+        for (const auto& l : g.log()) n += l.text.find(text) != std::string::npos;
+        return n;
+    }
+    Json one(const char* key, double value) { return Json::object().set(key, Json(value)); }
+    void send(Hub& hub, int client, const std::string& name, const Json& data) { hub.clients[client]->netMessage(name, data, 0); }
+}
+
+WN_TEST(net_movement_accepts_legit_speed_and_blocks_speedhack)
+{
+    const std::string dir = project("movement-speed", kMover, "{\"enabled\":true,\"maxPlayers\":4,\"movement\":{\"maxSpeed\":150}}");
+    Hub hub;
+    CHECK(hub.load(dir));
+    hub.join(dir, 1, "Ala");
+    hub.join(dir, 2, "Bob");
+    hub.tick(180); // 3 s przy 100 px/s to legalny ruch: żadnych korekt
+    CHECK(countCalls(hub, "correct") == 0);
+    CHECK(!hub.hasError());
+    const double legal = lastNumber(hub.server, "S1 x=");
+    CHECK(legal > 380 && legal < 420); // 100 + 3 * 100
+    // speedhack: klient nagle 8x szybszy niż limit
+    send(hub, 1, "speed", one("v", 1200.0));
+    const double before = lastNumber(hub.server, "S1 x=");
+    hub.tick(120); // 2 s
+    CHECK(countCalls(hub, "correct") > 0);
+    const Json* c = findCall(hub, "correct");
+    CHECK(c && (*c)["reason"].asString() == "speed" && (*c)["id"].asInt() == 1);
+    // Serwer widzi Alę nie dalej, niż pozwala limit (150 px/s * 2 s + zapas na opóźnienie i tolerancję)
+    const double after = lastNumber(hub.server, "S1 x=");
+    CHECK(after - before <= 150 * 2 + 150 * 0.6 + 12 + 5);
+    // Bob dostaje już poprawiony stan, nie ten z oszustwa
+    CHECK(lastNumber(*hub.clients[2], "C x=") > 0);
+    CHECK(countLog(*hub.clients[1], "FIX speed") > 0 && countLog(hub.server, "VIOLATION 1 speed") > 0);
+    // klient po uzgodnieniu jest blisko tego, co uznał serwer, a nie 2400 px dalej
+    const double mine = lastNumber(*hub.clients[1], "C x=");
+    CHECK(std::abs(mine - after) < 800);
+    CHECK(!hub.hasError());
+}
+
+WN_TEST(net_movement_rejects_teleport_and_reconciles_in_flight_states)
+{
+    const std::string dir = project("movement-teleport", kMover, "{\"enabled\":true,\"maxPlayers\":4,\"movement\":{\"maxSpeed\":150,\"teleport\":300}}");
+    Hub hub;
+    CHECK(hub.load(dir));
+    hub.join(dir, 1, "Ala");
+    hub.join(dir, 2, "Bob");
+    hub.tick(60);
+    const double start = lastNumber(hub.server, "S1 x=");
+    // teleport o 2000 px: serwer odrzuca i odsyła pozycję sprzed skoku; klient wraca (uzgodnienie względne)
+    send(hub, 1, "teleport", one("x", start + 2000.0));
+    hub.tick(90);
+    const Json* c = findCall(hub, "correct");
+    CHECK(c && (*c)["reason"].asString() == "teleport");
+    CHECK(countCalls(hub, "correct") >= 1);
+    const double serverSees = lastNumber(hub.server, "S1 x=");
+    const double clientIs = lastNumber(*hub.clients[1], "C x=");
+    CHECK(serverSees < start + 400);
+    CHECK(std::abs(clientIs - serverSees) < 120);   // klient wrócił, a ruch od czasu korekty nie przepadł
+    // w locie było kilka stanów po teleporcie, ale klient zastosował korektę raz (reszta była nieaktualna)
+    CHECK(countLog(*hub.clients[1], "FIX teleport") >= 1);
+    CHECK(countLog(*hub.clients[1], "FIX teleport") <= 3);
+    // dalej da się grać normalnie: brak kolejnych korekt
+    const size_t fixes = countLog(*hub.clients[1], "FIX ");
+    hub.tick(120);
+    CHECK(countLog(*hub.clients[1], "FIX ") == fixes);
+    CHECK(!hub.hasError());
+}
+
+WN_TEST(net_movement_bounds_and_script_api)
+{
+    const std::string script = R"WL(
+var x = 50
+var limits = false
+func update(dt) {
+  // start() działa przed podłączeniem do sieci, dlatego limity ustawiamy w pierwszej klatce
+  if net_is_server() {
+    if not limits { limits = true; net_set_movement({ max_speed: 400, bounds: [0, 0, 200, 200] }) }
+    return
+  }
+  net_set_state({ x: x, y: 50 })
+}
+func on_net(name, data, from) {
+  if net_is_server() {
+    if name == "respawn" { print("ok=" + str(net_correct(from, 10, 20, "respawn")) + " v=" + str(net_violations(from))) }
+    return
+  }
+  if name == "go" { x = data.x }
+}
+func on_net_correct(c) { x += c.dx; print("FIX " + c.reason + " " + str(floor(c.dx))) }
+)WL";
+    const std::string dir = project("movement-bounds", script, "{\"enabled\":true,\"maxPlayers\":4}");
+    Hub hub;
+    CHECK(hub.load(dir));
+    hub.join(dir, 1, "Ala");
+    hub.tick(30);
+    // poza granicami świata: przycięte do krawędzi
+    send(hub, 1, "go", one("x", 900.0));
+    hub.tick(30);
+    const Json* c = findCall(hub, "correct");
+    CHECK(c && (*c)["reason"].asString() == "bounds" && std::abs((*c)["x"].asNumber() - 200) < 0.01);
+    CHECK(countLog(*hub.clients[1], "FIX bounds") >= 1);
+    // autorytatywny teleport ze skryptu serwera (odrodzenie): klient dostaje pozycję bezwzględną
+    hub.clients[1]->netMessage("noop", Json(), 0);
+    hub.server.netMessage("respawn", Json(), 1);
+    hub.tick(30);
+    CHECK(countLog(hub.server, "ok=true") == 1);
+    CHECK(countLog(*hub.clients[1], "FIX respawn") == 1);
+    // klient nie może ustawiać limitów ani poprawiać cudzej pozycji
+    const std::string cheat = project("movement-client-api", R"WL(
+func start() { if not net_is_server() { net_set_movement({ max_speed: 1000000 }) } }
+)WL", "{\"enabled\":true}");
+    Hub hub2;
+    CHECK(hub2.load(cheat));
+    Game& client = hub2.join(cheat, 1, "Ala");
+    hub2.tick(5);
+    bool refused = false;
+    for (const auto& l : client.log()) refused |= l.isError && l.text.find("tylko skrypt działający na serwerze") != std::string::npos;
+    CHECK(refused);
 }

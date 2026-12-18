@@ -37,7 +37,7 @@ Rozważone warianty:
 |---|---|---|
 | **A. pełna symulacja na serwerze + predykcja i rekoncyliacja u klienta** | odporny na cheaty ruchu | w silniku brak serializacji i cofania stanu; fizyka musiałaby być deterministyczna; opóźnienie psuje sterowanie na telefonie; ogromny koszt, a gry 2D dla dzieci tego nie potrzebują |
 | **B. klient liczy wszystko, serwer tylko przekazuje** | proste | **ekonomia do oszukania** (klient sam sobie wysyła „zebrałem monetę”) - odrzucone |
-| **C. (wybrany) klient liczy ruch, serwer uruchamia tę samą grę jako autorytet dla ekonomii i danych** | płynne sterowanie, ekonomii nie da się oszukać z klienta, ten sam kod i narzędzia, serwer jest zwykłym procesem Node | ruch (prędkość, teleport) jest po stronie klienta - skrypt serwera sam go sprawdza (przykład w szablonie `coop`) |
+| **C. (wybrany) klient liczy ruch, serwer uruchamia tę samą grę jako autorytet dla ekonomii i danych** | płynne sterowanie, ekonomii nie da się oszukać z klienta, ten sam kod i narzędzia, serwer jest zwykłym procesem Node | ruch liczy klient - serwer sprawdza prędkość, teleport i granice (przykład w szablonie `coop`) |
 
 Wariant C to model Robloxa (skrypty serwera + skrypty klienta). Gdyby gra potrzebowała twardej autorytatywnej fizyki,
 skrypt serwera może trzymać własne obiekty (serwer ma pełną scenę, fizykę i kolizje) i rozsyłać wyniki przez `net_send`.
@@ -80,26 +80,44 @@ Szablon **Wieloosobowa** (`coop`) pokazuje całość: monety losuje i zbiera ser
 5. **Czat i moderacja**: ten sam filtr, wyciszenia i moderacja AI co w grach 3D; wyrzucenie z gry po banie (`kick.ts`) działa także w pokojach Waternelo.
 6. **Błędy skryptu serwera** nie wywracają pokoju: trafiają do logu serwera, a gra z błędem składni nie startuje.
 
-Czego to NIE chroni: ruchu (prędkość, teleport) - jest liczony u klienta. Skrypt serwera powinien go sprawdzać (jak w szablonie `coop`:
-ignoruje zbieranie, gdy gracz „przeskoczył” ponad 250 px między aktualizacjami). Ranking oparty o wynik wysłany przez klienta
-byłby do oszukania - wyniki dodawaj ze skryptu serwera (`score_add`), a nie z wiadomości klienta.
+## Kontrola ruchu
+
+Ruch liczy klient, a serwer go sprawdza, zanim poda dalej (`World::netValidate`, ustawienia `net.movement` w `project.json`
+albo `net_set_movement`): **prędkość** (zapas pikseli rośnie z czasem, do `maxSpeed * burst + tolerance`; nadmiar jest
+przycinany), **teleport** (skok większy niż próg jest odrzucany) i **granice**. Poprawiona pozycja trafia do skryptu serwera,
+do pozostałych graczy (pokój nadpisuje stan oszusta) i jako polecenie `correct` do samego gracza. Klient uzgadnia ją po numerze
+stanu `seq`: dodaje różnicę między tym, co wysłał, a tym, co serwer przyjął, więc ruch wykonany od tego czasu nie przepada.
+
+Czego to NIE chroni: przechodzenia przez ściany (serwer nie symuluje fizyki gracza), oszustwa w granicach limitu prędkości
+i pierwszej pozycji po wejściu. Gry bez `movement` nie są sprawdzane. Wyniki dodawaj ze skryptu serwera (`score_add`).
+
+## Pokoje, gospodarz, powrót
+
+* „Graj” = pokój `wn` (jak dotąd). Przycisk „Pokoje” w grze: pokoje graczy `wnlobby` (ta sama klasa `WnRoom`), tworzone
+  `client.create("wnlobby", {worldId, token, lobby:{name, private, max}})`, dołączanie `joinById(roomId, {token, code})`.
+* Lista i szukanie po kodzie: `GET /api/worlds/:id/wn/rooms[?code=]` (kody nie są na liście; 15 zgadnięć na minutę,
+  w pokoju 5 błędnych prób na gracza). Kod losuje serwer.
+* Gospodarz to pierwszy gracz pokoju (po wyjściu: następny). Może wyrzucać; wyrzucony nie wraca do tego pokoju.
+* Zerwane połączenie: miejsce czeka 30 s (`allowReconnection`), klient sam wraca (`hello` z `resync`).
 
 ## Protokół
 
 Pokój Colyseus `wn` (`joinOrCreate("wn", {worldId, token})`, jeden pokój na grę dopóki są miejsca):
 
-* serwer -> klient: `hello {me:{id,name}, coins, players:[{id,name,state}], badges}`, `join`, `leave`, `state {id,state}`,
+* serwer -> klient: `hello {me:{id,name}, coins, players:[{id,name,state}], badges, room, resync?}`, `room {room}`, `correct {x,y,seq,reason,absolute}`, `join`, `leave`, `state {id,state}`,
   `msg {name,data}`, `chat {from,text,system?}`, `coins {coins,added,capped?}`, `badge {...}`, `kicked {reason}`.
-* klient -> serwer: `state {...}`, `msg {name,data}`, `chat "tekst"`.
+* klient -> serwer: `kick {id}` (gospodarz), `state {...}`, `msg {name,data}`, `chat "tekst"`.
 
 Między stroną Predatora a silnikiem w ramce (ten sam origin, `postMessage`, `{wn:1,type,payload}`; most: `engine2d/web/wn-host.js`):
-`net-in` (strona -> gra: `hello|join|leave|state|msg|disconnected` jako JSON) i `net-out` (gra -> strona: `msg|state`).
+`net-in` (strona -> gra: `hello|join|leave|state|msg|room|correct|disconnected` jako JSON) i `net-out` (gra -> strona: `msg|state`).
 Silnik nie zna transportu: `runtime::NetHost` (`engine2d/include/wn/runtime.h`) implementują odtwarzacz (wiadomości do strony),
 serwer WASM (polecenia do Node) i testy (pętla zwrotna).
 
 Polecenia serwera gry dla platformy (`WnGameServer` -> `WnRoom.platformCall`): `coins`, `badge`, `player_data`, `global_data`, `score`, `kick`, `chat`.
 
 ## Testy
+
+* Przeglądarka (`node scripts/e2e/engine2d-lobby.mjs`): prywatny pokój (PC i telefon), oszust, powrót po zerwaniu, wyrzucenie.
 
 * C++ (`engine2d/tests/runtime/test_net.cpp`): serwer i dwóch klientów w jednym procesie - nagrody tylko z serwera, klient dostaje błąd,
   zakresy, replikacja i interpolacja stanu, zdarzenia dołączenia/wyjścia, dane gracza, limit rozmiaru wiadomości.
@@ -114,5 +132,5 @@ Polecenia serwera gry dla platformy (`WnGameServer` -> `WnRoom.platformCall`): `
 
 * Jedna instancja serwera gry na pokój (moduł WASM ~2,4 MB, kilkadziesiąt MB pamięci) - dla kilkudziesięciu równoczesnych pokoi to wystarczy;
   przy większej skali pokoje trzeba rozłożyć na procesy.
-* Brak predykcji i rekoncyliacji ruchu (patrz wyżej, wariant A) oraz rejestru lobby/prywatnych pokojów dla gier Waternelo.
+* Serwer nie symuluje ruchu (patrz „Kontrola ruchu”).
 * Brak głosu (WebRTC) w grach Waternelo.

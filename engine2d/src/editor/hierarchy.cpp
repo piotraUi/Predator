@@ -24,15 +24,16 @@ void EditorApp::Impl::drawHierarchy(Rect r)
         menuAnchor = add;
     }
     float x = bx + addW + sp;
-    const bool has = editable && selected >= 0;
+    const bool has = editable && !selection().empty();
     if (iconButton(ui, "tree.duplicate", { x, by, small, 28 }, Icon::Copy, "", "Duplikuj (Ctrl+D)", has)) duplicateSelected();
     x += small + sp;
     if (iconButton(ui, "tree.delete", { x, by, small, 28 }, Icon::Trash, "", "Usuń (Delete)", has)) deleteSelected();
     x += small + sp;
-    if (iconButton(ui, "tree.up", { x, by, small, 28 }, Icon::Up, "", "Wyżej na liście (rysowany wcześniej)", has && selected > 0))
+    const bool single = has && selection().size() == 1 && selected >= 0;
+    if (iconButton(ui, "tree.up", { x, by, small, 28 }, Icon::Up, "", "Wyżej na liście (rysowany wcześniej)", single && selected > 0))
         selected = doc->moveEntity(selected, selected - 1);
     x += small + sp;
-    if (iconButton(ui, "tree.down", { x, by, small, 28 }, Icon::Down, "", "Niżej na liście (rysowany na wierzchu)", has && selected < count - 1))
+    if (iconButton(ui, "tree.down", { x, by, small, 28 }, Icon::Down, "", "Niżej na liście (rysowany na wierzchu)", single && selected < count - 1))
         selected = doc->moveEntity(selected, selected + 1);
 
     // Wiersz sceny: ustawienia sceny i projektu
@@ -85,9 +86,9 @@ void EditorApp::Impl::drawHierarchy(Rect r)
         // Poza widoczną częścią listy elementu nie da się kliknąć
         if (overList || !ui.hovered(item))
         {
-            if (ui.listItem(id, item, "", selected == i)) clicked = i;
+            if (ui.listItem(id, item, "", isSelected(i))) clicked = i;
         }
-        else if (selected == i)
+        else if (isSelected(i))
             c.fillRoundRect(item, 4, mix(ui.theme.panel, ui.theme.widgetActive, 0.55f));
 
         // Ikona wyglądu obiektu
@@ -178,7 +179,13 @@ void EditorApp::Impl::drawHierarchy(Rect r)
     }
     if (clicked >= 0 && !hierarchyDragging)
     {
-        selected = clicked;
+        // Shift, Ctrl albo tryb "Wiele" dodają i odejmują obiekty z zaznaczenia
+        if (in.isDown(Key::Shift) || in.isDown(Key::Ctrl) || multiMode) toggleSelected(clicked);
+        else
+        {
+            multi.clear();
+            selected = clicked;
+        }
         tab = CenterTab::Scene;
     }
 }

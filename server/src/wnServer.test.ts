@@ -58,3 +58,34 @@ test("serwer Waternelo: uszkodzona gra nie startuje, a komunikat mówi dlaczego"
   await assert.rejects(WnGameServer.start("to nie paczka", hooks), /paczk/i);
   await assert.rejects(WnGameServer.start(testPack("func start( {"), hooks), /scene\.wl|składn|oczekiw/i);
 });
+
+test("serwer Waternelo: speedhack i teleport są odrzucane, a gra dostaje polecenie korekty", { skip: !built && "silnik 2D nie jest zbudowany" }, async () => {
+  const calls: { kind: string; args: Record<string, unknown> }[] = [];
+  const srv = await WnGameServer.start(testPack("func update(dt) {}", {}, { net: { enabled: true, maxPlayers: 4, movement: { maxSpeed: 200, teleport: 300 } } }), {
+    send() {},
+    call: (kind, args) => calls.push({ kind, args }),
+    log() {},
+  });
+  srv.join(1, "Ala");
+  let x = 100;
+  let seq = 0;
+  const step = (speed: number) => {
+    x += speed / 15;
+    srv.state(1, { x, y: 50, seq: ++seq });
+    srv.tick(1 / 15);
+  };
+  for (let i = 0; i < 45; i++) step(180); // 3 s uczciwego ruchu
+  assert.equal(calls.filter((c) => c.kind === "correct").length, 0, "uczciwy ruch nie jest poprawiany");
+  const honest = x;
+  for (let i = 0; i < 15; i++) step(1500); // speedhack przez sekundę
+  const fixes = calls.filter((c) => c.kind === "correct");
+  assert.ok(fixes.length > 0);
+  assert.equal(fixes[0].args.reason, "speed");
+  assert.equal(fixes[0].args.xf, "x");
+  assert.ok(Number(fixes.at(-1)!.args.x) - honest <= 200 * 1 + 200 * 0.6 + 40, "serwer przepuścił najwyżej tyle, ile pozwala limit");
+  x += 5000;
+  srv.state(1, { x, y: 50, seq: ++seq });
+  const last = calls.filter((c) => c.kind === "correct").at(-1)!;
+  assert.equal(last.args.reason, "teleport");
+  assert.ok(Number(last.args.x) < honest + 400);
+});

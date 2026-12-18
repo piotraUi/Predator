@@ -119,4 +119,6 @@ w edytorze (tylko edytor na Windows; w przeglądarce nie da się zbudować .exe)
   silników (Godot, Unity, Love2D, Phaser).
 - Menu, przyciski, suwaki i HUD buduj elementami `ui` (są gotowe), nie ręcznie z prostokątów.
 - Silnik rysuje prostokąty, koła, napisy (wiele czcionek) i obrazy PNG, więc pełną grę da się zrobić bez plików graficznych.
-- Dźwięk to gotowe efekty `sfx(...)` i `tone(...)`; nie ma odtwarzania plików dźwiękowych.
+- Dźwięk: gotowe efekty `sfx(...)` i `tone(...)` albo pliki z projektu `sound("assets/x.wav")` i `music(...)`
+  (WAV wszędzie, MP3 w przeglądarce i na Windows, OGG tylko w przeglądarce).
+- Gra wieloosobowa: ruch liczy gracz, więc ustaw `net.movement` w `project.json` i obsłuż `on_net_correct` (dokumentacja `script`).

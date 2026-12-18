@@ -26,6 +26,7 @@ interface Mod {
   _wn_srv_message(id: number, name: number, json: number): void;
   _wn_srv_persisted(id: number, json: number): void;
   _wn_srv_has_errors(): number;
+  _wn_srv_room(json: number): void;
   _wn_tool_check(pack: number): number;
   _wn_tool_run(pack: number, frames: number, inputs: number, scene: number, screenshot: number): number;
   _free(ptr: number): void;
@@ -136,6 +137,10 @@ export class WnGameServer {
   }
   message(id: number, name: string, data: unknown) {
     this.str(name, (n) => this.str(JSON.stringify(data ?? null), (d) => this.m._wn_srv_message(id, n, d)));
+  }
+  /** informacje o pokoju (nazwa, kod, gospodarz, limit) dla net_room() i net_host() */
+  room(info: unknown) {
+    this.str(JSON.stringify(info ?? {}), (p) => this.m._wn_srv_room(p));
   }
   /** zapisane dane gracza (id) albo całej gry (id 0) - po join */
   persisted(id: number, data: unknown) {

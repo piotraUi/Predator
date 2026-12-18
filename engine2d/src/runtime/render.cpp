@@ -7,21 +7,6 @@ namespace wn::runtime
 {
     namespace
     {
-        void fillEllipse(Canvas& canvas, float cx, float cy, float rx, float ry, Color color)
-        {
-            if (rx <= 0 || ry <= 0) return;
-            const int from = std::max(0, int(std::floor(cy - ry)));
-            const int to = std::min(canvas.height(), int(std::ceil(cy + ry)));
-            for (int y = from; y < to; y++)
-            {
-                const float dy = (float(y) + 0.5f - cy) / ry;
-                if (dy * dy >= 1) continue;
-                const float half = rx * std::sqrt(1 - dy * dy);
-                const float x0 = std::floor(cx - half + 0.5f), x1 = std::floor(cx + half + 0.5f);
-                canvas.fillRect({ x0, float(y), x1 - x0, 1 }, color);
-            }
-        }
-
         // Mierzenie tekstu TTF kosztuje, więc teksty na pewno poza ekranem pomijamy
         bool textMayShow(const Entity& e, const Canvas& canvas, float cx, float cy)
         {
@@ -71,7 +56,7 @@ namespace wn::runtime
                 else if (e.shape == Shape::Circle)
                 {
                     if (std::abs(w - h) < 0.5f) canvas.fillCircle(cx, cy, w / 2, e.color);
-                    else fillEllipse(canvas, cx, cy, w / 2, h / 2, e.color);
+                    else canvas.fillEllipse(cx, cy, w / 2, h / 2, e.color);
                 }
                 else if (std::abs(std::fmod(e.rotation, 360.0)) > 0.01)
                     canvas.fillRectRotated({ cx - w / 2, cy - h / 2, w, h }, float(e.rotation), e.color);
@@ -99,14 +84,12 @@ namespace wn::runtime
         Color background = scene.background;
         background.a = 255;
 
-        // Przybliżenie: świat rysujemy na pomocniczym obrazie o rozmiarze widoku, a potem skalujemy na ekran
-        Image zoomed;
+        // Przybliżenie: świat rysujemy na tym samym obrazie, tylko w większej skali (ostro w każdej rozdzielczości)
         std::unique_ptr<Canvas> zoomCanvas;
         Canvas* world = &target;
         if (std::abs(zoom - 1.0) > 1e-6)
         {
-            zoomed.resize(std::max(1, int(std::ceil(viewWidth()))), std::max(1, int(std::ceil(viewHeight()))));
-            zoomCanvas = std::make_unique<Canvas>(zoomed);
+            zoomCanvas = std::make_unique<Canvas>(target.target(), float(target.scaleX() * zoom), float(target.scaleY() * zoom));
             world = zoomCanvas.get();
         }
         world->clear(background);
@@ -144,8 +127,6 @@ namespace wn::runtime
         cameraX = savedX; // draw() nie powinno przesuwać kamery w połowie klatki
         cameraY = savedY;
         applyLights(*world, ox, oy);
-        if (zoomCanvas)
-            target.blit(zoomed, { 0, 0, float(zoomed.width), float(zoomed.height) }, { 0, 0, float(target.width()), float(target.height()) });
         for (const auto& command : hud)
         {
             if (skipOverBudget()) break;

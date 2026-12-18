@@ -121,7 +121,7 @@ bool EditorApp::Impl::openProject(const std::string& directory)
     tab = CenterTab::Scene;
     activeScript.clear();
     selectedFile.clear();
-    selected = -1;
+    selected = -1; multi.clear();
     generation++;
     views.clear();
     images.clear();
@@ -600,7 +600,8 @@ void EditorApp::Impl::pollDisk()
 void EditorApp::Impl::select(int index)
 {
     if (!doc || index >= doc->entityCount()) index = -1;
-    if (index == selected) return;
+    if (index == selected && multi.empty()) return;
+    multi.clear();
     selected = index;
     hierarchyReveal = index;
 }
@@ -723,7 +724,19 @@ void EditorApp::Impl::addUi(const std::string& id)
 
 void EditorApp::Impl::duplicateSelected()
 {
-    if (!doc || playing() || selected < 0) return;
+    if (!doc || playing() || selection().empty()) return;
+    if (selection().size() > 1)
+    {
+        // Wiele obiektów: kopie lądują na końcu listy, przesunięte o oczko siatki
+        std::vector<Json> copies;
+        for (int i : withChildren(selection())) copies.push_back(doc->entityAt(i));
+        const float step = isUi(copies.front()) ? 16.0f : gridSize();
+        const size_t n = copies.size();
+        insertCopies(std::move(copies), step, step, true);
+        status("Zduplikowano: " + std::to_string(n) + " obiektów (Ctrl+Z cofa)", LogKind::Success);
+        return;
+    }
+    if (selected < 0) selected = selection().front();
     // Panel powielamy razem z zawartością
     const std::vector<int> children = uiDescendants(*doc, selected);
     std::vector<Json> copies;
@@ -757,20 +770,22 @@ void EditorApp::Impl::duplicateSelected()
 
 void EditorApp::Impl::deleteSelected()
 {
-    if (!doc || playing() || selected < 0) return;
-    const std::string name = doc->entityAt(selected)["name"].asString();
+    if (!doc || playing() || selection().empty()) return;
+    const std::vector<int> picked = selection();
+    const std::string name = doc->entityAt(picked.front())["name"].asString();
     // Elementy panelu znikają razem z nim
-    std::vector<int> doomed = uiDescendants(*doc, selected);
-    const size_t children = doomed.size();
-    doomed.push_back(selected);
+    std::vector<int> doomed = withChildren(picked);
+    const size_t extra = doomed.size() - picked.size();
     std::sort(doomed.rbegin(), doomed.rend());
     bool removed = false;
     for (int i : doomed) removed |= doc->removeEntity(i);
     if (removed)
     {
         selected = -1;
+        multi.clear();
         generation++;
-        status("Usunięto: " + name + (children ? " i " + std::to_string(children) + " w środku" : std::string()) + " (Ctrl+Z cofa)");
+        if (picked.size() > 1) status("Usunięto: " + std::to_string(picked.size()) + " obiektów (Ctrl+Z cofa)");
+        else status("Usunięto: " + name + (extra ? " i " + std::to_string(extra) + " w środku" : std::string()) + " (Ctrl+Z cofa)");
     }
 }
 
@@ -800,6 +815,7 @@ void EditorApp::Impl::undo()
             redoOrder.clear();
         }
     const std::string name = doc->entityAt(selected)["name"].asString();
+    multi.clear();
     historyStep(undoOrder, redoOrder, *doc, true);
     if (selected >= 0 && doc->entityAt(selected)["name"].asString() != name)
     {
@@ -815,6 +831,7 @@ void EditorApp::Impl::redo()
 {
     if (!doc || playing()) return;
     const std::string name = doc->entityAt(selected)["name"].asString();
+    multi.clear();
     historyStep(redoOrder, undoOrder, *doc, false);
     if (selected >= 0 && doc->entityAt(selected)["name"].asString() != name)
     {
@@ -840,7 +857,7 @@ void EditorApp::Impl::showScene(const std::string& path)
     tab = CenterTab::Scene;
     if (changed)
     {
-        selected = -1;
+        selected = -1; multi.clear();
         generation++;
         drag = ViewDrag{};
         hierarchyScroll = 0;

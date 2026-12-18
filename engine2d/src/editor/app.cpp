@@ -33,6 +33,7 @@ namespace wn::editor
         c.height = 720;
         c.resizable = true;
         c.fixedResolution = false;
+        c.nativeResolution = true;
         return c;
     }
 
@@ -91,16 +92,26 @@ namespace wn::editor
 using namespace wn;
 using namespace wn::editor;
 
-void EditorApp::Impl::frame(const InputState& in, Image& screen, float delta)
+void EditorApp::Impl::frame(const InputState& raw, Image& screen, float delta)
 {
-    Canvas target(screen);
+    // Ekran o dużej gęstości: interfejs liczymy w jednostkach, a rysujemy w pełnej rozdzielczości
+    const float scale = raw.uiScale >= 0.25f && raw.uiScale <= 16 ? raw.uiScale : 1;
+    InputState in = raw;
+    in.mouseX /= scale;
+    in.mouseY /= scale;
+    for (int i = 0; i < in.touchCount; i++)
+    {
+        in.touches[i].x /= scale;
+        in.touches[i].y /= scale;
+    }
+    Canvas target(screen, scale);
     canvas = &target;
     this->screen = &screen;
     input = &in;
     dt = delta;
     time += delta;
-    width = screen.width;
-    height = screen.height;
+    width = target.width();
+    height = target.height();
     hooks::clear();
     pollHost();
 
@@ -139,10 +150,29 @@ void EditorApp::Impl::frame(const InputState& in, Image& screen, float delta)
                 {
                     undoOrder.push_back(d.path);
                     redoOrder.clear();
+                    hostChanged = true;
                 }
             };
             commit(doc->scene());
             commit(doc->project());
+            // Skrypty i zasoby (nowe pliki) nie mają historii kroków: ich zmianę widać po odcisku tekstu
+            if (host && time - hostScriptsAt > 1.0)
+            {
+                hostScriptsAt = time;
+                const size_t revision = doc->scriptRevision();
+                if (revision != hostScriptRevision)
+                {
+                    hostScriptRevision = revision;
+                    hostChanged = true;
+                }
+            }
+            // Strona-gospodarz (Predator) zapisuje projekt na serwerze po chwili ciszy; nie częściej niż co 1,5 s
+            if (host && hostChanged && time - hostChangedAt > 1.5)
+            {
+                hostChanged = false;
+                hostChangedAt = time;
+                hostSend("changed", "");
+            }
         }
         doc->refresh();
     }
@@ -209,7 +239,7 @@ void EditorApp::Impl::shortcuts()
         openModal(Modal::Help);
         return;
     }
-    if (ui.wantsKeyboard() || playing() || tab != CenterTab::Scene) return;
+    if (ui.wantsKeyboard() || playing() || tab == CenterTab::Script) return;
 
     if (ctrl && hit(Key::Z))
     {
@@ -217,11 +247,16 @@ void EditorApp::Impl::shortcuts()
         else undo();
     }
     else if (ctrl && hit(Key::Y)) redo();
+    else if (tab != CenterTab::Scene) {} // karty narzędzi: tylko cofanie i ponawianie
     else if (ctrl && in.wasPressed(Key::D)) duplicateSelected();
+    else if (ctrl && in.wasPressed(Key::C)) copySelected(false);
+    else if (ctrl && in.wasPressed(Key::X)) copySelected(true);
+    else if (ctrl && in.wasPressed(Key::V)) pasteClipboard();
+    else if (ctrl && in.wasPressed(Key::A)) selectAll();
     else if (in.wasPressed(Key::Delete)) deleteSelected();
     else if (in.wasPressed(Key::Escape)) select(-1);
     else if (!ctrl && in.wasPressed(Key::F)) focusSelection();
-    else if (Json* e = doc->entity(selected))
+    else if (!selection().empty())
     {
         const float step = shift ? gridSize() : 1.0f;
         float dx = 0, dy = 0;
@@ -231,8 +266,12 @@ void EditorApp::Impl::shortcuts()
         if (hit(Key::Down)) dy += step;
         if ((dx != 0 || dy != 0) && doc->scene().editable())
         {
-            e->set("x", (*e)["x"].asNumber(0) + dx);
-            e->set("y", (*e)["y"].asNumber(0) + dy);
+            for (int i : selection())
+                if (Json* e = doc->entity(i))
+                {
+                    e->set("x", (*e)["x"].asNumber(0) + dx);
+                    e->set("y", (*e)["y"].asNumber(0) + dy);
+                }
             doc->scene().touch();
         }
     }
@@ -297,8 +336,7 @@ void EditorApp::Impl::drawEditor()
         if (pane == 0)
         {
             const Rect body{ 0, top + 34, w, content.h - 34 };
-            if (tab == CenterTab::Script) drawScriptTab(body);
-            else drawViewport(body);
+            drawCenter(body);
             drawCenterTabs({ 0, top, w, 34 });
         }
         else if (pane == 1) drawHierarchy(content);
@@ -321,8 +359,7 @@ void EditorApp::Impl::drawEditor()
     drawHierarchy({ 0, top, left, tree });
     drawFiles({ 0, top + tree, left, h - top - tree });
     const Rect content{ left, top + 34, center, h - top - 34 - bottom };
-    if (tab == CenterTab::Script) drawScriptTab(content);
-    else drawViewport(content);
+    drawCenter(content);
     drawCenterTabs({ left, top, center, 34 });
     drawConsole({ left, h - bottom, center, bottom });
     drawToolbar({ 0, 0, w, top });
@@ -382,6 +419,9 @@ void EditorApp::Impl::moreMenu()
     std::vector<DialogButton> b;
     b.push_back({ "restart", "Uruchom od nowa", [this] { if (playing()) restartPlay(); } });
     b.push_back({ "newscene", "Nowa scena", [this] { openModal(Modal::NewScene); } });
+    b.push_back({ "tool.tiles", "Malowanie kafelków", [this] { openTool(CenterTab::Tiles); } });
+    b.push_back({ "tool.anim", "Edytor animacji", [this] { openTool(CenterTab::Anim); } });
+    b.push_back({ "tool.particles", "Edytor cząsteczek", [this] { openTool(CenterTab::Particles); } });
     if (!host) b.push_back({ "export", "Eksport WWW", [this] { later.push_back({ 2, [this] { exportDialog(); } }); } });
 #if defined(__EMSCRIPTEN__)
     b.push_back({ "download", "Pobierz projekt (.wnpack)", [this] { later.push_back({ 2, [this] { downloadProject(); } }); } });

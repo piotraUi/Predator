@@ -94,7 +94,7 @@ async function handle(c: McpCall): Promise<unknown> {
   if (!active) throw new ToolError("No game is open in Predator Studio. Ask the user to open a game in Studio first.");
   const host = active.host();
   if (c.name === "lua_api_reference") {
-    const mode = c.args.mode === "2d" ? "2d" : c.args.mode === "3d" ? "3d" : host.mode;
+    const mode = c.args.mode === "2d" ? "2d" : c.args.mode === "3d" ? "3d" : host.mode === "wn" ? "2d" : host.mode;
     return { mode, reference: luaReference(mode, typeof c.args.topic === "string" ? c.args.topic : undefined) };
   }
   if (c.name === "world_get") {
@@ -147,7 +147,8 @@ export function registerStudioMcp(host: () => AiHost, name: string): () => void 
   const me = { host, name };
   active = me;
   void mcp.setTools(mcpTools());
-  void mcp.setSession({ mode: host().mode, name });
+  const hostMode = host().mode;
+  void mcp.setSession({ mode: hostMode === "wn" ? "2d" : hostMode, name });
   if (!wired) {
     wired = true;
     mcp.onCall((c) => {

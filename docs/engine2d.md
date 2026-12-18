@@ -2,7 +2,9 @@
 
 Od tej wersji nowe gry 2D w Predatorze powstają w silniku **Waternelo** (C++ skompilowany do WebAssembly, katalog `engine2d/`).
 Stary silnik 2D (Lua, `client/src/studio2d`, `client/src/game2d`, `shared/sim/sim2d.ts`) zostaje jako **silnik dawny**: wszystkie dotychczasowe
-gry (Kopalnia Iskier, Tacos World, gry Ludzika, gry użytkowników, pliki `.pgame`) działają bez zmian.
+gry (Tacos World, gry Ludzika, gry użytkowników, pliki `.pgame`) działają bez zmian. **Kopalnia Iskier** jest już przeniesiona na nowy silnik
+(`scripts/kopalnia-wn.ts` + `scripts/kopalnia-wn/kopalnia.wl`, `npm run kopalnia:wn`, plik `games/Kopalnia Iskier (Waternelo).pgame`);
+stary plik zostaje w repozytorium.
 
 ## Budowanie
 * `npm run build:engine2d` (Windows, PowerShell): MSYS2 (`C:\msys64\mingw64`: g++, cmake, ninja) i Emscripten w `%USERPROFILE%\emsdk`.
@@ -32,13 +34,26 @@ wstrząs), dźwięk z plików WAV/OGG/MP3 i muzyka, zapis gry (`save`/`load`), r
 teksty w kilku językach (`t`), import PNG/WAV/OGG/MP3/TTF w edytorze, sterowanie dotykiem i klawiatura ekranowa, `check` wykrywający
 niezdefiniowane nazwy.
 
+Narzędzia edytora: malowanie map kafelków (pędzel, wypełnianie, prostokąt, gumka, warstwy, kolizje, pochylnie; działa dotykiem),
+edytor klipów animacji, edytor cząsteczek (gotowe zestawy, zasoby `particles/*.json`), zaznaczanie wielu obiektów,
+kopiuj/wklej (także między scenami), historia wersji projektu na serwerze (przycisk „Wersje”, ostatnie 15) i asystent AI
+w edytorze (przycisk „Asystent”, narzędzia `wn_*`). Fizyka: pochylnie 45 stopni i łagodne, schodki (`body.step`).
+Sieć: kontrola ruchu na serwerze, pokoje publiczne i prywatne z kodem, gospodarz, powrót po zerwaniu (engine2d-net.md).
+
+## Rozdzielczość i napisy
+Gra ma współrzędne logiczne (`width`/`height` z `project.json`), a obraz powstaje w fizycznych pikselach okna (do 2560x1440),
+więc kształty i czcionki TTF są ostre na każdym ekranie; grafiki pixel-art skalują się bez rozmycia. Odtwarzacz w przeglądarce
+sam obniża rozdzielczość, gdy klatka trwa średnio ponad 20 ms (najniżej 960x540).
+
 ## Wydajność renderera (pomiar)
+Poniższe liczby zmierzono przed rysowaniem w pełnej rozdzielczości (teraz koszt rośnie z rozmiarem okna).
 Renderer programowy w WebAssembly, Edge bez GPU na komputerze deweloperskim, średnia z ms na klatkę (aplikacja + wysłanie obrazu):
 640x360 ok. 1,2 ms, 1280x720 ok. 2,4 ms, 1920x1080 ok. 4,5 ms (`node scripts/e2e/engine2d-perf.mjs`). Typowa gra (640x360) mieści się
 w ułamku budżetu 16 ms, także na telefonie (kilka razy wolniejszym). Dlatego **nie dodano renderera WebGL**; gdyby gry w pełnym HD
 na słabych telefonach się dławiły, pierwszym krokiem będzie niższa rozdzielczość gry (`width`/`height` w `project.json`).
 
 ## Znane luki
-Brak: malowania map kafelków w edytorze (mapy pisze się w JSON-ie albo skryptem), edytora klipów animacji i cząsteczek w interfejsie,
-zaznaczania wielu obiektów i kopiuj/wklej w edytorze, historii wersji projektu i wspólnej edycji, dekodera OGG/MP3 w programie
-na Windows (tam tylko WAV), pochyłości w fizyce, predykcji ruchu w sieci (patrz engine2d-net.md).
+* MP3 na Windows w wydaniu N wymaga pakietu Media Feature Pack.
+* Sieć: nie ma symulacji ruchu na serwerze (serwer sprawdza prędkość, teleport i granice, ale nie kolizje ze ścianami);
+  pierwsza pozycja gracza po wejściu jest przyjmowana bez sprawdzania; korekta to przesunięcie u klienta, nie powtórzenie wejścia.
+* Brak wspólnej edycji projektu i głosu (WebRTC) w grach Waternelo.

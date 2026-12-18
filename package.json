@@ -18,7 +18,8 @@
     "port-games": "tsx scripts/port-games.ts",
     "music": "tsx scripts/retro-music.ts",
     "kopalnia": "tsx scripts/kopalnia.ts",
-    "e2e:engine2d": "node scripts/e2e/engine2d-mobile.mjs && node scripts/e2e/engine2d-predator.mjs && node scripts/e2e/engine2d-predator.mjs --phone && node scripts/e2e/engine2d-multiplayer.mjs && node scripts/e2e/engine2d-audio.mjs"
+    "kopalnia:wn": "tsx scripts/kopalnia-wn.ts",
+    "e2e:engine2d": "node scripts/e2e/engine2d-mobile.mjs && node scripts/e2e/engine2d-predator.mjs && node scripts/e2e/engine2d-predator.mjs --phone && node scripts/e2e/engine2d-multiplayer.mjs && node scripts/e2e/engine2d-lobby.mjs && node scripts/e2e/engine2d-editor.mjs && node scripts/e2e/engine2d-editor.mjs --phone && node scripts/e2e/engine2d-audio.mjs"
   },
   "engines": {
     "node": ">=22.13"

@@ -4,6 +4,7 @@
 import type { AiContent, AiPart } from "../api.ts";
 import { toJsonSchema } from "../../../shared/ai/mcpTools.ts";
 import { TOOLS_2D, TOOLS_3D } from "../../../shared/ai/assistantTools.ts";
+import { TOOLS_WN } from "../../../shared/ai/wnAssistant.ts";
 
 export type ProviderId = "claude" | "gemini" | "openai" | "openrouter";
 export interface ProviderInfo {
@@ -114,7 +115,7 @@ async function readJson(r: Response) {
 }
 
 // ---------- tłumaczenie rozmowy ----------
-const toolsFor = (mode: "3d" | "2d") => (mode === "2d" ? TOOLS_2D : TOOLS_3D) as { name: string; description: string; parameters?: unknown }[];
+const toolsFor = (mode: "3d" | "2d" | "wn") => (mode === "wn" ? TOOLS_WN : mode === "2d" ? TOOLS_2D : TOOLS_3D) as { name: string; description: string; parameters?: unknown }[];
 const jsonSchemaOf = (p: unknown) => (p ? (toJsonSchema(p) as Record<string, unknown>) : { type: "object", properties: {} });
 let idCounter = 0;
 const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -181,7 +182,7 @@ function toAnthropic(contents: AiContent[]) {
   return out;
 }
 
-async function stepClaude(cfg: { key: string; model: string }, mode: "3d" | "2d", contents: AiContent[], system: string, signal?: AbortSignal) {
+async function stepClaude(cfg: { key: string; model: string }, mode: "3d" | "2d" | "wn", contents: AiContent[], system: string, signal?: AbortSignal) {
   const tools = toolsFor(mode).map((t, i, all) => ({
     name: t.name,
     description: t.description,
@@ -226,7 +227,7 @@ function toOpenAi(contents: AiContent[], system: string) {
   return msgs;
 }
 
-async function stepOpenAiLike(cfg: { key: string; model: string; router: boolean }, mode: "3d" | "2d", contents: AiContent[], system: string, signal?: AbortSignal) {
+async function stepOpenAiLike(cfg: { key: string; model: string; router: boolean }, mode: "3d" | "2d" | "wn", contents: AiContent[], system: string, signal?: AbortSignal) {
   const tools = toolsFor(mode).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: { type: "object", ...jsonSchemaOf(t.parameters) } } }));
   const body: Record<string, unknown> = { model: cfg.model, messages: toOpenAi(contents, system), tools, ...(cfg.router ? { max_tokens: 16_000 } : { max_completion_tokens: 16_000 }) };
   const r = await readJson(
@@ -254,7 +255,7 @@ async function stepOpenAiLike(cfg: { key: string; model: string; router: boolean
 }
 
 // --- Gemini (własny klucz) ---
-async function stepGemini(cfg: { key: string; model: string }, mode: "3d" | "2d", contents: AiContent[], system: string, signal?: AbortSignal) {
+async function stepGemini(cfg: { key: string; model: string }, mode: "3d" | "2d" | "wn", contents: AiContent[], system: string, signal?: AbortSignal) {
   const clean = contents.map((c) => ({
     role: c.role,
     parts: c.parts.map((p) => {
@@ -280,7 +281,7 @@ async function stepGemini(cfg: { key: string; model: string }, mode: "3d" | "2d"
 
 let promptCache: Record<string, string> = {};
 /** jeden krok agenta u wybranego dostawcy; wynik w formacie Gemini (jak z serwera) */
-export async function byokStep(cfg: { provider: ProviderId; key: string; model: string }, mode: "3d" | "2d", contents: AiContent[], userName: string, signal?: AbortSignal): Promise<{ content: AiContent; finish: string }> {
+export async function byokStep(cfg: { provider: ProviderId; key: string; model: string }, mode: "3d" | "2d" | "wn", contents: AiContent[], userName: string, signal?: AbortSignal): Promise<{ content: AiContent; finish: string }> {
   const pk = mode + "|" + userName;
   if (!promptCache[pk]) {
     // instrukcje (z przykładowymi budowlami) ładujemy dopiero, gdy ktoś używa własnego klucza

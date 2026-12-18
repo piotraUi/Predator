@@ -1,5 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import zlib from "node:zlib";
 import path from "node:path";
 import { DEFAULT_AVATAR, FREE_ITEMS } from "../../shared/catalog.ts";
 import type { Avatar, PublicUser, WorldData } from "../../shared/types.ts";
@@ -136,6 +138,20 @@ CREATE TABLE IF NOT EXISTS wn_earn (
   PRIMARY KEY (user_id, world_id, day)
 );
 
+-- gry Waternelo: historia wersji projektu (skompresowane paczki; serwer trzyma kilka ostatnich)
+CREATE TABLE IF NOT EXISTS wn_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'auto',
+  hash TEXT NOT NULL DEFAULT '',
+  bytes INTEGER NOT NULL DEFAULT 0,
+  files INTEGER NOT NULL DEFAULT 0,
+  pack BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS wn_versions_world ON wn_versions (world_id, id);
+
 -- zapisane światy z bloków (to, co gracze zbudowali i wykopali)
 CREATE TABLE IF NOT EXISTS world_saves (
   world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -192,6 +208,8 @@ CREATE TABLE IF NOT EXISTS purchases (
 // migracje starszych baz
 const worldCols = (db.prepare("PRAGMA table_info(worlds)").all() as { name: string }[]).map((c) => c.name);
 if (!worldCols.includes("thumbnail")) db.exec("ALTER TABLE worlds ADD COLUMN thumbnail TEXT");
+// 1 = miniaturkę wybrał twórca: automatyczne zdjęcia ze Studia jej nie nadpisują
+if (!worldCols.includes("thumb_custom")) db.exec("ALTER TABLE worlds ADD COLUMN thumb_custom INTEGER NOT NULL DEFAULT 0");
 const userCols = (db.prepare("PRAGMA table_info(users)").all() as { name: string }[]).map((c) => c.name);
 if (!worldCols.includes("genre")) db.exec("ALTER TABLE worlds ADD COLUMN genre TEXT NOT NULL DEFAULT ''");
 // rodzaj gry: '' = gra Predatora, 'html' = gra HTML (strona w ramce)
@@ -237,6 +255,7 @@ export interface WorldListRow {
   created_at: number;
   updated_at: number;
   has_thumb: number;
+  thumb_custom: number;
   genre: string;
   kind: string;
   likes: number;
@@ -244,7 +263,7 @@ export interface WorldListRow {
 }
 
 const LIST_COLS = `w.id, w.owner_id, u.username AS owner_name, w.name, w.description, w.max_players, w.published, w.visits,
-  w.created_at, w.updated_at, w.genre, w.kind, (w.thumbnail IS NOT NULL) AS has_thumb,
+  w.created_at, w.updated_at, w.genre, w.kind, (w.thumbnail IS NOT NULL) AS has_thumb, w.thumb_custom,
   (SELECT COUNT(*) FROM votes v WHERE v.world_id = w.id AND v.value = 1) AS likes,
   (SELECT COUNT(*) FROM votes v WHERE v.world_id = w.id AND v.value = -1) AS dislikes`;
 
@@ -401,6 +420,10 @@ export const worlds = {
       | undefined,
   thumbnail: (id: number) => (db.prepare("SELECT thumbnail FROM worlds WHERE id = ?").get(id) as { thumbnail: string | null } | undefined)?.thumbnail ?? null,
   setThumbnail: (id: number, thumb: string | null) => db.prepare("UPDATE worlds SET thumbnail = ? WHERE id = ?").run(thumb, id),
+  isCustomThumbnail: (id: number) => !!(db.prepare("SELECT thumb_custom FROM worlds WHERE id = ?").get(id) as { thumb_custom: number } | undefined)?.thumb_custom,
+  /** miniaturka wybrana przez twórcę (null = z powrotem automatyczna); data zmiany odświeża adres obrazka */
+  setCustomThumbnail: (id: number, thumb: string | null) =>
+    db.prepare("UPDATE worlds SET thumbnail = ?, thumb_custom = ?, updated_at = ? WHERE id = ?").run(thumb, thumb ? 1 : 0, Date.now(), id),
   create(ownerId: number, name: string, data: WorldData, maxPlayers: number): WorldRow {
     const now = Date.now();
     const r = db
@@ -631,6 +654,52 @@ export const wnScores = {
       .prepare("SELECT u.username AS name, s.score AS score FROM wn_scores s JOIN users u ON u.id = s.user_id WHERE s.world_id = ? AND s.board = ? ORDER BY s.score DESC, s.updated_at ASC LIMIT ?")
       .all(worldId, board, limit) as unknown as { name: string; score: number }[],
   boards: (worldId: number) => (db.prepare("SELECT DISTINCT board FROM wn_scores WHERE world_id = ? ORDER BY board").all(worldId) as unknown as { board: string }[]).map((r) => r.board),
+};
+
+/** historia wersji projektu gry Waternelo: ostatnie WN_VERSIONS_KEEP wersji, najwyżej WN_VERSIONS_MAX_BYTES po kompresji */
+export const WN_VERSIONS_KEEP = 15;
+export const WN_VERSIONS_MAX_BYTES = 60 * 1024 * 1024;
+/** automatyczna wersja powstaje najwyżej raz na tyle czasu (autozapis robi się co kilka sekund) */
+export const WN_VERSION_GAP_MS = Number(process.env.WN_VERSION_GAP_MS ?? 5 * 60_000);
+export interface WnVersionRow {
+  id: number;
+  world_id: number;
+  created_at: number;
+  label: string;
+  kind: string;
+  hash: string;
+  bytes: number;
+  files: number;
+}
+export const wnVersions = {
+  list: (worldId: number) =>
+    db.prepare("SELECT id, world_id, created_at, label, kind, hash, bytes, files FROM wn_versions WHERE world_id = ? ORDER BY id DESC").all(worldId) as unknown as WnVersionRow[],
+  latest: (worldId: number) =>
+    db.prepare("SELECT id, world_id, created_at, label, kind, hash, bytes, files FROM wn_versions WHERE world_id = ? ORDER BY id DESC LIMIT 1").get(worldId) as unknown as WnVersionRow | undefined,
+  /** paczka danej wersji (rozpakowana) albo null */
+  pack(worldId: number, id: number): string | null {
+    const row = db.prepare("SELECT pack FROM wn_versions WHERE world_id = ? AND id = ?").get(worldId, id) as { pack: Uint8Array } | undefined;
+    return row ? zlib.gunzipSync(row.pack).toString("utf8") : null;
+  },
+  /** zapisuje wersję; pomija, gdy ostatnia wersja jest identyczna. Zwraca wiersz albo null (nic nie dodano) */
+  add(worldId: number, pack: string, label: string, kind: "auto" | "manual" | "restore", files: number): WnVersionRow | null {
+    if (!pack) return null;
+    const hash = crypto.createHash("sha1").update(pack).digest("hex");
+    if (wnVersions.latest(worldId)?.hash === hash) return null;
+    const packed = zlib.gzipSync(pack, { level: 6 });
+    const r = db
+      .prepare("INSERT INTO wn_versions (world_id, created_at, label, kind, hash, bytes, files, pack) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(worldId, Date.now(), label.slice(0, 60), kind, hash, packed.length, files, packed);
+    // starsze wersje wypadają (ale zawsze zostaje ta najnowsza)
+    const all = wnVersions.list(worldId);
+    let total = 0;
+    all.forEach((v, i) => {
+      total += v.bytes;
+      if (i > 0 && (i >= WN_VERSIONS_KEEP || total > WN_VERSIONS_MAX_BYTES)) db.prepare("DELETE FROM wn_versions WHERE id = ?").run(v.id);
+    });
+    return all.find((v) => v.id === Number(r.lastInsertRowid)) ?? null;
+  },
+  remove: (worldId: number, id: number) => db.prepare("DELETE FROM wn_versions WHERE world_id = ? AND id = ?").run(worldId, id),
 };
 
 /** monety z gier Waternelo: limity dzienne na grę i na gracza */

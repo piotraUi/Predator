@@ -1,6 +1,7 @@
 // Widok sceny: przesuwanie i przybliżanie, siatka, zaznaczanie, przeciąganie, uchwyty.
 #include "app.h"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 using namespace wn;
@@ -157,11 +158,12 @@ void EditorApp::Impl::drawUiLayer(Rect r, const std::vector<UiBox>& boxes)
             parent = up ? up->parent : -1;
         }
     }
-    const Image* layer = uiPreview.render(*doc, shown, time);
+    const float dense = canvas->scaleX();
+    const Image* layer = uiPreview.render(*doc, shown, time, dense);
     if (layer && screen)
     {
-        Rect clip = r;
-        drawLayer(*screen, *layer, frame, clip);
+        drawLayer(*screen, *layer, { frame.x * dense, frame.y * dense, frame.w * dense, frame.h * dense },
+                  { r.x * dense, r.y * dense, r.w * dense, r.h * dense });
     }
     for (const UiBox& u : boxes)
     {
@@ -315,14 +317,7 @@ void EditorApp::Impl::drawEntity(const Json& e, Rect r, bool selectedEntity)
         else if (sprite["shape"].asString() == "circle")
         {
             if (std::fabs(w - h) < 0.5f) c.fillCircle(center.x, center.y, w / 2, color);
-            else
-                for (float y = std::floor(std::max(r.y, center.y - h / 2)); y < std::min(r.y + r.h, center.y + h / 2); y += 1)
-                {
-                    const float dy = (y + 0.5f - center.y) / (h / 2);
-                    if (dy * dy >= 1) continue;
-                    const float half = w / 2 * std::sqrt(1 - dy * dy);
-                    c.fillRect({ std::floor(center.x - half + 0.5f), y, std::floor(half * 2 + 0.5f), 1 }, color);
-                }
+            else c.fillEllipse(center.x, center.y, w / 2, h / 2, color);
         }
         else if (std::fabs(std::fmod(b.rotation, 360.0f)) > 0.01f)
             c.fillRectRotated({ center.x - w / 2, center.y - h / 2, w, h }, b.rotation, color);
@@ -378,8 +373,16 @@ void EditorApp::Impl::drawScene(Rect r)
     for (size_t i = 0; i < order.size(); i++) order[i] = int(i);
     std::stable_sort(order.begin(), order.end(),
         [&](int a, int b) { return doc->entityAt(a)["layer"].asInt(0) < doc->entityAt(b)["layer"].asInt(0); });
+    // Mapy kafelków leżą pod obiektami o wyższej warstwie (tak jak w grze)
+    std::vector<int> mapOrder = sortedMapOrder();
+    size_t nextMap = 0;
     for (int i : order)
-        if (!isUi(doc->entityAt(i))) drawEntity(doc->entityAt(i), r, i == selected);
+        if (!isUi(doc->entityAt(i)))
+        {
+            drawMaps(r, doc->entityAt(i)["layer"].asInt(0), mapOrder, nextMap);
+            drawEntity(doc->entityAt(i), r, i == selected);
+        }
+    drawMaps(r, INT_MAX, mapOrder, nextMap);
     const std::vector<UiBox> boxes = uiLayout(*doc);
 
     // Kadr kamery: to, co zobaczy gracz na starcie
@@ -402,8 +405,33 @@ void EditorApp::Impl::drawScene(Rect r)
     ui::drawText(c, tag.x + 9, tag.y + 1, "Kamera", { 20, 34, 52, 255 });
     hooks::record("view.camera", tag);
 
+    // Zaznaczone razem: obrys każdego obiektu i wspólna ramka
+    if (selection().size() > 1)
+    {
+        float gl = 1e30f, gt = 1e30f, gr = -1e30f, gb = -1e30f;
+        for (int i : selection())
+        {
+            if (isUi(doc->entityAt(i))) continue;
+            const EntityBox b = boxOf(doc->entityAt(i));
+            const Vec2 p = toScreen(r, b.x, b.y);
+            const Rect q{ std::floor(p.x - b.w * v.zoom / 2), std::floor(p.y - b.h * v.zoom / 2), std::floor(b.w * v.zoom), std::floor(b.h * v.zoom) };
+            c.strokeRect(q, i == selected ? ui.theme.accent : Color{ 251, 191, 36, 220 }, 2);
+            gl = std::min(gl, q.x);
+            gt = std::min(gt, q.y);
+            gr = std::max(gr, q.x + q.w);
+            gb = std::max(gb, q.y + q.h);
+        }
+        if (gl < gr) dashedRect(c, { gl - 3, gt - 3, gr - gl + 6, gb - gt + 6 }, { 255, 255, 255, 190 }, 5);
+    }
+    if (drag.mode == DragMode::Box)
+    {
+        const Vec2 a = toScreen(r, boxStart.x, boxStart.y), b = toScreen(r, boxEnd.x, boxEnd.y);
+        const Rect q{ std::min(a.x, b.x), std::min(a.y, b.y), std::fabs(b.x - a.x), std::fabs(b.y - a.y) };
+        c.fillRect(q, { 56, 189, 248, 40 });
+        c.strokeRect(q, { 56, 189, 248, 230 });
+    }
     // Zaznaczenie i uchwyty
-    if (selected >= 0 && selected < doc->entityCount() && (showUi || !isUi(doc->entityAt(selected))))
+    if (selected >= 0 && selected < doc->entityCount() && selection().size() <= 1 && (showUi || !isUi(doc->entityAt(selected))))
     {
         Vec2 center;
         float sw = 0, sh = 0, angle = 0;
@@ -430,6 +458,47 @@ void EditorApp::Impl::drawScene(Rect r)
                     c.strokeRect(box, { 8, 90, 140, 255 });
                     hooks::record("view.handle." + std::to_string(hx) + "." + std::to_string(hy), box);
                 }
+    }
+}
+
+// Szczypanie dwoma palcami (przybliżenie i przesuwanie) oraz kółko myszy. Wspólne dla widoku sceny i edytora kafelków.
+void EditorApp::Impl::navigate(Rect r)
+{
+    SceneView& v = view();
+    const InputState& in = ui.input();
+    {
+        const TouchPoint* t[2] = { nullptr, nullptr };
+        int n = 0;
+        for (int i = 0; i < in.touchCount; i++)
+            if (in.touches[i].down && n < 2) t[n++] = &in.touches[i];
+        if (n == 2)
+        {
+            const float cx = (t[0]->x + t[1]->x) / 2, cy = (t[0]->y + t[1]->y) / 2;
+            const float dist = std::max(1.0f, std::hypot(t[0]->x - t[1]->x, t[0]->y - t[1]->y));
+            if (pinching || r.contains(cx, cy))
+            {
+                if (pinching)
+                {
+                    const Vec2 anchor = toWorld(r, pinchX, pinchY);
+                    v.zoom = std::clamp(v.zoom * dist / pinchDist, 0.1f, 24.0f);
+                    const Vec2 now = toWorld(r, cx, cy);
+                    v.center = { v.center.x + anchor.x - now.x, v.center.y + anchor.y - now.y };
+                }
+                pinching = true;
+                drag = ViewDrag{};
+                pinchDist = dist;
+                pinchX = cx;
+                pinchY = cy;
+            }
+        }
+        else if (n < 2) pinching = false;
+    }
+    if (ui.hovered(r) && in.wheel != 0)
+    {
+        const Vec2 before = toWorld(r, in.mouseX, in.mouseY);
+        v.zoom = std::clamp(v.zoom * std::pow(1.2f, in.wheel), 0.1f, 24.0f);
+        const Vec2 after = toWorld(r, in.mouseX, in.mouseY);
+        v.center = { v.center.x + before.x - after.x, v.center.y + before.y - after.y };
     }
 }
 
@@ -464,42 +533,7 @@ void EditorApp::Impl::drawViewport(Rect r)
     if (!v.initialized) fitView(r);
     const InputState& in = ui.input();
     const bool over = ui.hovered(r);
-
-    // Dwa palce: szczypanie przybliża, wspólne przesuwanie przesuwa widok
-    {
-        const TouchPoint* t[2] = { nullptr, nullptr };
-        int n = 0;
-        for (int i = 0; i < in.touchCount; i++)
-            if (in.touches[i].down && n < 2) t[n++] = &in.touches[i];
-        if (n == 2)
-        {
-            const float cx = (t[0]->x + t[1]->x) / 2, cy = (t[0]->y + t[1]->y) / 2;
-            const float dist = std::max(1.0f, std::hypot(t[0]->x - t[1]->x, t[0]->y - t[1]->y));
-            if (pinching || r.contains(cx, cy))
-            {
-                if (pinching)
-                {
-                    const Vec2 anchor = toWorld(r, pinchX, pinchY);
-                    v.zoom = std::clamp(v.zoom * dist / pinchDist, 0.1f, 24.0f);
-                    const Vec2 now = toWorld(r, cx, cy);
-                    v.center = { v.center.x + anchor.x - now.x, v.center.y + anchor.y - now.y };
-                }
-                pinching = true;
-                drag = ViewDrag{};
-                pinchDist = dist;
-                pinchX = cx;
-                pinchY = cy;
-            }
-        }
-        else if (n < 2) pinching = false;
-    }
-    if (over && in.wheel != 0)
-    {
-        const Vec2 before = toWorld(r, in.mouseX, in.mouseY);
-        v.zoom = std::clamp(v.zoom * std::pow(1.2f, in.wheel), 0.1f, 24.0f);
-        const Vec2 after = toWorld(r, in.mouseX, in.mouseY);
-        v.center = { v.center.x + before.x - after.x, v.center.y + before.y - after.y };
-    }
+    navigate(r);
 
     const Vec2 mouse = toWorld(r, in.mouseX, in.mouseY);
     const std::vector<UiBox> boxes = uiLayout(*doc);
@@ -522,7 +556,7 @@ void EditorApp::Impl::drawViewport(Rect r)
             {
                 // 1. uchwyt zaznaczonego obiektu (wnętrze małego obiektu służy do przesuwania)
                 bool insideSmall = false;
-                const bool grabbable = selected >= 0 && (showUi || !isUi(doc->entityAt(selected)));
+                const bool grabbable = selected >= 0 && selection().size() <= 1 && (showUi || !isUi(doc->entityAt(selected)));
                 Vec2 center;
                 float sw = 0, sh = 0, angle = 0;
                 if (grabbable)
@@ -563,12 +597,32 @@ void EditorApp::Impl::drawViewport(Rect r)
                 {
                     int hit = uiUnder(r, boxes, in.mouseX, in.mouseY);
                     if (hit < 0) hit = entityUnder(mouse.x, mouse.y);
-                    selected = -1;
-                    select(hit);
-                    if (hit >= 0)
+                    const bool additive = in.isDown(Key::Shift) || in.isDown(Key::Ctrl) || multiMode;
+                    boxBase.clear();
+                    if (additive && hit >= 0) toggleSelected(hit);
+                    else if (hit >= 0 && isSelected(hit) && selection().size() > 1)
+                    {
+                        selected = hit; // przeciąganie jednego z zaznaczonych przesuwa wszystkie
+                        hierarchyReveal = hit;
+                    }
+                    else if (!additive || hit >= 0)
+                    {
+                        selected = -1;
+                        select(hit);
+                    }
+                    if (hit >= 0 && isSelected(hit))
                     {
                         drag.mode = DragMode::Move;
                         drag.box = boxOf(doc->entityAt(hit));
+                        dragGroup.clear();
+                        for (int i : selection()) dragGroup.push_back({ i, boxOf(doc->entityAt(i)) });
+                    }
+                    else if (hit >= 0) drag.mode = DragMode::None;
+                    else if (additive)
+                    {
+                        drag.mode = DragMode::Box;
+                        boxBase = selection();
+                        boxStart = boxEnd = mouse;
                     }
                     else drag.mode = DragMode::Pan;
                 }
@@ -596,20 +650,33 @@ void EditorApp::Impl::drawViewport(Rect r)
                 doc->scene().data.set("camera", Json(Json::Array{ Json(x), Json(y) }));
                 doc->scene().touch();
             }
+            else if (drag.mode == DragMode::Box)
+            {
+                boxEnd = mouse;
+            }
+            else if (drag.mode == DragMode::Move && !dragGroup.empty())
+            {
+                // Wszystkie zaznaczone ruszają się o tyle samo co główny obiekt (przyciągany do siatki)
+                const EntityBox& b = drag.box;
+                const bool ui = isUi(doc->entityAt(selected));
+                const double nx = ui ? snapped(b.x + dx) : snapped(b.x - b.w / 2 + dx) + b.w / 2;
+                const double ny = ui ? snapped(b.y + dy) : snapped(b.y - b.h / 2 + dy) + b.h / 2;
+                const double mx = nx - b.x, my = ny - b.y;
+                for (const auto& item : dragGroup)
+                    if (Json* g = doc->entity(item.first))
+                    {
+                        g->set("x", double(item.second.x + mx));
+                        g->set("y", double(item.second.y + my));
+                    }
+                doc->scene().touch();
+            }
             else if (Json* e = doc->entity(selected))
             {
                 const EntityBox& b = drag.box;
                 if (drag.mode == DragMode::Move && screenSpace)
                 {
-                    // Elementy interfejsu: przesunięcie od kotwicy
                     e->set("x", double(snapped(b.x + dx)));
                     e->set("y", double(snapped(b.y + dy)));
-                }
-                else if (drag.mode == DragMode::Move)
-                {
-                    // Przyciągamy lewy górny róg, żeby krawędzie platform leżały na siatce
-                    e->set("x", double(snapped(b.x - b.w / 2 + dx) + b.w / 2));
-                    e->set("y", double(snapped(b.y - b.h / 2 + dy) + b.h / 2));
                 }
                 else
                 {
@@ -640,7 +707,26 @@ void EditorApp::Impl::drawViewport(Rect r)
                 doc->scene().touch();
             }
         }
-        if (!in.mouseDown[drag.button]) drag = ViewDrag{};
+        if (!in.mouseDown[drag.button])
+        {
+            if (drag.mode == DragMode::Box)
+            {
+                // Obiekty dotknięte ramką (świat, bez interfejsu) dołączają do wcześniejszego zaznaczenia
+                const Rect box{ std::min(boxStart.x, boxEnd.x), std::min(boxStart.y, boxEnd.y), std::fabs(boxEnd.x - boxStart.x),
+                    std::fabs(boxEnd.y - boxStart.y) };
+                std::set<int> picked(boxBase.begin(), boxBase.end());
+                for (int i = 0; i < doc->entityCount(); i++)
+                {
+                    if (isUi(doc->entityAt(i))) continue;
+                    const EntityBox e = boxOf(doc->entityAt(i));
+                    const Rect er{ e.x - e.w / 2, e.y - e.h / 2, e.w, e.h };
+                    if (box.overlaps(er) || (box.w < 1 && box.h < 1 && er.contains(boxStart.x, boxStart.y))) picked.insert(i);
+                }
+                selectMany(std::vector<int>(picked.begin(), picked.end()));
+            }
+            drag = ViewDrag{};
+            dragGroup.clear();
+        }
     }
 
     drawScene(r);
@@ -653,6 +739,7 @@ void EditorApp::Impl::drawViewport(Rect r)
         const EntityBox b = boxOf(doc->entityAt(selected));
         info += "   |  " + formatNumber(b.x) + ", " + formatNumber(b.y) + "   " + formatNumber(b.w) + " x " + formatNumber(b.h);
     }
+    if (selection().size() > 1) info += "   |  zaznaczono " + std::to_string(selection().size());
     const Rect footer{ r.x + 6, r.y + r.h - 24, ui::textWidth(info, ui::SmallSize) + 14, 19 };
     c.fillRoundRect(footer, 4, { 0, 0, 0, 150 });
     ui::drawText(c, footer.x + 7, footer.y + 2, info, { 226, 238, 248, 255 }, ui::SmallSize);

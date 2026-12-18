@@ -150,6 +150,7 @@ namespace wn::runtime
             return false;
         }
         resetEngine();
+        netLoadMovement(config.net["movement"]);
         fullscreen = config.fullscreen;
         sounds.clear();
         preloadSounds();
@@ -403,6 +404,9 @@ namespace wn::runtime
         m_pendingInput.mouseX = in.mouseX;
         m_pendingInput.mouseY = in.mouseY;
         m_pendingInput.wheel += in.wheel;
+        m_pendingInput.aimActive = in.aimActive;
+        m_pendingInput.aimX = in.aimX;
+        m_pendingInput.aimY = in.aimY;
         if (m_pendingInput.text.size() < 4096) m_pendingInput.text += in.text;
 
         double elapsed = std::isfinite(dt) ? std::clamp(double(dt), 0.0, 0.25) : 0.0;
@@ -746,11 +750,50 @@ namespace wn::runtime
         // gracz znika z listy po obsłużeniu on_player_leave (World::netStep)
     }
 
-    void Game::netPlayerState(int id, const Json& state)
+    void Game::netCorrect(const Json& correction)
+    {
+        if (!correction.isObject() || correction.dump().size() > 4096) return;
+        m_impl->world.netApplyCorrection(correction);
+    }
+
+    void Game::netRoom(const Json& room)
+    {
+        World& w = m_impl->world;
+        if (!room.isObject() || room.dump().size() > 4096) return;
+        w.netRoom = room;
+        w.netHost = room["host"].asInt(0);
+    }
+
+    void Game::netResync(int meId, const std::string& meName, const Json& players)
+    {
+        World& w = m_impl->world;
+        w.netMe = meId;
+        w.netMeName = meName;
+        std::map<int, World::NetPlayer> next;
+        for (const Json& p : players.items())
+        {
+            World::NetPlayer n;
+            n.id = p["id"].asInt();
+            n.name = p["name"].asString().substr(0, 40);
+            if (p["state"].isObject()) n.state = p["state"];
+            next[n.id] = std::move(n);
+        }
+        World::NetPlayer self;
+        self.id = meId;
+        self.name = meName;
+        next[meId] = std::move(self);
+        w.netPlayers = std::move(next);
+        // po powrocie serwer zna naszą pozycję; kolejne stany idą od ostatniej wersji u klienta
+        w.netStateDirty = true;
+    }
+
+    void Game::netPlayerState(int id, const Json& stateIn)
     {
         World& w = m_impl->world;
         const auto it = w.netPlayers.find(id);
-        if (it == w.netPlayers.end() || !state.isObject() || state.dump().size() > 4096) return;
+        if (it == w.netPlayers.end() || !stateIn.isObject() || stateIn.dump().size() > 4096) return;
+        Json state = stateIn;
+        if (w.netServer && w.netMove.enabled()) w.netValidate(it->second, state);
         it->second.state = state;
         it->second.history.push_back({ w.netClock, state });
         while (it->second.history.size() > 32) it->second.history.pop_front();

@@ -59,9 +59,9 @@ namespace wn::runtime
         }
 
         // Opis efektu z mapy skryptu: count, speed, angle, spread, life, size, size_end, color, color_end, gravity, fade, shape
-        World::ParticleSpec readSpec(const Value& v, const std::string& what)
+        ParticleSpec readSpec(const Value& v, const std::string& what)
         {
-            World::ParticleSpec s;
+            ParticleSpec s;
             if (v.isNil()) return s;
             if (!v.isMap()) throw ScriptError(what + ": opcje muszą być mapą, np. { count: 20, color: \"#fbbf24\" }");
             for (const auto& kv : *v.asMap())
@@ -88,7 +88,8 @@ namespace wn::runtime
                     else if (name == "spark") s.shape = 2;
                     else throw ScriptError(w + ": kształt to circle, rect albo spark");
                 }
-                else if (k == "rate" || k == "duration") {} // opcje emitera
+                else if (k == "rate" || k == "duration" || k == "burst" || k == "offsetX" || k == "offsetY") {} // opcje emitera
+                else if (k == "name" || k == "preset" || k == "asset" || k == "note") {} // opisy zasobu
                 else throw ScriptError(what + ": nieznana opcja '" + k + "' (count, speed, angle, spread, life, size, size_end, color, color_end, gravity, fade, shape, rate, duration)");
             }
             s.lifeMin = std::max(0.02, s.lifeMin);
@@ -99,18 +100,19 @@ namespace wn::runtime
 
     // ---------------------------------------------------------------- cząsteczki
 
-    void World::spawnParticles(double x, double y, const ParticleSpec& spec, int count)
+    void spawnParticleBatch(std::vector<Particle>& out, size_t limit, double x, double y, const ParticleSpec& spec, int count,
+                            const std::function<double()>& random)
     {
-        for (int i = 0; i < count && particles.size() < MaxParticles; i++)
+        for (int i = 0; i < count && out.size() < limit; i++)
         {
             Particle p;
             p.x = x;
             p.y = y;
-            const double angle = (spec.angle + (randomUnit() - 0.5) * spec.spread) * Deg;
-            const double speed = spec.speedMin + (spec.speedMax - spec.speedMin) * randomUnit();
+            const double angle = (spec.angle + (random() - 0.5) * spec.spread) * Deg;
+            const double speed = spec.speedMin + (spec.speedMax - spec.speedMin) * random();
             p.vx = std::cos(angle) * speed;
             p.vy = std::sin(angle) * speed;
-            p.maxLife = p.life = spec.lifeMin + (spec.lifeMax - spec.lifeMin) * randomUnit();
+            p.maxLife = p.life = spec.lifeMin + (spec.lifeMax - spec.lifeMin) * random();
             p.size0 = spec.sizeStart;
             p.size1 = spec.sizeEnd;
             p.gravity = spec.gravity;
@@ -118,21 +120,85 @@ namespace wn::runtime
             p.c1 = spec.colorEnd;
             p.fade = spec.fade;
             p.shape = spec.shape;
-            particles.push_back(p);
+            out.push_back(p);
         }
     }
 
-    void World::stepEffects(double dt)
+    void stepParticleList(std::vector<Particle>& list, double dt)
     {
-        // cząsteczki
-        for (Particle& p : particles)
+        for (Particle& p : list)
         {
             p.life -= dt;
             p.vy += p.gravity * dt;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
         }
-        particles.erase(std::remove_if(particles.begin(), particles.end(), [](const Particle& p) { return p.life <= 0; }), particles.end());
+        list.erase(std::remove_if(list.begin(), list.end(), [](const Particle& p) { return p.life <= 0; }), list.end());
+    }
+
+    bool particleConfigFromJson(const Json& j, EmitterConfig& out, std::string& error)
+    {
+        out = EmitterConfig{};
+        if (!j.isObject()) { error = "opis cząsteczek musi być obiektem JSON"; return false; }
+        try
+        {
+            out.spec = readSpec(jsonToValue(j), "cząsteczki");
+            const Json& rate = j["rate"];
+            if (rate.isNumber()) out.rate = std::clamp(rate.asNumber(), 0.0, 500.0);
+            const Json& duration = j["duration"];
+            if (duration.isNumber() && duration.asNumber() > 0) out.duration = std::max(0.001, duration.asNumber());
+            out.burst = j["burst"].asBool(false);
+            out.offsetX = std::clamp(j["offsetX"].asNumber(0), -10000.0, 10000.0);
+            out.offsetY = std::clamp(j["offsetY"].asNumber(0), -10000.0, 10000.0);
+        }
+        catch (const ScriptError& e)
+        {
+            error = e.what();
+            return false;
+        }
+        return true;
+    }
+
+    void World::spawnParticles(double x, double y, const ParticleSpec& spec, int count)
+    {
+        spawnParticleBatch(particles, MaxParticles, x, y, spec, count, [this] { return randomUnit(); });
+    }
+
+    uint64_t World::spawnEmitterFromAsset(const std::string& path, double x, double y, std::string& error)
+    {
+        std::string text, parseError;
+        Json base;
+        if (!isSafeRelativePath(path) || !readText(joinPath(projectDir, path), text))
+        {
+            error = "nie ma pliku '" + path + "' (zasób cząsteczek, np. particles/ogien.json)";
+            return 0;
+        }
+        if (!Json::parse(text, base, parseError)) { error = path + ": " + parseError; return 0; }
+        EmitterConfig cfg;
+        if (!particleConfigFromJson(base, cfg, error)) { error = path + ": " + error; return 0; }
+        x += cfg.offsetX;
+        y += cfg.offsetY;
+        if (cfg.rate <= 0)
+        {
+            spawnParticles(x, y, cfg.spec, cfg.spec.count);
+            return 0; // wybuch jednorazowy nie ma emitera do zatrzymania
+        }
+        if (emitters.size() >= MaxEmitters) { error = "zbyt wiele emiterów (limit " + std::to_string(MaxEmitters) + ")"; return 0; }
+        Emitter e;
+        e.id = nextEmitter++;
+        e.x = x;
+        e.y = y;
+        e.rate = cfg.rate;
+        e.remaining = cfg.duration;
+        e.spec = cfg.spec;
+        emitters.push_back(e);
+        return e.id;
+    }
+
+    void World::stepEffects(double dt)
+    {
+        // cząsteczki
+        stepParticleList(particles, dt);
         for (Emitter& e : emitters)
         {
             if (e.remaining == 0) continue;
@@ -146,6 +212,68 @@ namespace wn::runtime
             if (e.remaining > 0) e.remaining = std::max(0.0, e.remaining - dt);
         }
         emitters.erase(std::remove_if(emitters.begin(), emitters.end(), [](const Emitter& e) { return e.remaining == 0; }), emitters.end());
+
+        // emitery przypięte do obiektów (pole "emitter" w scenie)
+        for (const EntityPtr& ptr : entities)
+        {
+            Entity& e = *ptr;
+            if (!e.alive || !e.emitter.isObject() || !e.visible) continue;
+            auto found = entityEmitters.find(e.id);
+            if (found == entityEmitters.end())
+            {
+                EntityEmitter made;
+                std::string error;
+                // asset: wartości domyślne z pliku, pola obiektu je nadpisują
+                Json merged = Json::object();
+                const std::string asset = e.emitter["asset"].asString();
+                bool good = true;
+                if (!asset.empty())
+                {
+                    std::string text, parseError;
+                    Json base;
+                    if (!isSafeRelativePath(asset) || !readText(joinPath(projectDir, asset), text) || !Json::parse(text, base, parseError) || !base.isObject())
+                    {
+                        warnOnce("obiekt '" + e.name + "': nie można wczytać zasobu cząsteczek '" + asset + "'" + (parseError.empty() ? "" : ": " + parseError));
+                        good = false;
+                    }
+                    else merged = base;
+                }
+                for (const auto& m : e.emitter.members()) merged.set(m.first, m.second);
+                if (good && !particleConfigFromJson(merged, made.config, error))
+                {
+                    warnOnce("obiekt '" + e.name + "': emiter cząsteczek: " + error);
+                    good = false;
+                }
+                made.ok = good;
+                found = entityEmitters.emplace(e.id, std::move(made)).first;
+                e.emitRemaining = found->second.config.duration;
+            }
+            if (!found->second.ok) continue;
+            const EmitterConfig& cfg = found->second.config;
+            const double x = e.x + cfg.offsetX, y = e.y + cfg.offsetY;
+            if (!e.emitStarted)
+            {
+                e.emitStarted = true;
+                if (cfg.burst) spawnParticles(x, y, cfg.spec, cfg.spec.count);
+            }
+            if (cfg.rate > 0 && e.emitRemaining != 0)
+            {
+                e.emitAccumulator += cfg.rate * dt;
+                const int n = int(e.emitAccumulator);
+                if (n > 0)
+                {
+                    e.emitAccumulator -= n;
+                    spawnParticles(x, y, cfg.spec, std::min(n, 50));
+                }
+                if (e.emitRemaining > 0) e.emitRemaining = std::max(0.0, e.emitRemaining - dt);
+            }
+        }
+        if (!entityEmitters.empty())
+            for (auto it = entityEmitters.begin(); it != entityEmitters.end();)
+            {
+                const EntityPtr alive = findById(it->first);
+                it = alive && alive->alive ? std::next(it) : entityEmitters.erase(it);
+            }
 
         // klipy animacji
         for (const EntityPtr& ptr : entities)
@@ -186,9 +314,9 @@ namespace wn::runtime
         }
     }
 
-    void World::drawParticles(Canvas& canvas, double ox, double oy)
+    void drawParticleList(Canvas& canvas, const std::vector<Particle>& list, double ox, double oy)
     {
-        for (const Particle& p : particles)
+        for (const Particle& p : list)
         {
             const double t = 1.0 - std::clamp(p.life / p.maxLife, 0.0, 1.0); // 0 przy narodzinach, 1 przy końcu
             Color c = lerpColor(p.c0, p.c1, t);
@@ -208,6 +336,84 @@ namespace wn::runtime
         }
     }
 
+    struct ParticlePreview::Impl
+    {
+        EmitterConfig config;
+        std::vector<Particle> particles;
+        std::mt19937 rng{ 12345 };
+        double accumulator = 0, remaining = -1;
+        bool started = false;
+        double random() { return double(rng()) / 4294967296.0; }
+    };
+    ParticlePreview::ParticlePreview() : m_impl(std::make_unique<Impl>()) {}
+    ParticlePreview::~ParticlePreview() = default;
+    bool ParticlePreview::configure(const Json& options, std::string& error)
+    {
+        EmitterConfig next;
+        if (!particleConfigFromJson(options, next, error)) return false;
+        m_impl->config = next;
+        return true;
+    }
+    void ParticlePreview::restart()
+    {
+        m_impl->particles.clear();
+        m_impl->accumulator = 0;
+        m_impl->remaining = m_impl->config.duration;
+        m_impl->started = false;
+    }
+    void ParticlePreview::step(double seconds)
+    {
+        Impl& m = *m_impl;
+        const EmitterConfig& cfg = m.config;
+        for (double left = std::min(seconds, 0.25); left > 1e-9;)
+        {
+            const double dt = std::min(left, 1.0 / 60.0);
+            left -= dt;
+            if (!m.started)
+            {
+                m.started = true;
+                m.remaining = cfg.duration;
+                if (cfg.burst || cfg.rate <= 0)
+                    spawnParticleBatch(m.particles, 3000, 0, 0, cfg.spec, cfg.spec.count, [&m] { return m.random(); });
+            }
+            stepParticleList(m.particles, dt);
+            if (cfg.rate > 0 && m.remaining != 0)
+            {
+                m.accumulator += cfg.rate * dt;
+                const int n = int(m.accumulator);
+                if (n > 0)
+                {
+                    m.accumulator -= n;
+                    spawnParticleBatch(m.particles, 3000, 0, 0, cfg.spec, std::min(n, 50), [&m] { return m.random(); });
+                }
+                if (m.remaining > 0) m.remaining = std::max(0.0, m.remaining - dt);
+            }
+        }
+    }
+    void ParticlePreview::draw(Canvas& canvas, float originX, float originY, float scale) const
+    {
+        std::vector<Particle> scaled = m_impl->particles;
+        for (Particle& p : scaled)
+        {
+            p.x *= scale;
+            p.y *= scale;
+            p.size0 *= scale;
+            p.size1 *= scale;
+        }
+        drawParticleList(canvas, scaled, -double(originX), -double(originY));
+    }
+    size_t ParticlePreview::count() const { return m_impl->particles.size(); }
+    double ParticlePreview::rate() const { return m_impl->config.rate; }
+
+    std::string checkParticleOptions(const Json& options)
+    {
+        EmitterConfig cfg;
+        std::string error;
+        return particleConfigFromJson(options, cfg, error) ? std::string() : error;
+    }
+
+    void World::drawParticles(Canvas& canvas, double ox, double oy) { drawParticleList(canvas, particles, ox, oy); }
+
     // ---------------------------------------------------------------- światła
 
     void World::applyLights(Canvas& canvas, double ox, double oy)
@@ -215,8 +421,9 @@ namespace wn::runtime
         const double darkness = scene.darkness;
         if (darkness <= 0.001) { lights.clear(); return; }
         Image& image = canvas.target();
-        const int w = image.width, h = image.height;
-        if (w <= 0 || h <= 0) { lights.clear(); return; }
+        // mapa światła ma rozdzielczość świata (gładkie plamy), obraz bywa gęstszy
+        const int w = canvas.width(), h = canvas.height();
+        if (w <= 0 || h <= 0 || image.width <= 0 || image.height <= 0) { lights.clear(); return; }
         // mapa światła na kanał, 0..1
         std::vector<float> map(size_t(w) * size_t(h) * 3, 0.0f);
         for (const Light& l : lights)
@@ -241,18 +448,40 @@ namespace wn::runtime
         Color dark;
         if (!parseColor(scene.darknessColor, dark)) dark = { 5, 6, 15, 255 };
         const float k = float(std::clamp(darkness, 0.0, 1.0));
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
+        struct Sample { int a, b; float t; };
+        auto sample = [](int pixel, float scale, int size) {
+            const float q = (pixel + 0.5f) / scale - 0.5f;
+            const int i = int(std::floor(q));
+            return Sample{ std::clamp(i, 0, size - 1), std::clamp(i + 1, 0, size - 1), std::clamp(q - float(i), 0.0f, 1.0f) };
+        };
+        std::vector<Sample> columns(static_cast<size_t>(image.width));
+        for (int x = 0; x < image.width; x++) columns[size_t(x)] = sample(x, canvas.scaleX(), w);
+        // najpierw mieszamy w pionie cały wiersz mapy (siła ściemnienia 0..256), potem w poziomie dla każdego piksela;
+        // piksele w liczbach całkowitych, bo to najdroższa pętla rysowania przy dużej rozdzielczości
+        std::vector<int> fraction(static_cast<size_t>(image.width));
+        for (int x = 0; x < image.width; x++) fraction[size_t(x)] = int(columns[size_t(x)].t * 256);
+        std::vector<int> line(size_t(w) * 3);
+        for (int y = 0; y < image.height; y++)
+        {
+            const Sample row = sample(y, canvas.scaleY(), h);
+            const float* top = &map[size_t(row.a) * size_t(w) * 3];
+            const float* bottom = &map[size_t(row.b) * size_t(w) * 3];
+            for (size_t i = 0; i < line.size(); i++)
+                line[i] = int(256 * k * (1.0f - std::min(1.0f, top[i] + (bottom[i] - top[i]) * row.t)));
+            uint32_t* out = &image.pixels[size_t(y) * size_t(image.width)];
+            for (int x = 0; x < image.width; x++)
             {
-                uint32_t& px = image.pixels[size_t(y) * size_t(w) + size_t(x)];
-                const float* m = &map[(size_t(y) * size_t(w) + size_t(x)) * 3];
-                Color c = Color::unpack(px);
-                const float dr = k * (1.0f - std::min(1.0f, m[0])), dg = k * (1.0f - std::min(1.0f, m[1])), db = k * (1.0f - std::min(1.0f, m[2]));
-                c.r = uint8_t(c.r + (dark.r - c.r) * dr);
-                c.g = uint8_t(c.g + (dark.g - c.g) * dg);
-                c.b = uint8_t(c.b + (dark.b - c.b) * db);
-                px = c.pack();
+                const Sample& s = columns[size_t(x)];
+                const int* left = &line[size_t(s.a) * 3];
+                const int* right = &line[size_t(s.b) * 3];
+                const int t = fraction[size_t(x)];
+                Color c = Color::unpack(out[x]);
+                c.r = uint8_t(c.r + (((dark.r - c.r) * (left[0] * 256 + (right[0] - left[0]) * t)) >> 16));
+                c.g = uint8_t(c.g + (((dark.g - c.g) * (left[1] * 256 + (right[1] - left[1]) * t)) >> 16));
+                c.b = uint8_t(c.b + (((dark.b - c.b) * (left[2] * 256 + (right[2] - left[2]) * t)) >> 16));
+                out[x] = c.pack();
             }
+        }
         lights.clear();
     }
 
@@ -275,7 +504,7 @@ namespace wn::runtime
             if (!m.visible || m.cols <= 0 || m.rows <= 0) continue;
             const Image* image = m.image.empty() ? nullptr : loadImage(m.image);
             const int columns = image ? std::max(1, int(image->width / m.tileW)) : 1;
-            const int cx0 = std::max(0, int(std::floor((ox - m.x) / m.tileW))), cx1 = std::min(m.cols - 1, int(std::floor((ox + canvas.width() - m.x) / m.tileH)));
+            const int cx0 = std::max(0, int(std::floor((ox - m.x) / m.tileW))), cx1 = std::min(m.cols - 1, int(std::floor((ox + canvas.width() - m.x) / m.tileW)));
             const int cy0 = std::max(0, int(std::floor((oy - m.y) / m.tileH))), cy1 = std::min(m.rows - 1, int(std::floor((oy + canvas.height() - m.y) / m.tileH)));
             for (int cy = cy0; cy <= cy1; cy++)
                 for (int cx = cx0; cx <= cx1; cx++)
@@ -293,7 +522,17 @@ namespace wn::runtime
                     else
                     {
                         const auto color = m.colors.find(id);
-                        canvas.fillRect(dst, color != m.colors.end() ? color->second : Color{ 128, 128, 128, 255 });
+                        const Color k = color != m.colors.end() ? color->second : Color{ 128, 128, 128, 255 };
+                        const auto slope = m.slopes.empty() ? m.slopes.end() : m.slopes.find(id);
+                        if (slope == m.slopes.end()) canvas.fillRect(dst, k);
+                        else
+                        {
+                            // pochylnia bez obrazu: wielokąt pod linią powierzchni
+                            const float yl = dst.y + dst.h * float(1 - slope->second.first), yr = dst.y + dst.h * float(1 - slope->second.second);
+                            const float xl = dst.x, xr = dst.x + dst.w, yb = dst.y + dst.h;
+                            canvas.fillTriangle({ xl, yl }, { xr, yr }, { xl, yb }, k);
+                            canvas.fillTriangle({ xr, yr }, { xr, yb }, { xl, yb }, k);
+                        }
                     }
                 }
         }
@@ -367,6 +606,13 @@ namespace wn::runtime
             }
             w->emitters.push_back(e);
             return Value(double(e.id));
+        });
+        add("particles", [w](Args& a) {
+            arity(a, 3, 3, "particles");
+            std::string error;
+            const uint64_t id = w->spawnEmitterFromAsset(str(a[0], "particles"), num(a[1], "particles"), num(a[2], "particles"), error);
+            if (!error.empty()) throw ScriptError("particles: " + error);
+            return id ? Value(double(id)) : Value();
         });
         add("emitter_move", [w](Args& a) {
             arity(a, 3, 3, "emitter_move");

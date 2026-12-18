@@ -46,6 +46,7 @@ import { badgeEditor } from "./badgeEditor.ts";
 import { terrainTool } from "./terrainTool.ts";
 import { Collab, type Editor, type RemoteChange } from "./collab.ts";
 import { openEditorsDialog } from "./editorsDialog.ts";
+import { openThumbnailDialog } from "../ui/thumbnailDialog.ts";
 import { TerrainGrid } from "../../../shared/terrain.ts";
 import { genreSelect, productEditor } from "./productEditor.ts";
 import { soundsLightEditor } from "./soundsEditor.ts";
@@ -3337,6 +3338,9 @@ export function studioScreen(
           { class: "form" },
           h("label", null, "Nazwa", name),
           h("label", null, "Opis", desc),
+          src.online && src.owner
+            ? h("div", { class: "prop" }, h("span", null, "Miniaturka (obrazek na karcie gry)"), h("button", { type: "button", class: "btn small", onClick: () => openThumbnailDialog(src.worldId!, { capture: captureThumbnail }) }, "Zmień miniaturkę"))
+            : null,
           h("label", null, "Kategoria (gracze znajdą grę w Hitach i wyszukiwarce)", genreSel),
           h("label", null, `Maks. graczy na serwer (1–${MAX_PLAYERS_LIMIT})`, maxP),
           h("div", { class: "prop" }, h("span", null, "Niebo (podgląd od razu w Studio)"), skyGrid),

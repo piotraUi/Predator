@@ -76,7 +76,8 @@ argumenty nadal są błędem). Funkcja o nazwie typu `Update` lub `onClick` daje
 - metody: `destroy()`, `has_tag(t)`, `add_tag(t)`, `touching(other)`, `call(nazwa, ...)` (funkcja w skrypcie obiektu)
 
 Wejście: `key(n)`, `pressed(n)`, `released(n)` (nazwy klawiszy jak w platform.h),
-`mouse_x()`, `mouse_y()` (świat), `mouse_down(b)`, `mouse_pressed(b)` (b: 0 lewy, 1 prawy; domyślnie 0).
+`mouse_x()`, `mouse_y()` (świat), `mouse_down(b)`, `mouse_pressed(b)` (b: 0 lewy, 1 prawy; domyślnie 0),
+`mouse_wheel()` (ząbki rolki w tej klatce, + w górę), `touch_aim()` (drugi joystick ekranowy: `{x, y}` -1..1 albo nil).
 
 Scena: `find(name)` (nil), `find_all(tag)`, `spawn(map)` — mapa jak obiekt w pliku sceny, zwraca obiekt;
 `load_scene(path_lub_nazwa)`, `restart()`, `quit()`, `camera(x,y)` (środek widoku), `camera_x()`, `camera_y()`,
@@ -91,6 +92,7 @@ Losowość: `random()` [0,1), `random(a,b)`, `random_int(a,b)` (włącznie), `ch
 
 Rysowanie (tylko w `draw()`): współrzędne świata: `draw_rect(x,y,w,h,color)` (x,y lewy górny),
 `draw_circle(x,y,r,color)`, `draw_line(x1,y1,x2,y2,color)`, `draw_text(text,x,y,color,size,font)`;
+`draw_image(plik, x, y, {w, h, frame, frame_width, frame_height, flip_x})` rysuje obraz PNG (x, y to lewy górny róg w świecie);
 współrzędne ekranu (HUD): `ui_rect(x,y,w,h,color)`, `ui_text(text,x,y,color,size,font)`. color, size i font opcjonalne.
 
 Czcionki (lista w FORMAT.md): `text_width(text, size, font)` (szerokość w pikselach), `fonts()` (lista
@@ -158,13 +160,37 @@ Tylko serwer: `net_send_to(id, nazwa, dane)`, `give_coins(id, n)` (1-1000; serwe
 `player_set(id, klucz, wartość)`, `global_get(klucz, domyślna)`, `global_set(klucz, wartość)`,
 `score_add/score_set/score_max(tabela, id, liczba)`, `kick_player(id, powód)`, `net_chat(tekst)`.
 
-Sterowanie na telefonie (`project.json` -> `"touch"`): `{"mode":"auto|on|off", "stick": {...} lub false, "buttons":[{"label","key","x","y","radius"}]}`.
+### Kontrola ruchu (przeciw oszustom)
+
+Ruch liczy gracz u siebie, więc serwer musi go sprawdzać. Najprościej w `project.json`:
+`"net": {"enabled": true, "movement": {"maxSpeed": 270, "bounds": [0, 0, 640, 360]}}`.
+`maxSpeed` w px/s (po skosie prędkość to ok. 1,41 x prędkość w osi - zostaw zapas), `bounds` = `[x1, y1, x2, y2]`,
+opcjonalnie `teleport` (skok w px uznawany za teleport; domyślnie większa z 300 i 1,5 x maxSpeed), `burst` (zapas
+na opóźnienia w sekundach, 0.6), `tolerance` (px, 12), `fields` (nazwy pól stanu, `["x","y"]`), `entity` (nazwa albo
+znacznik obiektu gracza, który silnik ma sam przesunąć przy korekcie).
+
+* Klient: `on_net_correct(c)` - serwer poprawił pozycję; dodaj `c.dx`, `c.dy` do swojej zmiennej (`c.reason`:
+  `speed`, `teleport`, `bounds` albo powód z `net_correct`). Bez tej funkcji (i bez `entity`) klient będzie cofany stale.
+* Serwer: `on_net_violation(gracz, info)` (`info.reason`, `info.count`), `net_violations(id)`,
+  `net_correct(id, x, y[, powód])` (teleport z autorytetu: odrodzenie, portal - zawsze tak, inaczej uzna to za oszustwo,
+  jeśli zrobi to klient), `net_set_movement({max_speed: 300, bounds: [...]})` albo `net_set_movement()` (wyłącz).
+  `start()` działa przed podłączeniem do sieci, więc `net_set_movement` wołaj w `update` (raz) albo w `on_player_join`.
+
+### Pokoje
+
+Gracze mogą w Predatorze założyć pokój (także prywatny z kodem) przyciskiem „Pokoje”. W skrypcie: `net_room()`
+(`{name, code, max, private, lobby, host}`), `net_host()` (numer gracza-gospodarza albo nil), `net_is_host()`.
+Po zerwaniu połączenia gracz ma 30 s na powrót (zachowuje numer; nie ma wtedy `on_player_leave`).
+
+Sterowanie na telefonie (`project.json` -> `"touch"`): `{"mode":"auto|on|off", "stick": {...} lub false, "buttons":[{"label","key","x","y","radius"}], "aim": {"label","x","y","radius"}}`.
+`aim` to opcjonalny drugi joystick (np. celowanie); skrypt czyta go przez `touch_aim()`.
 Domyślnie (tryb auto, na urządzeniu dotykowym): joystick = klawisze strzałek i przycisk Skok (spacja) oraz Akcja (enter).
 
 ## Dźwięk z plików
 `sound("assets/skok.wav"[, głośność 0-1])`, `music("assets/tlo.ogg"[, głośność, pętla=true])` (jedna muzyka naraz, nowa zastępuje starą),
 `stop_music()`, `music_playing()`. Formaty: WAV (PCM 8/16/24/32 bity i float, mono lub stereo) działa wszędzie;
-OGG i MP3 w przeglądarce (dekoduje je WebAudio) - w programie na Windows użyj WAV. Pliki do 8 MB, najwyżej 16 wczytywanych
+OGG i MP3 w przeglądarce (dekoduje je WebAudio). Program na Windows gra WAV, OGG Vorbis (wbudowany stb_vorbis)
+i MP3 (przez Windows Media Foundation). Pliki do 8 MB, najwyżej 16 wczytywanych
 z góry z `assets/`. Wbudowane efekty to nadal `sfx(nazwa)` i `tone(...)`.
 
 ## Kamera
@@ -187,6 +213,14 @@ Pola `body`: `"oneWay": true` (platforma, na którą się wskakuje od dołu), `"
 `"hard": true` (twarde zderzenia z innymi ciałami `hard`: blokują się i można je popychać - skrzynie; domyślnie ciała dynamiczne
 przenikają się i tylko zgłaszają `on_collision`). Tryb "z góry": ustaw grawitację sceny na `[0, 0]`.
 
+**Pochylnie i schody.** `"slopes": {"id kafelka": kształt}` w mapie kafelków albo `"slope": kształt` w `body` nieruchomego obiektu. Kształt to `[lewa, prawa]`
+(wysokość powierzchni na krawędziach kafelka/obiektu, 0-1) albo nazwa: `ramp-right` (45 stopni w górę w prawo, `[0,1]`), `ramp-left` (`[1,0]`),
+łagodna rampa na dwóch kafelkach: `ramp-right-low` (`[0,0.5]`) + `ramp-right-high` (`[0.5,1]`), `ramp-left-high` (`[1,0.5]`) + `ramp-left-low` (`[0.5,0]`).
+Kafelek-pochylnia jest pełny (nie trzeba go dopisywać do `solid`). Ciała dynamiczne leżą na niej dolnym rogiem od strony wyższej części powierzchni,
+wchodzą w górę i schodzą w dół bez skakania (`self.on_ground` jest prawdą), skaczą z niej i lądują na niej; spód pochylni to płaski sufit, a jej stroma
+tylna ściana zatrzymuje ruch w bok. Działa przy grawitacji w dół; przy grawitacji w bok, do góry i w widoku z góry (grawitacja 0) pochylnia to zwykły pełny blok.
+`"step": 8` w `body` ciała dynamicznego: wchodzi samo na przeszkody niższe niż 8 px (schody z kafelków lub prostokątów) bez skoku.
+
 ## Animacje klipowe
 `sprite.clips`: `{ "bieg": { "frames": [2,3,4,5], "fps": 10, "loop": true }, "skok": { "frames": [7], "fps": 1, "loop": false } }`
 i opcjonalnie `sprite.anim` (klip na start); klatki liczy się w arkuszu (`frameWidth`, `frameHeight`). W skrypcie: `self.play("bieg")`
@@ -194,6 +228,8 @@ i opcjonalnie `sprite.anim` (klip na start); klatki liczy się w arkuszu (`frame
 
 ## Cząsteczki
 `burst(x, y, opcje)` jednorazowy wybuch, `emitter(x, y, opcje)` -> id (ciągły strumień), `emitter_move(id, x, y)`, `emitter_stop(id)`, `particle_count()`.
+`particles("particles/ogien.json", x, y)` uruchamia efekt zapisany w pliku (edytor: karta Cząsteczki): strumień (zwraca id emitera
+do `emitter_move`/`emitter_stop`) albo jednorazowy wybuch (zwraca nil). Obiekt sceny może mieć też pole `emitter` (patrz FORMAT.md).
 Opcje: `count`, `speed` (liczba lub `[od, do]`), `angle` (stopnie), `spread` (rozrzut, 360 = wszędzie), `life` (s, liczba lub `[od, do]`),
 `size`, `size_end`, `color`, `color_end`, `gravity`, `fade` (true), `shape` (`"circle"`, `"rect"`, `"spark"`); emiter ma też `rate` (na sekundę) i `duration` (s).
 

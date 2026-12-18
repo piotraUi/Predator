@@ -25,3 +25,20 @@ test("asystent zna skille silnika 2D i dokumentację WaterScript (sieć, kafelki
   for (const word of ["give_coins", "tile_dig", "camera_follow", "burst", "t(\"klucz\"", "sound("]) assert.ok(WN_DOCS.script.includes(word), word);
   assert.ok(WN_DOCS.format.includes("net") && WN_DOCS.format.includes("touch"));
 });
+
+test("asystent w edytorze 2D: narzędzia wn_* w formacie Gemini, read_skill i instrukcja", async () => {
+  const { TOOLS_WN, PROMPT_WN } = await import("./wnAssistant.ts");
+  const { assistantPrompt } = await import("./assistantPrompt.ts");
+  const names = TOOLS_WN.map((t) => t.name);
+  for (const n of ["read_skill", "wn_docs", "wn_list_files", "wn_read_file", "wn_write_file", "wn_delete_file", "wn_check", "wn_run"]) assert.ok(names.includes(n), n);
+  const write = TOOLS_WN.find((t) => t.name === "wn_write_file")! as { parameters?: { type: string; properties: Record<string, { type: string }> } };
+  assert.equal(write.parameters?.type, "OBJECT");
+  assert.equal(write.parameters?.properties.path.type, "STRING");
+  const run = TOOLS_WN.find((t) => t.name === "wn_run")! as { parameters?: { properties: { inputs: { type: string; items: { properties: { keys: { items: { type: string } } } } } } } };
+  assert.equal(run.parameters?.properties.inputs.type, "ARRAY");
+  assert.equal(run.parameters?.properties.inputs.items.properties.keys.items.type, "STRING");
+  // narzędzie bez parametrów nie ma pustego schematu (Gemini go odrzuca)
+  assert.ok(!("parameters" in TOOLS_WN.find((t) => t.name === "wn_check")!));
+  assert.match(assistantPrompt("wn", "Ala"), /Waternelo/);
+  assert.match(PROMPT_WN, /wn_run/);
+});

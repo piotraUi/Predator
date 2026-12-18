@@ -27,6 +27,7 @@ import { docTab, themeButton, useStudioTheme } from "../studioTheme.ts";
 import { chooseImageSource, paintEditor, type PaintResult } from "./paint.ts";
 import { KIT_2D, KIT_CATS, type Kit2D } from "./kit2d.ts";
 import { Collab2D, type Change2D } from "./collab2d.ts";
+import { openThumbnailDialog } from "../ui/thumbnailDialog.ts";
 import { openGuiEditor } from "../studio/guiEditor.ts";
 import { chatFor, openAssistant, type AiHost } from "../studio/aiAssistant.ts";
 import { registerStudioMcp } from "../studio/mcpBridge.ts";
@@ -1699,6 +1700,9 @@ export function studio2dScreen(root: HTMLElement, params: { worldId?: number; fi
           { class: "form" },
           h("label", null, "Nazwa", name),
           h("label", null, "Opis", desc),
+          src.online && src.owner
+            ? h("div", { class: "prop" }, h("span", null, "Miniaturka (obrazek na karcie gry)"), h("button", { type: "button", class: "btn small", onClick: () => openThumbnailDialog(src.worldId!, { capture: captureThumbnail }) }, "Zmień miniaturkę"))
+            : null,
           h("label", null, "Kategoria (gracze znajdą grę w Hitach i wyszukiwarce)", genreSel),
           h("label", null, `Maks. graczy na serwer (1–${MAX_PLAYERS_LIMIT})`, maxP),
           h("label", { class: "check" }, ownMenu, h("span", null, "Własne menu gry (GUI): w menu Predatora nie ma wyboru postaci i poziomów")),

@@ -62,6 +62,29 @@ Skrypty opisuje skill `predator-waternelo-script`.
 - Szybkie małe obiekty mogą przeskoczyć cienkie: trzymaj `prędkość / 60` mniejsze niż rozmiar celu.
 - Traktuj kolizje jak prostokąty wyrównane do osi: nie opieraj rozgrywki na kształcie koła ani obrocie.
 
+## Mapy kafelków, pochylnie, animacje i cząsteczki
+
+Teren buduje się z kafelków (`tilemaps` w scenie), nie z setek prostokątów. Użytkownik maluje je w edytorze (karta Kafelki: pędzel,
+wypełnienie, prostokąt, gumka, warstwy, paleta z arkusza PNG), a ty możesz je napisać w pliku sceny:
+
+```json
+"tilemaps": [{ "name": "teren", "x": 0, "y": 0, "tileWidth": 16, "tileHeight": 16, "layer": -1,
+  "cols": 4, "data": [0,0,0,0, 0,2,2,0, 1,1,1,1], "solid": [1, 2], "oneWay": [], "slopes": { "3": "ramp-right" },
+  "colors": { "1": "#8b5a2b", "2": "#4ade80", "3": "#8b5a2b" } }]
+```
+- Id 0 to pustka, id od 1: numer kafelka w arkuszu (`image`, kafelki wierszami) albo kolor z `colors`. `solid` blokuje, `oneWay` to platformy
+  jednokierunkowe. Układ prostszy do pisania: `rows` (napisy) + `legend` (znak -> id).
+- **Pochylnie**: `"slopes": {"3": "ramp-right"}`. Kształty: `ramp-right` (45 stopni w górę w prawo), `ramp-left`, a łagodna rampa to dwa kafelki
+  obok siebie: `ramp-right-low` + `ramp-right-high` (albo `ramp-left-high` + `ramp-left-low`); własny kształt to `[wysokość lewej krawędzi, prawej]` (0-1).
+  Gracz i ciała z fizyką wchodzą po nich płynnie i stoją bez drżenia, skok z rampy działa. Pochylnia z obiektu: `body: {"type":"static","slope":"ramp-right"}`.
+  Pochylnie działają przy grawitacji w dół; w widoku z góry to zwykłe bloki. Pod pochylnią jest płaski sufit.
+- **Schody**: `body.step` (px) pozwala ciału samo wejść na stopnie niższe niż ta wartość (np. 8).
+- **Animacje**: `sprite.clips` `{"bieg": {"frames":[2,3,4], "fps":10, "loop":true}}` + `sprite.anim`; w skrypcie `self.play("bieg")`. Karta Animacje w edytorze
+  układa klipy z klatek arkusza z podglądem.
+- **Cząsteczki**: pole obiektu `"emitter": {"asset": "particles/ogien.json"}` albo wprost `{"rate": 40, "life": [0.5, 1], "color": "#fbbf24", "gravity": -30}`;
+  ze skryptu `particles("particles/ogien.json", x, y)`, `burst`, `emitter`. Karta Cząsteczki ma ogień, iskry, dym, kurz i magię z podglądem.
+- Edytor: zaznaczanie wielu obiektów (ramka, Shift), Ctrl+C/X/V także między scenami, wyrównywanie. Szczegóły: `wn_docs` tematy `format` i `script`.
+
 ## Przebieg pracy
 
 1. Zaplanuj układ w liczbach (rozmiar ekranu z `project.json`).

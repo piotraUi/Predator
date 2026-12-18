@@ -16,7 +16,7 @@ mojagra/
 `font` (opcjonalnie): domyślna czcionka gry, pusta = `pixel`. `fullscreen`: start na pełnym ekranie.
 `icon`: PNG względem projektu (ikona pliku .exe).
 `touch`: sterowanie ekranowe na telefonie (`mode` auto/on/off, `stick`, `buttons`) - patrz SCRIPT.md.
-`net`: `{"enabled": true, "maxPlayers": 8}` - gra wieloosobowa w Predatorze (pokój na serwerze, skrypty serwera).
+`net`: `{"enabled": true, "maxPlayers": 8, "movement": {"maxSpeed": 270, "bounds": [0,0,640,360]}}` - gra wieloosobowa w Predatorze (pokój na serwerze, skrypty serwera; `movement` to kontrola ruchu, opcje w SCRIPT.md).
 `badges`: odznaki gry wieloosobowej `[{"id","name","description","icon","reward"}]` przyznawane przez `give_badge` na serwerze.
 
 ## Czcionki
@@ -64,6 +64,23 @@ Zasady:
 - Skrypt sceny (`script` na poziomie sceny) ma te same wywołania zwrotne, bez `self`.
 - Wartości z `props` skrypt czyta przez `self.props`.
 - Ścieżki względne od katalogu projektu, z `/`.
+
+## Cząsteczki z danych: pole `emitter` i zasoby `particles/*.json`
+Obiekt może sam emitować cząsteczki, bez skryptu. Pole `emitter` ma te same opcje co `burst`/`emitter` w skrypcie
+(`count speed angle spread life size size_end color color_end gravity fade shape`, patrz SCRIPT.md) oraz:
+`rate` (cząsteczek na sekundę; 0 = bez strumienia), `duration` (s, 0 albo brak = bez końca), `burst` (true: jednorazowy wybuch
+`count` cząsteczek po starcie sceny), `offsetX`, `offsetY` (przesunięcie punktu emisji względem środka obiektu) i
+`asset`: ścieżka pliku `particles/nazwa.json`, z którego bierze się wartości domyślne (pola obiektu je nadpisują).
+```json
+{ "name": "Pochodnia", "x": 100, "y": 100, "emitter": { "asset": "particles/ogien.json", "offsetY": -8 } }
+```
+Plik zasobu to ten sam opis (`{"name":"Ogień","rate":45,"life":[0.5,1],"speed":[20,60],"angle":-90,"spread":40,"size":8,"size_end":1,"color":"#fbbf24","color_end":"#dc2626","gravity":-30}`).
+Emiter działa, dopóki obiekt jest na scenie i `visible` (ukryty obiekt nie emituje). Edytor (karta Cząsteczki) ma gotowe efekty:
+ogień, iskry, dym, kurz, magia, podgląd na żywo i zapis jako zasób.
+
+## Mapy kafelków w scenie
+`tilemaps` (patrz SCRIPT.md, "Mapy kafelków"): edytor (karta Kafelki) zapisuje je jako `data` + `cols`, z listami `solid` (pełne kafelki),
+`oneWay` (platformy jednokierunkowe), `slopes` (pochylnie: `{"5": "ramp-right"}`, patrz SCRIPT.md "Pochylnie i schody") i `colors` (kolory kafelków bez obrazu). Starsze mapy z `rows` + `legend` działają bez zmian.
 
 ## Interfejs gry (pole `ui`)
 Obiekt z polem `ui` to element interfejsu: współrzędne ekranu (kamera i wstrząsy go nie ruszają), rysowany

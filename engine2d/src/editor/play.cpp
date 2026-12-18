@@ -113,8 +113,8 @@ void EditorApp::Impl::updateGame()
     }
     if (gameRect.w > 0 && gameRect.h > 0)
     {
-        g.mouseX = (in.mouseX - gameRect.x) * float(gameImage.width) / gameRect.w;
-        g.mouseY = (in.mouseY - gameRect.y) * float(gameImage.height) / gameRect.h;
+        g.mouseX = (in.mouseX - gameRect.x) * float(game->config().width) / gameRect.w;
+        g.mouseY = (in.mouseY - gameRect.y) * float(game->config().height) / gameRect.h;
     }
     if (!inside) g.wheel = 0;
     if (gameRect.w > 0 && gameRect.h > 0)
@@ -122,10 +122,10 @@ void EditorApp::Impl::updateGame()
         // Palce w układzie obrazu gry, a sterowanie ekranowe zamienia je na klawisze
         for (int i = 0; i < g.touchCount; i++)
         {
-            g.touches[i].x = (g.touches[i].x - gameRect.x) * float(gameImage.width) / gameRect.w;
-            g.touches[i].y = (g.touches[i].y - gameRect.y) * float(gameImage.height) / gameRect.h;
+            g.touches[i].x = (g.touches[i].x - gameRect.x) * float(game->config().width) / gameRect.w;
+            g.touches[i].y = (g.touches[i].y - gameRect.y) * float(game->config().height) / gameRect.h;
         }
-        g = playTouch.process(g, gameImage.width, gameImage.height);
+        g = playTouch.process(g, game->config().width, game->config().height);
     }
     playFrames++;
     bool quitRequested = false;
@@ -168,7 +168,7 @@ void EditorApp::Impl::drawGame(Rect area)
 {
     Canvas& c = *canvas;
     c.fillRect(area, { 5, 8, 13, 255 });
-    const float gw = float(gameImage.width), gh = float(gameImage.height);
+    const float gw = float(std::max(1, game->config().width)), gh = float(std::max(1, game->config().height));
     const Rect inner{ area.x + 8, area.y + 28, std::max(1.0f, area.w - 16), std::max(1.0f, area.h - 36) };
     float scale = std::min(inner.w / gw, inner.h / gh);
     // Całkowita skala daje ostre piksele, o ile nie zmniejsza zbytnio obrazu
@@ -177,12 +177,16 @@ void EditorApp::Impl::drawGame(Rect area)
     gameRect = { std::floor(inner.x + (inner.w - w) / 2), std::floor(inner.y + (inner.h - h) / 2), w, h };
     {
         std::lock_guard<std::mutex> lock(gameMutex);
-        Canvas target(gameImage);
+        // Obraz gry ma tyle pikseli, ile zajmuje w oknie edytora
+        const int pw = std::max(1, std::min(2560, int(std::lround(w * c.scaleX()))));
+        const int ph = std::max(1, std::min(1440, int(std::lround(h * c.scaleY()))));
+        if (gameImage.width != pw || gameImage.height != ph) gameImage = Image(pw, ph, { 0, 0, 0, 255 });
+        Canvas target(gameImage, pw / gw, ph / gh);
         game->render(target);
-        if (playTouch.visible(ui.input()) && !game->wantsTextInput()) playTouch.draw(target, gameImage.width, gameImage.height);
+        if (playTouch.visible(ui.input()) && !game->wantsTextInput()) playTouch.draw(target, int(gw), int(gh));
     }
     c.strokeRect({ gameRect.x - 2, gameRect.y - 2, gameRect.w + 4, gameRect.h + 4 }, { 74, 222, 128, 200 }, 2);
-    c.blit(gameImage, { 0, 0, gw, gh }, gameRect);
+    c.blit(gameImage, { 0, 0, float(gameImage.width), float(gameImage.height) }, gameRect);
     c.fillCircle(area.x + 16, area.y + 14, 4, ui.theme.success);
     ui::drawText(c, area.x + 26, area.y + 6, fitText("Gra działa  -  F5 zatrzymuje, F6 od nowa", area.w - 34), ui.theme.textDim);
     hooks::record("game.view", gameRect);

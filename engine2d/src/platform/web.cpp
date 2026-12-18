@@ -239,7 +239,7 @@ EM_JS(void, wn_js_canvas_info, (double* out), {
     HEAPF64[base + 4] = window.devicePixelRatio || 1;
 });
 
-EM_JS(void, wn_js_present, (const uint32_t* pixels, int width, int height, int canvasW, int canvasH, int x, int y, int w, int h), {
+EM_JS(void, wn_js_present, (const uint32_t* pixels, int width, int height, int canvasW, int canvasH, int x, int y, int w, int h, int smooth), {
     var web = Module['wnWeb'];
     var canvas = Module['canvas'];
     if (canvas.width !== canvasW) canvas.width = canvasW;
@@ -255,7 +255,8 @@ EM_JS(void, wn_js_present, (const uint32_t* pixels, int width, int height, int c
     var context = canvas.getContext('2d', { alpha: false });
     context.fillStyle = '#000';
     context.fillRect(0, 0, canvasW, canvasH);
-    context.imageSmoothingEnabled = false;
+    context.imageSmoothingEnabled = smooth != 0;
+    context.imageSmoothingQuality = 'high';
     context.drawImage(web.buffer, x, y, w, h);
 });
 
@@ -415,6 +416,9 @@ namespace wn
             bool touchDevice = false;
             int backspaces = 0;          // Backspace z klawiatury ekranowej czekają po jednym na klatkę
             bool altGr = false, mac = false, ready = false, paused = false;
+            // Najwięcej pikseli obrazu; maleje, gdy komputer nie nadąża rysować tak dużo
+            double maxPixels = 2560.0 * 1440.0, cost = 0;
+            int slowFrames = 0;
         };
 
         Web* web = nullptr;
@@ -439,7 +443,13 @@ namespace wn
 
         Viewport viewport(const Web& w, const CanvasInfo& c)
         {
-            if (w.config.fixedResolution) return letterbox(c.pixelWidth(), c.pixelHeight(), w.screen.width, w.screen.height);
+            if (w.config.fixedResolution)
+            {
+                const bool native = w.config.nativeResolution;
+                return letterbox(c.pixelWidth(), c.pixelHeight(), native ? w.config.width : w.screen.width,
+                                 native ? w.config.height : w.screen.height);
+            }
+            if (w.config.nativeResolution) return { 0, 0, c.pixelWidth(), c.pixelHeight() };
             const int s = uiScale(c.dpr);
             return { 0, 0, w.screen.width * s, w.screen.height * s };
         }
@@ -450,7 +460,10 @@ namespace wn
             w.opaque.resize(size_t(w.screen.width) * size_t(w.screen.height));
             for (size_t i = 0; i < w.opaque.size(); i++) w.opaque[i] = w.screen.pixels[i] | 0xFF000000u;
             const Viewport v = viewport(w, c);
-            wn_js_present(w.opaque.data(), w.screen.width, w.screen.height, c.pixelWidth(), c.pixelHeight(), v.x, v.y, v.w, v.h);
+            // gdy obraz i tak trzeba lekko rozciągnąć (limit pikseli), gładko zamiast nierównych pikseli
+            const bool smooth = w.config.nativeResolution && std::abs(v.w - w.screen.width) > 2 && v.w % w.screen.width != 0;
+            wn_js_present(w.opaque.data(), w.screen.width, w.screen.height, c.pixelWidth(), c.pixelHeight(), v.x, v.y, v.w, v.h,
+                          smooth ? 1 : 0);
         }
 
         void releaseInput(Web& w)
@@ -521,7 +534,16 @@ namespace wn
             const float dt = float(std::min(0.05, std::max(0.0, (now - w.lastFrame) / 1000.0)));
             w.lastFrame = now;
             int width = std::max(1, w.config.width), height = std::max(1, w.config.height);
-            if (!w.config.fixedResolution)
+            if (w.config.nativeResolution)
+            {
+                const Viewport v = viewport(w, canvas);
+                width = std::max(1, v.w);
+                height = std::max(1, v.h);
+                limitPixels(width, height, w.maxPixels);
+                w.input.uiScale = w.config.fixedResolution ? 1.0f
+                    : float(uiScale(canvas.dpr) * (double(width) / std::max(1, v.w)));
+            }
+            else if (!w.config.fixedResolution)
             {
                 const int s = uiScale(canvas.dpr);
                 width = std::max(1, canvas.pixelWidth() / s);
@@ -573,7 +595,20 @@ namespace wn
             }
             const double drawStart = emscripten_get_now();
             draw(w, canvas);
-            wn_js_perf(drawStart - frameStart, emscripten_get_now() - drawStart);
+            const double drawEnd = emscripten_get_now();
+            wn_js_perf(drawStart - frameStart, drawEnd - drawStart);
+            if (w.config.nativeResolution)
+            {
+                w.cost = w.cost * 0.95 + (drawEnd - frameStart) * 0.05;
+                // pół sekundy wyraźnie za wolno: mniej pikseli (nie schodzimy poniżej 960x540)
+                w.slowFrames = w.cost > 20 ? w.slowFrames + 1 : 0;
+                if (w.slowFrames > 30 && w.maxPixels > 960.0 * 540.0)
+                {
+                    w.maxPixels = std::max(960.0 * 540.0, std::min(w.maxPixels, double(width) * height) * 0.66);
+                    w.slowFrames = 0;
+                    w.cost = 0;
+                }
+            }
             wn_js_text_wanted(w.app->wantsTextInput() ? 1 : 0);
             if (!w.ready)
             {

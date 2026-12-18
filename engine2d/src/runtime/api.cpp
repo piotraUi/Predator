@@ -439,6 +439,16 @@ namespace wn::runtime
             const int b = mouseButton(a, "mouse_pressed");
             return Value(w->input.mousePressed[b] && !w->consumedMouse[b]);
         });
+        add("mouse_wheel", [w](Args& a) { arity(a, 0, 0, "mouse_wheel"); return Value(double(w->input.wheel)); });
+        // drugi joystick na ekranie (project.json: touch.aim): {x, y} od -1 do 1, gdy trzymany; inaczej nil
+        add("touch_aim", [w](Args& a) {
+            arity(a, 0, 0, "touch_aim");
+            if (!w->input.aimActive) return Value();
+            script::Map map;
+            map["x"] = Value(double(w->input.aimX));
+            map["y"] = Value(double(w->input.aimY));
+            return Value::map(std::move(map));
+        });
         add("mouse_over_ui", [w](Args& a) { arity(a, 0, 0, "mouse_over_ui"); return Value(w->overUi); });
 
         // Scena
@@ -587,17 +597,58 @@ namespace wn::runtime
         add("draw_rect", [w](Args& a) {
             arity(a, 4, 5, "draw_rect");
             Canvas& c = drawing(*w, "draw_rect");
-            const double ox = std::floor(w->cameraX - w->config.width / 2.0 + w->shakeX + 0.5);
-            const double oy = std::floor(w->cameraY - w->config.height / 2.0 + w->shakeY + 0.5);
+            const double ox = std::floor(w->cameraX - w->viewWidth() / 2.0 + w->shakeX + 0.5);
+            const double oy = std::floor(w->cameraY - w->viewHeight() / 2.0 + w->shakeY + 0.5);
             const float x = float(coordinate(a[0], "draw_rect") - ox), y = float(coordinate(a[1], "draw_rect") - oy);
             c.fillRect({ x, y, coordinate(a[2], "draw_rect"), coordinate(a[3], "draw_rect") }, optionalColor(a, 4, "draw_rect"));
             return Value();
         });
+        // draw_image(plik, x, y[, {w, h, frame, frame_width, frame_height, flip_x}]): x, y to lewy górny róg w świecie
+        add("draw_image", [w](Args& a) {
+            arity(a, 3, 4, "draw_image");
+            Canvas& c = drawing(*w, "draw_image");
+            const std::string path = toText(a[0], "draw_image");
+            const double ox = std::floor(w->cameraX - w->viewWidth() / 2.0 + w->shakeX + 0.5);
+            const double oy = std::floor(w->cameraY - w->viewHeight() / 2.0 + w->shakeY + 0.5);
+            const float x = float(coordinate(a[1], "draw_image") - ox), y = float(coordinate(a[2], "draw_image") - oy);
+            const Image* image = w->loadImage(path);
+            if (!image) return Value(false);
+            float width = -1, height = -1;
+            int frame = 0, frameWidth = 0, frameHeight = 0;
+            BlitOptions options;
+            if (a.size() > 3 && !a[3].isNil())
+            {
+                if (!a[3].isMap()) throw ScriptError("draw_image: opcje to mapa {w, h, frame, frame_width, frame_height, flip_x}");
+                for (const auto& kv : *a[3].asMap())
+                {
+                    if (kv.first == "w") width = coordinate(kv.second, "draw_image");
+                    else if (kv.first == "h") height = coordinate(kv.second, "draw_image");
+                    else if (kv.first == "frame") frame = toInt(kv.second, "draw_image");
+                    else if (kv.first == "frame_width") frameWidth = toInt(kv.second, "draw_image");
+                    else if (kv.first == "frame_height") frameHeight = toInt(kv.second, "draw_image");
+                    else if (kv.first == "flip_x") options.flipX = toBool(kv.second, "draw_image");
+                    else throw ScriptError("draw_image: nieznana opcja '" + kv.first + "'");
+                }
+            }
+            Rect src{ 0, 0, float(image->width), float(image->height) };
+            if (frameWidth > 0)
+            {
+                if (frameHeight <= 0) frameHeight = image->height;
+                const int columns = std::max(1, image->width / frameWidth);
+                const int count = columns * std::max(1, image->height / frameHeight);
+                frame = ((frame % count) + count) % count;
+                src = { float(frame % columns * frameWidth), float(frame / columns * frameHeight), float(frameWidth), float(frameHeight) };
+            }
+            if (width < 0) width = src.w;
+            if (height < 0) height = src.h;
+            c.blit(*image, src, { std::floor(x + 0.5f), std::floor(y + 0.5f), width, height }, options);
+            return Value(true);
+        });
         add("draw_circle", [w](Args& a) {
             arity(a, 3, 4, "draw_circle");
             Canvas& c = drawing(*w, "draw_circle");
-            const double ox = std::floor(w->cameraX - w->config.width / 2.0 + w->shakeX + 0.5);
-            const double oy = std::floor(w->cameraY - w->config.height / 2.0 + w->shakeY + 0.5);
+            const double ox = std::floor(w->cameraX - w->viewWidth() / 2.0 + w->shakeX + 0.5);
+            const double oy = std::floor(w->cameraY - w->viewHeight() / 2.0 + w->shakeY + 0.5);
             c.fillCircle(float(coordinate(a[0], "draw_circle") - ox), float(coordinate(a[1], "draw_circle") - oy),
                          std::min(coordinate(a[2], "draw_circle"), 5000.0f), optionalColor(a, 3, "draw_circle"));
             return Value();
@@ -605,8 +656,8 @@ namespace wn::runtime
         add("draw_line", [w](Args& a) {
             arity(a, 4, 5, "draw_line");
             Canvas& c = drawing(*w, "draw_line");
-            const double ox = std::floor(w->cameraX - w->config.width / 2.0 + w->shakeX + 0.5);
-            const double oy = std::floor(w->cameraY - w->config.height / 2.0 + w->shakeY + 0.5);
+            const double ox = std::floor(w->cameraX - w->viewWidth() / 2.0 + w->shakeX + 0.5);
+            const double oy = std::floor(w->cameraY - w->viewHeight() / 2.0 + w->shakeY + 0.5);
             c.line(float(coordinate(a[0], "draw_line") - ox), float(coordinate(a[1], "draw_line") - oy),
                    float(coordinate(a[2], "draw_line") - ox), float(coordinate(a[3], "draw_line") - oy),
                    optionalColor(a, 4, "draw_line"));
@@ -615,8 +666,8 @@ namespace wn::runtime
         add("draw_text", [w](Args& a) {
             arity(a, 3, 6, "draw_text");
             Canvas& c = drawing(*w, "draw_text");
-            const double ox = std::floor(w->cameraX - w->config.width / 2.0 + w->shakeX + 0.5);
-            const double oy = std::floor(w->cameraY - w->config.height / 2.0 + w->shakeY + 0.5);
+            const double ox = std::floor(w->cameraX - w->viewWidth() / 2.0 + w->shakeX + 0.5);
+            const double oy = std::floor(w->cameraY - w->viewHeight() / 2.0 + w->shakeY + 0.5);
             w->drawText(c, float(std::floor(coordinate(a[1], "draw_text") - ox)),
                         float(std::floor(coordinate(a[2], "draw_text") - oy)), a[0].toString(),
                         optionalColor(a, 3, "draw_text"), optionalSize(a, 4, "draw_text"),

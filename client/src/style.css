@@ -2146,6 +2146,9 @@ html.scary .g-title::after, html.scary .pv-game-top h1::after { content: "???"; 
 .wn-net-title { font-size: 12px; font-weight: 700; color: var(--muted, #8aa); text-transform: uppercase; letter-spacing: .04em; }
 .wn-net-list { display: flex; flex-direction: column; gap: 2px; max-height: 120px; overflow: auto; }
 .wn-net-player.me { font-weight: 700; }
+.wn-net-player { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wn-net-room.hidden { display: none; }
+.wn-net-code b { font-family: monospace; font-size: 18px; letter-spacing: .15em; user-select: all; }
 .wn-net-log { flex: 1; min-height: 60px; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 .wn-net-line.system { color: #9bd6fa; }
 .wn-net-input { width: 100%; box-sizing: border-box; }

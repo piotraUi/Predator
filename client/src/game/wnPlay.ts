@@ -5,7 +5,8 @@ import { session } from "../state.ts";
 import { h, toast } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
 import { wnFrame, type WnFrame } from "../wn/frame.ts";
-import { connectWnNet, type WnNet } from "../wn/net.ts";
+import { connectWnNet, type WnLobby, type WnNet } from "../wn/net.ts";
+import { openWnRooms } from "../wn/rooms.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
 
@@ -14,6 +15,8 @@ export interface WnPlayParams {
   /** test ze Studia: paczka bez ponownego pobierania */
   offline?: { name: string; pack: string; maxPlayers?: number; worldId?: number };
   back?: { screen: string; params?: Record<string, unknown> };
+  /** pokój do utworzenia albo dołączenia (okno "Pokoje") */
+  lobby?: WnLobby;
 }
 
 /** czy projekt w paczce włącza grę wieloosobową (project.json: net.enabled) */
@@ -43,7 +46,7 @@ export function wnPlayScreen(root: HTMLElement, params: WnPlayParams, go: Go) {
     loading.remove();
     frame = wnFrame("player", name);
     const f = frame;
-    if (multiplayer && worldId) net = connectWnNet(f, worldId, () => {});
+    if (multiplayer && worldId) net = connectWnNet(f, worldId, () => {}, params.lobby);
     const bar = h(
       "div",
       { class: "html-bar" },
@@ -51,6 +54,9 @@ export function wnPlayScreen(root: HTMLElement, params: WnPlayParams, go: Go) {
       h("div", { class: "hud-title" }, name),
       h("button", { class: "hud-btn", title: "Zagraj od nowa", onClick: () => (disposed ? null : restart()) }, icon("rotate", 18)),
       h("button", { class: "hud-btn", title: "Pełny ekran", onClick: () => f.el.requestFullscreen?.().catch(() => toast("Pełny ekran nie jest dostępny", "info")) }, icon("frame", 18)),
+      net && !params.offline
+        ? h("button", { class: "hud-btn wn-rooms-btn", title: "Pokoje", onClick: () => openWnRooms({ worldId: worldId!, go, back: params.back }) }, icon("globe", 18))
+        : null,
       net?.button ?? null,
       worldId && session.user ? h("button", { class: "hud-btn", title: "Zgłoś grę", onClick: async () => (await import("../ui/social.ts")).reportDialog("world", worldId, name) }, icon("flag", 18)) : null,
     );

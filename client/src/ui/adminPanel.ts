@@ -227,6 +227,17 @@ function worldsTab(el: HTMLElement) {
       h(
         "div",
         { class: "adm-actions" },
+        w.studio === undefined
+          ? null
+          : h(
+              "button",
+              {
+                class: "btn small",
+                title: "Wejdź do Studia tej gry tak, że nikt Cię nie widzi (tylko podgląd)",
+                onClick: async () => (await import("../studio/watch.ts")).openStudioWatch(w.id, w.name),
+              },
+              w.studio ? `Podgląd ukryty (w Studiu: ${w.studio})` : "Podgląd ukryty",
+            ),
         h(
           "button",
           { class: "btn small", onClick: async () => (await run(adminApi.publish(w.id, !w.published), w.published ? "Ukryto grę" : "Opublikowano")) !== null && load() },

@@ -1,4 +1,4 @@
-// Dźwięki z plików projektu (WAV zawsze; OGG i MP3 w przeglądarce przez WebAudio): sound(), music(), stop_music().
+// Dźwięki z plików projektu (WAV, OGG i MP3; w przeglądarce dwa ostatnie dekoduje WebAudio): sound(), music(), stop_music().
 #include "world.h"
 #include "wn/platform.h"
 #include <algorithm>
@@ -59,6 +59,8 @@ namespace wn::runtime
             }
             else
             {
+                // wpis musi istnieć przed dekodowaniem: natywny dekoder woła 'done' od razu
+                sounds.emplace(path, SoundAsset{});
                 const std::weak_ptr<bool> guard = alive;
                 World* self = this;
                 const bool started = decodeAudioAsync(std::string(bytes.begin(), bytes.end()),
@@ -71,7 +73,7 @@ namespace wn::runtime
                         {
                             a.state = SoundAsset::State::Failed;
                             a.pending.clear();
-                            self->addLog(path + ": przeglądarka nie potrafi zdekodować tego dźwięku", true);
+                            self->addLog(path + ": nie da się zdekodować tego dźwięku", true);
                             return;
                         }
                         a.state = SoundAsset::State::Ready;
@@ -80,7 +82,10 @@ namespace wn::runtime
                         a.pending.clear();
                     });
                 if (!started)
-                    fail("pliki OGG i MP3 działają tylko w przeglądarce; w programie na Windows użyj WAV (mono lub stereo, PCM)");
+                {
+                    sounds[path].state = SoundAsset::State::Failed;
+                    fail("nie rozpoznano formatu pliku");
+                }
             }
             found = sounds.emplace(path, std::move(asset)).first;
         }

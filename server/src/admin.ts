@@ -7,6 +7,7 @@ import { hashPassword, requireAuth, type AuthedRequest } from "./auth.ts";
 import { alerts, isAdminName, isModeratorName, isSuperAdmin, sessions, users, worlds } from "./db.ts";
 import { kickUserEverywhere } from "./kick.ts";
 import { presence } from "./presence.ts";
+import { studioHub } from "./studioHub.ts";
 import { adminLog, groups, mutes, reports } from "./social.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -214,6 +215,8 @@ admin.get("/worlds", (req, res) => {
   res.json(
     worlds.all(String(req.query.q ?? "").slice(0, 40)).map((w) => ({
       id: w.id, name: w.name, ownerName: w.owner_name, published: !!w.published, visits: w.visits, playing: presence.worldCount(w.id), updatedAt: w.updated_at,
+      // gry HTML i Waternelo nie mają wspólnej edycji na żywo
+      ...(w.kind ? {} : { studio: studioHub.count(w.id) }),
     })),
   );
 });
