@@ -1,5 +1,6 @@
 // Symulator Latania: cała lekcja przelatana od startu do licencji przez "gracza" (autopilot), który
 // czyta instrukcje z ekranu i steruje samolotem tak jak klient (fizyka shared/flight.ts na prawdziwej mapie).
+import { guiEl, guiMsgText } from "../gui.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { APPROACH_GATES, demoFlightSim, LESSON_RINGS, RACE_RINGS, RUNWAY_TOP, STARS, terrainHeight } from "../demos/flightSim.ts";
@@ -18,10 +19,10 @@ function setup() {
   const world = new CollisionWorld(data.parts);
   world.terrain = TerrainGrid.decode(data.terrain)!;
   const gui = (name: string) => data.guis!.find((g) => g.name === name)!;
-  const el = (g: string, e: string) => gui(g).elements.find((x) => x.name === e)!;
+  const el = (g: string, e: string) => guiEl(gui(g), e)!;
   /** ostatni stan GUI gracza */
   const last = (sid: string) => [...r.sent].reverse().find((m) => m.sid === sid && m.type === "gui")?.msg as { open: string[]; text: Record<string, string> } | undefined;
-  const text = (sid: string, g: string, e: string) => last(sid)?.text[gui(g).id + "/" + el(g, e).id] ?? el(g, e).text ?? "";
+  const text = (sid: string, g: string, e: string) => guiMsgText(last(sid) as never, gui(g), e) ?? String((el(g, e) as { props?: { Text?: string } }).props?.Text ?? el(g, e).text ?? "");
   const isOpen = (sid: string, g: string) => !!last(sid)?.open.includes(gui(g).id);
   const click = (sid: string, g: string, e: string) => r.sim.handle(sid, "gui", { g: gui(g).id, e: el(g, e).id });
   /** fotel, w którym gracz siedzi (z wiadomości "seat") */
@@ -139,7 +140,7 @@ test("symulator latania: cała lekcja od zera do licencji pilota, potem misje si
   click("a", "Licencja", "Misje");
   r.advance(0.3);
   assert.ok(isOpen("a", "Menu"));
-  assert.match(text("a", "Menu", "Wyscig"), /^🏁/);
+  assert.match(text("a", "Menu", "Wyscig"), /^Wyścig obręczy$/);
   click("a", "Menu", "Wyscig");
   r.advance(0.5);
   assert.ok(isOpen("a", "Misja") && /WYŚCIG/.test(text("a", "Misja", "Nazwa")));

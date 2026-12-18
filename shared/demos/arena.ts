@@ -3,7 +3,8 @@
 // Mapa: piaskowa arena 116 x 116 w murach z blankami, 4 baszty z pochodniami, środkowe wzgórze z rampami,
 // dwie kładki przy murach (wejście po schodach albo trampolinie), skrzynie, beczki i murki jako osłony.
 import type { BadgeDef, Part, ToolDef, WorldData, WorldScript } from "../types.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { arenaGuis } from "./ui/arena.ts";
 import { makePart, makeTool, newId, welcomeBadge } from "../world.ts";
 import { synth } from "./kit.ts";
 
@@ -202,14 +203,14 @@ end
 local function hud(p)
   local s = stan[p]
   if not s then return end
-  setGuiText(p, "HUD", "Kille", "⚔ " .. s.kille)
-  setGuiText(p, "HUD", "Smierci", "💀 " .. s.smierci)
-  setGuiText(p, "HUD", "Seria", "🔥 " .. s.seria)
+  setGuiText(p, "HUD", "Kille", tostring(s.kille))
+  setGuiText(p, "HUD", "Smierci", tostring(s.smierci))
+  setGuiText(p, "HUD", "Seria", tostring(s.seria))
 end
 
 local function hudLider()
   local l = lider()
-  setGuiText(nil, "HUD", "Lider", l and ("👑 " .. playerName(l) .. " (" .. stan[l].kille .. ")") or "👑 Lider: -")
+  setGuiText(nil, "HUD", "Lider", l and ("Lider: " .. playerName(l) .. " (" .. stan[l].kille .. ")") or "Lider: -")
 end
 
 local function feed(tekst)
@@ -219,7 +220,9 @@ end
 
 local function menu(p)
   local s = stan[p]
-  setGuiText(p, "Menu", "Staty", "🏆 Wygrane: " .. s.wygrane .. "   ⚔ Pokonania: " .. s.razem .. "   🔥 Seria: " .. s.najSeria)
+  setGuiText(p, "Menu", "Wygrane", tostring(s.wygrane))
+  setGuiText(p, "Menu", "Pokonania", tostring(s.razem))
+  setGuiText(p, "Menu", "NajSeria", tostring(s.najSeria))
   showGui(p, "Menu")
 end
 
@@ -284,11 +287,10 @@ local function koniec()
   przerwa = true
   playSound(nil, "koniec")
   local top = topPlayers(3)
-  local miejsca = { "🥇", "🥈", "🥉" }
-  for i = 1, 3 do
+    for i = 1, 3 do
     local p = top[i]
     local tekst = "-"
-    if p and stan[p] then tekst = miejsca[i] .. " " .. playerName(p) .. " - " .. stan[p].kille .. " ⚔" end
+    if p and stan[p] then tekst = playerName(p) .. " - " .. stan[p].kille .. " pokonań" end
     setGuiText(nil, "Wynik", "Miejsce" .. i, tekst)
   end
   local w = top[1]
@@ -296,14 +298,14 @@ local function koniec()
     stan[w].wygrane = stan[w].wygrane + 1
     zapisz(w)
     awardBadge(w, "Zwycięzca rundy")
-    setGuiText(nil, "Wynik", "Zwyciezca", "🏆 Wygrywa " .. playerName(w) .. "!")
+    setGuiText(nil, "Wynik", "Zwyciezca", playerName(w) .. " wygrywa!")
     say("🏆 Rundę wygrywa " .. playerName(w) .. "!")
   else
     setGuiText(nil, "Wynik", "Zwyciezca", "Nikt nikogo nie pokonał - remis!")
   end
   for _, p in ipairs(getPlayers()) do
     local s = stan[p]
-    if s then setGuiText(p, "Wynik", "Twoje", "Ty: " .. s.kille .. " ⚔  " .. s.smierci .. " 💀") end
+    if s then setGuiText(p, "Wynik", "Twoje", "Ty: " .. s.kille .. " pokonań, " .. s.smierci .. " porażek") end
   end
   showGui(nil, "Wynik")
 end
@@ -330,10 +332,10 @@ end
 every(1, function()
   local zostalo = math.max(0, math.floor(koniecRundy - time()))
   if przerwa then
-    setGuiText(nil, "HUD", "Czas", "⏳ Nowa runda za " .. math.max(0, math.floor(koniecRundy + PRZERWA - time())))
+    setGuiText(nil, "HUD", "Czas", "Nowa runda za " .. math.max(0, math.floor(koniecRundy + PRZERWA - time())))
     if time() >= koniecRundy + PRZERWA then nowaRunda() end
   else
-    setGuiText(nil, "HUD", "Czas", "⏱ " .. formatTime(zostalo))
+    setGuiText(nil, "HUD", "Czas", formatTime(zostalo))
     if zostalo == 30 then feed("⏰ Zostało 30 sekund!") end
     if zostalo <= 0 then koniec() end
   end
@@ -353,63 +355,9 @@ end)
 }
 
 function guis(): GuiDef[] {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `ar${++id}`, type, name, x, y, w, h, ...o });
-  // styl "Pergamin": jasne okna z brązową ramką, czerwone przyciski, czcionka fantasy
-  const TXT = "#3d2a12";
-  const text = (name: string, x: number, y: number, w: number, h: number, t: string, size: number, color = TXT, o: Partial<GuiEl> = {}) =>
-    el("text", name, x, y, w, h, { text: t, fontSize: size, color, align: "center", bold: true, font: "fantasy", ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, t: string, bg: string, size = 28, o: Partial<GuiEl> = {}) =>
-    el("button", name, x, y, w, h, { text: t, fontSize: size, bold: true, color: "#fff3d6", bg, bg2: "#5e1f18", radius: 6, border: "#7a5527", borderWidth: 4, font: "fantasy", ...o });
-  const window = (x: number, y: number, w: number, h: number) => el("frame", "Okno", x, y, w, h, { bg: "#f4e3b5", bg2: "#d9bd82", border: "#7a5527", borderWidth: 6, radius: 6 });
-  const tag = (name: string, x: number, y: number, w: number, h: number) => el("frame", name, x, y, w, h, { bg: "#1a120b", bgOpacity: 0.6, radius: 10, border: "#7a5527", borderWidth: 2 });
-  return [
-    {
-      id: "arHud", name: "HUD", open: true,
-      elements: [
-        // u góry na środku: czas rundy i lider
-        tag("TloCzas", 37, 11, 26, 9),
-        text("Czas", 37, 11.3, 26, 5, "⏱ 3:00", 28, "#ffe8b0"),
-        text("Lider", 37, 16, 26, 4, "👑 Lider: -", 16, "#ffd166", { font: undefined }),
-        text("Feed", 25, 21, 50, 5, "", 20, "#ffffff", { font: undefined }),
-        // lewa krawędź pod czatem: moje statystyki
-        tag("TloStaty", 1.5, 34, 14, 17),
-        text("Kille", 2, 34.5, 13, 5, "⚔ 0", 24, "#ffffff"),
-        text("Smierci", 2, 39.5, 13, 5, "💀 0", 24, "#ff9b9b"),
-        text("Seria", 2, 44.5, 13, 5, "🔥 0", 24, "#ffd166"),
-        button("Staty", 1.5, 52.5, 14, 7, "📜 Statystyki", "#8c2f24", 16, { borderWidth: 3 }),
-      ],
-    },
-    {
-      id: "arMenu", name: "Menu", open: true, modal: true,
-      elements: [
-        window(20, 12, 60, 74),
-        el("frame", "Deska", 32, 8, 36, 12, { bg: "#8c2f24", bg2: "#5e1f18", border: "#7a5527", borderWidth: 5, radius: 6 }),
-        text("Tytul", 32, 8, 36, 12, "⚔ ARENA ⚔", 52, "#fff3d6"),
-        text("Opis", 23, 24, 54, 6, "Walcz w koloseum! Runda trwa 3 minuty.", 24),
-        text("Zasada1", 23, 31, 54, 5, "🗡 Miecz i pistolet masz od startu (1 i 2)", 20, TXT, { font: undefined }),
-        text("Zasada2", 23, 36, 54, 5, "🟨 Złote pola: karabin, młot, apteczka, kawa", 20, TXT, { font: undefined }),
-        text("Zasada3", 23, 41, 54, 5, "👑 Najwięcej pokonań na koniec rundy = zwycięstwo", 20, TXT, { font: undefined }),
-        text("Staty", 23, 49, 54, 6, "", 20, "#8c2f24"),
-        button("Walcz", 36, 59, 28, 12, "▶ Walcz!", "#8c2f24", 38),
-        button("Zamknij", 42, 74, 16, 8, "✖", "#555a70", 22, { bg2: "#33364a", action: { type: "close" } }),
-      ],
-    },
-    {
-      id: "arWynik", name: "Wynik", open: false, modal: false,
-      elements: [
-        window(26, 20, 48, 58),
-        text("Tytul", 26, 22, 48, 10, "🏁 Koniec rundy", 44),
-        text("Zwyciezca", 28, 32, 44, 7, "", 26, "#8c2f24"),
-        text("Miejsce1", 30, 40, 40, 6, "-", 24),
-        text("Miejsce2", 30, 46, 40, 6, "-", 22),
-        text("Miejsce3", 30, 52, 40, 6, "-", 22),
-        text("Twoje", 30, 59, 40, 5, "", 20, "#5a4320", { font: undefined }),
-        button("Ok", 40, 66, 20, 9, "OK", "#8c2f24", 26),
-      ],
-    },
-  ];
+  return arenaGuis();
 }
+
 
 const script = (name: string, source: string): WorldScript => ({ id: newId(), name, type: "lua", enabled: true, source });
 const badge = (name: string, icon: string, description: string, reward: number): BadgeDef => ({ id: newId(), name, icon, description, trigger: "script", reward });

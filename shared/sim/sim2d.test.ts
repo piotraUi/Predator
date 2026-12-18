@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { guiEl } from "../gui.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -25,7 +26,7 @@ function setup(room = false) {
   /** kliknięcie przycisku w GUI menu (jak w oryginale) */
   const click = (sid: string, gui: string, button: string) => {
     const g = data.guis!.find((x) => x.name === gui)!;
-    sim.handle(sid, "gui", { g: g.id, e: g.elements.find((e) => e.name === button)!.id });
+    sim.handle(sid, "gui", { g: g.id, e: guiEl(g, button)!.id });
   };
   return { sim, sent, w, lvl, objId, click, data, last: (sid: string, type: string) => sent.filter((m) => (m.sid === sid || m.sid === "*") && m.type === type).at(-1)?.msg as never };
 }

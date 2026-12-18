@@ -1,4 +1,5 @@
 // Gra "Spokojnie. To tylko przycisk." (tylko GUI): przejście wszystkich etapów po kolei.
+import { guiEl, guiMsgText } from "../gui.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -29,12 +30,12 @@ test("Spokojnie: od menu do ekranu wygranej, z odznakami i ragebaitem po drodze"
   };
   const text = (gui: string, el: string) => {
     const g = guis.find((x) => x.name === gui)!;
-    const m = [...sent].reverse().find((x) => x.sid === "a" && x.type === "gui" && (x.msg as { text: Record<string, string> }).text?.[g.id + "/" + g.elements.find((e) => e.name === el)!.id]);
-    return (m?.msg as { text: Record<string, string> } | undefined)?.text[g.id + "/" + g.elements.find((e) => e.name === el)!.id];
+    const m = [...sent].reverse().find((x) => x.sid === "a" && x.type === "gui" && guiMsgText(x.msg as never, g, el) !== undefined);
+    return guiMsgText(m?.msg as never, g, el);
   };
   const click = (gui: string, el: string) => {
     const g = guis.find((x) => x.name === gui)!;
-    sim.handle("a", "gui", { g: g.id, e: g.elements.find((e) => e.name === el)!.id });
+    sim.handle("a", "gui", { g: g.id, e: guiEl(g, el)!.id });
     advance(0.1);
   };
   sim.join("a", { userId: 1, username: "Ania", avatar: {} as never, isOwner: false });

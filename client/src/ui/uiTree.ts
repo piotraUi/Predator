@@ -27,7 +27,7 @@ export class UiTreeView {
 
   constructor(
     parent: HTMLElement,
-    private onEvent: (id: number, event: "Activated" | "FocusLost", text?: string) => void,
+    private onEvent: (id: number, event: "Activated" | "FocusLost" | "Changed", text?: string) => void,
   ) {
     this.el.style.cssText = "position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6";
     parent.append(this.el);
@@ -63,7 +63,7 @@ export class UiTreeView {
         const layer = h("div", { class: "gui-tree" });
         this.el.append(layer);
         const event = (kind: "Activated" | "FocusLost") => (n: GuiNode, text?: string) => this.onEvent(Number(n.id), kind, text);
-        this.rich.set(id, (r = { layer, view: new GuiTreeView(layer, { click: event("Activated"), focusLost: event("FocusLost") }) }));
+        this.rich.set(id, (r = { layer, view: new GuiTreeView(layer, { click: event("Activated"), focusLost: event("FocusLost"), value: (n, value) => this.onEvent(Number(n.id), "Changed", value) }) }));
       }
       const root = byId.get(id)!;
       const nodes = all

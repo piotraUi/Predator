@@ -5,7 +5,8 @@
 //  3. Sala świateł: kliknięcie lampy przełącza ją i sąsiednie - zapal wszystkie 9.
 //  4. Skarbiec: zagadka słowna strzeże skrzyni ze skarbem.
 // Zagadki losują się od nowa po każdym otwarciu skarbca. Drużyna gra wspólnie, każdy ma własny czas i rekord.
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { puzzleCastleGuis } from "./ui/puzzleCastle.ts";
 import type { BadgeDef, Part, WorldData, WorldSound } from "../types.ts";
 import { emptyWorld, welcomeBadge } from "../world.ts";
 import { synth } from "./candyTycoon.ts";
@@ -166,10 +167,11 @@ local stanMelodii = ""
 
 local function hud(p)
   local pokoj = math.min(otwarte + 1, 4)
-  napis(p, "Hud", "Pokoj", "🔑 Komnata " .. pokoj .. "/4 · " .. NAZWY[pokoj])
+  napis(p, "Hud", "Pokoj", "Komnata " .. pokoj .. "/4 · " .. NAZWY[pokoj])
+  PlayerGui(p).Hud:FindFirstChild("Postep", true).Value = pokoj
   local cel = CELE[pokoj]
   if pokoj == 2 and stanMelodii ~= "" then cel = "🎵 " .. stanMelodii end
-  napis(p, "Hud", "Cel", skarbOtwarty and "🎉 Skarb zdobyty! Zamek zaraz zamknie się od nowa." or cel)
+  napis(p, "Hud", "Cel", skarbOtwarty and "Skarb zdobyty! Zamek zaraz zamknie się od nowa." or cel)
 end
 
 local function wszyscyHud()
@@ -299,7 +301,7 @@ onPlayerJoin(function(p)
   showGui(p, "Hud")
   showGui(p, "Start")
   local r = gracze[p].rekord
-  napis(p, "Start", "Rekord", r > 0 and ("⏱ Twój rekord: " .. formatTime(r)) or "Rozwiąż 4 zagadki i zdobądź skarb!")
+  napis(p, "Start", "Rekord", r > 0 and ("Twój rekord: " .. formatTime(r)) or "Rozwiąż 4 zagadki i zdobądź skarb!")
   hud(p)
 end)
 
@@ -411,8 +413,8 @@ onAnswer(function(p, id, tekst)
             if h.koniec < 240 then awardBadge(q, "Szybki umysł") end
             local nowy = h.rekord == 0 or h.koniec < h.rekord
             if nowy then h.rekord = h.koniec saveData(q, "rekord", h.koniec) end
-            napis(q, "Wygrana", "Czas", "⏱ Czas: " .. formatTime(h.koniec))
-            napis(q, "Wygrana", "Rekord", nowy and "⭐ Nowy rekord!" or ("Twój rekord: " .. formatTime(h.rekord)))
+            napis(q, "Wygrana", "Czas", "Czas: " .. formatTime(h.koniec))
+            napis(q, "Wygrana", "Rekord", nowy and "Nowy rekord!" or ("Twój rekord: " .. formatTime(h.rekord)))
             showGui(q, "Wygrana")
           end
         end
@@ -429,7 +431,7 @@ end)
 every(1, function()
   for _, p in ipairs(getPlayers()) do
     local g = gracze[p]
-    if g then napis(p, "Hud", "Czas", "⏱ " .. formatTime(g.koniec or (time() - g.start))) end
+    if g then napis(p, "Hud", "Czas", formatTime(g.koniec or (time() - g.start))) end
   end
 end)
 
@@ -438,46 +440,7 @@ resetZamku()
 }
 
 function guis(): GuiDef[] {
-  let n = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `pc${++n}`, type, name, x, y, w, h, ...o });
-  const text = (name: string, x: number, y: number, w: number, h: number, t: string, size: number, color = "#ffffff", o: Partial<GuiEl> = {}) =>
-    el("text", name, x, y, w, h, { text: t, fontSize: size, color, align: "center", bold: true, ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, t: string, bg: string, size = 24) =>
-    el("button", name, x, y, w, h, { text: t, fontSize: size, bold: true, color: "#ffffff", bg, radius: 16, align: "center", border: "#ffffff40" });
-  return [
-    {
-      id: "pcHud", name: "Hud", open: true,
-      elements: [
-        el("frame", "Tlo", 30.5, 8.5, 45, 14, { bg: "#1e1a14", bgOpacity: 0.88, radius: 18, border: "#d4af37" }),
-        text("Pokoj", 32, 9.3, 29, 4.8, "🔑 Komnata 1/4 · Biblioteka", 22, "#ffd76a", { align: "left" }),
-        text("Czas", 61, 9.3, 13, 4.8, "⏱ 0:00", 22, "#ffffff", { align: "right" }),
-        text("Cel", 32, 14.3, 42, 7.6, "", 17, "#f3ead8", { align: "left", bold: false }),
-        button("Podpowiedz", 1.5, 24, 15, 7.5, "💡 Podpowiedź", "#8a6d1f", 18),
-      ],
-    },
-    {
-      id: "pcStart", name: "Start", open: true, modal: true,
-      elements: [
-        el("frame", "Okno", 26, 14, 48, 70, { bg: "#1e1a14", bgOpacity: 0.96, radius: 26, border: "#d4af37" }),
-        text("Tytul", 26, 18, 48, 10, "🏰 ZAMEK ZAGADEK", 46, "#ffd76a"),
-        text("Opis1", 29, 30, 42, 6, "Cztery komnaty, cztery zagadki, jeden skarb.", 22),
-        text("Opis2", 29, 37, 42, 10, "Klikaj świecące rzeczy (komputer: myszka albo E, telefon: przycisk na ekranie). Grajcie razem - zagadki są wspólne!", 18, "#e8dcc4", { bold: false }),
-        text("Rekord", 29, 50, 42, 6, "", 20, "#9fe0a8"),
-        button("Graj", 37, 62, 26, 12, "▶ Wejdź do zamku", "#2f9e57", 28),
-      ],
-    },
-    {
-      id: "pcWygrana", name: "Wygrana", open: false, modal: true,
-      elements: [
-        el("frame", "Okno", 28, 18, 44, 60, { bg: "#1e1a14", bgOpacity: 0.96, radius: 26, border: "#ffd700" }),
-        text("Tytul", 28, 22, 44, 11, "💰 SKARB ZDOBYTY!", 44, "#ffd700"),
-        text("Czas", 30, 35, 40, 8, "⏱ Czas: 0:00", 32),
-        text("Rekord", 30, 44, 40, 6, "", 22, "#9fe0a8"),
-        text("Info", 30, 51, 40, 6, "Za chwilę zamek wylosuje nowe zagadki!", 17, "#e8dcc4", { bold: false }),
-        button("Ok", 39, 62, 22, 10, "🎉 Super!", "#2f9e57", 26),
-      ],
-    },
-  ];
+  return puzzleCastleGuis();
 }
 
 const badge = (name: string, icon: string, description: string, reward: number): BadgeDef => ({ id: "pcb-" + name, name, icon, description, trigger: "script", reward });

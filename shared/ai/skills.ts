@@ -7,7 +7,7 @@ export const ASSISTANT_SKILLS: [string, string][] = [
   ["predator-game-design", "planning a whole game or making it more fun"],
   ["predator-3d-building", "building anything from parts"],
   ["predator-map-design", "maps, areas, sky and atmosphere"],
-  ["predator-gui-design", "menus, HUD, shops, windows: themed styles and layouts"],
+  ["predator-gui-design", "menus, HUD, shops, windows: Roblox-style UI tree, theme kits, components, render_gui review"],
   ["predator-characters-animations", "custom characters, animations and emotes, music and sounds, shop products, terrain, weather"],
   ["predator-lua-scripting", "writing or fixing Lua scripts, NPCs and bots"],
   ["predator-game-templates", "ready, tested scripts for common mechanics (obby, tycoon, rounds...)"],
@@ -16,7 +16,7 @@ export const ASSISTANT_SKILLS: [string, string][] = [
 ];
 
 /** losowy styl dopisywany do skilla o GUI, żeby okna bez narzuconego tematu nie wychodziły wszystkie tak samo */
-export const STYLE_NAMES = ["Drewno", "Kosmos", "Cukierki", "Komiks", "Pergamin", "Klinika", "Magazyn", "Podwodny", "Arcade", "Noc grozy"];
+export const STYLE_NAMES = ["neon", "candy", "glass", "clean", "fantasy", "scifi", "cartoon", "mono", "forest", "pixel"];
 
 export function readSkill(name: string, pick = Math.random()): { ok: boolean; text: string } {
   const id = ASSISTANT_SKILLS.find(([n]) => n === name || n === "predator-" + name)?.[0];
@@ -24,6 +24,6 @@ export function readSkill(name: string, pick = Math.random()): { ok: boolean; te
   if (!id || !doc) return { ok: false, text: `No skill "${name}". Skills: ${ASSISTANT_SKILLS.map(([n]) => n).join(", ")}` };
   // linki do plików pomocniczych nic tu nie dadzą - pełne listy funkcji i przykładów asystent ma w instrukcji i narzędziach
   let text = doc.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/\[([^\]]+)\]\((?!https?:)[^)]+\.md\)/g, "$1");
-  if (id === "predator-gui-design") text += `\n\n**Style for this request:** if the game's theme does not dictate a look, use the "${STYLE_NAMES[Math.floor(pick * STYLE_NAMES.length) % STYLE_NAMES.length]}" style.`;
+  if (id === "predator-gui-design") text += `\n\n**Theme for this request:** if the game's theme does not dictate a look, use the "${STYLE_NAMES[Math.floor(pick * STYLE_NAMES.length) % STYLE_NAMES.length]}" theme.`;
   return { ok: true, text };
 }

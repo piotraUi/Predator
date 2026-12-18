@@ -6,7 +6,8 @@
 // Samolot to pojazd silnika "plane" (shared/flight.ts) - przyrządy i sterowanie dotykowe dokłada silnik.
 // Mapa jest budowana z kodu, zasady gry są w skryptach Lua.
 import { TerrainGrid } from "../terrain.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { flightSimGuis } from "./ui/flightSim.ts";
 import type { BadgeDef, Part, WorldData, WorldScript, WorldSound } from "../types.ts";
 import { emptyWorld, welcomeBadge } from "../world.ts";
 import { synth } from "./candyTycoon.ts";
@@ -387,7 +388,7 @@ local function pasek(p, k)
   local v = math.floor(clamp(k or 0, 0, 1) * 40 + 0.5)
   if s.pasek == v then return end
   s.pasek = v
-  PlayerGui(p).Lekcja.Pasek.Size = UDim2.new(0.36 * v / 40 + 0.002, 0, 0.014, 0)
+  PlayerGui(p).Lekcja:FindFirstChild("Pasek", true).Value = v
 end
 
 local function ladnyCzas(t)
@@ -478,30 +479,30 @@ end
 
 -- ---------- lekcja: kroki ----------
 local KROKI = {
-  { tytul = "⚙ Uruchom silnik", opis = "Dodaj gazu do pełna: trzymaj W (telefon: przycisk ▲ GAZ). Dźwignię gazu widzisz na dole ekranu.",
+  { tytul = "Uruchom silnik", opis = "Dodaj gazu do pełna: trzymaj W (telefon: przycisk ▲ GAZ). Dźwignię gazu widzisz na dole ekranu.",
     test = function(p, s, f) return f.throttle >= 95, "Gaz: " .. f.throttle .. "%", f.throttle / 100 end },
-  { tytul = "🛣 Rozbieg", opis = "Trzymaj pełny gaz i jedź prosto. Patrz na prędkość: przy 137 km/h pasek zrobi się zielony.",
+  { tytul = "Rozbieg", opis = "Trzymaj pełny gaz i jedź prosto. Patrz na prędkość: przy 137 km/h pasek zrobi się zielony.",
     test = function(p, s, f) return f.speed >= 137, f.speed .. " / 137 km/h", f.speed / 137 end },
-  { tytul = "🛫 Start!", opis = "Podnieś nos: strzałka ↑ (telefon: joystick w górę). Samolot oderwie się od pasa!",
+  { tytul = "Start!", opis = "Podnieś nos: strzałka ↑ (telefon: joystick w górę). Samolot oderwie się od pasa!",
     test = function(p, s, f) return not f.onGround and f.altitude >= 8, "Wysokość: " .. f.altitude .. " m", f.altitude / 8 end },
-  { tytul = "⬆ Wznoszenie", opis = "Trzymaj nos lekko w górze i wznieś się na 80 m. Za stromo = samolot traci prędkość!",
+  { tytul = "Wznoszenie", opis = "Trzymaj nos lekko w górze i wznieś się na 80 m. Za stromo = samolot traci prędkość!",
     test = function(p, s, f) return f.altitude >= 80, f.altitude .. " / 80 m", f.altitude / 80 end },
-  { tytul = "➡ Lot poziomy", opis = "Puść strzałki - samolot sam wyrówna lot. Leć prosto przez 5 sekund (wysokość 50-250 m).",
+  { tytul = "Lot poziomy", opis = "Puść strzałki - samolot sam wyrówna lot. Leć prosto przez 5 sekund (wysokość 50-250 m).",
     test = function(p, s, f)
       if math.abs(f.pitch) <= 8 and math.abs(f.roll) <= 15 and f.altitude >= 50 and f.altitude <= 250 then s.licz = s.licz + 0.1 else s.licz = math.max(0, s.licz - 0.2) end
       return s.licz >= 5, string.format("%.1f / 5 s", s.licz), s.licz / 5
     end },
-  { tytul = "↪ Zakręt w prawo", opis = "Przechyl samolot w prawo: D albo → (telefon: joystick w prawo). Skręć o 90°, potem puść.",
+  { tytul = "Zakręt w prawo", opis = "Przechyl samolot w prawo: D albo → (telefon: joystick w prawo). Skręć o 90°, potem puść.",
     test = function(p, s, f)
       local st = math.floor(math.deg(math.max(0, s.skret)))
       return st >= 85, st .. "° / 90°", st / 90
     end },
-  { tytul = "↩ Zakręt w lewo", opis = "Teraz w lewo: A albo ← (telefon: joystick w lewo). Skręć o 90°.",
+  { tytul = "Zakręt w lewo", opis = "Teraz w lewo: A albo ← (telefon: joystick w lewo). Skręć o 90°.",
     test = function(p, s, f)
       local st = math.floor(math.deg(math.max(0, -s.skret)))
       return st >= 85, st .. "° / 90°", st / 90
     end },
-  { tytul = "⭕ Obręcze", opis = "Przeleć przez " .. #T.obrecze .. " obręczy. Następna świeci na zielono - leć tam, gdzie pokazuje strzałka.",
+  { tytul = "Obręcze", opis = "Przeleć przez " .. #T.obrecze .. " obręczy. Następna świeci na zielono - leć tam, gdzie pokazuje strzałka.",
     cel = function(s) return T.obrecze[s.obr + 1], "Obręcz " .. (s.obr + 1) end,
     test = function(p, s, f, x, y, z)
       local r = T.obrecze[s.obr + 1]
@@ -512,7 +513,7 @@ local KROKI = {
       end
       return s.obr >= #T.obrecze, s.obr .. " / " .. #T.obrecze, s.obr / #T.obrecze
     end },
-  { tytul = "🛬 Podejście", opis = "Zmniejsz gaz do ok. 40% (S) i przeleć przez 2 bramki - prowadzą prosto na pas.",
+  { tytul = "Podejście", opis = "Zmniejsz gaz do ok. 40% (S) i przeleć przez 2 bramki - prowadzą prosto na pas.",
     cel = function(s) return T.bramki[s.bram + 1], "Bramka " .. (s.bram + 1) end,
     test = function(p, s, f, x, y, z)
       for i = s.bram + 1, #T.bramki do
@@ -525,12 +526,12 @@ local KROKI = {
       end
       return s.bram >= #T.bramki, s.bram .. " / " .. #T.bramki, s.bram / #T.bramki
     end },
-  { tytul = "🛬 Lądowanie", opis = "Opadaj powoli (mniej niż 5 m/s). Tuż nad pasem lekko podnieś nos i dotknij kołami ziemi.",
+  { tytul = "Lądowanie", opis = "Opadaj powoli (mniej niż 5 m/s). Tuż nad pasem lekko podnieś nos i dotknij kołami ziemi.",
     cel = function(s) return T.przyziemienie, "Pas" end,
     test = function(p, s, f, x, y, z)
       return f.onGround and naPasie(x, z, T.pas), "Wysokość: " .. f.altitude .. " m", 1 - clamp(f.altitude / 60, 0, 1)
     end },
-  { tytul = "🛑 Hamowanie", opis = "Gaz na zero (S) - samolot sam hamuje. Zatrzymaj się na pasie.",
+  { tytul = "Hamowanie", opis = "Gaz na zero (S) - samolot sam hamuje. Zatrzymaj się na pasie.",
     test = function(p, s, f, x, y, z)
       return f.onGround and f.speed < 5, f.speed .. " km/h", 1 - clamp(f.speed / 150, 0, 1)
     end },
@@ -540,13 +541,13 @@ local ILE_KROKOW = #KROKI
 -- ---------- tryby i GUI ----------
 local function menu(p)
   local s = stan[p]
-  napis(p, "Menu", "Licencja", s.licencja and "🎓 Licencja pilota: ✅ masz!" or "🎓 Licencja pilota: zdobędziesz ją po lekcji")
-  napis(p, "Menu", "Lekcja", s.licencja and "🎓 Lekcja latania (powtórka)" or (s.krok > 1 and ("🎓 Lekcja: dokończ (krok " .. s.krok .. ")") or "🎓 Lekcja latania - zacznij tutaj!"))
-  napis(p, "Menu", "Wyscig", s.licencja and "🏁 Wyścig obręczy" or "🔒 Wyścig obręczy")
-  napis(p, "Menu", "Gwiazdy", (s.licencja and "⭐ Gwiazdy " or "🔒 Gwiazdy ") .. ileGwiazd(s) .. "/" .. ILE_GWIAZD)
-  napis(p, "Menu", "Wyspa", (s.licencja and "🏝 Lądowanie na wyspie" or "🔒 Lądowanie na wyspie") .. (s.wyspa and " ✅" or ""))
+  napis(p, "Menu", "Licencja", s.licencja and "Licencja pilota: masz!" or "Licencja pilota po lekcji")
+  napis(p, "Menu", "Lekcja", s.licencja and "Lekcja latania (powtórka)" or (s.krok > 1 and ("Lekcja: dokończ (krok " .. s.krok .. ")") or "Lekcja latania - zacznij tutaj!"))
+  napis(p, "Menu", "Wyscig", s.licencja and "Wyścig obręczy" or "Wyścig obręczy (po lekcji)")
+  napis(p, "Menu", "Gwiazdy", "Gwiazdy " .. ileGwiazd(s) .. "/" .. ILE_GWIAZD .. (s.licencja and "" or " (po lekcji)"))
+  napis(p, "Menu", "Wyspa", "Lądowanie na wyspie" .. (s.wyspa and " - zaliczone" or (s.licencja and "" or " (po lekcji)")))
   local rek = loadGlobal("rekordWyscigu", 0)
-  napis(p, "Menu", "Rekordy", "🏁 Twój rekord wyścigu: " .. (s.rekord > 0 and ladnyCzas(s.rekord) or "--") .. "    🏆 Rekord gry: " .. (rek > 0 and (ladnyCzas(rek) .. " (" .. loadGlobal("rekordNick", "?") .. ")") or "--"))
+  napis(p, "Menu", "Rekordy", "Twój rekord wyścigu: " .. (s.rekord > 0 and ladnyCzas(s.rekord) or "--") .. "    Rekord gry: " .. (rek > 0 and (ladnyCzas(rek) .. " (" .. loadGlobal("rekordNick", "?") .. ")") or "--"))
   showGui(p, "Menu")
 end
 
@@ -604,7 +605,7 @@ local function zacznijLekcje(p)
   showGui(p, "Przyciski")
   pokazKrok(p)
   if s.ponowny then
-    napis(p, "Lekcja", "Tytul", "🛫 Wystartuj ponownie")
+    napis(p, "Lekcja", "Tytul", "Wystartuj ponownie")
     napis(p, "Lekcja", "Opis", "Gaz do pełna (W), rozbieg, a przy 137 km/h nos w górę (↑). Potem wracamy do kroku " .. s.krok .. ".")
   end
   sadz(p)
@@ -677,17 +678,17 @@ local function zacznijMisje(p, tryb)
   showGui(p, "Przyciski")
   showGui(p, "Misja")
   if tryb == "wyscig" then
-    napis(p, "Misja", "Nazwa", "🏁 WYŚCIG OBRĘCZY")
+    napis(p, "Misja", "Nazwa", "WYŚCIG OBRĘCZY")
     napis(p, "Misja", "Info", "Wystartuj i leć do obręczy 1")
     podswietl(p, T.wyscig, "Wyscig_Swiatlo_", 1)
   elseif tryb == "gwiazdy" then
-    napis(p, "Misja", "Nazwa", "⭐ GWIAZDY")
+    napis(p, "Misja", "Nazwa", "GWIAZDY")
     napis(p, "Misja", "Info", "Zebrane: " .. ileGwiazd(s) .. " / " .. ILE_GWIAZD)
   elseif tryb == "wyspa" then
-    napis(p, "Misja", "Nazwa", "🏝 LĄDOWANIE NA WYSPIE")
+    napis(p, "Misja", "Nazwa", "LĄDOWANIE NA WYSPIE")
     napis(p, "Misja", "Info", "Leć nad jezioro i wyląduj na krótkim pasie")
   else
-    napis(p, "Misja", "Nazwa", "🕊 WOLNY LOT")
+    napis(p, "Misja", "Nazwa", "WOLNY LOT")
     napis(p, "Misja", "Info", "Leć, gdzie chcesz! Gwiazdy: " .. ileGwiazd(s) .. "/" .. ILE_GWIAZD)
   end
   sadz(p)
@@ -752,13 +753,13 @@ local function misja(p, s, f, x, y, z)
           say("🏁 " .. playerName(p) .. " ukończył(a) wyścig obręczy w " .. ladnyCzas(t) .. "!")
           wynik(p, "🏁 META!", "Czas: " .. ladnyCzas(t), nowy and "⭐ Nowy rekord osobisty!" or ("Twój rekord: " .. ladnyCzas(s.rekord)))
           s.tryb = "wolny"
-          napis(p, "Misja", "Nazwa", "🕊 WOLNY LOT")
+          napis(p, "Misja", "Nazwa", "WOLNY LOT")
           napis(p, "Misja", "Info", "Teraz wyląduj albo leć dalej")
           wskaz(p, nil)
           return
         end
       end
-      napis(p, "Misja", "Info", "Obręcze " .. s.obr .. "/" .. #T.wyscig .. "   ⏱ " .. (s.start and ladnyCzas(time() - s.start) or "0:00.0"))
+      napis(p, "Misja", "Info", "Obręcze " .. s.obr .. "/" .. #T.wyscig .. "   czas " .. (s.start and ladnyCzas(time() - s.start) or "0:00.0"))
     end
   elseif s.tryb == "gwiazdy" then
     local g = najblizszaGwiazda(s, x, z)
@@ -773,7 +774,7 @@ local function misja(p, s, f, x, y, z)
         awardBadge(p, "Lądowanie na wyspie")
         addScore(p, 5)
         wynik(p, "🏝 WYLĄDOWAŁEŚ!", "Krótki pas na wyspie zaliczony.", "Wystartuj i wróć na lotnisko - albo leć dalej!")
-        napis(p, "Misja", "Nazwa", "🕊 WOLNY LOT")
+        napis(p, "Misja", "Nazwa", "WOLNY LOT")
         napis(p, "Misja", "Info", "Leć, gdzie chcesz!")
         wskaz(p, nil)
         return
@@ -848,7 +849,7 @@ onRespawn(function(p)
   if not s or s.tryb == "menu" then return end
   s.px = nil
   if s.tryb == "lekcja" and s.ponowny then
-    napis(p, "Lekcja", "Tytul", "🛫 Wystartuj ponownie")
+    napis(p, "Lekcja", "Tytul", "Wystartuj ponownie")
     napis(p, "Lekcja", "Opis", "Gaz do pełna (W), rozbieg, a przy 137 km/h nos w górę (↑). Potem wracamy do kroku " .. s.krok .. ".")
   end
   after(0.5, function() if stan[p] then sadz(p) end end)
@@ -913,7 +914,7 @@ every(0.1, function()
           zbieraj(p, s, x, y, z)
         end
         if x < T.granica.x0 or x > T.granica.x1 or z < T.granica.z0 or z > T.granica.z1 then
-          napis(p, "Cel", "Kierunek", "⚠ Koniec mapy - zawróć!")
+          napis(p, "Cel", "Kierunek", "Koniec mapy - zawróć!")
           if not s.celPokazany then showGui(p, "Cel") s.celPokazany = true end
         end
         s.px, s.py, s.pz = x, y, z
@@ -929,103 +930,7 @@ end)
 // ---------- GUI ----------
 
 function guis(): GuiDef[] {
-  let n = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `fs${++n}`, type, name, x, y, w, h, ...o });
-  const text = (name: string, x: number, y: number, w: number, h: number, t: string, size: number, color = "#ffffff", o: Partial<GuiEl> = {}) =>
-    el("text", name, x, y, w, h, { text: t, fontSize: size, color, align: "center", bold: true, ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, t: string, bg: string, size = 26, o: Partial<GuiEl> = {}) =>
-    el("button", name, x, y, w, h, { text: t, fontSize: size, bold: true, color: "#ffffff", bg, radius: 18, align: "center", border: "#ffffff40", ...o });
-  const panel = (name: string, x: number, y: number, w: number, h: number, border: string, bg = "#0f1826") => el("frame", name, x, y, w, h, { bg, bgOpacity: 0.95, radius: 26, border });
-  return [
-    {
-      id: "fsMenu", name: "Menu", open: true, modal: true,
-      elements: [
-        panel("Okno", 17, 3, 66, 84, "#3ba8ff"),
-        el("frame", "Pasek", 17, 3, 66, 1.2, { bg: "#3ba8ff", radius: 6 }),
-        text("Tytul", 23, 5.5, 54, 9, "✈ SYMULATOR LATANIA", 48, "#ffffff"),
-        text("Pod", 19, 14.5, 62, 4.5, "Szkoła Pilotów - naucz się latać krok po kroku", 21, "#9fc6ea", { bold: false }),
-        text("Licencja", 19, 19.2, 62, 4.5, "🎓 Licencja pilota: zdobędziesz ją po lekcji", 19, "#ffd23f"),
-        button("Lekcja", 21, 25, 58, 11, "🎓 Lekcja latania - zacznij tutaj!", "#22b562", 30),
-        button("Wyscig", 21, 38, 28.5, 9.5, "🔒 Wyścig obręczy", "#e07b12", 21),
-        button("Gwiazdy", 50.5, 38, 28.5, 9.5, "🔒 Gwiazdy 0/8", "#c99a06", 21),
-        button("Wyspa", 21, 49, 28.5, 9.5, "🔒 Lądowanie na wyspie", "#138fa1", 21),
-        button("Wolny", 50.5, 49, 28.5, 9.5, "🕊 Wolny lot", "#6a51e0", 21),
-        text("Rekordy", 19, 59.5, 62, 4.5, "🏁 Twój rekord wyścigu: --", 17, "#cfe3f7", { bold: false }),
-        el("frame", "Ramka", 21, 65, 58, 19, { bg: "#ffffff", bgOpacity: 0.06, radius: 16 }),
-        text("Ster1", 22, 66.3, 56, 4.5, "⌨ Komputer: W/S gaz · A/D skręt · ↑/↓ nos · Spacja hamulec", 17, "#dce8f5", { bold: false }),
-        text("Ster2", 22, 71.3, 56, 4.5, "📱 Telefon: joystick = nos i skręt · przyciski ▲▼ GAZ", 17, "#dce8f5", { bold: false }),
-        text("Ster3", 22, 76.3, 56, 4.5, "🎮 Pad: lewa gałka = nos i skręt · RT/LT = gaz", 15, "#9fb3c8", { bold: false }),
-        button("Zamknij", 76.5, 5, 5, 8, "✖", "#3a4256", 24, { radius: 14 }),
-      ],
-    },
-    {
-      id: "fsLekcja", name: "Lekcja", open: false,
-      elements: [
-        el("frame", "Tlo", 30.5, 8.5, 39, 18, { bg: "#0d1522", bgOpacity: 0.9, radius: 18, border: "#3ba8ff" }),
-        text("Krok", 32, 9.3, 22, 3.6, "LEKCJA · KROK 1/11", 15, "#7cc8ff", { align: "left" }),
-        text("Postep", 52, 9.3, 16.5, 3.6, "", 17, "#ffd23f", { align: "right" }),
-        text("Tytul", 32, 12.7, 36, 5, "⚙ Uruchom silnik", 28, "#ffffff", { align: "left" }),
-        text("Opis", 32, 17.5, 36, 6.2, "", 17, "#dfe9f5", { align: "left", bold: false }),
-        el("frame", "PasekTlo", 32, 24.1, 36, 1.4, { bg: "#ffffff", bgOpacity: 0.14, radius: 6 }),
-        el("frame", "Pasek", 32, 24.1, 0.2, 1.4, { bg: "#36d67a", radius: 6 }),
-      ],
-    },
-    {
-      id: "fsCel", name: "Cel", open: false,
-      elements: [
-        el("frame", "Tlo", 34, 28, 32, 5.4, { bg: "#000000", bgOpacity: 0.6, radius: 16, border: "#39ff8866" }),
-        text("Kierunek", 34, 28, 32, 5.4, "", 21, "#b8ffcf"),
-      ],
-    },
-    {
-      id: "fsBrawo", name: "Brawo", open: false,
-      elements: [
-        el("frame", "Tlo", 39, 35, 22, 6.5, { bg: "#1e9e57", bgOpacity: 0.95, radius: 18, border: "#ffffff66" }),
-        text("Napis", 39, 35, 22, 6.5, "✅ Świetnie!", 28),
-      ],
-    },
-    {
-      id: "fsMisja", name: "Misja", open: false,
-      elements: [
-        el("frame", "Tlo", 32, 8.5, 36, 11.5, { bg: "#0d1522", bgOpacity: 0.9, radius: 18, border: "#ffb02e" }),
-        text("Nazwa", 33, 9.2, 34, 4, "🏁 WYŚCIG OBRĘCZY", 18, "#ffb02e"),
-        text("Info", 33, 13.4, 34, 5.6, "", 24, "#ffffff"),
-      ],
-    },
-    {
-      id: "fsPrzyciski", name: "Przyciski", open: false,
-      elements: [
-        button("Menu", 1.5, 24, 12, 6.5, "☰ Menu", "#3a4256", 20, { radius: 14 }),
-        button("Restart", 1.5, 31.5, 12, 6.5, "↺ Na pas", "#2f6fd6", 20, { radius: 14 }),
-      ],
-    },
-    {
-      id: "fsLicencja", name: "Licencja", open: false, modal: true,
-      elements: [
-        panel("Okno", 23, 8, 54, 75, "#ffd23f", "#141c2c"),
-        el("frame", "Pasek", 23, 8, 54, 1.4, { bg: "#ffd23f", radius: 6 }),
-        text("Tytul", 23, 11, 54, 11, "🎓 LICENCJA PILOTA", 50, "#ffd23f"),
-        text("Pilot", 25, 27, 50, 7, "Pilot: ", 32, "#ffffff"),
-        text("Wynik", 25, 35, 50, 6, "", 22, "#bfe3ff", { bold: false }),
-        el("frame", "Odbl", 28, 44, 44, 15, { bg: "#ffffff", bgOpacity: 0.07, radius: 16 }),
-        text("Odbl1", 28, 45, 44, 5.5, "Odblokowano:", 20, "#9fb3c8"),
-        text("Odbl2", 28, 50.5, 44, 7, "🏁 Wyścig · ⭐ Gwiazdy · 🏝 Wyspa", 24, "#ffffff"),
-        button("Misje", 28, 65, 21, 11, "🏁 Misje", "#22b562", 28),
-        button("Dalej", 51, 65, 21, 11, "🕊 Lataj dalej", "#6a51e0", 26),
-      ],
-    },
-    {
-      id: "fsWynik", name: "Wynik", open: false, modal: true,
-      elements: [
-        panel("Okno", 25, 16, 50, 66, "#ffb02e", "#141c2c"),
-        text("Tytul", 25, 20, 50, 12, "🏁 META!", 52, "#ffb02e"),
-        text("Linia1", 27, 34, 46, 7, "", 30, "#ffffff"),
-        text("Linia2", 27, 42, 46, 6, "", 22, "#ffe27a", { bold: false }),
-        button("Jeszcze", 29, 60, 20, 11, "↺ Jeszcze raz", "#22b562", 24),
-        button("Menu", 51, 60, 20, 11, "☰ Menu", "#3a4256", 24),
-      ],
-    },
-  ];
+  return flightSimGuis();
 }
 
 const script = (name: string, source: string): WorldScript => ({ id: "fs-" + name, name, type: "lua", enabled: true, source });

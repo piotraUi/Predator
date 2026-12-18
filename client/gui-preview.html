@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Predator - podgląd GUI</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      #stage { position: fixed; inset: 0; overflow: hidden; }
+      #stage.sky { background: linear-gradient(180deg, #7fc4ff 0%, #cfeaff 52%, #78c25a 53%, #4a9a3a 100%); }
+      #stage.dark { background: linear-gradient(160deg, #2a3a2a, #10151c); }
+      .zone { position: absolute; border: 2px dashed rgba(255, 0, 80, 0.7); background: rgba(255, 0, 80, 0.12); color: #fff; font: 11px sans-serif; pointer-events: none; z-index: 99999; }
+    </style>
+  </head>
+  <body>
+    <div id="stage" class="sky"></div>
+    <script type="module" src="/src/guiPreview.ts"></script>
+  </body>
+</html>

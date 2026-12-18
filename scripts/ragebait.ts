@@ -3,66 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { makeGameFile } from "../shared/gamefile.ts";
-import { newGuiId, type GuiDef, type GuiEl } from "../shared/gui.ts";
+import type { GuiDef } from "../shared/gui.ts";
+import { spokojnieGuis } from "../shared/demos/ui/spokojnie.ts";
 import type { WorldData } from "../shared/types.ts";
 import { emptyWorld, sanitizeWorld } from "../shared/world.ts";
 import { emptyLevel, emptyWorld2D } from "../shared/world2d.ts";
 import { badge, script } from "./ports/util.ts";
 
-type P = Partial<GuiEl>;
-const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, p: P = {}): GuiEl => ({
-  id: newGuiId(), name, type, x, y, w, h, align: "center", ...p,
-});
-const text = (name: string, t: string, x: number, y: number, w: number, h: number, p: P = {}) =>
-  el("text", name, x, y, w, h, { text: t, color: "#ffffff", fontSize: 28, bold: true, ...p });
-const btn = (name: string, t: string, x: number, y: number, w: number, h: number, p: P = {}) =>
-  el("button", name, x, y, w, h, { text: t, color: "#ffffff", bg: "#2e7d32", radius: 14, fontSize: 30, bold: true, border: "#ffffff", ...p });
-const panel = (x = 12, y = 14, w = 76, h = 66) => el("frame", "Panel", x, y, w, h, { bg: "#23232f", bgOpacity: 0.96, radius: 20, border: "#44445a" });
-const gui = (name: string, elements: GuiEl[], open = false): GuiDef => ({ id: newGuiId(), name, open, elements });
-const head = (title: string, info: string) => [panel(), text("Title", title, 14, 17, 72, 10, { fontSize: 38 }), text("Info", info, 14, 29, 72, 8, { fontSize: 22, color: "#b8b8d0", bold: false })];
-
-const S3_POS: Record<string, [number, number]> = { S3A: [20, 44], S3B: [66, 44], S3C: [20, 66], S3D: [66, 66] };
-
-const guis: GuiDef[] = [
-  gui("Menu", [
-    panel(18, 14, 64, 70),
-    text("Title", "SPOKOJNIE.", 20, 18, 60, 14, { fontSize: 64, color: "#ff5252" }),
-    text("Sub", "To tylko przycisk.", 20, 33, 60, 8, { fontSize: 30, color: "#b8b8d0" }),
-    btn("Graj", "GRAJ", 34, 50, 32, 14, { fontSize: 44 }),
-    text("Hint", "Nie denerwuj się. Nikt jeszcze się nie zdenerwował.*", 20, 72, 60, 6, { fontSize: 16, color: "#777790", bold: false }),
-  ], true),
-  gui("Hud", [
-    el("frame", "Bar", 0, 0, 100, 9, { bg: "#000000", bgOpacity: 0.7 }),
-    text("HudRage", "Wkurzenie: ░░░░░░░░░░ 0%", 1, 1, 50, 7, { fontSize: 22, align: "left", color: "#ff8a80" }),
-    text("HudStage", "", 50, 1, 49, 7, { fontSize: 20, align: "right", color: "#b8b8d0", bold: false }),
-    el("frame", "BarB", 0, 90, 100, 10, { bg: "#000000", bgOpacity: 0.7 }),
-    text("HudTaunt", "", 2, 91, 96, 8, { fontSize: 22, color: "#ffd54f", bold: false }),
-  ]),
-  gui("S1", [...head("Etap 1: kliknij przycisk", "Klikaj. Zobaczysz ile trzeba."), btn("Btn", "KLIKNIJ", 33, 46, 34, 18, { fontSize: 44 })]),
-  gui("S2", [
-    ...head("Etap 2: wybierz DALEJ", "Tylko jeden z nich naprawdę przechodzi dalej."),
-    btn("B1", "DALEJ", 16, 44, 30, 12), btn("B2", "DALEJ", 54, 44, 30, 12),
-    btn("B3", "DALEJ", 16, 62, 30, 12), btn("B4", "DALEJ", 54, 62, 30, 12),
-  ]),
-  ...Object.entries(S3_POS).map(([n, [x, y]]) =>
-    gui(n, [panel(4, 12, 92, 72), text("Title", "Etap 3: złap przycisk", 6, 14, 88, 10, { fontSize: 38 }), text("Info", "", 6, 26, 88, 8, { fontSize: 22, color: "#b8b8d0", bold: false }), btn("Btn", "ZŁAP MNIE", x, y, 14, 12, { fontSize: 22, bg: "#1565c0" })]),
-  ),
-  gui("S4", [...head("Etap 4: NIE KLIKAJ", "Wytrzymaj 8 sekund bez klikania. To wszystko."), btn("Btn", "NIE KLIKAJ", 30, 46, 40, 20, { fontSize: 44, bg: "#b71c1c" })]),
-  gui("S5", [
-    ...head("Etap 5: weryfikacja", "Potwierdź, że jesteś człowiekiem."),
-    btn("Human", "☐  Nie jestem robotem", 28, 44, 44, 14, { fontSize: 28, bg: "#37474f" }),
-    btn("Robot", "jestem robotem", 80, 74, 8, 4, { fontSize: 8, bg: "#23232f", border: "#23232f", color: "#4a4a60" }),
-  ]),
-  gui("S6A", [...head("Etap 6: ostatnie pytanie", "Czy na pewno chcesz wygrać?"), btn("Yes", "TAK", 18, 50, 28, 16, { fontSize: 40 }), btn("No", "NIE", 54, 50, 28, 16, { fontSize: 40, bg: "#b71c1c" })]),
-  gui("S6B", [...head("Etap 6: ostatnie pytanie", "Na pewno na pewno?"), btn("No", "NIE", 18, 50, 28, 16, { fontSize: 40, bg: "#b71c1c" }), btn("Yes", "TAK", 54, 50, 28, 16, { fontSize: 40 })]),
-  gui("S6C", [...head("Etap 6: ostatnie pytanie", "Ostatni raz. Serio."), btn("Yes", "TAK", 18, 50, 28, 16, { fontSize: 40 }), btn("Dot", "TAK.", 54, 50, 28, 16, { fontSize: 40 })]),
-  gui("Win", [
-    panel(14, 14, 72, 70),
-    text("Title", "WYGRAŁEŚ.", 16, 18, 68, 14, { fontSize: 60, color: "#69f0ae" }),
-    text("Info", "", 16, 36, 68, 22, { fontSize: 26, color: "#e0e0f0", bold: false }),
-    btn("Again", "JESZCZE RAZ", 34, 64, 32, 12, { fontSize: 30 }),
-  ]),
-];
+const guis: GuiDef[] = spokojnieGuis();
 
 const lua = `
 -- "Spokojnie. To tylko przycisk." - gra tylko z GUI. Stan każdego gracza w tabeli st.
@@ -79,13 +27,14 @@ local function taunt(p, t) setGuiText(p, "Hud", "HudTaunt", t or TAUNTS[math.ran
 
 local function bar(r)
   local n = math.floor(r / 10)
-  return "Wkurzenie: " .. string.rep("█", n) .. string.rep("░", 10 - n) .. " " .. r .. "%"
+  return "Wkurzenie " .. r .. "%"
 end
 
 local function rage(p, n)
   local s = st[p]
   s.rage = math.min(100, s.rage + n)
   setGuiText(p, "Hud", "HudRage", bar(s.rage))
+  PlayerGui(p).Hud.HudBar.Value = s.rage
   if s.rage >= 100 and not s.raged then
     s.raged = true
     awardBadge(p, "Zragowany")
@@ -135,7 +84,7 @@ go = function(p, name)
     end)
   elseif name == "S5" then
     s.robot = 0
-    setGuiText(p, "S5", "Human", "☐  Nie jestem robotem")
+    setGuiText(p, "S5", "Human", "Nie jestem robotem")
   elseif name == "Win" then
     local total = loadGlobal("zragowani", 0)
     setGuiText(p, "Win", "Info", "Nagrody nie ma.\\nTwoje wkurzenie: " .. s.rage .. "%\\nZragowanych graczy w historii gry: " .. total)
@@ -162,6 +111,7 @@ onGuiClick(function(p, g, b)
   if g == "Menu" and b == "Graj" then
     s.rage, s.raged = 0, false
     setGuiText(p, "Hud", "HudRage", bar(0))
+    PlayerGui(p).Hud.HudBar.Value = 0
     taunt(p, "Spokojnie. To tylko przycisk.")
     go(p, "S1")
   elseif g == "S1" and b == "Btn" then
@@ -201,7 +151,7 @@ onGuiClick(function(p, g, b)
     setGuiText(p, "S4", "Btn", "NIE KLIKAJ")
   elseif g == "S5" and b == "Human" then
     s.robot = s.robot + 1
-    setGuiText(p, "S5", "Human", "☒  Jesteś robotem (" .. s.robot .. ")")
+    setGuiText(p, "S5", "Human", "Jesteś robotem (" .. s.robot .. ")")
     rage(p, 7)
     taunt(p, s.robot >= 3 and "Podpowiedź: bywają małe przyciski." or "Wykryto robota. Spróbuj jeszcze raz.")
   elseif g == "S5" and b == "Robot" then

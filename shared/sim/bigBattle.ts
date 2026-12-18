@@ -65,7 +65,7 @@ export const BATTLE_LINES = {
     throw: ["łap! 🔥 xd", "ups, wypadło mi 😂", "ognisko gratis xd"],
     laugh: ["HAHAHA 😂", "xddd", "hahaha zobacz to 😂"],
     panel: ["co tam masz? xd", "o nie, znowu ten panel 😂"],
-    rocks: ["kamienie z nieba 😂😂", "HAHA deszcz kamieni xd"],
+    rocks: ["meteoryty z nieba 😂😂", "HAHA deszcz meteorytów xd"],
     predator: ["o nie, admin xd", "serio? Predator? 😳"],
     grab: ["mam cię! 😆", "nie uciekniesz xd"],
     thrown: ["ej!! 😵", "ałaa xd"],

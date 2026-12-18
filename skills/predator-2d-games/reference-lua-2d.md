@@ -63,6 +63,13 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `showGui(player, "Menu")` — pokaż GUI graczowi (nil = wszystkim); hideGui / toggleGui tak samo
 - `setGuiText(player, "Licznik", "Napis", "⭐ 5")` — zmień napis w GUI (nil = wszystkim)
 - `isGuiOpen(player, "Menu")` — czy GUI jest otwarte u gracza
+- `StarterGui.Menu.Glosnosc.Changed:Connect(function(player, value) end)` — przełącznik, suwak, lista wyboru i zakładki (Behavior w edytorze GUI): gracz zmienił Value; wartość możesz też czytać i ustawiać: StarterGui.Menu.Glosnosc.Value = 70
+- `StarterGui.HUD.Zdrowie.Pasek.Value = 40` — pasek (Behavior Bar): wypełnienie rośnie z Value / Max (zdrowie, postęp); Max, Min też można ustawić
+- `StarterGui.Menu.Graj.MouseEnter:Connect(function(player) end)` — najechanie myszą; MouseLeave - zjechanie. Tylko elementy z ReportHover = true (żeby nie zalewać serwera)
+- `StarterGui.Menu.Okno:TweenTo({ Position = UDim2.new(0.5, 0, 0.5, 0), BackgroundTransparency = 0 }, 0.4, "Back")` — płynna animacja GUI u gracza (60 klatek): dowolne właściwości (Position, Size, kolory, Rotation, Scale...); styl: Quad, Sine, Cubic, Expo, Back, Spring, Elastic, Bounce, Linear
+- `StarterGui.HUD.Monety:Animate("Pulse")` — jednorazowy efekt na elemencie: Pulse, Pop, Bounce, Shake, Wiggle, Flash, Fade (np. po zdobyciu monety)
+- `StarterGui.Menu.Graj.Visible / Text / TextColor3 / BackgroundColor3 / ImageColor3 / Image = "icon:heart" / Rotation / ZIndex / TextSize / Font / Tooltip / Interactable` — wszystkie właściwości elementów GUI można czytać i zmieniać ze skryptu (UDim2.new, Color3.fromRGB); UIState, UIAnimation, UIShadow itd. są dziećmi elementu
+- `CreateGui("toast", { text = "Brawo!", theme = "neon", kind = "success" }, StarterGui)` — gotowy komponent ze skryptu: window, dialog, menu, toast, button, toggle, slider, input, dropdown, tabs, progress, health, counter, hotbar, inventory, shop-card, tooltip, badge; motywy: neon, candy, glass, clean, fantasy, scifi, cartoon, mono, forest, pixel; Parent = StarterGui albo PlayerGui(player); usuwanie :Destroy()
 - `prompt(player, "kod", "Wpisz kod")` — okienko z pytaniem - odpowiedź przychodzi do onAnswer
 
 ## Dźwięk, światło, niebo

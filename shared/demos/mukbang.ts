@@ -3,12 +3,12 @@
 // Do tego studio LIVE z kamerą i licznikiem widzów, wyzwania mukbangu na czas, quiz szefa kuchni, klienci-NPC czekający
 // na zamówienia (praca kelnera) i tablica "najwięcej zjedzone". "Pełny brzuszek" daje przerwę - jemy dla zabawy, nie na siłę.
 // Jedzenie, naczynia i meble to własne modele z Blendera (scripts/blender/mukbang_food.py -> assets/mukbang -> mukbangMeshes.ts).
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { mukbangGuis as mukbangUi } from "./ui/mukbang.ts";
 import type { ActionAnim, BadgeDef, Part, ToolDef, ToolPart, WorldData, WorldScript, WorldSound } from "../types.ts";
 import { ACTION_TIME } from "../toolAnim.ts";
 import type { PartMesh } from "../meshes.ts";
 import { makePart, newId } from "../world.ts";
-import { Tree, ud, v2 } from "./guiKit.ts";
 import { synth } from "./candyTycoon.ts";
 import { MUKBANG_MODELS } from "./mukbangMeshes.ts";
 
@@ -484,79 +484,8 @@ export function dishTool(d: Dish): ToolDef {
   };
 }
 
-const PINK = { bg: "#ffd6ec", bg2: "#ff9ecf", border: "#ffffff", button: "#ff5aa5", text: "#6a1b4d" };
-
-/** okno trochę nad środkiem - na telefonie w poziomie nie wchodzi pod pasek przedmiotów i życia */
-function gameWindow(t: Tree, w: number, h: number, ratio: number, bg: string) {
-  const id = t.add("Frame", "Okno", null, { AnchorPoint: v2(0.5, 0.5), Position: ud(0.5, 0.47), Size: ud(w, h), BackgroundColor3: bg, BorderSizePixel: 0 });
-  t.aspect(id, ratio);
-  return id;
-}
-
-/** okno menu: siatka 4 x 4 kart z daniami (wszystko w skali ekranu - telefon i komputer) */
-function menuGui(): GuiDef {
-  const t = new Tree("mm");
-  const win = gameWindow(t, 0.7, 0.66, 1.4, PINK.bg);
-  t.corner(win, 0.06);
-  t.stroke(win, PINK.border, 4);
-  t.gradient(win, [[0, PINK.bg], [1, PINK.bg2]], 90);
-  t.label("Tytul", win, 0.11, 0.02, 0.78, 0.09, "🍽 Menu restauracji Mukbang", PINK.text, {}, 40);
-  t.label("Info", win, 0.04, 0.105, 0.92, 0.055, "Kliknij danie - kucharz je przygotuje, a odbierzesz je na tacce przy ladzie", PINK.text, { Font: "SourceSans" }, 22);
-  DISHES.forEach((d, i) => {
-    const col = i % 4, row = Math.floor(i / 4);
-    const b = t.button("D_" + d.id, win, 0.04 + col * 0.235, 0.175 + row * 0.2, 0.215, 0.18, "", "#ffffff", PINK.text);
-    t.corner(b, 0.18);
-    t.stroke(b, PINK.button, 3);
-    t.label("Nazwa", b, 0.04, 0.08, 0.92, 0.5, `${d.emoji} ${d.name}`, PINK.text, {}, 24);
-    t.label("Cena", b, 0.04, 0.6, 0.92, 0.32, `${d.price} 🪙 · ${d.bites} ${d.drink ? "łyki" : d.bites < 5 ? "gryzy" : "gryzów"}`, PINK.button, { Font: "SourceSans" }, 18);
-  });
-  const close = t.button("Zamknij", win, 0.895, 0.02, 0.085, 0.085, "✖", PINK.button, "#ffffff", { Action: { type: "close" } }, 28);
-  t.corner(close, 0.3);
-  return t.gui("Menu", false, { modal: true });
-}
-
-/** quiz szefa kuchni: pytanie i trzy odpowiedzi (tekst ustawia skrypt) */
-function quizGui(): GuiDef {
-  const t = new Tree("mq");
-  const win = gameWindow(t, 0.6, 0.66, 1.35, "#fff8d6");
-  t.corner(win, 0.06);
-  t.stroke(win, "#ffb300", 4);
-  t.label("Tytul", win, 0.13, 0.03, 0.73, 0.1, "❓ Quiz Szefa Kuchni", "#5d3a00", {}, 40);
-  t.label("Pytanie", win, 0.06, 0.15, 0.88, 0.2, "...", "#3a2433", {}, 34);
-  for (let i = 1; i <= 3; i++) {
-    const b = t.button("A" + i, win, 0.1, 0.37 + (i - 1) * 0.15, 0.8, 0.12, "...", "#ffd23f", "#3a2433", {}, 30);
-    t.corner(b, 0.3);
-  }
-  t.label("Wynik", win, 0.06, 0.84, 0.88, 0.08, "", "#5d3a00", { Font: "SourceSans" }, 24);
-  const close = t.button("Zamknij", win, 0.87, 0.03, 0.1, 0.1, "✖", "#ff7043", "#ffffff", { Action: { type: "close" } }, 26);
-  t.corner(close, 0.3);
-  return t.gui("Quiz", false, { modal: true });
-}
-
 function mukbangGuis(): GuiDef[] {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `mh${++id}`, type, name, x, y, w, h, ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, text: string, bg: string, size = 16) =>
-    el("button", name, x, y, w, h, { text, fontSize: size, bold: true, color: "#ffffff", bg, bg2: "#c2185b", radius: 12, border: "#ffffff", borderWidth: 2, align: "center" });
-  const line = (name: string, y: number, text: string, size = 15) => el("text", name, 80, y, 18, 3.6, { text, fontSize: size, bold: true, color: PINK.text, align: "center" });
-  return [
-    {
-      id: "mhHud", name: "HUD", open: true,
-      elements: [
-        el("frame", "Tlo", 79, 33, 20, 33, { bg: PINK.bg, bg2: PINK.bg2, bgOpacity: 0.92, radius: 14, border: "#ffffff", borderWidth: 3 }),
-        line("Naglowek", 33.6, "🍜 MUKBANG", 17),
-        line("Monety", 37.2, `🪙 ${START_COINS} monet`),
-        line("Brzuch", 40.6, "😋 ▱▱▱▱▱"),
-        line("Zjedzone", 44, "🍽 Zjedzone: 0"),
-        el("text", "Wyzwanie", 80, 47.4, 18, 3.4, { text: "🎯 Weź wyzwanie!", fontSize: 13, color: PINK.text, align: "center" }),
-        button("Menu", 80, 51.2, 18, 4.4, "🍽 Menu", "#ff5aa5", 17),
-        button("WyzBtn", 80, 56, 18, 4.4, "🎯 Wyzwanie", "#7c4dff", 14),
-        button("QuizBtn", 80, 60.8, 18, 4.4, "❓ Quiz", "#00a884", 14),
-      ],
-    },
-    menuGui(),
-    quizGui(),
-  ];
+  return mukbangUi(DISHES);
 }
 
 /** pytania quizu: [pytanie, odpowiedzi, numer dobrej] */
@@ -635,14 +564,15 @@ end
 local function hud(p)
   local s = stan(p)
   if not s then return end
-  setGuiText(p, "HUD", "Monety", "🪙 " .. s.monety .. " monet")
-  setGuiText(p, "HUD", "Brzuch", (s.pelny and "😴 Pełny! " or "😋 ") .. pasek(s.brzuch))
-  setGuiText(p, "HUD", "Zjedzone", "🍽 Zjedzone: " .. s.zjedzone)
+  setGuiText(p, "HUD", "Monety", s.monety .. " monet")
+  setGuiText(p, "HUD", "Brzuch", s.pelny and "Pełny!" or (s.brzuch > 60 and "Najedzony" or s.brzuch > 25 and "Syty" or "Głodny"))
+  PlayerGui(p).HUD:FindFirstChild("BrzuchPasek", true).Value = clamp(s.brzuch, 0, 100)
+  setGuiText(p, "HUD", "Zjedzone", tostring(s.zjedzone))
   local w = s.wyzwanie
   if w then
-    setGuiText(p, "HUD", "Wyzwanie", "🎯 " .. w.zrobione .. "/" .. w.def.ile .. " · ⏱ " .. formatTime(math.max(0, math.floor(w.koniec - time()))))
+    setGuiText(p, "HUD", "Wyzwanie", w.zrobione .. "/" .. w.def.ile .. " · czas " .. formatTime(math.max(0, math.floor(w.koniec - time()))))
   else
-    setGuiText(p, "HUD", "Wyzwanie", "🎯 Weź wyzwanie!")
+    setGuiText(p, "HUD", "Wyzwanie", "Weź wyzwanie!")
   end
 end
 
@@ -886,7 +816,7 @@ local function zadajPytanie(p)
   end
   if #wolne == 0 then
     s.pytanie = nil
-    setGuiText(p, "Quiz", "Pytanie", "🎉 Znasz już wszystkie pytania szefa! Brawo!")
+    setGuiText(p, "Quiz", "Pytanie", "Znasz już wszystkie pytania szefa! Brawo!")
     for i = 1, 3 do setGuiText(p, "Quiz", "A" .. i, "—") end
     return
   end
@@ -906,11 +836,11 @@ local function odpowiedz(p, nr)
     s.quizDobre = s.quizDobre + 1
     dodajMonety(p, 4)
     playSound(p, "brawo")
-    setGuiText(p, "Quiz", "Wynik", "✅ Dobrze! +4 🪙 (" .. s.quizDobre .. " dobrych)")
+    setGuiText(p, "Quiz", "Wynik", "Dobrze! +4 monety (" .. s.quizDobre .. " dobrych)")
     if s.quizDobre >= 5 then awardBadge(p, "Kulinarny mózg") end
   else
     playSound(p, "zle")
-    setGuiText(p, "Quiz", "Wynik", "❌ Prawie! Dobra odpowiedź: " .. q[2][q[3]])
+    setGuiText(p, "Quiz", "Wynik", "Prawie! Dobra odpowiedź: " .. q[2][q[3]])
   end
   zadajPytanie(p)
 end

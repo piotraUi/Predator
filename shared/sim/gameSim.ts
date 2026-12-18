@@ -623,7 +623,8 @@ export class GameSim {
     if (Date.now() < p.protectedUntil + 2500) return null;
     this.damage(p, Math.min(p.hp, amount), null, true);
     if (!p.dead) return "hurt";
-    this.chat({ from: "", text: `💀 ${p.username} ${cause}`, system: true });
+    // pusta przyczyna = bez komunikatu (przy wielu śmierciach naraz czat byłby nieczytelny)
+    if (cause) this.chat({ from: "", text: `💀 ${p.username} ${cause}`, system: true });
     return "dead";
   }
 
@@ -2353,6 +2354,8 @@ export class GameSim {
       return name;
     };
     this.lua.defineFunctions(guiLuaFunctions(this.gui, () => [...this.players.keys()], (text) => this.log(text, true)));
+    // MouseEnter / MouseLeave w skryptach (elementy z ReportHover)
+    this.gui.onHover = (sid, gui, el, kind) => this.lua?.editorClick(gui, el, sid, "\u0002" + kind);
     this.lua.defineFunctions(roomLuaFunctions((sid, type, msg) => this.players.has(sid) && this.t.send(sid, type, msg), this.info.room));
     this.lua.defineFunctions({
       // miejsca gry: teleportToPlace(player, "Arena"), getPlace() = nazwa tego miejsca

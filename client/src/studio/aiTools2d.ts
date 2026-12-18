@@ -5,6 +5,7 @@ import { sanitizeWorld } from "../../../shared/world.ts";
 import { readSkill } from "../../../shared/ai/skills.ts";
 import { emptyLevel, levelByName, MAX_INSTANCES_2D, MAX_LEVELS_2D, MAX_OBJECTS_2D, newId2d, sanitizeObj2D } from "../../../shared/world2d.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, attachment, type AiAttachments, type Args } from "./aiCommon.ts";
+import { renderGuiTool } from "./aiGuiRender.ts";
 
 export interface Studio2DHooks {
   data: WorldData;
@@ -351,11 +352,14 @@ export function tools2d(hk: Studio2DHooks, att: AiAttachments) {
       }
       case "get_gui":
       case "save_gui":
+      case "list_gui_components":
       case "delete_gui": {
         const r = guiTool({ mode: "2d", data: hk.data, att }, name, a);
         hk.refresh();
         return r;
       }
+      case "render_gui":
+        return renderGuiTool({ mode: "2d", data: hk.data, att }, a);
       case "run_test":
         return runTest("2d", structuredClone(hk.data), "", a);
       case "show_to_user": {

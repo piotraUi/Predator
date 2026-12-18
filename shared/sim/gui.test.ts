@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_AVATAR } from "../catalog.ts";
-import { guiTemplate } from "../gui.ts";
+import { guiTemplate, guiEl, guiMsgText } from "../gui.ts";
 import { MAIN_PLACE, placeData } from "../places.ts";
 import type { WorldData } from "../types.ts";
 import { emptyWorld, makePart, sanitizeWorld, spawnPart } from "../world.ts";
@@ -12,7 +12,7 @@ import { Sim2D } from "./sim2d.ts";
 import { run } from "./simHarness.ts";
 
 const guiMsgs = (sent: { sid: string; type: string; msg: unknown }[], sid: string) =>
-  sent.filter((m) => m.sid === sid && m.type === "gui").map((m) => m.msg as { open: string[]; text: Record<string, string> });
+  sent.filter((m) => m.sid === sid && m.type === "gui").map((m) => m.msg as { open: string[]; text: Record<string, string>; props?: Record<string, Record<string, never>> });
 
 test("GUI 3D: menu otwarte od startu, przycisk zamyka, skrypt zmienia napis i reaguje na klik", () => {
   const menu = guiTemplate("menu", "Menu");
@@ -37,12 +37,12 @@ end)`,
   r.advance(0.1);
   const g = sanitizeWorld(data).guis!;
   assert.deepEqual(guiMsgs(r.sent, "a").at(-1)?.open, [g[0].id], "menu otwarte od startu");
-  const play = g[0].elements.find((e) => e.name === "Graj")!;
+  const play = guiEl(g[0], "Graj")!;
   r.sim.handle("a", "gui", { g: g[0].id, e: play.id });
   r.advance(0.2);
   const last = guiMsgs(r.sent, "a").at(-1)!;
   assert.deepEqual(last.open, [g[1].id], "menu zamknięte (akcja przycisku), licznik otwarty ze skryptu");
-  assert.equal(last.text[g[1].id + "/" + g[1].elements[1].id], "⭐ 7");
+  assert.equal(guiMsgText(last, g[1], "Licznik"), "⭐ 7");
   assert.ok(r.said.includes("start Gracz_a"));
   // kliknięcie przycisku zamkniętego GUI nic nie robi
   r.sim.handle("a", "gui", { g: g[0].id, e: play.id });
@@ -57,7 +57,7 @@ test("Miejsca 3D: każde miejsce ma swoje klocki i skrypty, teleport skryptem i 
   const menuPlace = { id: "menu1", name: "Menu", gui: true };
   const menu = guiTemplate("menu", "Menu");
   menu.where = "menu1";
-  menu.elements.find((e) => e.name === "Graj")!.action = { type: "place", target: MAIN_PLACE };
+  guiEl(menu, "Graj")!.action = { type: "place", target: MAIN_PLACE };
   const data = sanitizeWorld({
     ...emptyWorld(),
     parts: [spawnPart(), makePart({ name: "Brama", x: 5 }), { ...spawnPart(), place: "arena1" }, { ...makePart({ name: "Ring" }), place: "arena1" }],
@@ -87,7 +87,7 @@ test("Miejsca 3D: każde miejsce ma swoje klocki i skrypty, teleport skryptem i 
   const m = run(start);
   m.join("a");
   m.advance(0.1);
-  const play = start.guis![0].elements.find((e) => e.name === "Graj")!;
+  const play = guiEl(start.guis![0], "Graj")!;
   m.sim.handle("a", "gui", { g: start.guis![0].id, e: play.id });
   assert.deepEqual(m.sent.find((x) => x.type === "place")?.msg, { id: MAIN_PLACE, name: "Główne miejsce" });
   assert.ok(m.said.includes("serwer Menu"));
@@ -118,7 +118,7 @@ test("GUI 2D: przycisk przenosi na poziom, GUI tylko na swoim poziomie, poziom m
   w.startLevel = "menuL";
   const menu = guiTemplate("menu", "Menu");
   menu.where = "menuL";
-  menu.elements.find((e) => e.name === "Graj")!.action = { type: "level", target: l1.name };
+  guiEl(menu, "Graj")!.action = { type: "level", target: l1.name };
   const data = sanitizeWorld({ ...emptyWorld(), parts: [], mode: "2d", world2d: w, guis: [menu] });
   assert.equal(data.world2d!.levels[0].menu, true);
   const sent: { sid: string; type: string; msg: unknown }[] = [];
@@ -126,7 +126,7 @@ test("GUI 2D: przycisk przenosi na poziom, GUI tylko na swoim poziomie, poziom m
   sim.join("a", { userId: 1, username: "A", avatar: DEFAULT_AVATAR, isOwner: false });
   const g = data.guis![0];
   assert.deepEqual(guiMsgs(sent, "a").at(-1)?.open, [g.id]);
-  sim.handle("a", "gui", { g: g.id, e: g.elements.find((e) => e.name === "Graj")!.id });
+  sim.handle("a", "gui", { g: g.id, e: guiEl(g, "Graj")!.id });
   const lvl = sent.filter((m) => m.type === "level").at(-1)?.msg as { level: string };
   assert.equal(lvl.level, l1.id);
   assert.deepEqual(guiMsgs(sent, "a").at(-1)?.open, []);

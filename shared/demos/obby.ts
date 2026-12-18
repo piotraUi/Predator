@@ -5,7 +5,8 @@
 // sprawdza, że każdy skok jest wykonalny (fizyka: prędkość 16, skok 50 -> ok. 6,4 w górę, ok. 8 w dal).
 import type { BadgeDef, CharacterDef, Part, WorldData, WorldScript } from "../types.ts";
 import { DEFAULT_AVATAR } from "../catalog.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { obbyGuis } from "./ui/obby.ts";
 import { buildBlueprint } from "../blueprints/catalog.ts";
 import { makePart, newId, welcomeBadge } from "../world.ts";
 import { synth } from "./kit.ts";
@@ -242,20 +243,20 @@ local function hud(p)
   local s = stan[p]
   if not s then return end
   local etap = math.min(s.punkt + 1, ILE)
-  setGuiText(p, "HUD", "Etap", s.meta and "🏆 Meta!" or ("🚩 Etap " .. etap .. "/" .. ILE))
+  setGuiText(p, "HUD", "Etap", s.meta and "Meta!" or ("Etap " .. etap .. "/" .. ILE))
   setGuiText(p, "HUD", "Nazwa", s.meta and "Brawo!" or ETAPY[etap])
-  setGuiText(p, "HUD", "Pasek", string.rep("■", s.punkt) .. string.rep("□", ILE - 1 - s.punkt))
-  setGuiText(p, "HUD", "Monety", "🪙 " .. s.monety)
-  setGuiText(p, "HUD", "Zebrane", "✨ " .. ileZebranych(s) .. "/" .. MONET)
-  setGuiText(p, "HUD", "Czas", "⏱ " .. ladnyCzas(czas(s)))
-  setGuiText(p, "HUD", "Rekord", s.rekord > 0 and ("⭐ " .. ladnyCzas(s.rekord)) or "⭐ --")
+  PlayerGui(p).HUD:FindFirstChild("Pasek", true).Value = s.punkt
+  setGuiText(p, "HUD", "Monety", tostring(s.monety))
+  setGuiText(p, "HUD", "Zebrane", ileZebranych(s) .. "/" .. MONET)
+  setGuiText(p, "HUD", "Czas", ladnyCzas(czas(s)))
+  setGuiText(p, "HUD", "Rekord", s.rekord > 0 and ladnyCzas(s.rekord) or "--")
 end
 
 local function sklep(p)
   local s = stan[p]
-  setGuiText(p, "Sklep", "Saldo", "Masz: 🪙 " .. s.monety)
+  setGuiText(p, "Sklep", "Saldo", tostring(s.monety))
   for id, item in pairs(SKLEP) do
-    setGuiText(p, "Sklep", "Kup" .. id, s[item.klucz] and "✔ Masz" or ("🪙 " .. item.cena))
+    setGuiText(p, "Sklep", "Kup" .. id, s[item.klucz] and "Masz" or (item.cena .. " monet"))
   end
   showGui(p, "Sklep")
 end
@@ -265,8 +266,8 @@ local function menu(p)
   local rek = loadGlobal("rekord", 0)
   local kto = loadGlobal("rekordNick", "")
   setGuiText(p, "Menu", "Postep", s.punkt > 0 and ("Twój zapis: etap " .. (s.punkt + 1) .. "/" .. ILE) or "6 etapów, 15 monet. Dasz radę?")
-  setGuiText(p, "Menu", "Rekordy", rek > 0 and ("🏆 Rekord gry: " .. ladnyCzas(rek) .. " (" .. kto .. ")") or "🏆 Rekord gry: bądź pierwszy!")
-  setGuiText(p, "Menu", "Graj", s.punkt > 0 and "▶ Kontynuuj" or "▶ Graj")
+  setGuiText(p, "Menu", "Rekordy", rek > 0 and ("Rekord gry: " .. ladnyCzas(rek) .. " (" .. kto .. ")") or "Rekord gry: bądź pierwszy!")
+  setGuiText(p, "Menu", "Graj", s.punkt > 0 and "Kontynuuj" or "Graj")
   showGui(p, "Menu")
 end
 
@@ -379,8 +380,8 @@ onTouch("Meta", function(p)
   playSound(p, "meta")
   awardBadge(p, "Mistrz toru")
   if t < 90 then awardBadge(p, "Błyskawica") end
-  setGuiText(p, "Wygrana", "Wynik", "Czas: " .. ladnyCzas(t) .. "   +10 🪙")
-  setGuiText(p, "Wygrana", "Nowy", nowy and "⭐ Nowy rekord osobisty!" or ("Twój rekord: " .. ladnyCzas(s.rekord)))
+  setGuiText(p, "Wygrana", "Wynik", "Czas: " .. ladnyCzas(t) .. "   +10 monet")
+  setGuiText(p, "Wygrana", "Nowy", nowy and "Nowy rekord osobisty!" or ("Twój rekord: " .. ladnyCzas(s.rekord)))
   showGui(p, "Wygrana")
   hud(p)
   say("🏆 " .. playerName(p) .. " ukończył(a) tor w " .. ladnyCzas(t) .. "!")
@@ -433,7 +434,7 @@ end)
 every(0.5, function()
   for _, p in ipairs(getPlayers()) do
     local s = stan[p]
-    if s and s.start then setGuiText(p, "HUD", "Czas", "⏱ " .. ladnyCzas(czas(s))) end
+    if s and s.start then setGuiText(p, "HUD", "Czas", ladnyCzas(czas(s))) end
   end
 end)
 
@@ -492,84 +493,7 @@ end
 }
 
 function guis(): GuiDef[] {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `ob${++id}`, type, name, x, y, w, h, ...o });
-  // styl "Komiks": żółte okna, gruba czarna ramka, czerwone przyciski
-  const INK = "#111111";
-  const text = (name: string, x: number, y: number, w: number, h: number, t: string, size: number, color = INK, o: Partial<GuiEl> = {}) =>
-    el("text", name, x, y, w, h, { text: t, fontSize: size, color, align: "center", bold: true, font: "impact", ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, t: string, bg: string, size = 28, o: Partial<GuiEl> = {}) =>
-    el("button", name, x, y, w, h, { text: t, fontSize: size, bold: true, color: "#ffffff", bg, radius: 10, border: INK, borderWidth: 4, font: "impact", ...o });
-  const window = (x: number, y: number, w: number, h: number) =>
-    el("frame", "Okno", x, y, w, h, { bg: "#ffe14a", bg2: "#ffb81f", border: INK, borderWidth: 8, radius: 8 });
-  const tag = (name: string, x: number, y: number, w: number, h: number) => el("frame", name, x, y, w, h, { bg: "#000000", bgOpacity: 0.55, radius: 14 });
-  return [
-    {
-      id: "obHud", name: "HUD", open: true,
-      elements: [
-        // lewa krawędź (pod czatem): etap, monety, przyciski
-        tag("TloEtap", 1.5, 34, 22, 14),
-        text("Etap", 2, 34.5, 21, 6, "🚩 Etap 1/6", 26, "#ffd24a"),
-        text("Nazwa", 2, 40, 21, 4, "Kamienie nad lawą", 17, "#e9ecef", { font: undefined }),
-        text("Pasek", 2, 43.5, 21, 4, "□□□□□", 20, "#3ddc84"),
-        tag("TloMonety", 1.5, 49, 22, 6),
-        text("Monety", 2, 49.5, 10, 5, "🪙 0", 22, "#ffe27a"),
-        text("Zebrane", 12, 49.5, 11, 5, "✨ 0/15", 20, "#ffffff"),
-        button("Wroc", 1.5, 56.5, 14, 7, "↩ Do punktu", "#3a86ff", 18, { borderWidth: 3 }),
-        button("Sklep", 16, 56.5, 7.5, 7, "🛒", "#e8332a", 22, { borderWidth: 3 }),
-        // u góry na środku: czas i rekord
-        tag("TloCzas", 38, 11, 24, 8),
-        text("Czas", 38, 11.3, 13, 7.4, "⏱ 0:00.0", 26, "#ffffff"),
-        text("Rekord", 51, 11.3, 11, 7.4, "⭐ --", 20, "#ffe27a"),
-        button("Menu", 63, 11, 6, 8, "☰", "#555a70", 22, { borderWidth: 3 }),
-      ],
-    },
-    {
-      id: "obMenu", name: "Menu", open: true, modal: true,
-      elements: [
-        window(22, 12, 56, 74),
-        text("Tytul", 22, 15, 56, 13, "TOR PRZESZKÓD", 64, "#e8332a"),
-        text("Opis", 24, 29, 52, 6, "Skacz po platformach nad lawą i dojdź do złotej mety!", 22),
-        text("Zasady", 24, 36, 52, 6, "🟩 zielone = zapis   🪙 monety = sklep   🔴 czerwone = uwaga", 18),
-        text("Postep", 24, 43, 52, 6, "6 etapów, 15 monet. Dasz radę?", 22, "#7a1f00"),
-        button("Graj", 35, 51, 30, 12, "▶ Graj", "#2ecc71", 36),
-        button("OdNowa", 39.5, 65.5, 21, 8, "↺ Od nowa", "#6c5b7b", 22),
-        text("Rekordy", 24, 76, 52, 6, "🏆 Rekord gry: --", 20),
-      ],
-    },
-    {
-      id: "obSklep", name: "Sklep", open: false, modal: true,
-      elements: [
-        window(16, 12, 68, 74),
-        text("Tytul", 16, 14, 68, 10, "🛒 SKLEP ULEPSZEŃ", 44, INK),
-        text("Saldo", 16, 24, 68, 6, "Masz: 🪙 0", 24, "#7a1f00"),
-        ...([
-          ["Buty", "👟", "Szybkie buty", "Biegasz szybciej", 19],
-          ["Sprezyny", "🦘", "Sprężyste buty", "Skaczesz wyżej", 40],
-          ["Zloty", "✨", "Złoty strój", "Świecisz jak puchar", 61],
-        ] as const).flatMap(([idName, ic, name, desc, x]) => [
-          el("frame", "Karta" + idName, x, 31, 20, 42, { bg: "#fff7d6", border: INK, borderWidth: 4, radius: 8 }),
-          text("Ikona" + idName, x, 32, 20, 13, ic, 64),
-          text("Nazwa" + idName, x, 46, 20, 6, name, 22),
-          text("Opis" + idName, x, 52, 20, 5, desc, 16, "#5a4a00", { font: undefined }),
-          button("Kup" + idName, x + 2, 60, 16, 10, "🪙", "#e8332a", 24),
-        ]),
-        button("Zamknij", 40, 76, 20, 8, "✖ Zamknij", "#555a70", 22, { action: { type: "close" } }),
-      ],
-    },
-    {
-      id: "obWin", name: "Wygrana", open: false, modal: true,
-      elements: [
-        window(24, 18, 52, 62),
-        text("Tytul", 24, 22, 52, 13, "🏆 META!", 64, "#e8332a"),
-        text("Podtytul", 26, 36, 48, 7, "Ukończyłeś Tor przeszkód!", 26),
-        text("Wynik", 26, 45, 48, 7, "", 26, "#7a1f00"),
-        text("Nowy", 26, 53, 48, 6, "", 22),
-        button("Jeszcze", 29, 65, 20, 10, "↺ Jeszcze raz", "#2ecc71", 24),
-        button("Zostan", 51, 65, 20, 10, "✖ Zostań", "#555a70", 22, { action: { type: "close" } }),
-      ],
-    },
-  ];
+  return obbyGuis();
 }
 
 const script = (name: string, source: string): WorldScript => ({ id: newId(), name, type: "lua", enabled: true, source });

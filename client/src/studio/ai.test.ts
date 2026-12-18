@@ -81,10 +81,10 @@ test("asystent 3D: buduje klocki, model, skrypt (z kontrolą składni), GUI i te
     ],
   });
   const g = data.guis![0];
-  assert.equal(g.elements.length, 4);
+  assert.equal(g.tree!.filter((n) => n.cls !== "UICorner" && n.cls !== "UIStroke" && n.cls !== "UIPadding" && n.cls !== "UIGradient").length, 4);
   // GUI "Sklep" powstaje później - przycisk dostaje jego id
   await s.run("save_gui", { name: "Sklep", elements: [{ name: "X", type: "button", x: 0, y: 0, w: 10, h: 10, action: { type: "close" } }] });
-  assert.equal(g.elements[3].action?.target, data.guis![1].id);
+  assert.equal((g.tree!.find((n) => n.name === "Sklep")!.props.Action as { target: string }).target, data.guis![1].id);
 
   const res = (await s.run("run_test", { seconds: 3, actions: [{ at: 1, type: "touch", target: "Meta" }, { at: 2, type: "gui_click", target: "Wygrana", text: "Zamknij" }] })) as {
     chat: string[];

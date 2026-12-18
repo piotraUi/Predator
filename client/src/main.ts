@@ -6,7 +6,7 @@ import { showBanScreen } from "./ui/banScreen.ts";
 import { session } from "./state.ts";
 import { authScreen } from "./ui/auth.ts";
 import { startLiveNotifications } from "./ui/liveNotify.ts";
-import { autoUpdate, confirmAppStarted } from "./appUpdate.ts";
+import { autoUpdate, confirmAppStarted, lastUpdateError } from "./appUpdate.ts";
 import { checkShellUpdate } from "./shellUpdate.ts";
 import { h, logo, toast } from "./ui/dom.ts";
 import { showDownloadBanner, showTrailerOnce } from "./ui/intro.ts";
@@ -151,7 +151,7 @@ async function checkVersion(serverHash: string) {
   const bar = h(
     "div",
     { class: "update-banner" },
-    h("span", null, "Na serwerze jest nowsza wersja Predatora. Skontaktuj się z twórcą, żeby dostać aktualizację."),
+    h("span", null, "Na serwerze jest nowsza wersja Predatora. Skontaktuj się z twórcą, żeby dostać aktualizację." + (lastUpdateError ? ` (powód: ${lastUpdateError})` : "")),
     h(
       "button",
       {

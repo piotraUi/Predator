@@ -5,7 +5,8 @@
 // Fizyka postaci (prędkość 16, skok 50, grawitacja 196,2): wysokość skoku ok. 6,4, daleko ok. 8 po płaskim.
 // Skoków od ściany w Predatorze nie ma, więc tor ich nie używa.
 import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { hardObbyGuis } from "./ui/hardObby.ts";
 import { makePart, newId, welcomeBadge } from "../world.ts";
 
 /** punkt trasy: dokąd iść (klocek + przesunięcie od jego środka) i jak */
@@ -538,12 +539,12 @@ end
 local function hud(p)
   local s = stan[p]
   if not s then return end
-  setGuiText(p, "HUD", "Etap", s.meta and "🏆 Meta!" or ("🚩 Etap " .. s.etap .. "/" .. ILE))
+  setGuiText(p, "HUD", "Etap", s.meta and "Meta!" or ("Etap " .. s.etap .. "/" .. ILE))
   setGuiText(p, "HUD", "Nazwa", s.etap == 0 and "Start" or ETAPY[s.etap])
-  setGuiText(p, "HUD", "Pasek", string.rep("■", s.etap) .. string.rep("□", ILE - s.etap))
-  setGuiText(p, "HUD", "Upadki", "💀 " .. s.upadki)
-  setGuiText(p, "HUD", "Rekord", s.rekord > 0 and ("⭐ " .. ladnyCzas(s.rekord)) or "⭐ --")
-  setGuiText(p, "HUD", "Czas", "⏱ " .. ladnyCzas(czas(s)))
+  PlayerGui(p).HUD:FindFirstChild("Pasek", true).Value = s.etap
+  setGuiText(p, "HUD", "Upadki", tostring(s.upadki))
+  setGuiText(p, "HUD", "Rekord", s.rekord > 0 and ladnyCzas(s.rekord) or "--")
+  setGuiText(p, "HUD", "Czas", ladnyCzas(czas(s)))
 end
 
 local function menu(p)
@@ -552,7 +553,7 @@ local function menu(p)
   local kto = loadGlobal("rekordNick", "")
   setGuiText(p, "Menu", "Postep", s.etap > 0 and ("Twój zapis: etap " .. s.etap .. "/" .. ILE .. ", upadki: " .. s.upadki) or "9 etapów. Jesteś gotów?")
   setGuiText(p, "Menu", "Rekordy", rek > 0 and ("Rekord gry: " .. ladnyCzas(rek) .. " (" .. kto .. ")") or "Rekord gry: jeszcze nikt nie ukończył!")
-  setGuiText(p, "Menu", "Graj", s.etap > 0 and "▶ Kontynuuj" or "▶ Graj")
+  setGuiText(p, "Menu", "Graj", s.etap > 0 and "Kontynuuj" or "Graj")
   showGui(p, "Menu")
 end
 
@@ -644,7 +645,7 @@ onTouch("Meta", function(p)
   awardBadge(p, "Hard Obby")
   if s.upadki <= 10 then awardBadge(p, "Stalowe nerwy") end
   setGuiText(p, "Wygrana", "Wynik", "Czas: " .. ladnyCzas(t) .. "   Upadki: " .. s.upadki)
-  setGuiText(p, "Wygrana", "Nowy", nowy and "⭐ Nowy rekord osobisty!" or ("Twój rekord: " .. ladnyCzas(s.rekord)))
+  setGuiText(p, "Wygrana", "Nowy", nowy and "Nowy rekord osobisty!" or ("Twój rekord: " .. ladnyCzas(s.rekord)))
   showGui(p, "Wygrana")
   hud(p)
   say("🏆 " .. playerName(p) .. " ukończył(a) Hard Obby w " .. ladnyCzas(t) .. "!")
@@ -675,66 +676,14 @@ end)
 every(0.5, function()
   for _, p in ipairs(getPlayers()) do
     local s = stan[p]
-    if s and s.start then setGuiText(p, "HUD", "Czas", "⏱ " .. ladnyCzas(czas(s))) end
+    if s and s.start then setGuiText(p, "HUD", "Czas", ladnyCzas(czas(s))) end
   end
 end)
 `;
 }
 
 function guis(): GuiDef[] {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({
-    id: `ho${++id}`, type, name, x, y, w, h, ...o,
-  });
-  const text = (name: string, x: number, y: number, w: number, h: number, t: string, size: number, color = "#ffffff", o: Partial<GuiEl> = {}) =>
-    el("text", name, x, y, w, h, { text: t, fontSize: size, color, align: "center", bold: true, ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, t: string, bg: string, size = 30, o: Partial<GuiEl> = {}) =>
-    el("button", name, x, y, w, h, { text: t, fontSize: size, bold: true, color: "#ffffff", bg, radius: 16, align: "center", ...o });
-  const panel = (name: string, x: number, y: number, w: number, h: number, border: string) =>
-    el("frame", name, x, y, w, h, { bg: "#161221", bgOpacity: 0.94, radius: 22, border });
-  return [
-    {
-      id: "hoHud", name: "HUD", open: true,
-      elements: [
-        el("frame", "TloEtap", 1.5, 26, 22, 15, { bg: "#000000", bgOpacity: 0.55, radius: 14 }),
-        text("Etap", 2, 26.5, 21, 6, "🚩 Etap 0/9", 28, "#ffd24a"),
-        text("Nazwa", 2, 32, 21, 4, "Start", 18, "#d0d0e0"),
-        text("Pasek", 2, 36, 21, 4, "□□□□□□□□□", 20, "#39e66a"),
-        el("frame", "TloCzas", 39, 2, 22, 8, { bg: "#000000", bgOpacity: 0.55, radius: 14 }),
-        text("Czas", 39, 2.5, 22, 7, "⏱ 0:00.0", 30),
-        el("frame", "TloLicz", 1.5, 42, 22, 6, { bg: "#000000", bgOpacity: 0.55, radius: 14 }),
-        text("Upadki", 2, 42.5, 8, 5, "💀 0", 22, "#ff8a8a"),
-        text("Rekord", 10, 42.5, 13, 5, "⭐ --", 22, "#ffe27a"),
-        button("Wroc", 1.5, 49.5, 16, 6.5, "↩ Do punktu", "#3a86ff", 20),
-        button("Pomoc", 18, 49.5, 5.5, 6.5, "☰", "#555a70", 24),
-      ],
-    },
-    {
-      id: "hoMenu", name: "Menu", open: true, modal: true,
-      elements: [
-        panel("Okno", 22, 8, 56, 82, "#ff3b3b"),
-        text("Tytul", 22, 11, 56, 15, "HARD OBBY", 76, "#ff4d4d"),
-        text("Opis", 24, 27, 52, 6, "Bardzo trudny tor przeszkód nad lawą 🔥", 22, "#d0d0e0"),
-        text("Zasady", 24, 34, 52, 6, "🟥 czerwone = śmierć   🟩 zielone = zapis", 20, "#ffffff"),
-        text("Postep", 24, 42, 52, 6, "9 etapów. Jesteś gotów?", 22, "#ffd24a"),
-        button("Graj", 34, 51, 32, 12, "▶ Graj", "#2ecc71", 38),
-        button("OdNowa", 39, 66, 22, 8, "↺ Od nowa", "#6c5b7b", 24),
-        text("Rekordy", 24, 78, 52, 7, "Rekord gry: --", 20, "#ffe27a"),
-      ],
-    },
-    {
-      id: "hoWin", name: "Wygrana", open: false, modal: true,
-      elements: [
-        panel("Okno", 24, 18, 52, 62, "#ffd700"),
-        text("Tytul", 24, 22, 52, 13, "🏆 UKOŃCZONE!", 56, "#ffd700"),
-        text("Podtytul", 26, 36, 48, 7, "Pokonałeś Hard Obby!", 26),
-        text("Wynik", 26, 45, 48, 7, "", 26, "#bfe3ff"),
-        text("Nowy", 26, 53, 48, 6, "", 22, "#ffe27a"),
-        button("Jeszcze", 29, 65, 20, 10, "↺ Jeszcze raz", "#2ecc71", 24),
-        button("Zostan", 51, 65, 20, 10, "✖ Zostań na mecie", "#555a70", 20, { action: { type: "close" } }),
-      ],
-    },
-  ];
+  return hardObbyGuis();
 }
 
 const script = (name: string, source: string): WorldScript => ({ id: newId(), name, type: "lua", enabled: true, source });

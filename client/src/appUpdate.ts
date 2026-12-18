@@ -34,6 +34,9 @@ function overlay(text: string) {
   return el;
 }
 
+/** ostatni powód nieudanej aktualizacji (pokazywany w pasku na górze, żeby było widać, co się dzieje na telefonie) */
+export let lastUpdateError = "";
+
 /** trwa pobieranie - kolejne sprawdzenie wersji nie może uruchomić drugiego */
 let busy = false;
 
@@ -42,7 +45,10 @@ let busy = false;
  * za chwilę), a false, gdy się nie da - wtedy pokazujemy komunikat. Liczbę prób pilnuje updateRetry.ts.
  */
 export async function autoUpdate(server: string, hash: string): Promise<boolean> {
-  if (!canAutoUpdate()) return false;
+  if (!canAutoUpdate()) {
+    lastUpdateError = "ta aplikacja nie umie się sama aktualizować (stara wersja APK?)";
+    return false;
+  }
   if (busy) return true;
   try {
     const tries = readTries(localStorage.getItem(TRIED), hash);
@@ -69,6 +75,7 @@ export async function autoUpdate(server: string, hash: string): Promise<boolean>
     return true;
   } catch (e) {
     console.warn("Aktualizacja nie udała się:", e);
+    lastUpdateError = String((e as Error)?.message ?? e).slice(0, 140);
     ui.remove();
     // następne sprawdzenie wersji spróbuje jeszcze raz (do limitu prób)
     return nextTry(readTries(localStorage.getItem(TRIED), hash), Date.now()) !== "stop";

@@ -4,7 +4,17 @@
 import { cleanLuaValue, type LuaValue } from "./scripting/lua.ts";
 
 export const OBJECT_CLASSES = ["Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "CanvasGroup", "ViewportFrame"] as const;
-export const MODIFIER_CLASSES = ["UICorner", "UIStroke", "UIGradient", "UIPadding", "UIScale", "UIListLayout", "UIGridLayout", "UIPageLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint"] as const;
+/**
+ * Modyfikatory (dzieci elementów): wygląd, układ i zachowanie.
+ *  Roblox: UICorner, UIStroke, UIGradient, UIPadding, UIScale, UIListLayout, UIGridLayout, UIPageLayout, UITableLayout,
+ *          UIFlexItem, UIAspectRatioConstraint, UISizeConstraint, UITextSizeConstraint
+ *  Predator: UIShadow (cień / poświata), UIBlur (rozmycie tła za elementem), UIPattern (wzór tła), UIState (wygląd po najechaniu /
+ *          wciśnięciu / zaznaczeniu), UIAnimation (wejście i pętla), UISound (dźwięki kliknięcia i najechania)
+ */
+export const MODIFIER_CLASSES = [
+  "UICorner", "UIStroke", "UIGradient", "UIPadding", "UIScale", "UIListLayout", "UIGridLayout", "UIPageLayout", "UITableLayout", "UIFlexItem",
+  "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "UIShadow", "UIBlur", "UIPattern", "UIState", "UIAnimation", "UISound",
+] as const;
 export const TREE_CLASSES: readonly string[] = [...OBJECT_CLASSES, ...MODIFIER_CLASSES];
 
 export interface GuiNode {
@@ -39,7 +49,7 @@ export function sanitizeTree(raw: unknown): GuiNode[] | undefined {
     const id = typeof n.id === "string" ? n.id.slice(0, 40) : "";
     if (!TREE_CLASSES.includes(cls) || !id || ids.has(id)) continue;
     const props: Record<string, LuaValue> = {};
-    for (const [k, v] of Object.entries((n.props && typeof n.props === "object" ? n.props : {}) as object).slice(0, 60)) {
+    for (const [k, v] of Object.entries((n.props && typeof n.props === "object" ? n.props : {}) as object).slice(0, 100)) {
       if (k !== "__proto__") props[k.slice(0, 40)] = cleanProp(k, v);
     }
     out.push({ id, cls, name: (typeof n.name === "string" ? n.name : cls).slice(0, 60), props, ...(typeof n.parent === "string" ? { parent: n.parent.slice(0, 40) } : {}) });
@@ -85,6 +95,11 @@ export interface Box {
   canvas?: [number, number];
   mods: Partial<Record<string, GuiNode>>;
   strokes: GuiNode[];
+  /** UIGradient wewnątrz UIStroke (obwódka z gradientem), równolegle do strokes */
+  strokeGradients: (GuiNode | undefined)[];
+  /** UIShadow / UIState: może być kilka na jednym elemencie */
+  shadows: GuiNode[];
+  states: GuiNode[];
   children: Box[];
 }
 
@@ -113,12 +128,17 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
   const modsOf = (n: GuiNode) => {
     const mods: Box["mods"] = {};
     const strokes: GuiNode[] = [];
+    const shadows: GuiNode[] = [];
+    const states: GuiNode[] = [];
     for (const c of kids.get(n.id) ?? []) {
       if (isObject(c.cls) || c.props.Enabled === false) continue;
       if (c.cls === "UIStroke") strokes.push(c);
+      else if (c.cls === "UIShadow") shadows.push(c);
+      else if (c.cls === "UIState") states.push(c);
       else mods[c.cls] = c;
     }
-    return { mods, strokes };
+    const strokeGradients = strokes.map((s) => (kids.get(s.id) ?? []).find((g) => g.cls === "UIGradient" && g.props.Enabled !== false));
+    return { mods, strokes, strokeGradients, shadows, states };
   };
 
   /** rozmiar z Size i ograniczeń; available = obszar rodzica */
@@ -145,11 +165,11 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
   }
 
   function makeBox(n: GuiNode, aw: number, ah: number, forced?: [number, number]): Box {
-    const { mods, strokes } = modsOf(n);
+    const { mods, strokes, strokeGradients, shadows, states } = modsOf(n);
     const [w, h] = sizeOf(n, mods, aw, ah, forced);
     const corner = mods.UICorner ? Math.min(dim(mods.UICorner.props.CornerRadius, Math.min(w, h), k), Math.min(w, h) / 2) : 0;
     const box: Box = {
-      node: n, x: 0, y: 0, w, h, mods, strokes, corner, children: [],
+      node: n, x: 0, y: 0, w, h, mods, strokes, strokeGradients, shadows, states, corner, children: [],
       visible: n.props.Visible !== false,
       z: num(n.props.ZIndex, 1),
       scale: mods.UIScale ? Math.max(0, num(mods.UIScale.props.Scale, 1)) : 1,
@@ -173,6 +193,7 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
     const areaW = scrolling ? Math.max(cw, box.w) : box.w;
     const areaH = scrolling ? Math.max(ch, box.h) : box.h;
     box.children = place(objects, box.mods, areaW, areaH);
+    behave(box);
     const pad = padding(box.mods.UIPadding, areaW, areaH);
     let right = 0, bottom = 0;
     for (const c of box.children) {
@@ -194,6 +215,47 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
     if (scrolling) {
       const grow = String(n.props.AutomaticCanvasSize ?? "None");
       box.canvas = [grow.includes("X") ? Math.max(cw, right) : Math.max(cw, box.w), grow.includes("Y") ? Math.max(ch, bottom) : Math.max(ch, box.h)];
+    }
+  }
+
+  /** gotowe zachowania: pasek (Bar), suwak (Slider), przełącznik (Toggle), zakładki (Tabs) - wygląd wynika z Value */
+  function behave(box: Box) {
+    // etykieta z Behavior "ShowValue" pokazuje Value sąsiedniego suwaka / paska
+    for (const c of box.children) {
+      if (c.node.props.Behavior !== "ShowValue") continue;
+      const src = box.children.find((x) => x.node.props.Behavior === "Slider" || x.node.props.Behavior === "Bar");
+      if (src) c.node = { ...c.node, props: { ...c.node.props, Text: String(Math.round(num(src.node.props.Value) * 100) / 100) } };
+    }
+    const p = box.node.props;
+    const kind = p.Behavior;
+    if (kind === "Bar" || kind === "Slider") {
+      const min = num(p.Min, 0), max = num(p.Max, 1);
+      const frac = Math.min(1, Math.max(0, (num(p.Value, min) - min) / Math.max(1e-9, max - min)));
+      const vertical = p.Vertical === true;
+      for (const c of box.children) {
+        if (c.node.name === "Fill") {
+          if (vertical) {
+            const full = box.h - 2 * c.y;
+            c.h = Math.max(0, frac * full);
+            c.y = box.h - c.h - (box.h - full) / 2;
+          } else c.w = Math.max(0, frac * (box.w - 2 * c.x));
+        } else if (c.node.name === "Knob") {
+          if (vertical) c.y = (1 - frac) * (box.h - c.h);
+          else c.x = frac * (box.w - c.w);
+        }
+      }
+    } else if (kind === "Toggle" && p.Value === true) {
+      for (const c of box.children) if (c.node.name === "Knob") c.x = box.w - c.w - c.x;
+    } else if (kind === "Tabs") {
+      const sel = Math.round(num(p.Value, 1));
+      const walk = (list: Box[]) => {
+        for (const c of list) {
+          if (c.node.props.Page !== undefined) c.visible = c.visible && Math.round(num(c.node.props.Page)) === sel;
+          if (c.node.props.TabIndex !== undefined) c.node = { ...c.node, props: { ...c.node.props, Selected: Math.round(num(c.node.props.TabIndex)) === sel } };
+          walk(c.children);
+        }
+      };
+      walk(box.children);
     }
   }
 
@@ -219,19 +281,51 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
     const list = mods.UIListLayout;
     const grid = mods.UIGridLayout;
     const page = mods.UIPageLayout;
+    const table = mods.UITableLayout;
     if (list) {
       const horizontal = list.props.FillDirection === "Horizontal";
-      const gap = dim(list.props.Padding, horizontal ? w : h, k);
-      const boxes = ordered(objects, list).map((n) => makeBox(n, w, h));
-      const shown = boxes.filter((b) => b.visible);
+      let gap = dim(list.props.Padding, horizontal ? w : h, k);
+      let boxes = ordered(objects, list).map((n) => makeBox(n, w, h));
       const main = (b: Box) => (horizontal ? b.w : b.h);
       const cross = (b: Box) => (horizontal ? b.h : b.w);
       const limit = horizontal ? w : h;
+      // flex (jak UIFlexItem w Robloxie): elementy rosną / kurczą się, a reszta miejsca idzie w odstępy
+      const wraps = list.props.Wraps === true;
+      const flex = String((horizontal ? list.props.HorizontalFlex : list.props.VerticalFlex) ?? "None");
+      let lead = 0;
+      if (!wraps) {
+        const mode = (b: Box) => String(b.mods.UIFlexItem?.props.FlexMode ?? "None");
+        const ratio = (b: Box, key: string) => Math.max(0, num(b.mods.UIFlexItem?.props[key], 1));
+        const visible = () => boxes.filter((b) => b.visible);
+        const free = () => limit - visible().reduce((a, b) => a + main(b), 0) - gap * Math.max(0, visible().length - 1);
+        const resize = (b: Box, m: number) => {
+          const i = boxes.indexOf(b);
+          boxes[i] = makeBox(b.node, w, h, horizontal ? [Math.max(0, m), b.h] : [b.w, Math.max(0, m)]);
+        };
+        const left = free();
+        const growers = visible().filter((b) => ["Grow", "Fill", "Custom"].includes(mode(b)));
+        if (left > 0.5 && growers.length) {
+          const total = growers.reduce((a, b) => a + ratio(b, "GrowRatio"), 0) || 1;
+          for (const b of growers) resize(b, main(b) + (left * ratio(b, "GrowRatio")) / total);
+        } else if (left < -0.5) {
+          const shrinkers = visible().filter((b) => ["Shrink", "Fill", "Custom"].includes(mode(b)));
+          const total = shrinkers.reduce((a, b) => a + ratio(b, "ShrinkRatio") * main(b), 0) || 1;
+          for (const b of shrinkers) resize(b, main(b) + (left * ratio(b, "ShrinkRatio") * main(b)) / total);
+        }
+        const rest = free();
+        const n = visible().length;
+        if (rest > 0.5 && n && !growers.length) {
+          if (flex === "SpaceBetween" && n > 1) gap += rest / (n - 1);
+          else if (flex === "SpaceAround") (gap += rest / n), (lead = rest / n / 2);
+          else if (flex === "SpaceEvenly") (gap += rest / (n + 1)), (lead = rest / (n + 1));
+        }
+      }
+      const shown = boxes.filter((b) => b.visible);
       const lines: Box[][] = [[]];
       let used = 0;
       for (const b of shown) {
         const line = lines[lines.length - 1];
-        if (list.props.Wraps === true && line.length && used + gap + main(b) > limit + 0.5) {
+        if (wraps && line.length && used + gap + main(b) > limit + 0.5) {
           lines.push([b]);
           used = main(b);
         } else {
@@ -245,10 +339,11 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
       let crossAt = lines.length > 1 ? alignAt(horizontal ? list.props.VerticalAlignment : list.props.HorizontalAlignment, crossFree) : 0;
       lines.forEach((line, i) => {
         const total = line.reduce((a, b) => a + main(b), 0) + gap * Math.max(0, line.length - 1);
-        let at = alignAt(horizontal ? list.props.HorizontalAlignment : list.props.VerticalAlignment, limit - total);
+        let at = lead + alignAt(horizontal ? list.props.HorizontalAlignment : list.props.VerticalAlignment, limit - total - lead);
         for (const b of line) {
           const space = lines.length > 1 ? thickness[i] : horizontal ? h : w;
-          const c = crossAt + alignAt(horizontal ? list.props.VerticalAlignment : list.props.HorizontalAlignment, space - cross(b));
+          const own = String(b.mods.UIFlexItem?.props.ItemLineAlignment ?? "Automatic");
+          const c = crossAt + alignAt(own === "Start" ? "Left" : own === "End" ? "Right" : own === "Center" ? "Center" : horizontal ? list.props.VerticalAlignment : list.props.HorizontalAlignment, space - cross(b));
           b.x = pad.l + (horizontal ? at : c);
           b.y = pad.t + (horizontal ? c : at);
           at += main(b) + gap;
@@ -256,6 +351,32 @@ export function layoutTree(nodes: GuiNode[], width: number, height: number, o: L
         crossAt += thickness[i] + gap;
       });
       return boxes;
+    }
+    if (table) {
+      // UITableLayout: dzieci to wiersze, a ich dzieci - komórki; kolumny mają wspólną szerokość
+      const gx = dim2(table.props.Padding ?? { X: {}, Y: {} }, w, h, k);
+      const rows = ordered(objects, table).map((n) => makeBox(n, w, h, [w, dim2(n.props.Size, w, h, k)[1]]));
+      const shown = rows.filter((r) => r.visible);
+      const cols: number[] = [];
+      for (const r of shown) r.children.filter((c) => c.visible).forEach((c, i) => (cols[i] = Math.max(cols[i] ?? 0, c.w)));
+      const sum = cols.reduce((a, b) => a + b, 0) + gx[0] * Math.max(0, cols.length - 1);
+      if (table.props.FillEmptySpaceColumns === true && cols.length && sum < w) {
+        const add = (w - sum) / cols.length;
+        cols.forEach((_, i) => (cols[i] += add));
+      }
+      let y = pad.t;
+      for (const r of shown) {
+        let x = 0;
+        r.children.filter((c) => c.visible).forEach((c, i) => {
+          c.x = x;
+          c.y = (r.h - c.h) / 2;
+          x += (cols[i] ?? c.w) + gx[0];
+        });
+        r.x = pad.l;
+        r.y = y;
+        y += r.h + gx[1];
+      }
+      return rows;
     }
     if (grid) {
       const [cw, ch] = dim2(grid.props.CellSize ?? { X: { Offset: 100 }, Y: { Offset: 100 } }, w, h, k);

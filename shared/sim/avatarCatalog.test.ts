@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { guiEl } from "../gui.ts";
 import { test } from "node:test";
 import { demoAvatarCatalog } from "../demos/avatarCatalog.ts";
 import { run } from "./simHarness.ts";
@@ -9,7 +10,7 @@ test("Katalog Avatara: przymierzanie rzeczy z katalogu, zdejmowanie, losowanie i
   r.join("a", true);
   r.advance(1);
   const gui = d.guis![0];
-  const click = (name: string) => r.sim.handle("a", "gui", { g: gui.id, e: gui.elements.find((e) => e.name === name)!.id });
+  const click = (name: string) => r.sim.handle("a", "gui", { g: gui.id, e: guiEl(gui, name)!.id });
   click("C4"); // Koszulki (Włosy, Czapki, Twarze, Koszulki)
   click("I2");
   r.advance(0.2);

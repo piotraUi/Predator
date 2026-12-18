@@ -4,7 +4,8 @@
 // Mapa budowana z kodu (te same klocki, co w Studio), a logika w kilku małych skryptach Lua.
 import { makeAnim } from "../anim.ts";
 import { DEFAULT_AVATAR } from "../catalog.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { cityHud } from "./ui/city.ts";
 import type { Accessory, AnimDef, BadgeDef, CharacterDef, Part, ToolDef, WorldData, WorldScript, WorldSound } from "../types.ts";
 import { makePart, makeTool, newId, spawnPart, welcomeBadge } from "../world.ts";
 import { stamp, synth } from "./kit.ts";
@@ -417,8 +418,8 @@ local pay = { Policjant = 15, Lekarz = 15, Kucharz = 12 }
 local toolFor = { Policjant = "Odznaka", Lekarz = "Apteczka", Kucharz = "Hot-dog" }
 
 local function hud(player)
-  setGuiText(player, "HUD", "Kasa", "💰 " .. getScore(player) .. " zł")
-  setGuiText(player, "HUD", "Praca", jobs[player] and ("💼 " .. jobs[player]) or "💼 Bez pracy")
+  setGuiText(player, "HUD", "Kasa", getScore(player) .. " zł")
+  setGuiText(player, "HUD", "Praca", jobs[player] or "Bez pracy")
 end
 
 local function takeJob(player, name)
@@ -492,10 +493,10 @@ end)
     sc("Dzień i noc", `-- Doba trwa 8 minut (ustawienia świata). Nocą świecą latarnie, a na ekranie widać porę dnia.
 local noc = nil
 local function pora(h)
-  if h >= 5 and h < 8 then return "🌅 Świt" end
-  if h >= 8 and h < 18 then return "☀️ Dzień" end
-  if h >= 18 and h < 21 then return "🌇 Wieczór" end
-  return "🌙 Noc"
+  if h >= 5 and h < 8 then return "Świt" end
+  if h >= 8 and h < 18 then return "Dzień" end
+  if h >= 18 and h < 21 then return "Wieczór" end
+  return "Noc"
 end
 every(2, function()
   local h = getHour()
@@ -570,7 +571,7 @@ local function ile(p)
   return n
 end
 
-local function hud(p) setGuiText(p, "HUD", "Kaczki", "🦆 " .. ile(p) .. "/" .. ILE) end
+local function hud(p) setGuiText(p, "HUD", "Kaczki", ile(p) .. "/" .. ILE) end
 
 onPlayerJoin(function(p)
   zebrane[p] = {}
@@ -653,24 +654,6 @@ end)
       badge("Bogacz", "💰", "Uzbieraj 500 zł", 10),
       badge("Łowca kaczek", "🦆", "Znajdź wszystkie 10 złotych kaczek", 15),
       badge("Gwiazda parkietu", "🪩", "Zatańcz na scenie w klubie Disco", 3),
-    ],
-  };
-}
-
-/** licznik miasta: kasa, praca, kaczki i pora dnia - przy lewej krawędzi pod czatem */
-function cityHud(): GuiDef {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `ct${++id}`, type, name, x, y, w, h, ...o });
-  const text = (name: string, y: number, t: string, size: number, color: string) =>
-    el("text", name, 2, y, 21, 5, { text: t, fontSize: size, bold: true, color, align: "left", font: "cartoon" });
-  return {
-    id: "ctHud", name: "HUD", open: true,
-    elements: [
-      el("frame", "Tlo", 1.5, 34, 22, 22, { bg: "#0d1b2a", bgOpacity: 0.6, radius: 14, border: "#4fc3f7", borderWidth: 2 }),
-      text("Kasa", 34.5, "💰 0 zł", 24, "#ffe27a"),
-      text("Praca", 39.5, "💼 Bez pracy", 18, "#ffffff"),
-      text("Kaczki", 44.5, "🦆 0/10", 20, "#ffd700"),
-      text("Pora", 49.5, "☀️ Dzień", 18, "#b3e5fc"),
     ],
   };
 }

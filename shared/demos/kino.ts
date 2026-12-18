@@ -2,10 +2,10 @@
 // sala z rzędami foteli (amfiteatr), wielki ekran z kurtyną i przygaszane światło w czasie seansu.
 // Filmy to biblioteka serwera (admin wgrywa je w panelu: Aplikacje → Filmy); gra pokazuje tylko te, które są.
 // Odtwarzanie jest zsynchronizowane przez serwer (playVideo / pauseVideo / seekVideo - shared/video.ts).
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { kinoGuis as kinoUi } from "./ui/kino.ts";
 import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
 import { makePart, makeTool, newId } from "../world.ts";
-import { Tree, ud, v2 } from "./guiKit.ts";
 
 /** ile pozycji (seriali / filmów) mieści tablica w holu */
 export const KINO_BOARD = 6;
@@ -281,52 +281,8 @@ export function demoKino(): WorldData {
   };
 }
 
-/** okno wyboru filmu: przewijana lista (ScrollingFrame) - seriale (klik = rozwija odcinki) i pojedyncze filmy; wiersze R1..Rn wypełnia skrypt */
-function kinoList(): GuiDef {
-  const t = new Tree("kf");
-  const win = t.add("Frame", "Okno", null, { AnchorPoint: v2(0.5, 0.5), Position: ud(0.5, 0.5, 0, 24), Size: ud(0.56, 0.8), BackgroundColor3: "#1a1220", BorderSizePixel: 0 });
-  t.add("UISizeConstraint", "Min", win, { MinSize: v2(300, 280) });
-  t.corner(win, 16);
-  t.stroke(win, "#d4a017", 3);
-  t.label("Tytul", win, 0.04, 0.02, 0.92, 0.09, "🎬 Wybierz film lub serial", "#ffd34d", {}, 34);
-  t.label("Info", win, 0.04, 0.11, 0.92, 0.06, "Kliknij serial, żeby zobaczyć odcinki - listę przewijasz kółkiem myszy albo palcem", "#cfc6d8", { Font: "SourceSans" }, 20);
-  const frame = t.add("ScrollingFrame", "Lista", win, {
-    Position: ud(0.04, 0.19), Size: ud(0.92, 0.65), BackgroundColor3: "#0e0a12", BorderSizePixel: 0, CanvasSize: ud(0, 0), AutomaticCanvasSize: "Y", ScrollBarThickness: 10,
-  });
-  t.corner(frame, 10);
-  t.add("UIListLayout", "Uklad", frame, { FillDirection: "Vertical", Padding: { Scale: 0, Offset: 6 }, SortOrder: "LayoutOrder", HorizontalAlignment: "Left", VerticalAlignment: "Top" });
-  t.add("UIPadding", "Odstep", frame, { PaddingTop: { Scale: 0, Offset: 6 }, PaddingBottom: { Scale: 0, Offset: 6 }, PaddingLeft: { Scale: 0, Offset: 6 } });
-  for (let i = 1; i <= KINO_ROWS; i++)
-    t.add("TextButton", "R" + i, frame, {
-      Size: { X: { Scale: 1, Offset: -26 }, Y: { Scale: 0, Offset: 46 } }, LayoutOrder: i, BackgroundColor3: "#3a1526", BorderSizePixel: 0, Text: "", TextColor3: "#ffffff",
-      TextSize: 21, Font: "SourceSansBold", TextXAlignment: "Left", Visible: false,
-    });
-  const close = t.button("Zamknij", win, 0.36, 0.87, 0.28, 0.095, "✖ Zamknij", "#555a70", "#ffffff", { Action: { type: "close" } }, 26);
-  t.corner(close, 12);
-  return t.gui("Filmy", false, { modal: true });
-}
-
 function kinoGuis(): GuiDef[] {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `ki${++id}`, type, name, x, y, w, h, ...o });
-  const button = (name: string, x: number, y: number, w: number, h: number, text: string, bg: string, size = 18, o: Partial<GuiEl> = {}) =>
-    el("button", name, x, y, w, h, { text, fontSize: size, bold: true, color: "#ffffff", bg, bg2: "#140d18", radius: 10, border: "#d4a01788", borderWidth: 2, align: "center", ...o });
-  return [
-    {
-      id: "kiPilot", name: "Pilot", open: true,
-      elements: [
-        el("frame", "Tlo", 79, 26, 20, 31, { bg: "#120d18", bgOpacity: 0.82, radius: 14, border: "#d4a017", borderWidth: 2 }),
-        el("text", "Naglowek", 80, 27, 18, 4, { text: "🎬 PILOT KINA", fontSize: 16, bold: true, color: "#ffd34d", align: "center" }),
-        el("text", "Tytul", 80, 31, 18, 5, { text: "🎬 Nic nie gra", fontSize: 14, bold: true, color: "#ffffff", align: "center" }),
-        el("text", "Czas", 80, 36, 18, 4, { text: "Wybierz film 🎞", fontSize: 14, color: "#cfc6d8", align: "center" }),
-        button("Wybierz", 80, 40.5, 18, 5, "🎞 Filmy", "#7d0d1e", 16),
-        button("Pauza", 80, 46, 8.8, 4.8, "⏸ Pauza", "#2d2a52", 14),
-        button("OdNowa", 89.2, 46, 8.8, 4.8, "⏮ Od nowa", "#2d2a52", 14),
-        button("Stop", 80, 51.3, 18, 4.6, "⏹ Wyłącz film", "#3a3a44", 14),
-      ],
-    },
-    kinoList(),
-  ];
+  return kinoUi(KINO_ROWS);
 }
 
 /** skrypt serwera Kina (Lua) */
@@ -352,18 +308,18 @@ end
 
 local function filmLine(f)
   if not f then return "—" end
-  if f.duration and f.duration > 0 then return "▶ " .. f.title .. "  (" .. formatTime(math.floor(f.duration)) .. ")" end
-  return "▶ " .. f.title
+  if f.duration and f.duration > 0 then return f.title .. "  (" .. formatTime(math.floor(f.duration)) .. ")" end
+  return f.title
 end
 
 -- wiersz listy: napis i kolor; serial = nagłówek (klik rozwija odcinki), odcinek jest wcięty
 local function rowLook(v, e)
   if e.kind == "show" then
     local s = e.s
-    return (v.open[s.id] and "▾ " or "▸ ") .. "📺 " .. s.title .. "   ·   " .. #s.eps .. " odc.", "#5a1a34"
+    return (v.open[s.id] and "v " or "> ") .. s.title .. "   ·   " .. #s.eps .. " odc.", "#5a1a34"
   end
   if e.n then return "      " .. e.n .. ".  " .. filmLine(e.f), "#2e1a42" end
-  return "🎬 " .. e.f.title .. (e.f.duration and e.f.duration > 0 and ("  (" .. formatTime(math.floor(e.f.duration)) .. ")") or ""), "#3a1526"
+  return e.f.title .. (e.f.duration and e.f.duration > 0 and ("  (" .. formatTime(math.floor(e.f.duration)) .. ")") or ""), "#3a1526"
 end
 
 local function entriesFor(v)
@@ -461,17 +417,17 @@ end
 local function status(target)
   local v = getVideo(EKRAN)
   if not v then
-    setGuiText(target, "Pilot", "Tytul", "🎬 Nic nie gra")
-    setGuiText(target, "Pilot", "Czas", "Wybierz film 🎞")
-    setGuiText(target, "Pilot", "Pauza", "⏸ Pauza")
+    setGuiText(target, "Pilot", "Tytul", "Nic nie gra")
+    setGuiText(target, "Pilot", "Czas", "Wybierz film")
+    setGuiText(target, "Pilot", "Pauza", "Pauza")
     setLabel("Napis sala", "")
     return
   end
   local t = formatTime(math.floor(v.time))
   if v.duration > 0 then t = t .. " / " .. formatTime(math.floor(v.duration)) end
-  setGuiText(target, "Pilot", "Tytul", "🎬 " .. titleOf(v.id))
-  setGuiText(target, "Pilot", "Czas", (v.paused and "⏸ " or "▶ ") .. t)
-  setGuiText(target, "Pilot", "Pauza", v.paused and "▶ Wznów" or "⏸ Pauza")
+  setGuiText(target, "Pilot", "Tytul", titleOf(v.id))
+  setGuiText(target, "Pilot", "Czas", (v.paused and "Pauza  " or "") .. t)
+  setGuiText(target, "Pilot", "Pauza", v.paused and "Wznów" or "Pauza")
   if target == nil then setLabel("Napis sala", (v.paused and "⏸ " or "🔴 Seans: ") .. titleOf(v.id)) end
 end
 

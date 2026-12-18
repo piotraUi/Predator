@@ -3,6 +3,21 @@ import type { WorldData, WorldScript } from "../../../shared/types.ts";
 import { luaSyntaxError } from "../../../shared/scripting/lua.ts";
 import { MAX_SCRIPTS, newId } from "../../../shared/world.ts";
 import { MAX_GUIS, newGuiId, sanitizeGuis, type GuiDef, type GuiEl } from "../../../shared/gui.ts";
+import type { GuiNode } from "../../../shared/guiTree.ts";
+import { normalizeProps, specToTree, treeSummary, treeToSpec, type Spec } from "../../../shared/guiBuild.ts";
+import { DEFAULT_THEME, THEME_IDS } from "../../../shared/guiThemes.ts";
+import { guiReference } from "../../../shared/guiReference.ts";
+import { lintAll } from "../../../shared/guiLint.ts";
+import { applyStyles } from "../../../shared/guiStyle.ts";
+
+function safeJson(t: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(t || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
 import { findPlace, MAIN_PLACE, placeData } from "../../../shared/places.ts";
 import { levelByName } from "../../../shared/world2d.ts";
 import { DEFAULT_AVATAR } from "../../../shared/catalog.ts";
@@ -101,19 +116,26 @@ const whereId = (c: GuiCtx, name: string) => {
   if (!id) throw new ToolError(c.mode === "3d" ? `No place "${name}"` : `No level "${name}"`);
   return id;
 };
-const findGui = (c: GuiCtx, name: string) => c.data.guis?.find((g) => g.name === name) ?? c.data.guis?.find((g) => same(g.name, name));
+export const findGui = (c: GuiCtx, name: string) => c.data.guis?.find((g) => g.name === name) ?? c.data.guis?.find((g) => same(g.name, name));
 
 export function guisSummary(c: GuiCtx) {
   return (c.data.guis ?? []).map((g) => ({
     name: g.name,
     open: g.open,
     ...(g.modal ? { modal: true } : {}),
+    ...(g.theme ? { theme: g.theme } : {}),
     ...(g.where ? { where: whereName(c, g.where) } : {}),
-    elements: g.elements.map((e) => `${e.name} (${e.type}${e.action && e.action.type !== "none" ? ", " + e.action.type : ""})`),
+    ...(g.tree ? treeSummary(g.tree) : {}),
   }));
 }
 
+/** obrazki w drzewie GUI zastępujemy napisem (model ich nie potrzebuje, a są ogromne) */
+function stripImages(nodes: GuiNode[]): GuiNode[] {
+  return nodes.map((n) => ({ ...n, props: Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, typeof v === "string" && v.startsWith("data:image") ? "(image set)" : v])) }));
+}
+
 export function guiTool(c: GuiCtx, name: string, a: Args): unknown {
+  if (name === "list_gui_components") return guiReference(s(a.topic));
   if (name === "get_gui") {
     const g = findGui(c, s(a.name) ?? "");
     if (!g) throw new ToolError(`No GUI "${a.name}"`);
@@ -121,12 +143,11 @@ export function guiTool(c: GuiCtx, name: string, a: Args): unknown {
       name: g.name,
       open: g.open,
       modal: !!g.modal,
+      ...(g.theme ? { theme: g.theme } : {}),
+      ...(g.design ? { design: true } : {}),
       where: whereName(c, g.where),
-      elements: g.elements.map(({ id: _id, image, action, ...e }) => ({
-        ...e,
-        ...(image ? { image: "(image set)" } : {}),
-        ...(action ? { action: { type: action.type, target: action.type === "open" ? (c.data.guis?.find((x) => x.id === action.target)?.name ?? action.target) : action.type === "place" ? whereName(c, action.target) : action.target } } : {}),
-      })),
+      tree: treeToSpec(stripImages(g.tree ?? [])),
+      ...(g.styles ? { styles: g.styles } : {}),
     };
   }
   if (name === "delete_gui") {
@@ -140,40 +161,67 @@ export function guiTool(c: GuiCtx, name: string, a: Args): unknown {
   if (!gName) throw new ToolError("GUI name is required");
   const old = findGui(c, gName);
   if (!old && (c.data.guis?.length ?? 0) >= MAX_GUIS) throw new ToolError(`Max ${MAX_GUIS} GUIs`);
-  const els: GuiEl[] = list(a.elements).map((e) => {
-    const prev = old?.elements.find((x) => x.name === e.name);
-    const el: Args = { ...e, id: prev?.id ?? newGuiId() };
-    delete el.image_attachment;
-    if (e.image_attachment !== undefined) el.image = attachment(c.att, e.image_attachment);
-    else if (prev?.image && e.type === "image") el.image = prev.image;
-    const act = e.action as Args | undefined;
-    if (act && act.type === "place" && typeof act.target === "string") el.action = { type: "place", target: whereId(c, act.target) ?? MAIN_PLACE };
-    return el as unknown as GuiEl;
-  });
+  const theme = s(a.theme, 20) && THEME_IDS.includes(s(a.theme, 20)!) ? s(a.theme, 20)! : (old?.theme ?? DEFAULT_THEME);
   const raw: GuiDef = {
     id: old?.id ?? newGuiId(),
     name: gName,
     open: typeof a.open === "boolean" ? a.open : (old?.open ?? false),
     ...((typeof a.modal === "boolean" ? a.modal : old?.modal) ? { modal: true } : {}),
-    elements: els,
+    theme,
+    elements: [],
   };
+  const warnings: string[] = [];
+  if (Array.isArray(a.tree)) {
+    // nowy format: drzewo (zagnieżdżone węzły, komponenty, skróty)
+    raw.tree = specToTree(a.tree as Spec[], { theme, attachment: (i) => attachment(c.att, i) });
+    if (!raw.tree.length) throw new ToolError("tree produced no elements - give nodes with cls (Frame, TextLabel...) or component (window, button...)");
+    if (a.design === true || (a.design === undefined && old?.design)) raw.design = true;
+    if (Array.isArray(a.styles)) raw.styles = (a.styles as { sel?: string; props_json?: unknown }[]).map((r) => ({ sel: String(r.sel ?? ""), props: normalizeProps(typeof r.props_json === "string" ? safeJson(r.props_json) : ((r.props_json ?? {}) as Record<string, unknown>)) }));
+    else if (old?.styles) raw.styles = old.styles;
+  } else if (Array.isArray(a.elements)) {
+    // stary format (procenty ekranu): zamieniamy na drzewo przy zapisie
+    raw.elements = list(a.elements).map((e) => {
+      const prev = old?.elements.find((x) => x.name === e.name);
+      const el: Args = { ...e, id: prev?.id ?? newGuiId() };
+      delete el.image_attachment;
+      if (e.image_attachment !== undefined) el.image = attachment(c.att, e.image_attachment);
+      else if (prev?.image && e.type === "image") el.image = prev.image;
+      const act = e.action as Args | undefined;
+      if (act && act.type === "place" && typeof act.target === "string") el.action = { type: "place", target: whereId(c, act.target) ?? MAIN_PLACE };
+      return el as unknown as GuiEl;
+    });
+  } else if (old?.tree) {
+    // bez nowej zawartości: zmieniamy tylko ustawienia (open, modal, where, theme)
+    raw.tree = old.tree;
+    if (old.design) raw.design = true;
+    if (old.styles) raw.styles = old.styles;
+  } else throw new ToolError("Give tree (nodes) for the GUI");
   const where = typeof a.where === "string" ? whereId(c, a.where) : old?.where;
   if (where) raw.where = where;
+  if (raw.tree) {
+    // przyciski z akcją "open"/"place" wskazują cel po nazwie - zamieniamy na id
+    for (const nd of raw.tree) {
+      const act = nd.props.Action as { type?: string; target?: string } | undefined;
+      if (act?.type === "place" && typeof act.target === "string") act.target = whereId(c, act.target) ?? MAIN_PLACE;
+    }
+  }
   const [clean] = sanitizeGuis([raw]) ?? [];
   if (!clean) throw new ToolError("Invalid GUI");
   const guis = (c.data.guis ??= []);
   if (old) guis[guis.indexOf(old)] = clean;
   else guis.push(clean);
   // przycisk "open" może wskazywać GUI po nazwie (także zrobione później) - zamieniamy na id
-  const warnings: string[] = [];
   for (const g of guis)
-    for (const e of g.elements) {
-      if (e.action?.type !== "open" || !e.action.target) continue;
-      const t = guis.find((x) => x.id === e.action!.target) ?? guis.find((x) => same(x.name, e.action!.target!));
-      if (t) e.action.target = t.id;
-      else if (g === clean) warnings.push(`Button "${e.name}" opens "${e.action.target}" which does not exist yet - create that GUI.`);
+    for (const nd of g.tree ?? []) {
+      const act = nd.props.Action as { type?: string; target?: string } | undefined;
+      if (act?.type !== "open" || !act.target) continue;
+      const t = guis.find((x) => x.id === act.target) ?? guis.find((x) => same(x.name, act.target!));
+      if (t) act.target = t.id;
+      else if (g === clean) warnings.push(`Button "${nd.name}" opens "${act.target}" which does not exist yet - create that GUI.`);
     }
-  return { saved: clean.name, elements: clean.elements.length, ...(warnings.length ? { warnings } : {}) };
+  const sum = treeSummary(clean.tree ?? []);
+  const layout = lintAll(applyStyles(clean.tree ?? [], clean.styles), { design: clean.design, modal: clean.modal });
+  return { saved: clean.name, theme: clean.theme, ...sum, ...(warnings.length ? { warnings } : {}), ...(layout.length ? { layout_warnings: layout } : {}), next: "Now call render_gui for phone AND desktop and look at the pictures. Check: uneven margins, empty areas, text that is too small or clipped, low contrast, overlap with Predator's UI (top bar, chat, leaderboard, tools, joystick), buttons that look alike, no clear hierarchy. Fix every problem and render again until it looks polished." };
 }
 
 // ---------- test w symulacji ----------
@@ -218,8 +266,15 @@ export function runTest(mode: "3d" | "2d", world: WorldData, placeId: string, a:
     else if (type === "chat" && m.text) push(out.chat, `t=${t.toFixed(1)}s ${m.system || !m.from ? "" : m.from + ": "}${String(m.text)}${sid !== "*" ? ` (only to ${who})` : ""}`);
     else if (type === "gui") {
       const open = ((m.open as string[]) ?? []).map(guiName).join(", ") || "none";
-      const texts = Object.entries((m.text as Record<string, string>) ?? {})
-        .map(([k, v]) => `${k.split("/").map((x, i) => (i ? (data.guis?.flatMap((g) => g.elements).find((e) => e.id === x)?.name ?? x) : guiName(x))).join("/")}="${v}"`)
+      const nameOf = (x: string) => data.guis?.flatMap((g) => [...g.elements, ...(g.tree ?? [])]).find((e) => e.id === x)?.name ?? x;
+      const fromText = Object.entries((m.text as Record<string, string>) ?? {}).map(([k, v]) => [k, v] as const);
+      // nowe GUI zmienia właściwości (Text, Value, Visible...) - pokazujemy tekst i wartości
+      const fromProps = Object.entries((m.props as Record<string, Record<string, unknown>>) ?? {}).flatMap(([k, p]) => [
+        ...(typeof p.Text === "string" ? [[k, p.Text] as const] : []),
+        ...(p.Value !== undefined ? [[k + ".Value", String(p.Value)] as const] : []),
+      ]);
+      const texts = [...fromText, ...fromProps]
+        .map(([k, v]) => `${k.split("/").map((x, i) => (i ? x.split(".").map((y, j) => (j ? y : nameOf(y))).join(".") : guiName(x))).join("/")}="${v}"`)
         .join(", ");
       const line = `open GUIs: ${open}${texts ? "; texts: " + texts : ""}`;
       if (lastGui.get(sid) !== line) push(out.events, `t=${t.toFixed(1)}s ${who}: ${line}`);
@@ -247,7 +302,7 @@ export function runTest(mode: "3d" | "2d", world: WorldData, placeId: string, a:
           else if (act.type === "answer") sim.handle(sid, "answer", { id: act.target ?? "", text: act.text ?? "" });
           else if (act.type === "gui_click") {
             const g = data.guis?.find((x) => same(x.name, act.target ?? ""));
-            const e = g?.elements.find((x) => same(x.name, act.text ?? ""));
+            const e = g?.tree?.find((x) => same(x.name, act.text ?? "") && (x.cls === "TextButton" || x.cls === "ImageButton" || x.cls === "TextBox")) ?? g?.elements.find((x) => same(x.name, act.text ?? ""));
             if (!g || !e) push(out.errors, `test: no GUI button ${act.target}/${act.text}`);
             else sim.handle(sid, "gui", { g: g.id, e: e.id });
           } else if (act.type === "touch") {

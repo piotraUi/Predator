@@ -2,6 +2,7 @@
 // Pozycje w procentach, a wielkość napisów rośnie razem z ekranem (wzorzec: 1280x720).
 import { applyGuiProps, type GuiDef, type GuiEl, type GuiProps } from "../../../shared/gui.ts";
 import type { GuiNode } from "../../../shared/guiTree.ts";
+import { applyStyles } from "../../../shared/guiStyle.ts";
 import type { EditorGuiHost, UiNode } from "../../../shared/scripting/objects.ts";
 import { GuiRuntime } from "../../../shared/gui.ts";
 import { GuiTreeView } from "./guiTreeView.ts";
@@ -99,7 +100,7 @@ export class GuiOverlay {
   private scriptUi: UiTreeView;
 
   /** zaawansowane GUI: warstwa i widok każdego otwartego GUI */
-  private trees = new Map<string, { layer: HTMLElement; view: GuiTreeView }>();
+  private trees = new Map<string, { layer: HTMLElement; view: GuiTreeView; modal: boolean }>();
   /** zmiany zrobione lokalnie przez skrypty gracza (nie widzi ich serwer ani inni) */
   private local: GuiRuntime;
   private localOpen = new Map<string, boolean>();
@@ -193,7 +194,10 @@ export class GuiOverlay {
    * (miejsce / poziom tylko na GUI) - każde otwarte GUI z przyciskami.
    */
   padRoot(all = false): HTMLElement | null {
-    const roots = [...this.el.querySelectorAll<HTMLElement>(".gui-root")].filter((r) => r.querySelector("button"));
+    // stare warstwy .gui-root i drzewa (.gui-tree): modalne (okno przyciemniające grę) ma pierwszeństwo
+    const modalTree = [...this.trees.values()].reverse().find((t) => t.modal && t.layer.querySelector("button, [data-pad]"));
+    if (modalTree) return modalTree.layer;
+    const roots = [...this.el.querySelectorAll<HTMLElement>(".gui-root, .gui-tree")].filter((r) => r.querySelector("button, [data-pad]"));
     return roots.reverse().find((r) => r.classList.contains("gui-modal")) ?? (all ? (roots.length > 1 ? this.el : (roots[0] ?? null)) : null);
   }
 
@@ -209,7 +213,7 @@ export class GuiOverlay {
       .filter((g) => g.tree && !!g.world === world && this.isOpen(g.id) && (!g.where || g.where === this.where))
       .map((gui) => ({
         gui,
-        nodes: gui.tree!.map((n) => {
+        nodes: applyStyles(gui.tree!, gui.styles).map((n) => {
           const key = gui.id + "/" + n.id;
           const a = this.props[key], b = this.localProps[key];
           return a || b ? { ...n, props: { ...n.props, ...a, ...b } } : n;
@@ -221,6 +225,9 @@ export class GuiOverlay {
     return {
       click: (n: GuiNode) => this.click(gui.id, n.id),
       focusLost: (n: GuiNode, text: string) => this.click(gui.id, n.id, text),
+      /** przełącznik, suwak, lista, zakładki: wartość idzie do serwera (Value + zdarzenie Changed) */
+      value: (n: GuiNode, value: string) => this.click(gui.id, n.id, "\u0001" + value),
+      hover: (n: GuiNode, kind: "enter" | "leave") => this.onClick(gui.id, n.id, "\u0002" + kind),
     };
   }
 
@@ -229,6 +236,7 @@ export class GuiOverlay {
     const ids = new Set(list.map((t) => t.gui.id));
     for (const [id, t] of this.trees)
       if (!ids.has(id)) {
+        t.view.dispose();
         t.layer.remove();
         this.trees.delete(id);
       }
@@ -237,11 +245,14 @@ export class GuiOverlay {
       let t = this.trees.get(gui.id);
       if (!t) {
         const layer = h("div", { class: "gui-tree" });
-        this.trees.set(gui.id, (t = { layer, view: new GuiTreeView(layer, this.treeEvents(gui)) }));
+        this.trees.set(gui.id, (t = { layer, view: new GuiTreeView(layer, this.treeEvents(gui)), modal: !!gui.modal }));
       }
+      t.modal = !!gui.modal;
+      t.layer.classList.toggle("gui-tree-modal", !!gui.modal);
       this.el.append(t.layer);
       t.layer.style.zIndex = String(Math.max(0, (gui.order ?? 0) + 1000));
-      t.view.render(nodes, r.width || innerWidth, r.height || innerHeight);
+      const w = r.width || innerWidth, ht = r.height || innerHeight;
+      t.view.render(nodes, w, ht, gui.design ? guiScale(w, ht) : 1);
     }
   }
 

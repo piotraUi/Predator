@@ -2,8 +2,10 @@
 // Działa na serwerze (gry 3D i 2D) i w skryptach gracza (tylko GUI i require).
 import { cleanLuaValue, type LuaEngine, type LuaValue } from "./lua.ts";
 import { ROBLOX_PRELUDE } from "./roblox.ts";
+import { MODIFIER_CLASSES, OBJECT_CLASSES } from "../guiTree.ts";
+import { buildComponent, COMPONENTS, type CompOpts } from "../guiComponents.ts";
 
-export const UI_CLASSES = ["ScreenGui", "Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScrollingFrame", "UIListLayout", "UICorner", "UIStroke", "UIGradient", "UIPadding", "UIScale", "UIGridLayout", "UIPageLayout", "UIAspectRatioConstraint", "UISizeConstraint", "UITextSizeConstraint", "CanvasGroup", "ViewportFrame"] as const;
+export const UI_CLASSES = ["ScreenGui", ...OBJECT_CLASSES, ...MODIFIER_CLASSES] as const;
 export const MAX_UI_NODES = 400;
 
 export interface UiNode {
@@ -155,9 +157,20 @@ end
 local cache = setmetatable({}, { __mode = "v" })
 local wrapUi, wrapPart
 
-local UI_EVENTS = { Activated = true, FocusLost = true }
+local UI_EVENTS = { Activated = true, FocusLost = true, Changed = true }
 local uiMethods = {}
 function uiMethods.Destroy(self) __uiDestroy(self.__id) end
+function uiMethods.TweenTo(self, goals, seconds, easing)
+  __uiSet(self.__id, "Transition", { Time = seconds or 0.3, Easing = easing or "Quad" })
+  for k, v in pairs(goals or {}) do __uiSet(self.__id, k, v) end
+end
+uiMethods.Tween = uiMethods.TweenTo
+local uiAnim = 0
+function uiMethods.Animate(self, name)
+  uiAnim = uiAnim + 1
+  __uiSet(self.__id, "PlayAnim", tostring(name or "Pulse") .. ":" .. uiAnim)
+end
+uiMethods.Play = uiMethods.Animate
 function uiMethods.GetChildren(self)
   local out = {}
   for _, id in ipairs(__uiChildren(self.__id, rawget(self, "__owner")) or {}) do out[#out + 1] = wrapUi(id) end
@@ -184,6 +197,20 @@ function editorMethods.FindFirstChild(self, name, recursive)
   return nil
 end
 editorMethods.WaitForChild = function(self, name) return editorMethods.FindFirstChild(self, name) end
+-- animacja z klienta (płynna, 60 klatek): obj:TweenTo({ Position = UDim2.new(...), BackgroundTransparency = 0 }, 0.4, "Back")
+function editorMethods.TweenTo(self, goals, seconds, easing)
+  local gui, el, owner = rawget(self, "__gui"), rawget(self, "__el"), rawget(self, "__owner")
+  __edSet(gui, el, owner, "Transition", { Time = seconds or 0.3, Easing = easing or "Quad" })
+  for k, v in pairs(goals or {}) do __edSet(gui, el, owner, k, v) end
+end
+editorMethods.Tween = editorMethods.TweenTo
+-- efekt: obj:Animate("Pulse" | "Shake" | "Pop" | "Flash" | "Bounce" | "Wiggle")
+local animCount = 0
+function editorMethods.Animate(self, name)
+  animCount = animCount + 1
+  __edSet(rawget(self, "__gui"), rawget(self, "__el"), rawget(self, "__owner"), "PlayAnim", tostring(name or "Pulse") .. ":" .. animCount)
+end
+editorMethods.Play = editorMethods.Animate
 function editorMethods.GetChildren(self)
   local out = {}
   if not __edChildren then return out end
@@ -198,6 +225,9 @@ local editorMeta = {
     local gui, el, owner = rawget(self, "__gui"), rawget(self, "__el"), rawget(self, "__owner")
     if (k == "Activated" or k == "MouseButton1Click") and el then return signal("ed" .. gui .. "/" .. el) end
     if k == "FocusLost" and el then return signal("fl" .. gui .. "/" .. el) end
+    if k == "MouseEnter" and el then return signal("me" .. gui .. "/" .. el) end
+    if k == "MouseLeave" and el then return signal("ml" .. gui .. "/" .. el) end
+    if (k == "Changed" or k == "ValueChanged") and el then return signal("vc" .. gui .. "/" .. el) end
     local v = __edGet(gui, el, owner, k)
     if v ~= nil then return v end
     return editorMethods.FindFirstChild(self, k)
@@ -208,6 +238,16 @@ wrapEditor = function(gui, el, owner)
   return setmetatable({ __gui = gui, __el = el, __owner = owner }, editorMeta)
 end
 function __edEvent(gui, el, player, text)
+  local mark = text ~= nil and text:sub(1, 1) or ""
+  if mark == "\\2" then
+    for _, fn in ipairs(signals[(text:sub(2) == "enter" and "me" or "ml") .. gui .. "/" .. el] or {}) do spawn(fn, player) end
+    return
+  end
+  if mark == "\\1" then
+    local value = __edGet(gui, el, player, "Value")
+    for _, fn in ipairs(signals["vc" .. gui .. "/" .. el] or {}) do spawn(fn, player, value) end
+    return
+  end
   for _, fn in ipairs(signals["ed" .. gui .. "/" .. el] or {}) do spawn(fn, player) end
   if text ~= nil then for _, fn in ipairs(signals["fl" .. gui .. "/" .. el] or {}) do spawn(fn, player, text) end end
 end
@@ -281,6 +321,16 @@ end
 
 local function findPart(_, name) return __partFind and wrapPart(__partFind(name)) or nil end
 workspace = setmetatable({ FindFirstChild = findPart }, { __index = findPart })
+
+-- gotowy komponent ze skryptu: CreateGui("toast", { text = "Brawo!", theme = "neon" }, StarterGui)
+function CreateGui(kind, opts, parent)
+  opts = opts or {}
+  local id = __uiComponent(kind, opts.theme or "glass", opts)
+  if not id then error("nie ma komponentu GUI „" .. tostring(kind) .. "”") end
+  local obj = wrapUi(id)
+  obj.Parent = parent or StarterGui
+  return obj
+end
 
 Instance = {}
 function Instance.new(class, parent)
@@ -376,7 +426,7 @@ export function installObjects(engine: LuaEngine, o: ObjectOptions) {
   const s = (v: LuaValue) => String(v ?? "");
   engine.defineFunctions({
     __uiCreate: (cls) => ui.create(s(cls)),
-    __uiGet: (id, prop) => ui.get(n(id))?.props[s(prop)] ?? null,
+    __uiGet: (id, prop) => (s(prop) === "ClassName" ? (ui.get(n(id))?.cls ?? null) : (ui.get(n(id))?.props[s(prop)] ?? null)),
     __uiSet: (id, prop, value) => ui.set(n(id), s(prop), value),
     __uiParent: (id) => {
       const p = ui.get(n(id))?.parent ?? 0;
@@ -385,6 +435,28 @@ export function installObjects(engine: LuaEngine, o: ObjectOptions) {
     __uiSetParent: (id, parent, owner) => ui.setParent(n(id), n(parent), typeof owner === "string" ? owner : undefined),
     __uiChildren: (id, owner) => ui.children(n(id), typeof owner === "string" ? owner : undefined),
     __uiDestroy: (id) => ui.destroy(n(id)),
+    // komponent z guiComponents.ts jako zwykłe węzły ui (korzeń bez rodzica; skrypt ustawia Parent)
+    __uiComponent: (kind, theme, opts) => {
+      if (!COMPONENTS.some((c) => c.id === kind)) return null;
+      const raw = (opts && typeof opts === "object" && !Array.isArray(opts) ? opts : {}) as Record<string, unknown>;
+      const co: CompOpts = {};
+      for (const k of ["text", "title", "message", "label", "icon", "variant", "kind", "price", "role", "name"] as const) if (typeof raw[k] === "string") (co as Record<string, unknown>)[k] = (raw[k] as string).slice(0, 200);
+      if (typeof raw.value === "number" || typeof raw.value === "string" || typeof raw.value === "boolean") co.value = raw.value;
+      if (typeof raw.max === "number") co.max = raw.max;
+      if (Array.isArray(raw.options)) co.options = raw.options.map((x) => String(x).slice(0, 60)).slice(0, 12);
+      const nodes = buildComponent(s(kind), s(theme), co);
+      if (!nodes.length || nodes.length + ui.children(-1).length > MAX_UI_NODES) return null;
+      const map = new Map<string, number>();
+      for (const gn of nodes) {
+        if (!(UI_CLASSES as readonly string[]).includes(gn.cls)) continue;
+        const id = ui.create(gn.cls);
+        map.set(gn.id, id);
+        ui.set(id, "Name", gn.name);
+        for (const [k, v] of Object.entries(gn.props)) ui.set(id, k, v);
+        if (gn.parent && map.has(gn.parent)) ui.setParent(id, map.get(gn.parent)!);
+      }
+      return map.get(nodes[0].id) ?? null;
+    },
   });
   if (parts)
     engine.defineFunctions({

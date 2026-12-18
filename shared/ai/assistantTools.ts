@@ -51,23 +51,82 @@ const GUI_EL = obj(
   ["name", "type", "x", "y", "w", "h"],
 );
 
+/** Węzeł nowego GUI (drzewo jak w Robloxie). Zagnieżdżenie "children" do 3 poziomów; reszta właściwości w props_json. */
+const UD = arr({ type: "NUMBER" }, "UDim2 as [xScale, xOffsetPx, yScale, yOffsetPx]");
+function guiNode(depth: number): S {
+  const props: Record<string, S> = {
+    cls: str("Roblox-like class: Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame, CanvasGroup (modifiers UICorner etc. come from the shortcut keys)"),
+    component: str("Ready-made themed component instead of cls: window, dialog, menu, toast, button, button-secondary, button-danger, icon-button, toggle, slider, input, dropdown, tabs, progress, health, counter, hotbar, inventory, shop-card, tooltip, badge, divider. Window children go into its body; tabs children go into pages in order."),
+    name: str("Name for scripts (StarterGui.Menu.Okno.Przycisk) - unique among siblings"),
+    pos: UD,
+    size: UD,
+    anchor: arr({ type: "NUMBER" }, "AnchorPoint [x, y] 0-1"),
+    bg: str("Background: theme role (surface, surface2, primary, accent, success, danger, warn, text, bg, stroke) or #rrggbb"),
+    fg: str("Text color: theme role (text, muted, primaryText, ...) or #rrggbb"),
+    text: str("Text (TextLabel / TextButton / TextBox) or the main label of a component"),
+    icon: str("Built-in vector icon name (heart, coin, gem, star, sword, shield, gear, close, check, ...; see list_gui_components) for ImageLabel / ImageButton or a component"),
+    image_attachment: int("ImageLabel / ImageButton: 1-based index of an image the user attached in this chat"),
+    corner: { type: "NUMBER", description: "UICorner radius in px (9999 = pill)" },
+    padding: { type: "NUMBER", description: "UIPadding in px on all sides" },
+    list: obj({ dir: str("Vertical or Horizontal"), gap: num("px between items"), h: str("Left, Center, Right"), v: str("Top, Center, Bottom"), wrap: bool("wrap lines"), hflex: str("None, Fill, SpaceBetween, SpaceAround, SpaceEvenly"), vflex: str("same, for vertical lists") }, [], "UIListLayout (children are stacked automatically)"),
+    grid: obj({ cell: UD, gap: arr({ type: "NUMBER" }, "[x, y] px"), h: str("Left, Center, Right") }, [], "UIGridLayout"),
+    stroke: obj({ color: str("#rrggbb"), thickness: num("px"), transparency: num("0-1"), role: str("theme role instead of color") }, [], "UIStroke outline"),
+    gradient: obj({ colors: arr(arr({ type: "STRING" }, "[position 0-1 as text, #rrggbb]"), "color stops"), rotation: num("degrees, 90 = top to bottom") }, [], "UIGradient (multiplies the background color)"),
+    shadow: obj({ color: str("#rrggbb"), blur: num("px"), y: num("offset px"), spread: num("px"), transparency: num("0-1") }, [], "UIShadow drop shadow / glow"),
+    blur: { type: "NUMBER", description: "UIBlur: backdrop blur radius in px (glass)" },
+    aspect: { type: "NUMBER", description: "UIAspectRatioConstraint width/height" },
+    props_json: str('JSON object string with any other properties of the class, e.g. {"TextSize":24,"Font":"GothamBold","TextScaled":true,"Visible":false,"ZIndex":3,"Behavior":"Slider","Value":50,"Tooltip":"Hint","AutoHide":4}. UDim2 as [xs,xo,ys,yo], Vector2 as [x,y]. States: {"hoverProps":{"BackgroundColor3":"#fff","Scale":1.05}}'),
+  };
+  // wartości komponentów (text, title, message, label, value, max, variant, kind, options, names, price, slots, role)
+  Object.assign(props, {
+    title: str("component: window / dialog / menu / shop-card title"),
+    message: str("component: dialog message, menu subtitle, shop-card note"),
+    label: str("component: toggle / slider / progress label"),
+    value: { type: "NUMBER", description: "component: slider / progress / health value" },
+    max: { type: "NUMBER", description: "component: slider / progress / health maximum" },
+    variant: str("button variant", { enum: ["primary", "secondary", "danger", "success", "accent", "ghost"] }),
+    kind: str("toast kind", { enum: ["info", "success", "danger", "warn"] }),
+    options: arr({ type: "STRING" }, "component: dropdown options / menu buttons / dialog button texts"),
+    names: arr({ type: "STRING" }, "component: tabs names"),
+    price: str("component: shop-card price text"),
+    slots: int("component: hotbar / inventory slot count"),
+    role: str("component: accent color role"),
+  });
+  if (depth > 0) props.children = arr(guiNode(depth - 1), "Child nodes");
+  return obj(props);
+}
+
 const GUI_TOOLS = [
-  fn("get_gui", "Read the full definition of a GUI (screen UI: menu, window, counter).", obj({ name: str("GUI name") }, ["name"])),
+  fn(
+    "get_gui",
+    "Read a GUI: name, theme, and its tree as nested nodes (cls, name, props, children) - UI modifiers such as UICorner are children too. Edit it and save again with save_gui(tree).",
+    obj({ name: str("GUI name") }, ["name"]),
+  ),
   fn(
     "save_gui",
-    "Create a GUI or replace an existing one with the same name. Positions are % of the screen so it works on phones and PCs. Keep buttons at least 6% tall. Scripts control it: showGui/hideGui/toggleGui(player, name), setGuiText(player, gui, element, text), onGuiClick(function(player, gui, button) end).",
+    "Create a GUI (Roblox-style UI tree) or replace one with the same name. HOW TO MAKE IT LOOK GOOD (read_skill predator-gui-design first): choose the theme by the game's mood, a layout recipe per screen (HUD by genre, shop, scoreboard, two-column menu - not just a centred box with a title and three buttons) and design:true (1280x720 reference, scales to phones). Pick ONE theme (neon, candy, glass, clean, fantasy, scifi, cartoon, mono, forest, pixel) and use ready components (component: window/button/toggle/slider/progress/health/counter/hotbar/inventory/shop-card/toast/dialog/menu...) plus bg/fg theme roles - everything matches and recolors with the theme. Use Scale sizes with offsets (UDim2 [xs,xo,ys,yo]), AnchorPoint, UIListLayout/Grid for stacking (never hand-place rows), UICorner, UIStroke, shadows, icons instead of emoji, hover/pressed states, anim show (Pop/SlideUp/Fade). Then ALWAYS call render_gui to look at the result and fix what is cramped, overlapping or off-screen. Scripts control it: showGui/hideGui/toggleGui(player, name), setGuiText(player, gui, elementName, text), onGuiClick(function(player, gui, button) end) or StarterGui.Menu.Okno.Przycisk.Activated:Connect(...), toggles/sliders: .Changed:Connect(function(player, value) end), .Value.",
     obj(
       {
         name: str("GUI name (for showGui / hideGui)"),
+        theme: str("Style kit applied to roles and components", { enum: ["neon", "candy", "glass", "clean", "fantasy", "scifi", "cartoon", "mono", "forest", "pixel"] }),
         open: bool("Visible from the start (or when entering its level/place)"),
-        modal: bool("Dims and pauses the game underneath (menus, shops)"),
+        modal: bool("Dims and pauses the game underneath (menus, shops); add a full-screen dim Frame yourself or use component dialog"),
         where: str("Only on this 2D level / 3D place (name). Empty = everywhere."),
-        elements: arr(GUI_EL, "Elements, drawn in order (first = bottom)"),
+        design: bool("Pixel offsets scale with the screen like the old 1280x720 design (default false = real pixels, like Roblox)"),
+        tree: arr(guiNode(3), "Root nodes of the GUI (drawn in order, later = on top)"),
+        styles: arr(obj({ sel: str("Selector: TextButton, .tag, #Name, TextButton.tag"), props_json: str("JSON object with properties for matching elements") }, ["sel", "props_json"]), "Optional style sheet (set Tags: \"tag\" in props_json of elements)"),
+        elements: arr(GUI_EL, "LEGACY simple elements in % of the screen - prefer tree; they are converted to a tree automatically"),
       },
-      ["name", "elements"],
+      ["name"],
     ),
   ),
   fn("delete_gui", "Delete a GUI.", obj({ name: str("GUI name") }, ["name"])),
+  fn(
+    "render_gui",
+    "Take a screenshot of a GUI exactly as players see it (real renderer, theme, fonts, icons) so you can check layout, spacing, overlaps, readability and polish, then fix with save_gui. Use device phone (844x390), tablet (1024x768), desktop (1280x720). MANDATORY after every save_gui: render phone AND desktop, LOOK at the image (empty areas, uneven margins, tiny or clipped text, low contrast, elements touching the edge or Predator's own UI, buttons that look alike, everything the same size), read layout_warnings, fix, render again. Stop only when you would be happy to show it to a player (usually 2-4 rounds). Skip the backdrop argument unless the GUI is meant for a dark or light scene.",
+    obj({ name: str("GUI name"), device: str("Screen size", { enum: ["phone", "tablet", "desktop"] }), width: int("Custom width px (200-2000)"), height: int("Custom height px (200-1200)"), backdrop: str("Background behind the GUI", { enum: ["game", "dark", "light"] }) }, ["name"]),
+  ),
+  fn("list_gui_components", "List ready-made GUI components, theme kits, built-in icon names, fonts and the property reference for the GUI system. Call it before building a GUI.", obj({ topic: str("Optional: components, themes, icons, fonts, properties, modifiers, behaviors") })),
 ];
 
 const SCRIPT_TOOLS = [

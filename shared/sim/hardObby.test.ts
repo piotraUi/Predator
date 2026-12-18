@@ -1,5 +1,6 @@
 // Hard Obby: bot przechodzi całą grę na prawdziwej fizyce (shared/physics.ts) i prawdziwej symulacji
 // serwera (skrypty Lua ruszają przeszkodami), a osobno liczone jest okno odbicia każdego skoku.
+import { guiEl } from "../gui.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildHardObby, demoHardObby, type Waypoint } from "../demos/hardObby.ts";
@@ -103,7 +104,7 @@ function playthrough(data: WorldData, seed: number) {
   h.join("a");
   h.advance(0.5);
   const menu = data.guis!.find((g) => g.name === "Menu")!;
-  h.sim.handle("a", "gui", { g: menu.id, e: menu.elements.find((e) => e.name === "Graj")!.id });
+  h.sim.handle("a", "gui", { g: menu.id, e: guiEl(menu, "Graj")!.id });
 
   let rel = [0, 0];
   let read = 0, ground: string | null = null, touching = new Set<string>();
@@ -294,7 +295,10 @@ test("Hard Obby: punkty kontrolne, upadki, zapis i przyciski", () => {
     {
       send: (_sid, type, msg) => {
         if (type === "tp") tp = msg as typeof tp;
-        if (type === "gui") texts = (msg as { text: Record<string, string> }).text;
+        if (type === "gui") {
+          const m = msg as { text?: Record<string, string>; props?: Record<string, { Text?: unknown }> };
+          texts = { ...(m.text ?? {}), ...Object.fromEntries(Object.entries(m.props ?? {}).filter(([, p]) => typeof p.Text === "string").map(([k, p]) => [k, p.Text as string])) };
+        }
         const m = msg as { error?: boolean; text?: string };
         if (type === "log" && m.error) errors.push(String(m.text));
       },
@@ -309,7 +313,7 @@ test("Hard Obby: punkty kontrolne, upadki, zapis i przyciski", () => {
   const join = () => sim.join("a", { userId: 5, username: "Gracz", avatar: DEFAULT_AVATAR, isOwner: true });
   const click = (gui: string, name: string) => {
     const g = data.guis!.find((x) => x.name === gui)!;
-    sim.handle("a", "gui", { g: g.id, e: g.elements.find((e) => e.name === name)!.id });
+    sim.handle("a", "gui", { g: g.id, e: guiEl(g, name)!.id });
     advance(0.1);
   };
   const part = (name: string) => data.parts.find((p) => p.name === name)!;

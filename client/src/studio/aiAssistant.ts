@@ -38,7 +38,16 @@ export const chatFor = (key: string): Chat => {
   return c;
 };
 
-const READ_ONLY = new Set(["read_skill", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
+/** wyjmuje obrazek (data URL) z wyniku narzędzia i zostawia w jego miejscu krótką wzmiankę */
+function takeScreenshot(result: unknown): string | undefined {
+  const inner = ((result as { result?: unknown } | null)?.result ?? result) as Record<string, unknown> | null;
+  const src = inner && typeof inner === "object" ? inner.image : undefined;
+  if (typeof src !== "string" || !/^data:image\/(png|jpeg);base64,/.test(src)) return undefined;
+  inner!.image = "(screenshot attached below)";
+  return src;
+}
+
+const READ_ONLY = new Set(["read_skill", "render_gui", "list_gui_components", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const q = (v: unknown) => `„${String(v ?? "")}”`;
 const LABELS: Record<string, (a: Args) => string> = {
@@ -73,6 +82,8 @@ const LABELS: Record<string, (a: Args) => string> = {
   write_script: (a) => `Piszę skrypt ${q(a.name)}`,
   delete_script: (a) => `Usuwam skrypt ${q(a.name)}`,
   get_gui: (a) => `Czytam GUI ${q(a.name)}`,
+  render_gui: (a) => `Patrzę na GUI ${q(a.name)}`,
+  list_gui_components: () => "Sprawdzam gotowe elementy GUI",
   read_skill: (a) => `Czytam poradnik ${q(String(a.name ?? "").replace("predator-", ""))}`,
   save_gui: (a) => `Robię GUI ${q(a.name)}`,
   delete_gui: (a) => `Usuwam GUI ${q(a.name)}`,
@@ -450,6 +461,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
           break;
         }
         const responses: AiPart[] = [];
+        const shots: string[] = [];
         for (const p of calls) {
           const fc = p.functionCall!;
           const args = (fc.args ?? {}) as Args;
@@ -478,6 +490,9 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
               result = { error: e instanceof ToolError ? e.message : "Tool crashed: " + (e as Error).message };
               if (!(e instanceof ToolError)) console.error(e);
             }
+          // zrzut ekranu z render_gui: model dostaje go jako obrazek, a nie jako tekst w wyniku
+          const shot = takeScreenshot(result);
+          if (shot) shots.push(shot);
           // za duży wynik zjada limit rozmowy - przycinamy
           let json = JSON.stringify(result);
           if (json.length > 40_000) result = { result: json.slice(0, 40_000) + "… (cut)" };
@@ -488,6 +503,11 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
           line.it.text = label + (r.note ? " - " + r.note : "");
           line.el.replaceWith((line.el = renderItem(line.it)));
           responses.push({ functionResponse: { name: fc.name, response: result as object, ...(fc.id ? { id: fc.id } : {}) } });
+        }
+        for (const src of shots.splice(0)) {
+          const m = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(src);
+          if (m) responses.push({ text: "[Screenshot of the GUI from render_gui]" }, { inlineData: { mimeType: m[1], data: m[2] } });
+          add({ kind: "ai", text: "Podgląd GUI", images: [src] });
         }
         chat.contents.push({ role: "user", parts: responses });
         if (ctrl.signal.aborted) break;

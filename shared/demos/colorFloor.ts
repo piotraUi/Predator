@@ -5,7 +5,8 @@
 // w ostatniej chwili). Kto spadnie, ląduje miękko w galaretce i kibicuje z trybun.
 // Wygrywa ostatni gracz na parkiecie; w pojedynkę bijesz swój rekord rund. Rekordy się zapisują.
 import { DEFAULT_AVATAR } from "../catalog.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { colorFloorGuis } from "./ui/colorFloor.ts";
 import type { Avatar, BadgeDef, Part, WorldData, WorldScript, WorldSound } from "../types.ts";
 import { emptyWorld, welcomeBadge } from "../world.ts";
 import { synth } from "./candyTycoon.ts";
@@ -235,14 +236,14 @@ local function pasek(ulamek)
   for _, p in ipairs(kto()) do
     if paski[p] ~= v then
       paski[p] = v
-      PlayerGui(p).Runda.Pasek.Size = UDim2.new(0.36 * v / 24 + 0.002, 0, 0.012, 0)
+      PlayerGui(p).Runda:FindFirstChild("Pasek", true).Value = v
     end
   end
 end
 
 local function odswiezLiczniki()
   local z = zywi()
-  wszystkim("Runda", "Info", "Runda " .. runda .. "   ·   🧍 Na parkiecie: " .. z)
+  wszystkim("Runda", "Info", "Runda " .. runda .. "   ·   Na parkiecie: " .. z)
 end
 
 -- nowe kolory płytek: im dalej, tym więcej kolorów i mniej bezpiecznych płytek
@@ -280,7 +281,7 @@ end
 
 local function ogloszenie(tekst, kolor)
   wszystkim("Runda", "Kolor", tekst)
-  for _, p in ipairs(kto()) do PlayerGui(p).Runda.Swatch.BackgroundColor3 = kolor end
+  for _, p in ipairs(kto()) do PlayerGui(p).Runda:FindFirstChild("Swatch", true).BackgroundColor3 = kolor end
 end
 
 local function nowaRunda()
@@ -296,7 +297,7 @@ local function nowaRunda()
     local falsz = cel % #KOLORY + 1
     ogloszenie(KOLORY[falsz].nazwa .. "?", KOLORY[falsz].hex)
     pokazTablice(KOLORY[falsz].nazwa .. "?", KOLORY[falsz].hex)
-    wszystkim("Runda", "Rada", "🌀 NIESPODZIANKA! Uważaj - kolor może się zmienić!")
+    wszystkim("Runda", "Rada", "NIESPODZIANKA! Uważaj - kolor może się zmienić!")
   else
     ogloszenie(k.nazwa, k.hex)
     pokazTablice(k.nazwa, k.hex)
@@ -332,7 +333,7 @@ local function znikaj()
     end
   end
   playSound("", "znika")
-  wszystkim("Runda", "Rada", "⬇ Płytki znikają!")
+  wszystkim("Runda", "Rada", "Płytki znikają!")
 end
 
 local function zapiszWynik(p)
@@ -354,10 +355,10 @@ local function koniecGracza(p, wygral)
   g.gra = false
   zapiszWynik(p)
   if g.rundy >= 10 then awardBadge(p, "10 rund na parkiecie") end
-  napis(p, "Koniec", "Tytul", wygral and "🏆 WYGRANA!" or "🍮 PLUM! Galaretka!")
+  napis(p, "Koniec", "Tytul", wygral and "WYGRANA!" or "PLUM! Galaretka!")
   napis(p, "Koniec", "Wynik", "Przetrwane rundy: " .. g.rundy)
   local glob = loadGlobal("rekordParkietu", 0)
-  napis(p, "Koniec", "Rekord", "Twój rekord: " .. g.rekord .. "   ·   🏆 Rekord gry: " .. (glob > 0 and (glob .. " (" .. loadGlobal("rekordParkietuNick", "-") .. ")") or "--"))
+  napis(p, "Koniec", "Rekord", "Twój rekord: " .. g.rekord .. "   ·   Rekord gry: " .. (glob > 0 and (glob .. " (" .. loadGlobal("rekordParkietuNick", "-") .. ")") or "--"))
   showGui(p, "Koniec")
   hideGui(p, "Runda")
   teleport(p, LOBBY.x + math.random(-8, 8), LOBBY.y, LOBBY.z)
@@ -442,20 +443,20 @@ local function lobbyTekst()
     local g = gracze[p]
     if g and not g.gra then
       if faza == "odliczanie" then
-        napis(p, "Lobby", "Status", g.ogladam and "👀 Oglądasz - kliknij Graj, żeby dołączyć" or ("🎉 Start za " .. math.ceil(czas) .. " s - przygotuj się!"))
+        napis(p, "Lobby", "Status", g.ogladam and "Oglądasz - kliknij Graj, żeby dołączyć" or ("Start za " .. math.ceil(czas) .. " s - przygotuj się!"))
       elseif faza == "kolor" or faza == "znika" then
-        napis(p, "Lobby", "Status", "⏳ Trwa runda " .. runda .. " - na parkiecie: " .. zywi() .. ". Zaraz następna gra!")
+        napis(p, "Lobby", "Status", "Trwa runda " .. runda .. " - na parkiecie: " .. zywi() .. ". Zaraz następna gra!")
       else
-        napis(p, "Lobby", "Status", "⏳ Czekamy na graczy...")
+        napis(p, "Lobby", "Status", "Czekamy na graczy...")
       end
-      napis(p, "Lobby", "Graj", g.ogladam and "▶ Graj" or "👀 Tylko oglądam")
+      napis(p, "Lobby", "Graj", g.ogladam and "Graj" or "Tylko oglądam")
     end
   end
 end
 
 onPlayerJoin(function(p)
   gracze[p] = { gra = false, rundy = 0, rekord = loadData(p, "rekord", 0), ogladam = false }
-  napis(p, "Lobby", "Rekord", "⭐ Twój rekord: " .. gracze[p].rekord .. " rund   ·   🏆 Rekord gry: " .. loadGlobal("rekordParkietu", 0))
+  napis(p, "Lobby", "Rekord", "Twój rekord: " .. gracze[p].rekord .. " rund   ·   Rekord gry: " .. loadGlobal("rekordParkietu", 0))
   showGui(p, "Lobby")
 end)
 
@@ -476,7 +477,7 @@ onGuiClick(function(p, gui, b)
   elseif gui == "Koniec" then
     hideGui(p, "Koniec")
     showGui(p, "Lobby")
-    napis(p, "Lobby", "Rekord", "⭐ Twój rekord: " .. g.rekord .. " rund   ·   🏆 Rekord gry: " .. loadGlobal("rekordParkietu", 0))
+    napis(p, "Lobby", "Rekord", "Twój rekord: " .. g.rekord .. " rund   ·   Rekord gry: " .. loadGlobal("rekordParkietu", 0))
   end
 end)
 
@@ -551,13 +552,13 @@ every(0.1, function()
     if czas <= 0 then startGry() end
   elseif faza == "kolor" then
     pasek(czas / czasFazy)
-    wszystkim("Runda", "Czas", "⏱ " .. math.max(0, math.ceil(czas)) .. " s")
+    wszystkim("Runda", "Czas", math.max(0, math.ceil(czas)) .. " s")
     if niespodzianka and czas <= czasFazy / 2 then
       niespodzianka = false
       local k = KOLORY[cel]
-      ogloszenie("🌀 " .. k.nazwa .. "!", k.hex)
+      ogloszenie(k.nazwa .. "!", k.hex)
       pokazTablice(k.nazwa .. "!", k.hex)
-      wszystkim("Runda", "Rada", "🌀 Zmiana! Teraz: " .. string.lower(k.nazwa) .. " - szybko!")
+      wszystkim("Runda", "Rada", "Zmiana! Teraz: " .. string.lower(k.nazwa) .. " - szybko!")
       for _, b in ipairs(boty) do if b.gra then wybierzCel(b, cel, true) end end
       playSound("", "runda")
     end
@@ -591,49 +592,7 @@ end)
 }
 
 function guis(): GuiDef[] {
-  let n = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `cf${++n}`, type, name, x, y, w, h, ...o });
-  const text = (name: string, x: number, y: number, w: number, h: number, t: string, size: number, color = "#ffffff", o: Partial<GuiEl> = {}) =>
-    el("text", name, x, y, w, h, { text: t, fontSize: size, color, align: "center", bold: true, ...o });
-  return [
-    {
-      id: "cfLobby", name: "Lobby", open: true,
-      elements: [
-        el("frame", "Tlo", 30, 9, 40, 17, { bg: "#1b1530", bgOpacity: 0.92, radius: 20, border: "#ff5dd8" }),
-        text("Tytul", 30, 9.8, 40, 6.5, "🎨 KOLOROWY PARKIET", 34, "#ffd23f"),
-        text("Status", 31, 16.3, 38, 4.4, "⏳ Czekamy na graczy...", 19, "#ffffff", { bold: false }),
-        text("Rekord", 31, 20.6, 38, 4, "⭐ Twój rekord: 0 rund", 16, "#c9b8ff", { bold: false }),
-        el("button", "Graj", 41, 27.5, 18, 6, { text: "👀 Tylko oglądam", fontSize: 18, bold: true, color: "#ffffff", bg: "#5b4a8f", radius: 14, align: "center", border: "#ffffff40" }),
-        el("frame", "Rada", 27, 72, 46, 9, { bg: "#000000", bgOpacity: 0.45, radius: 16 }),
-        text("Rada1", 28, 72.5, 44, 4.2, "Stań na płytce w kolorze z tablicy, zanim skończy się czas!", 17, "#ffffff", { bold: false }),
-        text("Rada2", 28, 76.4, 44, 4.2, "Inne płytki znikną. Ostatni na parkiecie wygrywa 🏆", 17, "#ffd23f", { bold: false }),
-      ],
-    },
-    {
-      id: "cfRunda", name: "Runda", open: false,
-      elements: [
-        el("frame", "Tlo", 30, 8.5, 40, 19.5, { bg: "#1b1530", bgOpacity: 0.9, radius: 20, border: "#ffffff55" }),
-        el("frame", "Swatch", 32, 10.5, 7, 12, { bg: "#ff3b4e", radius: 14, border: "#ffffff" }),
-        text("Kolor", 40, 10, 29, 8, "CZERWONY", 40, "#ffffff"),
-        text("Czas", 40, 17.6, 14, 5, "⏱ 4 s", 26, "#ffd23f", { align: "left" }),
-        text("Info", 52, 17.8, 17, 4.6, "Runda 1", 15, "#c9b8ff", { align: "right", bold: false }),
-        el("frame", "PasekTlo", 32, 24.5, 36, 1.2, { bg: "#ffffff", bgOpacity: 0.15, radius: 6 }),
-        el("frame", "Pasek", 32, 24.5, 36, 1.2, { bg: "#ffd23f", radius: 6 }),
-        el("frame", "RadaTlo", 31, 29.5, 38, 5, { bg: "#000000", bgOpacity: 0.5, radius: 14 }),
-        text("Rada", 31, 29.5, 38, 5, "", 18, "#ffffff", { bold: false }),
-      ],
-    },
-    {
-      id: "cfKoniec", name: "Koniec", open: false, modal: true,
-      elements: [
-        el("frame", "Okno", 28, 22, 44, 52, { bg: "#1b1530", bgOpacity: 0.96, radius: 26, border: "#ff5dd8" }),
-        text("Tytul", 28, 26, 44, 11, "🍮 PLUM!", 46, "#ffd23f"),
-        text("Wynik", 30, 38, 40, 7, "Przetrwane rundy: 0", 30),
-        text("Rekord", 30, 46, 40, 6, "", 18, "#c9b8ff", { bold: false }),
-        el("button", "Dalej", 38, 57, 24, 10.5, { text: "🎉 Jeszcze raz!", fontSize: 26, bold: true, color: "#ffffff", bg: "#22b562", radius: 18, align: "center", border: "#ffffff40" }),
-      ],
-    },
-  ];
+  return colorFloorGuis();
 }
 
 const badge = (name: string, icon: string, description: string, reward: number): BadgeDef => ({ id: "cfb-" + name, name, icon, description, trigger: "script", reward });

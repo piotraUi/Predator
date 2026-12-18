@@ -1156,7 +1156,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (from && (c.x !== undefined || c.y !== undefined || c.z !== undefined)) tweens.set(p.id, { fx: from[0], fy: from[1], fz: from[2], t0: performance.now(), dur: Math.max(0.03, tw!) });
       else if (c.x !== undefined || c.y !== undefined || c.z !== undefined) tweens.delete(p.id);
       refreshPart(p);
-      if (tweens.has(p.id) && !npcs.has(p.id)) rend.updatePart({ ...p, x: from![0], y: from![1], z: from![2] }, rot(p));
+      // klocek w trakcie płynnego ruchu, a zmiana bez pozycji (np. kolor, przezroczystość): rysujemy go tam, gdzie właśnie jest
+      if (tweens.has(p.id) && !npcs.has(p.id)) {
+        const at = from ?? shownPos(p);
+        rend.updatePart({ ...p, x: at[0], y: at[1], z: at[2] }, rot(p));
+      }
       if (!p.debris) collisions.set(p);
     }
   });

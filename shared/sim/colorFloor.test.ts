@@ -1,4 +1,5 @@
 // Kolorowy Parkiet: gracz przechodzi rundy, stając na płytkach w kolorze z tablicy; kto spadnie, odpada.
+import { guiEl, guiMsgText } from "../gui.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COLORS, demoColorFloor, FLOOR_Y } from "../demos/colorFloor.ts";
@@ -8,9 +9,9 @@ function setup() {
   const data = demoColorFloor();
   const r = run(data);
   const gui = (name: string) => data.guis!.find((g) => g.name === name)!;
-  const el = (g: string, e: string) => gui(g).elements.find((x) => x.name === e)!;
+  const el = (g: string, e: string) => guiEl(gui(g), e)!;
   const last = (sid: string) => [...r.sent].reverse().find((m) => m.sid === sid && m.type === "gui")?.msg as { open: string[]; text: Record<string, string> } | undefined;
-  const text = (sid: string, g: string, e: string) => last(sid)?.text[gui(g).id + "/" + el(g, e).id] ?? "";
+  const text = (sid: string, g: string, e: string) => guiMsgText(last(sid) as never, gui(g), e) ?? "";
   const isOpen = (sid: string, g: string) => !!last(sid)?.open.includes(gui(g).id);
   const click = (sid: string, g: string, e: string) => r.sim.handle(sid, "gui", { g: gui(g).id, e: el(g, e).id });
   const pos = new Map<string, { x: number; z: number }>();

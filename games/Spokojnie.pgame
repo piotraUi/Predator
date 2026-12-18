@@ -8,10 +8,10 @@
   "parts": [],
   "scripts": [
    {
-    "id": "mve99eq823qk2",
+    "id": "mxsp7ad52wesy",
     "name": "Ragebait",
     "type": "lua",
-    "source": "\n-- \"Spokojnie. To tylko przycisk.\" - gra tylko z GUI. Stan każdego gracza w tabeli st.\nlocal STAGES = {\"Menu\",\"S1\",\"S2\",\"S3A\",\"S3B\",\"S3C\",\"S3D\",\"S4\",\"S5\",\"S6A\",\"S6B\",\"S6C\",\"Win\"}\nlocal TITLES = {S1=\"Etap 1/6\", S2=\"Etap 2/6\", S3A=\"Etap 3/6\", S3B=\"Etap 3/6\", S3C=\"Etap 3/6\", S3D=\"Etap 3/6\", S4=\"Etap 4/6\", S5=\"Etap 5/6\", S6A=\"Etap 6/6\", S6B=\"Etap 6/6\", S6C=\"Etap 6/6\", Win=\"\"}\nlocal st = {}\n\nlocal TAUNTS = {\n  \"To było proste. Prawie.\", \"Na pewno klikasz we właściwy sposób?\", \"Mój kot robi to szybciej.\", \"Spokojnie. Oddychaj.\",\n  \"Prawie! (nie)\", \"Ups. Czyja to wina? Twoja.\", \"Zostało już tylko trochę. Tak jakby.\", \"Nikt jeszcze nie rzucił telefonem. Jeszcze.\",\n  \"Może inny palec?\", \"Widziałem lepsze próby. U dzieci.\", \"A było tak blisko... tego czegoś.\", \"Nie, to nie bug. To Ty.\",\n}\nlocal function taunt(p, t) setGuiText(p, \"Hud\", \"HudTaunt\", t or TAUNTS[math.random(#TAUNTS)]) end\n\nlocal function bar(r)\n  local n = math.floor(r / 10)\n  return \"Wkurzenie: \" .. string.rep(\"█\", n) .. string.rep(\"░\", 10 - n) .. \" \" .. r .. \"%\"\nend\n\nlocal function rage(p, n)\n  local s = st[p]\n  s.rage = math.min(100, s.rage + n)\n  setGuiText(p, \"Hud\", \"HudRage\", bar(s.rage))\n  if s.rage >= 100 and not s.raged then\n    s.raged = true\n    awardBadge(p, \"Zragowany\")\n    saveGlobal(\"zragowani\", loadGlobal(\"zragowani\", 0) + 1)\n    taunt(p, \"100%. Gratulacje, jesteś wkurzony. Osiągnięcie odblokowane.\")\n  end\nend\n\nlocal function stopTimer(s)\n  if s.timer then cancel(s.timer) s.timer = nil end\nend\n\nlocal go\nlocal function fail(p, to, msg)\n  rage(p, 12)\n  taunt(p, msg)\n  go(p, to or \"S1\")\nend\n\ngo = function(p, name)\n  local s = st[p]\n  stopTimer(s)\n  for _, n in ipairs(STAGES) do hideGui(p, n) end\n  s.stage = name\n  showGui(p, name)\n  if name ~= \"Menu\" then\n    showGui(p, \"Hud\")\n    setGuiText(p, \"Hud\", \"HudStage\", TITLES[name] or \"\")\n  end\n  if name == \"S1\" then\n    s.n, s.need = 0, 3\n    setGuiText(p, \"S1\", \"Info\", \"Klikaj: 0 / \" .. s.need)\n  elseif name == \"S2\" then\n    s.real = math.random(4)\n  elseif name:sub(1, 2) == \"S3\" then\n    setGuiText(p, name, \"Info\", \"Postęp: \" .. s.n .. \" / 6\")\n  elseif name == \"S4\" then\n    s.left = 8\n    setGuiText(p, \"S4\", \"Info\", \"Wytrzymaj: \" .. s.left .. \" s\")\n    setGuiText(p, \"S4\", \"Btn\", \"NIE KLIKAJ\")\n    s.timer = every(1, function()\n      if s.stage ~= \"S4\" then return end\n      s.left = s.left - 1\n      setGuiText(p, \"S4\", \"Info\", \"Wytrzymaj: \" .. s.left .. \" s\")\n      if s.left == 4 then setGuiText(p, \"S4\", \"Btn\", \"KLIKNIJ, no kliknij\") taunt(p, \"Przecież nikt nie patrzy.\") end\n      if s.left <= 0 then go(p, \"S5\") taunt(p, \"Udało się. Szkoda, że nikt Ci nie gratuluje.\") end\n    end)\n  elseif name == \"S5\" then\n    s.robot = 0\n    setGuiText(p, \"S5\", \"Human\", \"☐  Nie jestem robotem\")\n  elseif name == \"Win\" then\n    local total = loadGlobal(\"zragowani\", 0)\n    setGuiText(p, \"Win\", \"Info\", \"Nagrody nie ma.\\nTwoje wkurzenie: \" .. s.rage .. \"%\\nZragowanych graczy w historii gry: \" .. total)\n    awardBadge(p, \"Cierpliwy\")\n  end\nend\n\nlocal function pass3(p)\n  go(p, \"S4\")\n  taunt(p, \"No dobra. Zaskakujące.\")\nend\n\nonPlayerJoin(function(p)\n  st[p] = {stage = \"Menu\", rage = 0, n = 0, need = 3}\nend)\nonPlayerLeave(function(p)\n  if st[p] then stopTimer(st[p]) end\n  st[p] = nil\nend)\n\nonGuiClick(function(p, g, b)\n  local s = st[p]\n  if not s or s.stage ~= g then return end\n  if g == \"Menu\" and b == \"Graj\" then\n    s.rage, s.raged = 0, false\n    setGuiText(p, \"Hud\", \"HudRage\", bar(0))\n    taunt(p, \"Spokojnie. To tylko przycisk.\")\n    go(p, \"S1\")\n  elseif g == \"S1\" and b == \"Btn\" then\n    s.n = s.n + 1\n    if s.n >= s.need then\n      if s.need == 3 then s.need = 5 taunt(p, \"Hm, miało być 5. Mój błąd. Nie, Twój.\") rage(p, 6)\n      elseif s.need == 5 then s.need = 8 taunt(p, \"Dla pewności 8.\") rage(p, 6)\n      else go(p, \"S2\") taunt(p, \"No i? Tyle zachodu.\") return end\n    end\n    setGuiText(p, \"S1\", \"Info\", \"Klikaj: \" .. s.n .. \" / \" .. s.need)\n  elseif g == \"S2\" then\n    if b == \"B\" .. s.real then\n      s.n = 0 go(p, \"S3A\") taunt(p, \"Ten był dobry. Tylko ten.\")\n    else\n      s.real = math.random(4)\n      rage(p, 8)\n      taunt(p, \"To była reklama. Nie ten.\")\n    end\n  elseif g:sub(1, 2) == \"S3\" and b == \"Btn\" then\n    s.n = s.n + 1\n    if s.n >= 6 then pass3(p) return end\n    if s.n >= 4 and math.random() < 0.3 then\n      s.n = 0\n      rage(p, 10)\n      taunt(p, \"Błąd synchronizacji. Od nowa.\")\n    elseif math.random() < 0.3 then\n      taunt(p)\n    end\n    local nxt\n    repeat nxt = ({\"S3A\",\"S3B\",\"S3C\",\"S3D\"})[math.random(4)] until nxt ~= g\n    go(p, nxt)\n  elseif g == \"S4\" and b == \"Btn\" then\n    s.left = 8\n    rage(p, 9)\n    taunt(p, \"Mówiłem: nie klikaj.\")\n    setGuiText(p, \"S4\", \"Info\", \"Wytrzymaj: 8 s (od nowa)\")\n    setGuiText(p, \"S4\", \"Btn\", \"NIE KLIKAJ\")\n  elseif g == \"S5\" and b == \"Human\" then\n    s.robot = s.robot + 1\n    setGuiText(p, \"S5\", \"Human\", \"☒  Jesteś robotem (\" .. s.robot .. \")\")\n    rage(p, 7)\n    taunt(p, s.robot >= 3 and \"Podpowiedź: bywają małe przyciski.\" or \"Wykryto robota. Spróbuj jeszcze raz.\")\n  elseif g == \"S5\" and b == \"Robot\" then\n    go(p, \"S6A\")\n    taunt(p, \"Przyznanie się do bycia robotem to pierwszy krok.\")\n  elseif g == \"S6A\" or g == \"S6B\" or g == \"S6C\" then\n    if b == \"Yes\" then\n      if g == \"S6C\" then go(p, \"Win\") taunt(p, \"Koniec. Tak bardzo mi przykro.\")\n      else go(p, g == \"S6A\" and \"S6B\" or \"S6C\") end\n    elseif b == \"Dot\" then\n      fail(p, \"S1\", \"Kropka. Zawsze patrz na kropkę. Od początku.\")\n    else\n      fail(p, \"S1\", \"Powiedziałeś NIE. Wracamy na początek.\")\n    end\n  elseif g == \"Win\" and b == \"Again\" then\n    s.n = 0\n    go(p, \"S1\")\n    taunt(p, \"Masochista.\")\n  end\nend)\n",
+    "source": "\n-- \"Spokojnie. To tylko przycisk.\" - gra tylko z GUI. Stan każdego gracza w tabeli st.\nlocal STAGES = {\"Menu\",\"S1\",\"S2\",\"S3A\",\"S3B\",\"S3C\",\"S3D\",\"S4\",\"S5\",\"S6A\",\"S6B\",\"S6C\",\"Win\"}\nlocal TITLES = {S1=\"Etap 1/6\", S2=\"Etap 2/6\", S3A=\"Etap 3/6\", S3B=\"Etap 3/6\", S3C=\"Etap 3/6\", S3D=\"Etap 3/6\", S4=\"Etap 4/6\", S5=\"Etap 5/6\", S6A=\"Etap 6/6\", S6B=\"Etap 6/6\", S6C=\"Etap 6/6\", Win=\"\"}\nlocal st = {}\n\nlocal TAUNTS = {\n  \"To było proste. Prawie.\", \"Na pewno klikasz we właściwy sposób?\", \"Mój kot robi to szybciej.\", \"Spokojnie. Oddychaj.\",\n  \"Prawie! (nie)\", \"Ups. Czyja to wina? Twoja.\", \"Zostało już tylko trochę. Tak jakby.\", \"Nikt jeszcze nie rzucił telefonem. Jeszcze.\",\n  \"Może inny palec?\", \"Widziałem lepsze próby. U dzieci.\", \"A było tak blisko... tego czegoś.\", \"Nie, to nie bug. To Ty.\",\n}\nlocal function taunt(p, t) setGuiText(p, \"Hud\", \"HudTaunt\", t or TAUNTS[math.random(#TAUNTS)]) end\n\nlocal function bar(r)\n  local n = math.floor(r / 10)\n  return \"Wkurzenie \" .. r .. \"%\"\nend\n\nlocal function rage(p, n)\n  local s = st[p]\n  s.rage = math.min(100, s.rage + n)\n  setGuiText(p, \"Hud\", \"HudRage\", bar(s.rage))\n  PlayerGui(p).Hud.HudBar.Value = s.rage\n  if s.rage >= 100 and not s.raged then\n    s.raged = true\n    awardBadge(p, \"Zragowany\")\n    saveGlobal(\"zragowani\", loadGlobal(\"zragowani\", 0) + 1)\n    taunt(p, \"100%. Gratulacje, jesteś wkurzony. Osiągnięcie odblokowane.\")\n  end\nend\n\nlocal function stopTimer(s)\n  if s.timer then cancel(s.timer) s.timer = nil end\nend\n\nlocal go\nlocal function fail(p, to, msg)\n  rage(p, 12)\n  taunt(p, msg)\n  go(p, to or \"S1\")\nend\n\ngo = function(p, name)\n  local s = st[p]\n  stopTimer(s)\n  for _, n in ipairs(STAGES) do hideGui(p, n) end\n  s.stage = name\n  showGui(p, name)\n  if name ~= \"Menu\" then\n    showGui(p, \"Hud\")\n    setGuiText(p, \"Hud\", \"HudStage\", TITLES[name] or \"\")\n  end\n  if name == \"S1\" then\n    s.n, s.need = 0, 3\n    setGuiText(p, \"S1\", \"Info\", \"Klikaj: 0 / \" .. s.need)\n  elseif name == \"S2\" then\n    s.real = math.random(4)\n  elseif name:sub(1, 2) == \"S3\" then\n    setGuiText(p, name, \"Info\", \"Postęp: \" .. s.n .. \" / 6\")\n  elseif name == \"S4\" then\n    s.left = 8\n    setGuiText(p, \"S4\", \"Info\", \"Wytrzymaj: \" .. s.left .. \" s\")\n    setGuiText(p, \"S4\", \"Btn\", \"NIE KLIKAJ\")\n    s.timer = every(1, function()\n      if s.stage ~= \"S4\" then return end\n      s.left = s.left - 1\n      setGuiText(p, \"S4\", \"Info\", \"Wytrzymaj: \" .. s.left .. \" s\")\n      if s.left == 4 then setGuiText(p, \"S4\", \"Btn\", \"KLIKNIJ, no kliknij\") taunt(p, \"Przecież nikt nie patrzy.\") end\n      if s.left <= 0 then go(p, \"S5\") taunt(p, \"Udało się. Szkoda, że nikt Ci nie gratuluje.\") end\n    end)\n  elseif name == \"S5\" then\n    s.robot = 0\n    setGuiText(p, \"S5\", \"Human\", \"Nie jestem robotem\")\n  elseif name == \"Win\" then\n    local total = loadGlobal(\"zragowani\", 0)\n    setGuiText(p, \"Win\", \"Info\", \"Nagrody nie ma.\\nTwoje wkurzenie: \" .. s.rage .. \"%\\nZragowanych graczy w historii gry: \" .. total)\n    awardBadge(p, \"Cierpliwy\")\n  end\nend\n\nlocal function pass3(p)\n  go(p, \"S4\")\n  taunt(p, \"No dobra. Zaskakujące.\")\nend\n\nonPlayerJoin(function(p)\n  st[p] = {stage = \"Menu\", rage = 0, n = 0, need = 3}\nend)\nonPlayerLeave(function(p)\n  if st[p] then stopTimer(st[p]) end\n  st[p] = nil\nend)\n\nonGuiClick(function(p, g, b)\n  local s = st[p]\n  if not s or s.stage ~= g then return end\n  if g == \"Menu\" and b == \"Graj\" then\n    s.rage, s.raged = 0, false\n    setGuiText(p, \"Hud\", \"HudRage\", bar(0))\n    PlayerGui(p).Hud.HudBar.Value = 0\n    taunt(p, \"Spokojnie. To tylko przycisk.\")\n    go(p, \"S1\")\n  elseif g == \"S1\" and b == \"Btn\" then\n    s.n = s.n + 1\n    if s.n >= s.need then\n      if s.need == 3 then s.need = 5 taunt(p, \"Hm, miało być 5. Mój błąd. Nie, Twój.\") rage(p, 6)\n      elseif s.need == 5 then s.need = 8 taunt(p, \"Dla pewności 8.\") rage(p, 6)\n      else go(p, \"S2\") taunt(p, \"No i? Tyle zachodu.\") return end\n    end\n    setGuiText(p, \"S1\", \"Info\", \"Klikaj: \" .. s.n .. \" / \" .. s.need)\n  elseif g == \"S2\" then\n    if b == \"B\" .. s.real then\n      s.n = 0 go(p, \"S3A\") taunt(p, \"Ten był dobry. Tylko ten.\")\n    else\n      s.real = math.random(4)\n      rage(p, 8)\n      taunt(p, \"To była reklama. Nie ten.\")\n    end\n  elseif g:sub(1, 2) == \"S3\" and b == \"Btn\" then\n    s.n = s.n + 1\n    if s.n >= 6 then pass3(p) return end\n    if s.n >= 4 and math.random() < 0.3 then\n      s.n = 0\n      rage(p, 10)\n      taunt(p, \"Błąd synchronizacji. Od nowa.\")\n    elseif math.random() < 0.3 then\n      taunt(p)\n    end\n    local nxt\n    repeat nxt = ({\"S3A\",\"S3B\",\"S3C\",\"S3D\"})[math.random(4)] until nxt ~= g\n    go(p, nxt)\n  elseif g == \"S4\" and b == \"Btn\" then\n    s.left = 8\n    rage(p, 9)\n    taunt(p, \"Mówiłem: nie klikaj.\")\n    setGuiText(p, \"S4\", \"Info\", \"Wytrzymaj: 8 s (od nowa)\")\n    setGuiText(p, \"S4\", \"Btn\", \"NIE KLIKAJ\")\n  elseif g == \"S5\" and b == \"Human\" then\n    s.robot = s.robot + 1\n    setGuiText(p, \"S5\", \"Human\", \"Jesteś robotem (\" .. s.robot .. \")\")\n    rage(p, 7)\n    taunt(p, s.robot >= 3 and \"Podpowiedź: bywają małe przyciski.\" or \"Wykryto robota. Spróbuj jeszcze raz.\")\n  elseif g == \"S5\" and b == \"Robot\" then\n    go(p, \"S6A\")\n    taunt(p, \"Przyznanie się do bycia robotem to pierwszy krok.\")\n  elseif g == \"S6A\" or g == \"S6B\" or g == \"S6C\" then\n    if b == \"Yes\" then\n      if g == \"S6C\" then go(p, \"Win\") taunt(p, \"Koniec. Tak bardzo mi przykro.\")\n      else go(p, g == \"S6A\" and \"S6B\" or \"S6C\") end\n    elseif b == \"Dot\" then\n      fail(p, \"S1\", \"Kropka. Zawsze patrz na kropkę. Od początku.\")\n    else\n      fail(p, \"S1\", \"Powiedziałeś NIE. Wracamy na początek.\")\n    end\n  elseif g == \"Win\" and b == \"Again\" then\n    s.n = 0\n    go(p, \"S1\")\n    taunt(p, \"Masochista.\")\n  end\nend)\n",
     "enabled": true
    }
   ],
@@ -24,7 +24,7 @@
   "gravity": 196.2,
   "badges": [
    {
-    "id": "mve99eq83wbe5",
+    "id": "mxsp7ad53srx0",
     "name": "Cierpliwy",
     "description": "Dotarłeś do końca. Nikt Ci tego nie wynagrodzi.",
     "icon": "🏆",
@@ -32,7 +32,7 @@
     "reward": 25
    },
    {
-    "id": "mve99eq845n5t",
+    "id": "mxsp7ad54vv4o",
     "name": "Zragowany",
     "description": "Wkurzenie 100%. Gratulacje.",
     "icon": "😡",
@@ -44,7 +44,7 @@
   "world2d": {
    "assets": [
     {
-     "id": "mve99eq71sf1z",
+     "id": "mxsp7ad415bec",
      "name": "gracz",
      "type": "image",
      "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDE2IDI0Ij48cmVjdCB4PSI0IiB5PSIwIiB3aWR0aD0iOCIgaGVpZ2h0PSI4IiBmaWxsPSIjZjVjZDMwIi8+PHJlY3QgeD0iNSIgeT0iMyIgd2lkdGg9IjIiIGhlaWdodD0iMiIgZmlsbD0iIzExMSIvPjxyZWN0IHg9IjkiIHk9IjMiIHdpZHRoPSIyIiBoZWlnaHQ9IjIiIGZpbGw9IiMxMTEiLz48cmVjdCB4PSIzIiB5PSI4IiB3aWR0aD0iMTAiIGhlaWdodD0iOSIgZmlsbD0iIzBkNjlhYyIvPjxyZWN0IHg9IjMiIHk9IjE3IiB3aWR0aD0iNCIgaGVpZ2h0PSI3IiBmaWxsPSIjYTRiZDQ3Ii8+PHJlY3QgeD0iOSIgeT0iMTciIHdpZHRoPSI0IiBoZWlnaHQ9IjciIGZpbGw9IiNhNGJkNDciLz48L3N2Zz4=",
@@ -53,7 +53,7 @@
      "pixel": true
     },
     {
-     "id": "mve99eq72sxob",
+     "id": "mxsp7ad42xszb",
      "name": "gracz-krok",
      "type": "image",
      "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDE2IDI0Ij48cmVjdCB4PSI0IiB5PSIwIiB3aWR0aD0iOCIgaGVpZ2h0PSI4IiBmaWxsPSIjZjVjZDMwIi8+PHJlY3QgeD0iNSIgeT0iMyIgd2lkdGg9IjIiIGhlaWdodD0iMiIgZmlsbD0iIzExMSIvPjxyZWN0IHg9IjkiIHk9IjMiIHdpZHRoPSIyIiBoZWlnaHQ9IjIiIGZpbGw9IiMxMTEiLz48cmVjdCB4PSIzIiB5PSI4IiB3aWR0aD0iMTAiIGhlaWdodD0iOSIgZmlsbD0iIzBkNjlhYyIvPjxyZWN0IHg9IjEiIHk9IjE3IiB3aWR0aD0iNCIgaGVpZ2h0PSI3IiBmaWxsPSIjYTRiZDQ3Ii8+PHJlY3QgeD0iMTEiIHk9IjE3IiB3aWR0aD0iNCIgaGVpZ2h0PSI3IiBmaWxsPSIjYTRiZDQ3Ii8+PC9zdmc+",
@@ -62,7 +62,7 @@
      "pixel": true
     },
     {
-     "id": "mve99eq739zlf",
+     "id": "mxsp7ad43xvt3",
      "name": "ziemia",
      "type": "image",
      "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDMyIDMyIj48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiM4YjVhMmIiLz48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iOCIgZmlsbD0iIzRjYWY1MCIvPjxyZWN0IHg9IjYiIHk9IjE2IiB3aWR0aD0iNCIgaGVpZ2h0PSI0IiBmaWxsPSIjN2E0YTIwIi8+PHJlY3QgeD0iMjAiIHk9IjIyIiB3aWR0aD0iNCIgaGVpZ2h0PSI0IiBmaWxsPSIjN2E0YTIwIi8+PC9zdmc+",
@@ -71,7 +71,7 @@
      "pixel": true
     },
     {
-     "id": "mve99eq74tiev",
+     "id": "mxsp7ad4484k1",
      "name": "moneta",
      "type": "image",
      "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48Y2lyY2xlIGN4PSI4IiBjeT0iOCIgcj0iNyIgZmlsbD0iI2Y1YjQwMCIvPjxjaXJjbGUgY3g9IjgiIGN5PSI4IiByPSI0LjUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZTI3YSIgc3Ryb2tlLXdpZHRoPSIxLjUiLz48L3N2Zz4=",
@@ -80,7 +80,7 @@
      "pixel": true
     },
     {
-     "id": "mve99eq75rrf0",
+     "id": "mxsp7ad45tlm3",
      "name": "kolce",
      "type": "image",
      "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDMyIDE2Ij48cGF0aCBkPSJNMCAxNiBMNCAyIEw4IDE2IEwxMiAyIEwxNiAxNiBMMjAgMiBMMjQgMTYgTDI4IDIgTDMyIDE2WiIgZmlsbD0iIzlhYTNhZCIvPjwvc3ZnPg==",
@@ -89,7 +89,7 @@
      "pixel": true
     },
     {
-     "id": "mve99eq760sqy",
+     "id": "mxsp7ad46rwi2",
      "name": "meta",
      "type": "image",
      "data": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDE2IDMyIj48cmVjdCB4PSIyIiB5PSIwIiB3aWR0aD0iMiIgaGVpZ2h0PSIzMiIgZmlsbD0iIzU1NSIvPjxwYXRoIGQ9Ik00IDIgTDE1IDcgTDQgMTJaIiBmaWxsPSIjZTYzOTQ2Ii8+PC9zdmc+",
@@ -100,14 +100,14 @@
    ],
    "objects": [
     {
-     "id": "mve99eq77msqp",
+     "id": "mxsp7ad47d4gp",
      "name": "Gracz",
      "kind": "sprite",
      "anims": [
       {
        "name": "Idle",
        "frames": [
-        "mve99eq71sf1z"
+        "mxsp7ad415bec"
        ],
        "frameTime": 0.15,
        "loop": true
@@ -115,8 +115,8 @@
       {
        "name": "Walk",
        "frames": [
-        "mve99eq72sxob",
-        "mve99eq71sf1z"
+        "mxsp7ad42xszb",
+        "mxsp7ad415bec"
        ],
        "frameTime": 0.15,
        "loop": true
@@ -134,14 +134,14 @@
      "role": "none"
     },
     {
-     "id": "mve99eq78ysly",
+     "id": "mxsp7ad48mkkq",
      "name": "Ziemia",
      "kind": "tiled",
      "anims": [
       {
        "name": "Idle",
        "frames": [
-        "mve99eq739zlf"
+        "mxsp7ad43xvt3"
        ],
        "frameTime": 0.15,
        "loop": true
@@ -159,14 +159,14 @@
      "role": "none"
     },
     {
-     "id": "mve99eq79g8fk",
+     "id": "mxsp7ad49cbl8",
      "name": "Moneta",
      "kind": "sprite",
      "anims": [
       {
        "name": "Idle",
        "frames": [
-        "mve99eq74tiev"
+        "mxsp7ad4484k1"
        ],
        "frameTime": 0.15,
        "loop": true
@@ -186,14 +186,14 @@
      "coin": true
     },
     {
-     "id": "mve99eq7azxp6",
+     "id": "mxsp7ad4a6oa7",
      "name": "Kolce",
      "kind": "sprite",
      "anims": [
       {
        "name": "Idle",
        "frames": [
-        "mve99eq75rrf0"
+        "mxsp7ad45tlm3"
        ],
        "frameTime": 0.15,
        "loop": true
@@ -211,14 +211,14 @@
      "role": "hazard"
     },
     {
-     "id": "mve99eq7bg3pg",
+     "id": "mxsp7ad4b4eji",
      "name": "Meta",
      "kind": "sprite",
      "anims": [
       {
        "name": "Idle",
        "frames": [
-        "mve99eq760sqy"
+        "mxsp7ad46rwi2"
        ],
        "frameTime": 0.15,
        "loop": true
@@ -236,7 +236,7 @@
      "role": "checkpoint"
     },
     {
-     "id": "mve99eq7cnboy",
+     "id": "mxsp7ad4c2d42",
      "name": "Start",
      "kind": "sprite",
      "anims": [
@@ -260,7 +260,7 @@
      "hidden": true
     },
     {
-     "id": "mve99eq7dymyt",
+     "id": "mxsp7ad4d5us4",
      "name": "Licznik monet",
      "kind": "text",
      "anims": [
@@ -288,7 +288,7 @@
    ],
    "levels": [
     {
-     "id": "mve99eq70vlvb",
+     "id": "mxsp7ad40lcxa",
      "name": "Menu",
      "background": "#16161d",
      "zoom": 2,
@@ -300,9 +300,9 @@
    ],
    "characters": [
     {
-     "id": "mve99eq8qmgsp",
+     "id": "mxsp7ad4qizxi",
      "name": "Gracz",
-     "obj": "mve99eq77msqp",
+     "obj": "mxsp7ad47d4gp",
      "w": 32,
      "h": 48,
      "anims": {
@@ -315,7 +315,7 @@
      }
     }
    ],
-   "startLevel": "mve99eq70vlvb",
+   "startLevel": "mxsp7ad40lcxa",
    "physics": {
     "gravity": 525,
     "jumpSpeed": 360,
@@ -331,1053 +331,5441 @@
   },
   "guis": [
    {
-    "id": "gmve99eq75cas",
+    "id": "spMenu",
     "name": "Menu",
     "open": true,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq60b84",
+      "id": "spMenu.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 18,
-      "y": 14,
-      "w": 64,
-      "h": 70,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 230.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 819.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 532.8000000000001
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71dc8",
+      "id": "spMenu.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spMenu.0"
+     },
+     {
+      "id": "spMenu.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spMenu.0"
+     },
+     {
+      "id": "spMenu.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spMenu.0"
+     },
+     {
+      "id": "spMenu.4",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "primary",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 62
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 48
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 48
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "Image": "icon:warning",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ff5252"
+      }
+     },
+     {
+      "id": "spMenu.5",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 20,
-      "y": 18,
-      "w": 60,
-      "h": 14,
-      "text": "SPOKOJNIE.",
-      "color": "#ff5252",
-      "fontSize": 64,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 84,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 256
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 129.6
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 768
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "TextColor3": "#ff5252",
+       "TextRole": "primary",
+       "Text": "SPOKOJNIE.",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq7200o",
+      "id": "spMenu.6",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 84,
+       "MinTextSize": 30
+      },
+      "parent": "spMenu.5"
+     },
+     {
+      "id": "spMenu.7",
+      "cls": "TextLabel",
       "name": "Sub",
-      "type": "text",
-      "x": 20,
-      "y": 33,
-      "w": 60,
-      "h": 8,
-      "text": "To tylko przycisk.",
-      "color": "#b8b8d0",
-      "fontSize": 30,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 34,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 256
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 237.6
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 768
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "To tylko przycisk.",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq739dk",
+      "id": "spMenu.8",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 34,
+       "MinTextSize": 16
+      },
+      "parent": "spMenu.7"
+     },
+     {
+      "id": "spMenu.9",
+      "cls": "TextButton",
       "name": "Graj",
-      "type": "button",
-      "x": 34,
-      "y": 50,
-      "w": 32,
-      "h": 14,
-      "text": "GRAJ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 44,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 409.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 435.20000000000005
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "GRAJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 48,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
      },
      {
-      "id": "gmve99eq74a3w",
+      "id": "spMenu.a",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.b",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.c",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.d",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.e",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.f",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.g",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spMenu.9"
+     },
+     {
+      "id": "spMenu.h",
+      "cls": "TextLabel",
       "name": "Hint",
-      "type": "text",
-      "x": 20,
-      "y": 72,
-      "w": 60,
-      "h": 6,
-      "text": "Nie denerwuj się. Nikt jeszcze się nie zdenerwował.*",
-      "color": "#777790",
-      "fontSize": 16,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 18,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 256
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 518.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 768
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 43.2
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Nie denerwuj się. Nikt jeszcze się nie zdenerwował.*",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
+     },
+     {
+      "id": "spMenu.i",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 18,
+       "MinTextSize": 11
+      },
+      "parent": "spMenu.h"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7br3w",
+    "id": "spHud",
     "name": "Hud",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq76swe",
+      "id": "spHud.0",
+      "cls": "Frame",
       "name": "Bar",
-      "type": "frame",
-      "x": 0,
-      "y": 0,
-      "w": 100,
-      "h": 9,
-      "bg": "#000000",
-      "bgOpacity": 0.7,
-      "align": "center"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0.3,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 58
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 64
+        }
+       },
+       "BackgroundColor3": "#000000"
+      }
      },
      {
-      "id": "gmve99eq77p78",
+      "id": "spHud.1",
+      "cls": "TextLabel",
       "name": "HudRage",
-      "type": "text",
-      "x": 1,
-      "y": 1,
-      "w": 50,
-      "h": 7,
-      "text": "Wkurzenie: ░░░░░░░░░░ 0%",
-      "color": "#ff8a80",
-      "fontSize": 22,
-      "bold": true,
-      "align": "left"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 68
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 360
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 40
+        }
+       },
+       "TextColor3": "#ff5252",
+       "TextRole": "primary",
+       "Text": "Wkurzenie 0%",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq787tn",
+      "id": "spHud.2",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 12
+      },
+      "parent": "spHud.1"
+     },
+     {
+      "id": "spHud.3",
+      "cls": "Frame",
+      "name": "HudBar",
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 360
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 14
+        }
+       },
+       "BackgroundColor3": "#f2f2f4",
+       "BgRole": "text",
+       "BackgroundTransparency": 0.82,
+       "BorderSizePixel": 0,
+       "Behavior": "Bar",
+       "Min": 0,
+       "Max": 100,
+       "Value": 0,
+       "Component": "ProgressBar",
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 110
+        }
+       }
+      }
+     },
+     {
+      "id": "spHud.4",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0.5,
+        "Offset": 0
+       },
+       "RadiusRole": "pill"
+      },
+      "parent": "spHud.3"
+     },
+     {
+      "id": "spHud.5",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ApplyStrokeMode": "Border",
+       "Thickness": 0.7,
+       "ThicknessMul": 0.7,
+       "Transparency": 0.3
+      },
+      "parent": "spHud.3"
+     },
+     {
+      "id": "spHud.6",
+      "cls": "Frame",
+      "name": "Fill",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 2
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -4
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -4
+        }
+       },
+       "BackgroundColor3": "#c62828",
+       "BgRole": "danger",
+       "BorderSizePixel": 0
+      },
+      "parent": "spHud.3"
+     },
+     {
+      "id": "spHud.7",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0.5,
+        "Offset": 0
+       },
+       "RadiusRole": "pill"
+      },
+      "parent": "spHud.6"
+     },
+     {
+      "id": "spHud.8",
+      "cls": "UIGradient",
+      "name": "Gradient",
+      "props": {
+       "Color": [
+        {
+         "t": 0,
+         "c": "#ffffff"
+        },
+        {
+         "t": 1,
+         "c": "#c6c6c6"
+        }
+       ],
+       "Rotation": 90,
+       "GradRole": "danger",
+       "GradStrength": 0.7,
+       "Enabled": false
+      },
+      "parent": "spHud.6"
+     },
+     {
+      "id": "spHud.9",
+      "cls": "UIAnimation",
+      "name": "Przejscie",
+      "props": {
+       "Transition": 0.35,
+       "Easing": "Quad"
+      },
+      "parent": "spHud.6"
+     },
+     {
+      "id": "spHud.a",
+      "cls": "TextLabel",
+      "name": "Napis",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Text": "",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 14,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "MinTextPx": 11,
+       "ZIndex": 3,
+       "TextStrokeTransparency": 0.6
+      },
+      "parent": "spHud.3"
+     },
+     {
+      "id": "spHud.b",
+      "cls": "TextLabel",
       "name": "HudStage",
-      "type": "text",
-      "x": 50,
-      "y": 1,
-      "w": 49,
-      "h": 7,
-      "text": "",
-      "color": "#b8b8d0",
-      "fontSize": 20,
-      "align": "right"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Right",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 1,
+         "Offset": -24
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 58
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 360
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 64
+        }
+       },
+       "AnchorPoint": {
+        "X": 1,
+        "Y": 0
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq79lb4",
+      "id": "spHud.c",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 22,
+       "MinTextSize": 12
+      },
+      "parent": "spHud.b"
+     },
+     {
+      "id": "spHud.d",
+      "cls": "Frame",
       "name": "BarB",
-      "type": "frame",
-      "x": 0,
-      "y": 90,
-      "w": 100,
-      "h": 10,
-      "bg": "#000000",
-      "bgOpacity": 0.7,
-      "align": "center"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0.3,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -64
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 64
+        }
+       },
+       "BackgroundColor3": "#000000"
+      }
      },
      {
-      "id": "gmve99eq7au6o",
+      "id": "spHud.e",
+      "cls": "TextLabel",
       "name": "HudTaunt",
-      "type": "text",
-      "x": 2,
-      "y": 91,
-      "w": 96,
-      "h": 8,
-      "text": "",
-      "color": "#ffd54f",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 26,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "TextShadow": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -64
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -48
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 64
+        }
+       },
+       "TextColor3": "#facc15",
+       "TextRole": "warn",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
+     },
+     {
+      "id": "spHud.f",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 26,
+       "MinTextSize": 13
+      },
+      "parent": "spHud.e"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7gkch",
+    "id": "spS1",
     "name": "S1",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7c9lc",
+      "id": "spS1.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq7dgjx",
+      "id": "spS1.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS1.0"
+     },
+     {
+      "id": "spS1.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS1.0"
+     },
+     {
+      "id": "spS1.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS1.0"
+     },
+     {
+      "id": "spS1.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 1: kliknij przycisk",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 1: kliknij przycisk",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq7ecic",
+      "id": "spS1.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS1.4"
+     },
+     {
+      "id": "spS1.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Klikaj. Zobaczysz ile trzeba.",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Klikaj. Zobaczysz ile trzeba.",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq7fk8u",
+      "id": "spS1.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS1.6"
+     },
+     {
+      "id": "spS1.8",
+      "cls": "TextButton",
       "name": "Btn",
-      "type": "button",
-      "x": 33,
-      "y": 46,
-      "w": 34,
-      "h": 18,
-      "text": "KLIKNIJ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 44,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 435.20000000000005
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 129.6
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 422.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 331.2
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "KLIKNIJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 48,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS1.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS1.8"
+     },
+     {
+      "id": "spS1.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS1.8"
+     },
+     {
+      "id": "spS1.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS1.8"
+     },
+     {
+      "id": "spS1.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS1.8"
+     },
+     {
+      "id": "spS1.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS1.8"
+     },
+     {
+      "id": "spS1.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS1.8"
+     },
+     {
+      "id": "spS1.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS1.8"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7opq2",
+    "id": "spS2",
     "name": "S2",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7hj3l",
+      "id": "spS2.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq7isie",
+      "id": "spS2.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS2.0"
+     },
+     {
+      "id": "spS2.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS2.0"
+     },
+     {
+      "id": "spS2.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS2.0"
+     },
+     {
+      "id": "spS2.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 2: wybierz DALEJ",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 2: wybierz DALEJ",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq7j7b4",
+      "id": "spS2.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS2.4"
+     },
+     {
+      "id": "spS2.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Tylko jeden z nich naprawdę przechodzi dalej.",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Tylko jeden z nich naprawdę przechodzi dalej.",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq7kq4l",
+      "id": "spS2.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS2.6"
+     },
+     {
+      "id": "spS2.8",
+      "cls": "TextButton",
       "name": "B1",
-      "type": "button",
-      "x": 16,
-      "y": 44,
-      "w": 30,
-      "h": 12,
-      "text": "DALEJ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 30,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 384
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 316.8
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "DALEJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 32,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
      },
      {
-      "id": "gmve99eq7le1r",
+      "id": "spS2.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS2.8"
+     },
+     {
+      "id": "spS2.g",
+      "cls": "TextButton",
       "name": "B2",
-      "type": "button",
-      "x": 54,
-      "y": 44,
-      "w": 30,
-      "h": 12,
-      "text": "DALEJ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 30,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 384
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 691.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 316.8
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "DALEJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 32,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
      },
      {
-      "id": "gmve99eq7mfov",
+      "id": "spS2.h",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.i",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.j",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.k",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.l",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.m",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.n",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS2.g"
+     },
+     {
+      "id": "spS2.o",
+      "cls": "TextButton",
       "name": "B3",
-      "type": "button",
-      "x": 16,
-      "y": 62,
-      "w": 30,
-      "h": 12,
-      "text": "DALEJ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 30,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 384
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 446.40000000000003
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "DALEJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 32,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
      },
      {
-      "id": "gmve99eq7n288",
+      "id": "spS2.p",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.q",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.r",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.s",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.t",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.u",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.v",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS2.o"
+     },
+     {
+      "id": "spS2.w",
+      "cls": "TextButton",
       "name": "B4",
-      "type": "button",
-      "x": 54,
-      "y": 62,
-      "w": 30,
-      "h": 12,
-      "text": "DALEJ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 30,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 384
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 691.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 446.40000000000003
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "DALEJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 32,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS2.x",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS2.w"
+     },
+     {
+      "id": "spS2.y",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS2.w"
+     },
+     {
+      "id": "spS2.z",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS2.w"
+     },
+     {
+      "id": "spS2.10",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS2.w"
+     },
+     {
+      "id": "spS2.11",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS2.w"
+     },
+     {
+      "id": "spS2.12",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS2.w"
+     },
+     {
+      "id": "spS2.13",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS2.w"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7thh1",
+    "id": "spS3A",
     "name": "S3A",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7p0iz",
+      "id": "spS3A.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 4,
-      "y": 12,
-      "w": 92,
-      "h": 72,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 51.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1177.6000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 518.4
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq7qyf6",
+      "id": "spS3A.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS3A.0"
+     },
+     {
+      "id": "spS3A.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS3A.0"
+     },
+     {
+      "id": "spS3A.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS3A.0"
+     },
+     {
+      "id": "spS3A.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 6,
-      "y": 14,
-      "w": 88,
-      "h": 10,
-      "text": "Etap 3: złap przycisk",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 3: złap przycisk",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq7rvab",
+      "id": "spS3A.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS3A.4"
+     },
+     {
+      "id": "spS3A.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 6,
-      "y": 26,
-      "w": 88,
-      "h": 8,
-      "text": "",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 187.20000000000002
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq7sajg",
+      "id": "spS3A.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS3A.6"
+     },
+     {
+      "id": "spS3A.8",
+      "cls": "TextButton",
       "name": "Btn",
-      "type": "button",
-      "x": 20,
-      "y": 44,
-      "w": 14,
-      "h": 12,
-      "text": "ZŁAP MNIE",
-      "color": "#ffffff",
-      "bg": "#1565c0",
-      "radius": 14,
-      "fontSize": 22,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 273.6
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "ZŁAP MNIE",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS3A.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS3A.8"
+     },
+     {
+      "id": "spS3A.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS3A.8"
+     },
+     {
+      "id": "spS3A.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS3A.8"
+     },
+     {
+      "id": "spS3A.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS3A.8"
+     },
+     {
+      "id": "spS3A.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS3A.8"
+     },
+     {
+      "id": "spS3A.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS3A.8"
+     },
+     {
+      "id": "spS3A.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS3A.8"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7ydr4",
+    "id": "spS3B",
     "name": "S3B",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7ubh3",
+      "id": "spS3B.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 4,
-      "y": 12,
-      "w": 92,
-      "h": 72,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 51.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1177.6000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 518.4
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq7v9p6",
+      "id": "spS3B.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS3B.0"
+     },
+     {
+      "id": "spS3B.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS3B.0"
+     },
+     {
+      "id": "spS3B.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS3B.0"
+     },
+     {
+      "id": "spS3B.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 6,
-      "y": 14,
-      "w": 88,
-      "h": 10,
-      "text": "Etap 3: złap przycisk",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 3: złap przycisk",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq7whdb",
+      "id": "spS3B.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS3B.4"
+     },
+     {
+      "id": "spS3B.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 6,
-      "y": 26,
-      "w": 88,
-      "h": 8,
-      "text": "",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 187.20000000000002
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq7x0db",
+      "id": "spS3B.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS3B.6"
+     },
+     {
+      "id": "spS3B.8",
+      "cls": "TextButton",
       "name": "Btn",
-      "type": "button",
-      "x": 66,
-      "y": 44,
-      "w": 14,
-      "h": 12,
-      "text": "ZŁAP MNIE",
-      "color": "#ffffff",
-      "bg": "#1565c0",
-      "radius": 14,
-      "fontSize": 22,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 742.4000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 273.6
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "ZŁAP MNIE",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS3B.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS3B.8"
+     },
+     {
+      "id": "spS3B.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS3B.8"
+     },
+     {
+      "id": "spS3B.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS3B.8"
+     },
+     {
+      "id": "spS3B.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS3B.8"
+     },
+     {
+      "id": "spS3B.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS3B.8"
+     },
+     {
+      "id": "spS3B.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS3B.8"
+     },
+     {
+      "id": "spS3B.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS3B.8"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq713i32",
+    "id": "spS3C",
     "name": "S3C",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7zbje",
+      "id": "spS3C.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 4,
-      "y": 12,
-      "w": 92,
-      "h": 72,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 51.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1177.6000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 518.4
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq710m23",
+      "id": "spS3C.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS3C.0"
+     },
+     {
+      "id": "spS3C.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS3C.0"
+     },
+     {
+      "id": "spS3C.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS3C.0"
+     },
+     {
+      "id": "spS3C.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 6,
-      "y": 14,
-      "w": 88,
-      "h": 10,
-      "text": "Etap 3: złap przycisk",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 3: złap przycisk",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq711e0n",
+      "id": "spS3C.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS3C.4"
+     },
+     {
+      "id": "spS3C.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 6,
-      "y": 26,
-      "w": 88,
-      "h": 8,
-      "text": "",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 187.20000000000002
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq712yur",
+      "id": "spS3C.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS3C.6"
+     },
+     {
+      "id": "spS3C.8",
+      "cls": "TextButton",
       "name": "Btn",
-      "type": "button",
-      "x": 20,
-      "y": 66,
-      "w": 14,
-      "h": 12,
-      "text": "ZŁAP MNIE",
-      "color": "#ffffff",
-      "bg": "#1565c0",
-      "radius": 14,
-      "fontSize": 22,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 432
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "ZŁAP MNIE",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS3C.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS3C.8"
+     },
+     {
+      "id": "spS3C.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS3C.8"
+     },
+     {
+      "id": "spS3C.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS3C.8"
+     },
+     {
+      "id": "spS3C.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS3C.8"
+     },
+     {
+      "id": "spS3C.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS3C.8"
+     },
+     {
+      "id": "spS3C.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS3C.8"
+     },
+     {
+      "id": "spS3C.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS3C.8"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq718yjn",
+    "id": "spS3D",
     "name": "S3D",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7149ws",
+      "id": "spS3D.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 4,
-      "y": 12,
-      "w": 92,
-      "h": 72,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 51.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1177.6000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 518.4
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71558w",
+      "id": "spS3D.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS3D.0"
+     },
+     {
+      "id": "spS3D.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS3D.0"
+     },
+     {
+      "id": "spS3D.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS3D.0"
+     },
+     {
+      "id": "spS3D.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 6,
-      "y": 14,
-      "w": 88,
-      "h": 10,
-      "text": "Etap 3: złap przycisk",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 3: złap przycisk",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq716wtt",
+      "id": "spS3D.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS3D.4"
+     },
+     {
+      "id": "spS3D.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 6,
-      "y": 26,
-      "w": 88,
-      "h": 8,
-      "text": "",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 76.80000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 187.20000000000002
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1126.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq717p8k",
+      "id": "spS3D.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS3D.6"
+     },
+     {
+      "id": "spS3D.8",
+      "cls": "TextButton",
       "name": "Btn",
-      "type": "button",
-      "x": 66,
-      "y": 66,
-      "w": 14,
-      "h": 12,
-      "text": "ZŁAP MNIE",
-      "color": "#ffffff",
-      "bg": "#1565c0",
-      "radius": 14,
-      "fontSize": 22,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 742.4000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 432
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "ZŁAP MNIE",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS3D.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS3D.8"
+     },
+     {
+      "id": "spS3D.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS3D.8"
+     },
+     {
+      "id": "spS3D.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS3D.8"
+     },
+     {
+      "id": "spS3D.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS3D.8"
+     },
+     {
+      "id": "spS3D.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS3D.8"
+     },
+     {
+      "id": "spS3D.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS3D.8"
+     },
+     {
+      "id": "spS3D.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS3D.8"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq71dugd",
+    "id": "spS4",
     "name": "S4",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq719vc8",
+      "id": "spS4.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71a3on",
+      "id": "spS4.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS4.0"
+     },
+     {
+      "id": "spS4.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS4.0"
+     },
+     {
+      "id": "spS4.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS4.0"
+     },
+     {
+      "id": "spS4.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 4: NIE KLIKAJ",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 4: NIE KLIKAJ",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq71bq25",
+      "id": "spS4.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS4.4"
+     },
+     {
+      "id": "spS4.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Wytrzymaj 8 sekund bez klikania. To wszystko.",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Wytrzymaj 8 sekund bez klikania. To wszystko.",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq71czsf",
+      "id": "spS4.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS4.6"
+     },
+     {
+      "id": "spS4.8",
+      "cls": "TextButton",
       "name": "Btn",
-      "type": "button",
-      "x": 30,
-      "y": 46,
-      "w": 40,
-      "h": 20,
-      "text": "NIE KLIKAJ",
-      "color": "#ffffff",
-      "bg": "#b71c1c",
-      "radius": 14,
-      "fontSize": 44,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 512
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 144
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 384
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 331.2
+        }
+       },
+       "BackgroundColor3": "#c62828",
+       "BgRole": "danger",
+       "BorderSizePixel": 0,
+       "Text": "NIE KLIKAJ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 48,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "danger"
+      }
+     },
+     {
+      "id": "spS4.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS4.8"
+     },
+     {
+      "id": "spS4.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS4.8"
+     },
+     {
+      "id": "spS4.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS4.8"
+     },
+     {
+      "id": "spS4.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS4.8"
+     },
+     {
+      "id": "spS4.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS4.8"
+     },
+     {
+      "id": "spS4.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS4.8"
+     },
+     {
+      "id": "spS4.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS4.8"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq71jpwi",
+    "id": "spS5",
     "name": "S5",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq71e7c9",
+      "id": "spS5.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71f995",
+      "id": "spS5.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS5.0"
+     },
+     {
+      "id": "spS5.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS5.0"
+     },
+     {
+      "id": "spS5.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS5.0"
+     },
+     {
+      "id": "spS5.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 5: weryfikacja",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 5: weryfikacja",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq71g80e",
+      "id": "spS5.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS5.4"
+     },
+     {
+      "id": "spS5.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Potwierdź, że jesteś człowiekiem.",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Potwierdź, że jesteś człowiekiem.",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq71h99v",
+      "id": "spS5.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS5.6"
+     },
+     {
+      "id": "spS5.8",
+      "cls": "TextButton",
       "name": "Human",
-      "type": "button",
-      "x": 28,
-      "y": 44,
-      "w": 44,
-      "h": 14,
-      "text": "☐  Nie jestem robotem",
-      "color": "#ffffff",
-      "bg": "#37474f",
-      "radius": 14,
-      "fontSize": 28,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 563.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 316.8
+        }
+       },
+       "BackgroundColor3": "#2a2a38",
+       "BgRole": "surface2",
+       "BorderSizePixel": 0,
+       "Text": "Nie jestem robotem",
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "TextSize": 30,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "secondary"
+      }
      },
      {
-      "id": "gmve99eq71i4ul",
+      "id": "spS5.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS5.8"
+     },
+     {
+      "id": "spS5.g",
+      "cls": "TextButton",
       "name": "Robot",
-      "type": "button",
-      "x": 80,
-      "y": 74,
-      "w": 8,
-      "h": 4,
-      "text": "jestem robotem",
-      "color": "#4a4a60",
-      "bg": "#23232f",
-      "radius": 14,
-      "fontSize": 8,
-      "bold": true,
-      "align": "center",
-      "border": "#23232f"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 102.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 28.8
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 1024
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 532.8000000000001
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface",
+       "BorderSizePixel": 0,
+       "Text": "jestem robotem",
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "TextSize": 9,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "ghost",
+       "NoMinTap": true
+      }
+     },
+     {
+      "id": "spS5.h",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS5.g"
+     },
+     {
+      "id": "spS5.i",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS5.g"
+     },
+     {
+      "id": "spS5.j",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS5.g"
+     },
+     {
+      "id": "spS5.k",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS5.g"
+     },
+     {
+      "id": "spS5.l",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS5.g"
+     },
+     {
+      "id": "spS5.m",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS5.g"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq71pla3",
+    "id": "spS6A",
     "name": "S6A",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq71kqjx",
+      "id": "spS6A.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71lrp2",
+      "id": "spS6A.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS6A.0"
+     },
+     {
+      "id": "spS6A.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS6A.0"
+     },
+     {
+      "id": "spS6A.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS6A.0"
+     },
+     {
+      "id": "spS6A.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 6: ostatnie pytanie",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 6: ostatnie pytanie",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq71mmr3",
+      "id": "spS6A.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS6A.4"
+     },
+     {
+      "id": "spS6A.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Czy na pewno chcesz wygrać?",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Czy na pewno chcesz wygrać?",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq71nph8",
+      "id": "spS6A.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS6A.6"
+     },
+     {
+      "id": "spS6A.8",
+      "cls": "TextButton",
       "name": "Yes",
-      "type": "button",
-      "x": 18,
-      "y": 50,
-      "w": 28,
-      "h": 16,
-      "text": "TAK",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 40,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 115.2
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 230.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "TAK",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
      },
      {
-      "id": "gmve99eq71o7gz",
+      "id": "spS6A.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS6A.8"
+     },
+     {
+      "id": "spS6A.g",
+      "cls": "TextButton",
       "name": "No",
-      "type": "button",
-      "x": 54,
-      "y": 50,
-      "w": 28,
-      "h": 16,
-      "text": "NIE",
-      "color": "#ffffff",
-      "bg": "#b71c1c",
-      "radius": 14,
-      "fontSize": 40,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 115.2
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 691.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#c62828",
+       "BgRole": "danger",
+       "BorderSizePixel": 0,
+       "Text": "NIE",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "danger"
+      }
+     },
+     {
+      "id": "spS6A.h",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS6A.g"
+     },
+     {
+      "id": "spS6A.i",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS6A.g"
+     },
+     {
+      "id": "spS6A.j",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS6A.g"
+     },
+     {
+      "id": "spS6A.k",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS6A.g"
+     },
+     {
+      "id": "spS6A.l",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS6A.g"
+     },
+     {
+      "id": "spS6A.m",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS6A.g"
+     },
+     {
+      "id": "spS6A.n",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS6A.g"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq71v29e",
+    "id": "spS6B",
     "name": "S6B",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq71qryp",
+      "id": "spS6B.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71rpmd",
+      "id": "spS6B.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS6B.0"
+     },
+     {
+      "id": "spS6B.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS6B.0"
+     },
+     {
+      "id": "spS6B.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS6B.0"
+     },
+     {
+      "id": "spS6B.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 6: ostatnie pytanie",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 6: ostatnie pytanie",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq71s37j",
+      "id": "spS6B.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS6B.4"
+     },
+     {
+      "id": "spS6B.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Na pewno na pewno?",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Na pewno na pewno?",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq71tk66",
+      "id": "spS6B.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS6B.6"
+     },
+     {
+      "id": "spS6B.8",
+      "cls": "TextButton",
       "name": "No",
-      "type": "button",
-      "x": 18,
-      "y": 50,
-      "w": 28,
-      "h": 16,
-      "text": "NIE",
-      "color": "#ffffff",
-      "bg": "#b71c1c",
-      "radius": 14,
-      "fontSize": 40,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 115.2
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 230.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#c62828",
+       "BgRole": "danger",
+       "BorderSizePixel": 0,
+       "Text": "NIE",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "danger"
+      }
      },
      {
-      "id": "gmve99eq71uhh0",
+      "id": "spS6B.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS6B.8"
+     },
+     {
+      "id": "spS6B.g",
+      "cls": "TextButton",
       "name": "Yes",
-      "type": "button",
-      "x": 54,
-      "y": 50,
-      "w": 28,
-      "h": 16,
-      "text": "TAK",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 40,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 115.2
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 691.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "TAK",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS6B.h",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS6B.g"
+     },
+     {
+      "id": "spS6B.i",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS6B.g"
+     },
+     {
+      "id": "spS6B.j",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS6B.g"
+     },
+     {
+      "id": "spS6B.k",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS6B.g"
+     },
+     {
+      "id": "spS6B.l",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS6B.g"
+     },
+     {
+      "id": "spS6B.m",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS6B.g"
+     },
+     {
+      "id": "spS6B.n",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS6B.g"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7218kx",
+    "id": "spS6C",
     "name": "S6C",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq71widp",
+      "id": "spS6C.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 12,
-      "y": 14,
-      "w": 76,
-      "h": 66,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 153.60000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 972.8000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq71xhzp",
+      "id": "spS6C.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spS6C.0"
+     },
+     {
+      "id": "spS6C.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spS6C.0"
+     },
+     {
+      "id": "spS6C.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spS6C.0"
+     },
+     {
+      "id": "spS6C.4",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 14,
-      "y": 17,
-      "w": 72,
-      "h": 10,
-      "text": "Etap 6: ostatnie pytanie",
-      "color": "#ffffff",
-      "fontSize": 38,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 6: ostatnie pytanie",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq71yt5o",
+      "id": "spS6C.5",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 20
+      },
+      "parent": "spS6C.4"
+     },
+     {
+      "id": "spS6C.6",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 14,
-      "y": 29,
-      "w": 72,
-      "h": 8,
-      "text": "Ostatni raz. Serio.",
-      "color": "#b8b8d0",
-      "fontSize": 22,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 208.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 57.6
+        }
+       },
+       "TextColor3": "#9a9ab8",
+       "TextRole": "muted",
+       "Text": "Ostatni raz. Serio.",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq71zyu1",
+      "id": "spS6C.7",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 13
+      },
+      "parent": "spS6C.6"
+     },
+     {
+      "id": "spS6C.8",
+      "cls": "TextButton",
       "name": "Yes",
-      "type": "button",
-      "x": 18,
-      "y": 50,
-      "w": 28,
-      "h": 16,
-      "text": "TAK",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 40,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 115.2
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 230.4
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "TAK",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
      },
      {
-      "id": "gmve99eq7203fp",
+      "id": "spS6C.9",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.b",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.c",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.d",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.e",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.f",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS6C.8"
+     },
+     {
+      "id": "spS6C.g",
+      "cls": "TextButton",
       "name": "Dot",
-      "type": "button",
-      "x": 54,
-      "y": 50,
-      "w": 28,
-      "h": 16,
-      "text": "TAK.",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 40,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 358.40000000000003
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 115.2
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 691.2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 360
+        }
+       },
+       "BackgroundColor3": "#2e9e5b",
+       "BgRole": "success",
+       "BorderSizePixel": 0,
+       "Text": "TAK.",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "success"
+      }
+     },
+     {
+      "id": "spS6C.h",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spS6C.g"
+     },
+     {
+      "id": "spS6C.i",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spS6C.g"
+     },
+     {
+      "id": "spS6C.j",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spS6C.g"
+     },
+     {
+      "id": "spS6C.k",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spS6C.g"
+     },
+     {
+      "id": "spS6C.l",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spS6C.g"
+     },
+     {
+      "id": "spS6C.m",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spS6C.g"
+     },
+     {
+      "id": "spS6C.n",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spS6C.g"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    },
    {
-    "id": "gmve99eq7261pr",
+    "id": "spWin",
     "name": "Win",
     "open": false,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "gmve99eq7221hh",
+      "id": "spWin.0",
+      "cls": "Frame",
       "name": "Panel",
-      "type": "frame",
-      "x": 14,
-      "y": 14,
-      "w": 72,
-      "h": 70,
-      "bg": "#23232f",
-      "bgOpacity": 0.96,
-      "radius": 20,
-      "align": "center",
-      "border": "#44445a"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 179.20000000000002
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 921.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 532.8000000000001
+        }
+       },
+       "BackgroundColor3": "#1c1c26",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "gmve99eq723plt",
+      "id": "spWin.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "lg",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "spWin.0"
+     },
+     {
+      "id": "spWin.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a52",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "spWin.0"
+     },
+     {
+      "id": "spWin.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "spWin.0"
+     },
+     {
+      "id": "spWin.4",
+      "cls": "ImageLabel",
+      "name": "Puchar",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "success",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 96
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 64
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 64
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "Image": "icon:trophy",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#2e9e5b"
+      }
+     },
+     {
+      "id": "spWin.5",
+      "cls": "TextLabel",
       "name": "Title",
-      "type": "text",
-      "x": 16,
-      "y": 18,
-      "w": 68,
-      "h": 14,
-      "text": "WYGRAŁEŚ.",
-      "color": "#69f0ae",
-      "fontSize": 60,
-      "bold": true,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 72,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 172.8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 870.4000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 100.8
+        }
+       },
+       "TextColor3": "#2e9e5b",
+       "TextRole": "success",
+       "Text": "WYGRAŁEŚ.",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      }
      },
      {
-      "id": "gmve99eq724ski",
+      "id": "spWin.6",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 72,
+       "MinTextSize": 28
+      },
+      "parent": "spWin.5"
+     },
+     {
+      "id": "spWin.7",
+      "cls": "TextLabel",
       "name": "Info",
-      "type": "text",
-      "x": 16,
-      "y": 36,
-      "w": 68,
-      "h": 22,
-      "text": "",
-      "color": "#e0e0f0",
-      "fontSize": 26,
-      "align": "center"
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": true,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 204.8
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 288
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 870.4000000000001
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 158.4
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      }
      },
      {
-      "id": "gmve99eq725wcq",
+      "id": "spWin.8",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 28,
+       "MinTextSize": 14
+      },
+      "parent": "spWin.7"
+     },
+     {
+      "id": "spWin.9",
+      "cls": "TextButton",
       "name": "Again",
-      "type": "button",
-      "x": 34,
-      "y": 64,
-      "w": 32,
-      "h": 12,
-      "text": "JESZCZE RAZ",
-      "color": "#ffffff",
-      "bg": "#2e7d32",
-      "radius": 14,
-      "fontSize": 30,
-      "bold": true,
-      "align": "center",
-      "border": "#ffffff"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 409.6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 86.4
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 435.20000000000005
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 475.2
+        }
+       },
+       "BackgroundColor3": "#ff5252",
+       "BgRole": "primary",
+       "BorderSizePixel": 0,
+       "Text": "JESZCZE RAZ",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 32,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "primary"
+      }
+     },
+     {
+      "id": "spWin.a",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "spWin.9"
+     },
+     {
+      "id": "spWin.b",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "spWin.9"
+     },
+     {
+      "id": "spWin.c",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "spWin.9"
+     },
+     {
+      "id": "spWin.d",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "spWin.9"
+     },
+     {
+      "id": "spWin.e",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "spWin.9"
+     },
+     {
+      "id": "spWin.f",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "spWin.9"
+     },
+     {
+      "id": "spWin.g",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "spWin.9"
      }
-    ]
+    ],
+    "design": true,
+    "theme": "mono"
    }
   ]
  }

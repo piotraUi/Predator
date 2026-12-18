@@ -5,6 +5,8 @@
 import { cleanLuaValue, type LuaValue } from "./scripting/lua.ts";
 import { UiTree, type UiNode } from "./scripting/objects.ts";
 import { cleanProp, isButton, sanitizeTree, type GuiNode } from "./guiTree.ts";
+import { migrateGui } from "./guiMigrate.ts";
+import { sanitizeStyles, type StyleRule } from "./guiStyle.ts";
 
 export type GuiElType = "frame" | "text" | "button" | "image";
 /**
@@ -76,6 +78,12 @@ export interface GuiDef {
   tree?: GuiNode[];
   /** kolejność warstw (większa = bliżej gracza) */
   order?: number;
+  /** piksele (Offset) skalują się z ekranem jak w starym GUI (wzorzec 1280x720); bez tego 1 px = 1 px ekranu jak w Robloxie */
+  design?: boolean;
+  /** motyw z którego powstało GUI (guiThemes.ts); zapamiętany, żeby edytor pokazał wybór */
+  theme?: string;
+  /** arkusz stylów: reguły dla klas / znaczników / nazw (guiStyle.ts) */
+  styles?: StyleRule[];
   /** GUI w świecie zamiast na ekranie: tabliczka nad klockiem (billboard) albo na jego ścianie (surface) */
   world?: GuiWorld;
 }
@@ -201,6 +209,10 @@ export function sanitizeGuis(raw: unknown): GuiDef[] | undefined {
       nodes += def.tree.length;
     }
     if (typeof g.order === "number") def.order = Math.round(num(g.order, -1000, 1000, 0));
+    if (g.design === true) def.design = true;
+    if (typeof g.theme === "string" && /^[a-z0-9-]{1,20}$/.test(g.theme)) def.theme = g.theme;
+    const styles = sanitizeStyles(g.styles);
+    if (styles) def.styles = styles;
     const w = obj(g.world);
     if ((w.type === "billboard" || w.type === "surface") && typeof w.part === "string") {
       const s = obj(w.size);
@@ -215,7 +227,13 @@ export function sanitizeGuis(raw: unknown): GuiDef[] | undefined {
         ...(w.maxDistance !== undefined ? { maxDistance: num(w.maxDistance, 0, 5000, 500) } : {}),
       };
     }
-    return def;
+    // stare proste GUI (elementy w procentach) zamieniamy na drzewo: wygląd i nazwy zostają
+    const migrated = migrateGui(def);
+    if (migrated.tree && migrated !== def) {
+      migrated.tree = sanitizeTree(migrated.tree)?.slice(0, Math.max(0, MAX_TOTAL_GUI_NODES - nodes));
+      nodes += migrated.tree?.length ?? 0;
+    }
+    return migrated;
   });
   return out.length ? out : undefined;
 }
@@ -261,6 +279,18 @@ export function guiTemplate(kind: "empty" | "menu" | "window" | "counter" | "adv
   return g;
 }
 
+/** element (stary) albo węzeł drzewa po nazwie - dla testów i narzędzi, które nie wiedzą, w jakim formacie jest GUI */
+export const guiEl = (g: GuiDef, name: string): GuiEl | undefined => g.elements.find((e) => e.name === name) ?? (g.tree?.find((n) => n.name === name) as unknown as GuiEl | undefined);
+
+/** napis ustawiony skryptem w wiadomości "gui": stary mechanizm (text) albo właściwość Text nowego GUI (props) */
+export const guiMsgText = (msg: { text?: Record<string, string>; props?: Record<string, GuiProps> } | undefined, g: GuiDef, el: string): string | undefined => {
+  const id = guiEl(g, el)?.id;
+  if (!id) return undefined;
+  const key = g.id + "/" + id;
+  const t = msg?.props?.[key]?.Text;
+  return msg?.text?.[key] ?? (typeof t === "string" ? t : undefined);
+};
+
 /** Stan GUI graczy na serwerze: które są otwarte i jakie napisy ustawiły skrypty. */
 export class GuiRuntime {
   private open = new Map<string, Set<string>>();
@@ -269,6 +299,8 @@ export class GuiRuntime {
 
   /** GUI tworzone przez skrypty (Instance.new) */
   readonly ui = new UiTree();
+  /** najechanie myszą na element z ReportHover (podłącza serwer gry do zdarzeń MouseEnter / MouseLeave) */
+  onHover: ((sid: string, gui: string, el: string, kind: "enter" | "leave") => void) | null = null;
 
   constructor(
     readonly guis: GuiDef[],
@@ -286,7 +318,16 @@ export class GuiRuntime {
   uiEvent(sid: string, msg: unknown): { id: number; event: string; text: string } | null {
     const m = obj(msg);
     if (!this.open.has(sid) || typeof m.e !== "string") return null;
-    return parseUiEvent(this.ui.visibleFor(sid), m.e);
+    const ev = parseUiEvent(this.ui.visibleFor(sid), m.e);
+    if (ev?.event === "Changed") {
+      // zmiana przełącznika / suwaka / listy w GUI ze skryptu: zapamiętujemy Value
+      const node = this.ui.get(ev.id);
+      const value = node ? cleanBehaviorValue({ id: String(node.id), cls: node.cls, name: String(node.props.Name ?? ""), props: node.props }, ev.text) : undefined;
+      if (value === undefined) return null;
+      this.ui.set(ev.id, "Value", value);
+      return { ...ev, text: String(value) };
+    }
+    return ev;
   }
 
   /** zmiany dla wszystkich i dla pojedynczych graczy: klucz "idGui/idElementu" */
@@ -443,12 +484,26 @@ export class GuiRuntime {
     if (!g || !this.open.get(sid)?.has(g.id)) return null;
     const node = g.tree?.find((n) => n.id === m.e);
     if (node) {
-      const text = typeof m.t === "string" && node.cls === "TextBox" ? m.t.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : undefined;
-      if (!isButton(node.cls) && text === undefined) return null;
+      const raw = typeof m.t === "string" ? m.t : undefined;
       // element (albo jego przodek) ukryty = nie dało się go kliknąć
       const host = this.editorHost();
       for (let n: GuiNode | undefined = node; n; n = g.tree!.find((x) => x.id === n!.parent))
         if (host.get(g.id, n.id, sid, "Visible") === false) return null;
+      // \u0002enter / \u0002leave: najechanie myszą (tylko elementy z ReportHover)
+      if (raw?.startsWith("\u0002")) {
+        const kind = raw.slice(1);
+        if ((kind === "enter" || kind === "leave") && node.props.ReportHover === true) this.onHover?.(sid, g.id, node.id, kind);
+        return null;
+      }
+      // \u0001wartość: zmiana przełącznika, suwaka, listy albo zakładki (Value)
+      if (raw?.startsWith("\u0001")) {
+        const value = cleanBehaviorValue(node, raw.slice(1));
+        if (value === undefined) return null;
+        host.set(g.id, node.id, sid, "Value", value);
+        return { gui: g, el: { id: node.id, name: node.name }, text: "\u0001" + String(value) };
+      }
+      const text = raw !== undefined && node.cls === "TextBox" ? raw.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : undefined;
+      if (!isButton(node.cls) && text === undefined) return null;
       if (text !== undefined) host.set(g.id, node.id, sid, "Text", text);
       const action = node.props.Action as unknown as GuiAction | undefined;
       return { gui: g, el: { id: node.id, name: node.name, ...(action && ACTIONS.includes(action.type) ? { action } : {}) }, text };
@@ -473,6 +528,34 @@ export class GuiRuntime {
 
 type LuaArg = LuaValue;
 
+/** wartość zmieniona przez gracza w przełączniku / suwaku / liście / zakładkach - sprawdzona i zaokrąglona */
+export function cleanBehaviorValue(node: GuiNode, raw: string): LuaValue | undefined {
+  const p = node.props;
+  switch (p.Behavior) {
+    case "Toggle":
+      return raw === "1" || raw === "true";
+    case "Slider": {
+      const v = Number(raw);
+      if (!Number.isFinite(v)) return undefined;
+      const min = typeof p.Min === "number" ? p.Min : 0;
+      const max = typeof p.Max === "number" ? p.Max : 1;
+      const step = typeof p.Step === "number" && p.Step > 0 ? p.Step : 0;
+      const stepped = step ? min + Math.round((v - min) / step) * step : v;
+      return Math.round(Math.min(max, Math.max(min, stepped)) * 1e6) / 1e6;
+    }
+    case "Dropdown": {
+      const options = String(p.Options ?? "").split("|");
+      return options.includes(raw) ? raw : undefined;
+    }
+    case "Tabs": {
+      const v = Math.round(Number(raw));
+      return Number.isFinite(v) && v >= 1 && v <= 30 ? v : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
 /** zdarzenie od gracza przyjmujemy tylko dla elementu, który naprawdę widzi */
 export function parseUiEvent(visible: UiNode[], raw: string) {
   let data: unknown;
@@ -485,7 +568,7 @@ export function parseUiEvent(visible: UiNode[], raw: string) {
   const [id, event, text] = data;
   const node = visible.find((n) => n.id === id);
   if (!node || node.props.Visible === false) return null;
-  const ok = event === "Activated" ? node.cls === "TextButton" || node.cls === "ImageButton" : event === "FocusLost" && node.cls === "TextBox";
+  const ok = event === "Activated" ? node.cls === "TextButton" || node.cls === "ImageButton" : event === "FocusLost" ? node.cls === "TextBox" : event === "Changed" && typeof node.props.Behavior === "string";
   if (!ok) return null;
   return { id: node.id, event: event as string, text: typeof text === "string" ? text.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : "" };
 }

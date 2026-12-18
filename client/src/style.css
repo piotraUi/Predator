@@ -1378,9 +1378,14 @@ table.shortcuts kbd { background: var(--bg3); border: 1px solid var(--line); bor
 .click-prompt { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 9; }
 .click-prompt.hidden { display: none; }
 .gui-tree { position: absolute; inset: 0; pointer-events: none; overflow: hidden; isolation: isolate; }
+/* wybór klawiaturą / padem w nowym GUI: wyraźna ramka w kolorze SelectionColor elementu */
+.gui-tree .gt-btn:focus-visible, .gui-tree [data-pad]:focus-visible { outline: 3px solid var(--sel, #ffd24a); outline-offset: 3px; }
+.gui-tree .gt-btn { outline: none; }
+.gui-tree .gt-opt:focus-visible { outline: 2px solid #ffd24a; }
+@media (prefers-reduced-motion: reduce) { .gui-tree * { transition-duration: 0.01ms !important; } }
 .gui-root.gui-modal { background: rgba(0, 0, 0, 0.45); pointer-events: auto; }
 /* okno modalne gry przykrywa pasek życia i tytuł gry (leżą nad warstwą GUI, więc je chowamy) */
-.play-screen:has(.gui-root.gui-modal) :is(.hp-bar, .hud-title) { visibility: hidden; }
+.play-screen:has(.gui-root.gui-modal, .gui-tree-modal) :is(.hp-bar, .hud-title) { visibility: hidden; }
 .gui-el { position: absolute; display: flex; align-items: center; box-sizing: border-box; overflow: hidden; line-height: 1.15;
   padding: 0 calc(var(--gs, 1px) * 10); text-shadow: 0 1px 3px rgba(0,0,0,.6); white-space: pre-wrap; word-break: break-word; font-family: inherit; }
 .gui-el span { width: 100%; }
@@ -2052,4 +2057,77 @@ html.scary .g-title::after, html.scary .pv-game-top h1::after { content: "???"; 
 }
 @media (pointer: coarse) and (max-height: 500px) {
   .mine-tools { flex-direction: row; bottom: calc(176px + var(--safe-bottom)); }
+}
+
+/* ---------- edytor GUI v2 (Explorer, uchwyty, prowadnice, komponenty) ---------- */
+.ge2 .ge-stage { position: relative; overflow: hidden; background: linear-gradient(180deg, #7fc4ff 0%, #cfeaff 52%, #78c25a 53%, #4a9a3a 100%); }
+.ge2 .ge-stage.ge-dark { background: linear-gradient(160deg, #10131c, #262b3a); }
+.ge2 .ge-stage.ge-light { background: linear-gradient(160deg, #f4f6fb, #dfe6f3); }
+.ge2 .ge-screen .gui-tree { overflow: visible; }
+.ge2 .ge-overlay { position: absolute; inset: 0; pointer-events: none; }
+.ge2 .ge-marker { position: absolute; outline: 2px solid #ffd24a; pointer-events: none; z-index: 100000; --hs: 10px; --ho: -5px; }
+.ge2 .ge-h { position: absolute; width: var(--hs); height: var(--hs); background: #ffd24a; border: 1px solid #1f2127; border-radius: 2px; pointer-events: auto; }
+.ge2 .ge-h-nw { left: var(--ho); top: var(--ho); cursor: nwse-resize; }
+.ge2 .ge-h-n { left: calc(50% - var(--hs) / 2); top: var(--ho); cursor: ns-resize; }
+.ge2 .ge-h-ne { right: var(--ho); top: var(--ho); cursor: nesw-resize; }
+.ge2 .ge-h-e { right: var(--ho); top: calc(50% - var(--hs) / 2); cursor: ew-resize; }
+.ge2 .ge-h-se { right: var(--ho); bottom: var(--ho); cursor: nwse-resize; }
+.ge2 .ge-h-s { left: calc(50% - var(--hs) / 2); bottom: var(--ho); cursor: ns-resize; }
+.ge2 .ge-h-sw { left: var(--ho); bottom: var(--ho); cursor: nesw-resize; }
+.ge2 .ge-h-w { left: var(--ho); top: calc(50% - var(--hs) / 2); cursor: ew-resize; }
+.ge2 .ge-guides { position: absolute; inset: 0; pointer-events: none; z-index: 100001; }
+.ge2 .ge-guide { position: absolute; background: #ff3df2; }
+.ge2 .ge-guide.v { top: 0; bottom: 0; width: 1px; }
+.ge2 .ge-guide.hz { left: 0; right: 0; height: 1px; }
+.ge2 .ge-safe { position: absolute; inset: 0; pointer-events: none; z-index: 100002; }
+.ge2 .ge-safe-zone { position: absolute; background: rgba(255, 70, 70, .18); border: 1px dashed rgba(255, 70, 70, .7); color: #fff; font: 12px sans-serif; padding: 2px 4px; box-sizing: border-box; overflow: hidden; }
+.ge2 .ge-status { padding: 6px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ge2 .ge-status.warn { color: #ffcf6a; }
+.ge2 .ge-row { display: flex; align-items: center; gap: 2px; border-radius: 6px; border: 1px solid transparent; }
+.ge2 .ge-row:hover { background: var(--bg3); }
+.ge2 .ge-row.active { background: #1d3557; }
+.ge2 .ge-row.mod .ge-name { opacity: .75; font-style: italic; }
+.ge2 .ge-row[data-drop="into"] { border-color: #4da3ff; background: #4da3ff33; }
+.ge2 .ge-row[data-drop="before"] { border-top-color: #4da3ff; }
+.ge2 .ge-row[data-drop="after"] { border-bottom-color: #4da3ff; }
+.ge2 .ge-row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; text-align: left; padding: 5px 4px; cursor: pointer; font: inherit; font-size: 13px; }
+.ge2 .ge-cls { flex: none; width: 22px; height: 18px; border-radius: 4px; background: var(--bg3); font-size: 10px; display: grid; place-items: center; color: var(--muted); }
+.ge2 .ge-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge2 .ge-name.dim { opacity: .4; }
+.ge2 .ge-mv, .ge2 .ge-eye { flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; width: 22px; height: 22px; border-radius: 5px; font-size: 12px; }
+.ge2 .ge-mv:hover, .ge2 .ge-eye:hover { background: var(--bg3); color: var(--text); }
+.ge2 .ge-eye.off { opacity: .4; }
+.ge2 .ge-row:not(:hover) .ge-mv { visibility: hidden; }
+.ge2 .ge-anchor { display: grid; grid-template-columns: repeat(3, 14px); gap: 2px; margin-left: auto; }
+.ge2 .ge-anchor button { width: 14px; height: 14px; border: 1px solid var(--line); background: var(--bg3); border-radius: 3px; padding: 0; cursor: pointer; }
+.ge2 .ge-anchor button.on { background: #ffd24a; }
+.ge2 .ge-quick { align-items: center; margin-bottom: 8px; }
+.ge2 .ge-udim-h { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 10px; color: var(--muted); }
+.ge2 .ge-role { font-size: 11px; padding: 4px; }
+.ge2 .xy { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: center; }
+.ge2 .ge-stops { display: flex; flex-direction: column; gap: 4px; }
+.ge2 .ge-stop { display: grid; grid-template-columns: 60px 1fr 24px; gap: 4px; }
+.ge2 .ge-state { display: flex; flex-direction: column; gap: 3px; }
+.ge2 .ge-state-row { display: grid; grid-template-columns: 18px 1fr 80px; gap: 6px; align-items: center; font-size: 12px; }
+.ge2 .ge-json { font-family: ui-monospace, Consolas, monospace; font-size: 12px; width: 100%; box-sizing: border-box; }
+.ge-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.ge-icon { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg3); color: var(--text); cursor: pointer; }
+.ge-icon:hover { border-color: var(--blue); }
+.ge-icon small { font-size: 10px; color: var(--muted); }
+.ge-swatch { display: flex; height: 22px; border-radius: 6px; overflow: hidden; width: 100%; }
+.ge-swatch i { flex: 1; }
+.ge-template.on { border-color: #ffd24a; }
+.ge-themebar { display: flex; gap: 8px; align-items: center; padding: 8px 16px; }
+.ge2 .ge-tabs { display: none; }
+@media (max-width: 900px) {
+  .ge2 .ge-tabs { display: flex; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .ge2 .ge-body { flex-direction: column; }
+  .ge2 .ge-left, .ge2 .ge-right, .ge2 .ge-center { width: auto; flex: 1; border: 0; }
+  .ge2[data-tab="left"] .ge-center, .ge2[data-tab="left"] .ge-right,
+  .ge2[data-tab="center"] .ge-left, .ge2[data-tab="center"] .ge-right,
+  .ge2[data-tab="right"] .ge-left, .ge2[data-tab="right"] .ge-center { display: none; }
+  .ge2 .ge-tip { display: none; }
+  .ge2 .ge-mv { visibility: visible !important; width: 30px; height: 30px; }
+  .ge2 .ge-row-main { padding: 9px 4px; }
+  .ge2 .ge-h { width: calc(var(--hs) * 1.6); height: calc(var(--hs) * 1.6); }
 }

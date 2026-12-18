@@ -43,7 +43,7 @@ Bez parametrów.
 
 ## read_skill
 
-Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: themed styles and layouts); predator-characters-animations (custom characters, animations and emotes, music and sounds, shop products, terrain, weather); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games).
+Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: Roblox-style UI tree, theme kits, components, render_gui review); predator-characters-animations (custom characters, animations and emotes, music and sounds, shop products, terrain, weather); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games).
 
 Parametry:
   - `name` (wymagane): string [predator-game-design|predator-3d-building|predator-map-design|predator-gui-design|predator-characters-animations|predator-lua-scripting|predator-game-templates|predator-testing-debugging|predator-2d-games] — Skill name
@@ -389,21 +389,25 @@ Parametry:
 
 ## get_gui
 
-Read the full definition of a GUI (screen UI: menu, window, counter).
+Read a GUI: name, theme, and its tree as nested nodes (cls, name, props, children) - UI modifiers such as UICorner are children too. Edit it and save again with save_gui(tree).
 
 Parametry:
   - `name` (wymagane): string — GUI name
 
 ## save_gui
 
-Create a GUI or replace an existing one with the same name. Positions are % of the screen so it works on phones and PCs. Keep buttons at least 6% tall. Scripts control it: showGui/hideGui/toggleGui(player, name), setGuiText(player, gui, element, text), onGuiClick(function(player, gui, button) end).
+Create a GUI (Roblox-style UI tree) or replace one with the same name. HOW TO MAKE IT LOOK GOOD (read_skill predator-gui-design first): choose the theme by the game's mood, a layout recipe per screen (HUD by genre, shop, scoreboard, two-column menu - not just a centred box with a title and three buttons) and design:true (1280x720 reference, scales to phones). Pick ONE theme (neon, candy, glass, clean, fantasy, scifi, cartoon, mono, forest, pixel) and use ready components (component: window/button/toggle/slider/progress/health/counter/hotbar/inventory/shop-card/toast/dialog/menu...) plus bg/fg theme roles - everything matches and recolors with the theme. Use Scale sizes with offsets (UDim2 [xs,xo,ys,yo]), AnchorPoint, UIListLayout/Grid for stacking (never hand-place rows), UICorner, UIStroke, shadows, icons instead of emoji, hover/pressed states, anim show (Pop/SlideUp/Fade). Then ALWAYS call render_gui to look at the result and fix what is cramped, overlapping or off-screen. Scripts control it: showGui/hideGui/toggleGui(player, name), setGuiText(player, gui, elementName, text), onGuiClick(function(player, gui, button) end) or StarterGui.Menu.Okno.Przycisk.Activated:Connect(...), toggles/sliders: .Changed:Connect(function(player, value) end), .Value.
 
 Parametry:
   - `name` (wymagane): string — GUI name (for showGui / hideGui)
+  - `theme`: string [neon|candy|glass|clean|fantasy|scifi|cartoon|mono|forest|pixel] — Style kit applied to roles and components
   - `open`: boolean — Visible from the start (or when entering its level/place)
-  - `modal`: boolean — Dims and pauses the game underneath (menus, shops)
+  - `modal`: boolean — Dims and pauses the game underneath (menus, shops); add a full-screen dim Frame yourself or use component dialog
   - `where`: string — Only on this 2D level / 3D place (name). Empty = everywhere.
-  - `elements` (wymagane): array — Elements, drawn in order (first = bottom)
+  - `design`: boolean — Pixel offsets scale with the screen like the old 1280x720 design (default false = real pixels, like Roblox)
+  - `tree`: array — Root nodes of the GUI (drawn in order, later = on top)
+  - `styles`: array — Optional style sheet (set Tags: "tag" in props_json of elements)
+  - `elements`: array — LEGACY simple elements in % of the screen - prefer tree; they are converted to a tree automatically
 
 ## delete_gui
 
@@ -411,6 +415,24 @@ Delete a GUI.
 
 Parametry:
   - `name` (wymagane): string — GUI name
+
+## render_gui
+
+Take a screenshot of a GUI exactly as players see it (real renderer, theme, fonts, icons) so you can check layout, spacing, overlaps, readability and polish, then fix with save_gui. Use device phone (844x390), tablet (1024x768), desktop (1280x720). MANDATORY after every save_gui: render phone AND desktop, LOOK at the image (empty areas, uneven margins, tiny or clipped text, low contrast, elements touching the edge or Predator's own UI, buttons that look alike, everything the same size), read layout_warnings, fix, render again. Stop only when you would be happy to show it to a player (usually 2-4 rounds). Skip the backdrop argument unless the GUI is meant for a dark or light scene.
+
+Parametry:
+  - `name` (wymagane): string — GUI name
+  - `device`: string [phone|tablet|desktop] — Screen size
+  - `width`: integer — Custom width px (200-2000)
+  - `height`: integer — Custom height px (200-1200)
+  - `backdrop`: string [game|dark|light] — Background behind the GUI
+
+## list_gui_components
+
+List ready-made GUI components, theme kits, built-in icon names, fonts and the property reference for the GUI system. Call it before building a GUI.
+
+Parametry:
+  - `topic`: string — Optional: components, themes, icons, fonts, properties, modifiers, behaviors
 
 ## generate_image
 

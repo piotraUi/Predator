@@ -110,7 +110,7 @@ test("Ludzik 4: stara gra dostaje oryginalne menu (GUI z grafikami), lobby z pok
   assert.deepEqual(clean.guis!.map((g) => g.name), ["Menu", "Lobby"]);
   // GUI na swoich poziomach menu, przyciski z grafikami
   for (const g of clean.guis!) assert.ok(uw.levels.some((l) => l.id === g.where && l.menu));
-  assert.ok(clean.guis![0].elements.some((e) => e.type === "button" && e.image?.startsWith("data:image/png")));
+  assert.ok(clean.guis![0].tree!.some((e) => e.cls === "ImageButton" && String(e.props.Image).startsWith("data:image/png")));
   assert.ok(clean.scripts.some((s) => s.name === "Menu"));
   assert.ok(clean.scripts.find((s) => s.name === "Mapa multiplayer")!.source.includes("Gracz 1 (Ludzik)"));
   assert.deepEqual(mp.characters!.map((id) => uw.characters.find((c) => c.id === id)!.name), ["Gracz 1 (Ludzik)", "Gracz 2 (Pies)", "Gracz 3 (Nero)"]);

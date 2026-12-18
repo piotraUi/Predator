@@ -2,7 +2,8 @@
 // można założyć na siebie i sprawdzić w lustrze - jak "Catalog Creator" w Robloxie. Lista przedmiotów bierze się
 // z katalogu, więc każdy nowy przedmiot od razu pojawia się w grze.
 import { CATALOG, HAIR_COLORS, ITEM_TYPES, type CatalogItem } from "../catalog.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { catalogGuis } from "./ui/avatarCatalog.ts";
 import type { Part, WorldData } from "../types.ts";
 import { emptyWorld, makePart } from "../world.ts";
 
@@ -36,7 +37,7 @@ local function render(p)
   local pages = math.max(1, math.ceil(#cat.items / PER))
   s.page = math.max(1, math.min(pages, s.page))
   for c = 1, #CATS do
-    setGuiText(p, "Katalog", "C" .. c, (c == s.cat and "▶ " or "") .. CATS[c].icon .. " " .. CATS[c].name)
+    setGuiText(p, "Katalog", "C" .. c, (c == s.cat and "> " or "") .. CATS[c].icon .. " " .. CATS[c].name)
   end
   for i = 1, PER do
     local it = cat.items[(s.page - 1) * PER + i]
@@ -46,7 +47,7 @@ local function render(p)
 end
 
 local function info(p, it)
-  local price = it.off and "nie do kupienia" or (it.price == 0 and "darmowe" or (it.price .. " 🪙"))
+  local price = it.off and "nie do kupienia" or (it.price == 0 and "darmowe" or (it.price .. " monet"))
   setGuiText(p, "Katalog", "Opis", stars(it.rare) .. it.icon .. " " .. it.name .. "\\n" .. price)
 end
 
@@ -98,7 +99,7 @@ onGuiClick(function(p, gui, b)
     setAvatarColor(p, "hairColor", HAIRS[math.random(1, #HAIRS)])
     setAvatarColor(p, "torso", SKINS[math.random(1, #SKINS)])
     setAvatarColor(p, "legs", SKINS[math.random(1, #SKINS)])
-    setGuiText(p, "Katalog", "Opis", "🎲 Wylosowano nowy wygląd!")
+    setGuiText(p, "Katalog", "Opis", "Wylosowano nowy wygląd!")
     playSound(p, "Zakładanie")
   elseif b == "Reset" then
     resetAvatar(p)
@@ -125,38 +126,7 @@ function popSound(): string {
 }
 
 function gui(): GuiDef[] {
-  let n = 0;
-  const el = (o: Partial<GuiEl> & Pick<GuiEl, "name" | "type" | "x" | "y" | "w" | "h">): GuiEl => ({ id: "ac" + n++, ...o }) as GuiEl;
-  const btn = (name: string, x: number, y: number, w: number, h: number, text: string, bg: string, size = 13): GuiEl =>
-    el({ name, type: "button", x, y, w, h, text, bg, bgOpacity: 0.92, radius: 10, fontSize: size, bold: true, color: "#ffffff", align: "center", border: "#ffffff44" });
-  const els: GuiEl[] = [
-    el({ name: "Tło", type: "frame", x: 1, y: 10, w: 31, h: 80, bg: "#10131f", bgOpacity: 0.86, radius: 16, border: "#7c5cff" }),
-    el({ name: "Tytuł", type: "text", x: 1, y: 11, w: 31, h: 5, text: "👗 KATALOG AVATARA", fontSize: 20, bold: true, color: "#c8b8ff", align: "center" }),
-  ];
-  CATS.forEach((_, i) => els.push(btn("C" + (i + 1), 2 + (i % 4) * 7.4, 17 + Math.floor(i / 4) * 6, 7.1, 5.4, "", "#3a4270", 10)));
-  for (let i = 0; i < PER_PAGE; i++) els.push(btn("I" + (i + 1), 2 + (i % 2) * 14.7, 30 + Math.floor(i / 2) * 6.4, 14.3, 5.9, "", "#2a3158", 11));
-  els.push(
-    btn("Poprzednia", 2, 69, 6, 5.4, "◀", "#4263eb", 15),
-    el({ name: "Strona", type: "text", x: 8, y: 69, w: 17, h: 5.4, text: "", fontSize: 12, color: "#cfd6ff", align: "center" }),
-    btn("Nastepna", 25, 69, 6, 5.4, "▶", "#4263eb", 15),
-    el({ name: "Opis", type: "text", x: 2, y: 75, w: 29, h: 6, text: "", fontSize: 13, bold: true, color: "#ffe9a8", align: "center" }),
-    btn("Zdejmij", 2, 82, 9.4, 6, "🧺 Zdejmij", "#6c757d", 11),
-    btn("Losuj", 11.8, 82, 9.4, 6, "🎲 Losuj", "#f08c00", 11),
-    btn("Reset", 21.6, 82, 9.4, 6, "↺ Mój wygląd", "#2b8a3e", 11),
-  );
-  // paleta kolorów skóry (prawa strona)
-  const skin: GuiEl[] = [
-    el({ name: "TłoSkóra", type: "frame", x: 94, y: 30, w: 5, h: 46, bg: "#10131f", bgOpacity: 0.8, radius: 12, border: "#7c5cff" }),
-    el({ name: "SkóraNapis", type: "text", x: 93, y: 31, w: 7, h: 4, text: "Skóra", fontSize: 11, bold: true, color: "#c8b8ff", align: "center" }),
-    ...SKINS.map((c, i) => el({ name: "K" + (i + 1), type: "button", x: 94.6, y: 36 + i * 5, w: 3.8, h: 4.2, text: "", bg: c, bgOpacity: 1, radius: 8, border: "#ffffffaa" })),
-  ];
-  // paleta kolorów włosów (obok)
-  const hairs: GuiEl[] = [
-    el({ name: "TłoWłosy", type: "frame", x: 88, y: 30, w: 5, h: 46, bg: "#10131f", bgOpacity: 0.8, radius: 12, border: "#7c5cff" }),
-    el({ name: "WłosyNapis", type: "text", x: 87, y: 31, w: 7, h: 4, text: "Włosy", fontSize: 11, bold: true, color: "#c8b8ff", align: "center" }),
-    ...HAIRS.map((c, i) => el({ name: "H" + (i + 1), type: "button", x: 88.6, y: 36 + i * 5, w: 3.8, h: 4.2, text: "", bg: c, bgOpacity: 1, radius: 8, border: "#ffffffaa" })),
-  ];
-  return [{ id: "g-katalog", name: "Katalog", open: true, elements: [...els, ...skin, ...hairs] }];
+  return catalogGuis(CATS.length, PER_PAGE, SKINS, HAIRS);
 }
 
 export function demoAvatarCatalog(): WorldData {

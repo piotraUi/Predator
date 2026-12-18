@@ -1,5 +1,6 @@
 // Zamek Zagadek: gracz rozwiązuje wszystkie 4 zagadki tak, jak w grze - czyta księgi i obraz, wpisuje kod,
 // powtarza melodię z błysków guzików, zapala lampy i odpowiada strażnikowi skarbu.
+import { guiEl, guiMsgText } from "../gui.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { demoPuzzleCastle } from "../demos/puzzleCastle.ts";
@@ -29,7 +30,7 @@ function setup() {
   const lastSaid = () => r.said.at(-1) ?? "";
   const gui = (name: string) => data.guis!.find((g) => g.name === name)!;
   const last = (sid: string) => [...r.sent].reverse().find((m) => m.sid === sid && m.type === "gui")?.msg as { open: string[]; text: Record<string, string> } | undefined;
-  const text = (sid: string, g: string, e: string) => last(sid)?.text[gui(g).id + "/" + gui(g).elements.find((x) => x.name === e)!.id] ?? "";
+  const text = (sid: string, g: string, e: string) => guiMsgText(last(sid) as never, gui(g), e) ?? "";
   const isOpen = (sid: string, g: string) => !!last(sid)?.open.includes(gui(g).id);
   return { data, r, part, click, lastSaid, text, isOpen, gui };
 }
@@ -39,7 +40,7 @@ test("zamek zagadek: wszystkie 4 komnaty rozwiązane jak przez gracza, skarb i r
   r.join("a");
   r.advance(0.5);
   assert.ok(isOpen("a", "Start"));
-  r.sim.handle("a", "gui", { g: gui("Start").id, e: gui("Start").elements.find((e) => e.name === "Graj")!.id });
+  r.sim.handle("a", "gui", { g: gui("Start").id, e: guiEl(gui("Start"), "Graj")!.id });
   r.advance(0.3);
   assert.match(text("a", "Hud", "Pokoj"), /Komnata 1\/4/);
 

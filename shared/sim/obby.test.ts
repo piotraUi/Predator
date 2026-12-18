@@ -1,5 +1,6 @@
 // Tor przeszkód: trasa da się przejść (odległości i wysokości skoków), skrypty działają bez błędów,
 // punkty kontrolne, monety, sklep i meta robią to, co trzeba.
+import { guiEl } from "../gui.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildObby, COINS, demoObby, STAGES, type Step } from "../demos/obby.ts";
@@ -41,7 +42,7 @@ test("Tor przeszkód: monety, punkty kontrolne, sklep i meta", () => {
   const r = run(data);
   const click = (sid: string, gui: string, el: string) => {
     const g = data.guis!.find((x) => x.name === gui)!;
-    r.sim.handle(sid, "gui", { g: g.id, e: g.elements.find((e) => e.name === el)!.id });
+    r.sim.handle(sid, "gui", { g: g.id, e: guiEl(g, el)!.id });
   };
   // gracz idzie nisko nad lawą małymi krokami (serwer cofa zbyt szybkie ruchy), a na końcu staje na celu
   const at = { x: 0, z: 5 };

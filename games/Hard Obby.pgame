@@ -7,7 +7,7 @@
  "data": {
   "parts": [
    {
-    "id": "mxacdqh45502e",
+    "id": "mxsp7b2a324nzb0",
     "name": "Start",
     "shape": "box",
     "kind": "spawn",
@@ -24,7 +24,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh46ivw3",
+    "id": "mxsp7b2a325o97q",
     "name": "Napis startowy",
     "shape": "box",
     "kind": "normal",
@@ -42,7 +42,7 @@
     "label": "HARD OBBY 🔥"
    },
    {
-    "id": "mxacdqh47z72n",
+    "id": "mxsp7b2a326loot",
     "name": "Słup startu",
     "shape": "box",
     "kind": "normal",
@@ -59,7 +59,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh48cjun",
+    "id": "mxsp7b2a327wvw5",
     "name": "Słup startu",
     "shape": "box",
     "kind": "normal",
@@ -76,7 +76,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh59ijlf",
+    "id": "mxsp7b2a328fgj3",
     "name": "Punkt_1",
     "shape": "box",
     "kind": "normal",
@@ -93,7 +93,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5avohi",
+    "id": "mxsp7b2a3298nlf",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -110,7 +110,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5b3rnq",
+    "id": "mxsp7b2a32ahqwl",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -127,7 +127,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5cgflp",
+    "id": "mxsp7b2a32bqjce",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -144,7 +144,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5d74we",
+    "id": "mxsp7b2a32cast8",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -162,7 +162,7 @@
     "label": "Etap 1/9: Rozgrzewka"
    },
    {
-    "id": "mxacdqh5e1iym",
+    "id": "mxsp7b2a32dm6ec",
     "name": "Skok_1",
     "shape": "box",
     "kind": "normal",
@@ -179,7 +179,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5fxwyt",
+    "id": "mxsp7b2a32ecmim",
     "name": "Skok_2",
     "shape": "box",
     "kind": "normal",
@@ -196,7 +196,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5gv9cm",
+    "id": "mxsp7b2a32fbtgx",
     "name": "Skok_3",
     "shape": "box",
     "kind": "normal",
@@ -213,7 +213,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5hzi2c",
+    "id": "mxsp7b2a32g5fr9",
     "name": "Skok_4",
     "shape": "box",
     "kind": "normal",
@@ -230,7 +230,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5i6x7v",
+    "id": "mxsp7b2a32h3tbw",
     "name": "Skok_5",
     "shape": "box",
     "kind": "normal",
@@ -247,7 +247,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5j6iez",
+    "id": "mxsp7b2a32ima65",
     "name": "Skok_6",
     "shape": "box",
     "kind": "normal",
@@ -264,7 +264,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5k0jrj",
+    "id": "mxsp7b2a32jiad1",
     "name": "Skok_7",
     "shape": "box",
     "kind": "normal",
@@ -281,7 +281,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5lsnau",
+    "id": "mxsp7b2a32k57rc",
     "name": "Skok_8",
     "shape": "box",
     "kind": "normal",
@@ -298,7 +298,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5mdlm0",
+    "id": "mxsp7b2a32lsyti",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -315,7 +315,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5nathh",
+    "id": "mxsp7b2a32mr0n4",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -332,7 +332,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5ovjs9",
+    "id": "mxsp7b2a32n327v",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -349,7 +349,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5ph51q",
+    "id": "mxsp7b2a32oy9yu",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -366,7 +366,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5qvfag",
+    "id": "mxsp7b2a32p9mm5",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -383,7 +383,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5rwmpf",
+    "id": "mxsp7b2a32qyd2k",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -400,7 +400,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5su0su",
+    "id": "mxsp7b2a32rpgqz",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -417,7 +417,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5tyufn",
+    "id": "mxsp7b2a32sk02t",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -434,7 +434,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5u9y59",
+    "id": "mxsp7b2a32t04az",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -451,7 +451,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5vss5e",
+    "id": "mxsp7b2a32ugpjn",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -468,7 +468,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5w3lsi",
+    "id": "mxsp7b2a32v17gr",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -485,7 +485,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5x528p",
+    "id": "mxsp7b2a32wddnr",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -502,7 +502,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5ymebz",
+    "id": "mxsp7b2a32xm7zc",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -519,7 +519,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5zh0k6",
+    "id": "mxsp7b2a32yt9bu",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -536,7 +536,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh510wf1g",
+    "id": "mxsp7b2a32z13rv",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -553,7 +553,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh511xjit",
+    "id": "mxsp7b2a330r77t",
     "name": "Punkt_2",
     "shape": "box",
     "kind": "normal",
@@ -570,7 +570,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh512jiiv",
+    "id": "mxsp7b2a331ft7b",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -587,7 +587,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh513ethl",
+    "id": "mxsp7b2a332se3c",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -604,7 +604,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5145r35",
+    "id": "mxsp7b2a333f40d",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -621,7 +621,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh515xv9t",
+    "id": "mxsp7b2a3342u5z",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -639,7 +639,7 @@
     "label": "Etap 2/9: Lawowe pola"
    },
    {
-    "id": "mxacdqh51622a7",
+    "id": "mxsp7b2a33563f6",
     "name": "Skok_9",
     "shape": "box",
     "kind": "normal",
@@ -656,7 +656,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh517ykxf",
+    "id": "mxsp7b2a336gbsz",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -673,7 +673,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh518zmru",
+    "id": "mxsp7b2a337i8g9",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -690,7 +690,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh5198lx0",
+    "id": "mxsp7b2a338gki8",
     "name": "Skok_10",
     "shape": "box",
     "kind": "normal",
@@ -707,7 +707,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51a29pg",
+    "id": "mxsp7b2a339wclx",
     "name": "Skok_11",
     "shape": "box",
     "kind": "normal",
@@ -724,7 +724,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51bp46z",
+    "id": "mxsp7b2a33au8j8",
     "name": "Skok_12",
     "shape": "box",
     "kind": "normal",
@@ -741,7 +741,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51cjnde",
+    "id": "mxsp7b2a33bvpob",
     "name": "Skok_13",
     "shape": "box",
     "kind": "normal",
@@ -758,7 +758,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51dyzub",
+    "id": "mxsp7b2a33c12fr",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -775,7 +775,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51eg7im",
+    "id": "mxsp7b2a33djvzq",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -792,7 +792,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51fiy8e",
+    "id": "mxsp7b2a33ek9d1",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -809,7 +809,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51gx347",
+    "id": "mxsp7b2a33f0uxz",
     "name": "Skok_14",
     "shape": "box",
     "kind": "normal",
@@ -826,7 +826,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51hxk7a",
+    "id": "mxsp7b2a33gvrb1",
     "name": "Skok_15",
     "shape": "box",
     "kind": "normal",
@@ -843,7 +843,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51i6jvb",
+    "id": "mxsp7b2a33h3i83",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -861,7 +861,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh51jk8on",
+    "id": "mxsp7b2a33ifs68",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -878,7 +878,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51kh56q",
+    "id": "mxsp7b2a33j7kf1",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -896,7 +896,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh51lt5bq",
+    "id": "mxsp7b2a33k3u8f",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -913,7 +913,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51milf4",
+    "id": "mxsp7b2a33lxdp6",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -931,7 +931,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh51nszmc",
+    "id": "mxsp7b2a33mummk",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -948,7 +948,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51olwl8",
+    "id": "mxsp7b2a33njnm4",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -966,7 +966,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh51p3x49",
+    "id": "mxsp7b2a33oxhwg",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -983,7 +983,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51qx86j",
+    "id": "mxsp7b2a33pzge4",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -1001,7 +1001,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh51rm9li",
+    "id": "mxsp7b2a33q84ea",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -1018,7 +1018,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51sjcq4",
+    "id": "mxsp7b2a33r2jex",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -1036,7 +1036,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh51tf52v",
+    "id": "mxsp7b2a33sq285",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -1053,7 +1053,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh51uwkvx",
+    "id": "mxsp7b2a33tmw0c",
     "name": "Punkt_3",
     "shape": "box",
     "kind": "normal",
@@ -1070,7 +1070,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51v3xup",
+    "id": "mxsp7b2a33uxxqq",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -1087,7 +1087,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh51wrbdk",
+    "id": "mxsp7b2a33vfgjv",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -1104,7 +1104,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh51xglsv",
+    "id": "mxsp7b2a33w8b34",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -1121,7 +1121,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh51y2aic",
+    "id": "mxsp7b2a33x4y8q",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -1139,7 +1139,7 @@
     "label": "Etap 3/9: Wąskie belki"
    },
    {
-    "id": "mxacdqh51zdzy6",
+    "id": "mxsp7b2a33yqajp",
     "name": "Skok_16",
     "shape": "box",
     "kind": "normal",
@@ -1157,7 +1157,7 @@
     "texture": "planks"
    },
    {
-    "id": "mxacdqh5206j1p",
+    "id": "mxsp7b2a33zco7v",
     "name": "Skok_17",
     "shape": "box",
     "kind": "normal",
@@ -1175,7 +1175,7 @@
     "texture": "planks"
    },
    {
-    "id": "mxacdqh521l7nf",
+    "id": "mxsp7b2a340d2mb",
     "name": "Skok_18",
     "shape": "box",
     "kind": "normal",
@@ -1193,7 +1193,7 @@
     "texture": "planks"
    },
    {
-    "id": "mxacdqh522sr51",
+    "id": "mxsp7b2a341y81w",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -1210,7 +1210,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh5236663",
+    "id": "mxsp7b2a342azug",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -1227,7 +1227,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh524tnqu",
+    "id": "mxsp7b2a343jf7c",
     "name": "Skok_19",
     "shape": "box",
     "kind": "normal",
@@ -1245,7 +1245,7 @@
     "texture": "planks"
    },
    {
-    "id": "mxacdqh525xtnv",
+    "id": "mxsp7b2a344ai2w",
     "name": "Skok_20",
     "shape": "box",
     "kind": "normal",
@@ -1262,7 +1262,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5263ask",
+    "id": "mxsp7b2a345k287",
     "name": "Skok_21",
     "shape": "box",
     "kind": "normal",
@@ -1279,7 +1279,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52788v8",
+    "id": "mxsp7b2a346aly6",
     "name": "Skok_22",
     "shape": "box",
     "kind": "normal",
@@ -1297,7 +1297,7 @@
     "texture": "planks"
    },
    {
-    "id": "mxacdqh528ye7t",
+    "id": "mxsp7b2a347qg1b",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1314,7 +1314,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52912b0",
+    "id": "mxsp7b2a34877h2",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1331,7 +1331,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52akvhx",
+    "id": "mxsp7b2a349fzmq",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1348,7 +1348,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52bsfao",
+    "id": "mxsp7b2a34afw7l",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1365,7 +1365,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52c7q8p",
+    "id": "mxsp7b2a34b2a76",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1382,7 +1382,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52d4x4q",
+    "id": "mxsp7b2a34cwelk",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1399,7 +1399,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52edhhp",
+    "id": "mxsp7b2a34d99me",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1416,7 +1416,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52fp0ba",
+    "id": "mxsp7b2a34e3da2",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1433,7 +1433,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52gxh8k",
+    "id": "mxsp7b2a34fnp92",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1450,7 +1450,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52hu06n",
+    "id": "mxsp7b2a34gl62s",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1467,7 +1467,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52ikwa9",
+    "id": "mxsp7b2a34hlpf0",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1484,7 +1484,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52jhi6s",
+    "id": "mxsp7b2a34iek3o",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1501,7 +1501,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52k94k5",
+    "id": "mxsp7b2a34jm2tv",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1518,7 +1518,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52lfu5a",
+    "id": "mxsp7b2a34k71z0",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1535,7 +1535,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52m5w6b",
+    "id": "mxsp7b2a34lqhno",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1552,7 +1552,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52n9fcw",
+    "id": "mxsp7b2a34mmmnl",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1569,7 +1569,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52odb9o",
+    "id": "mxsp7b2a34n836c",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1586,7 +1586,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52p6d9s",
+    "id": "mxsp7b2a34ow1ik",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1603,7 +1603,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52qp5pk",
+    "id": "mxsp7b2a34pqaxo",
     "name": "Wysepka",
     "shape": "cylinder",
     "kind": "normal",
@@ -1620,7 +1620,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52ra3oq",
+    "id": "mxsp7b2a34q77nr",
     "name": "Pień",
     "shape": "cylinder",
     "kind": "normal",
@@ -1637,7 +1637,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52sahq3",
+    "id": "mxsp7b2a34rhp4w",
     "name": "Korona",
     "shape": "sphere",
     "kind": "normal",
@@ -1654,7 +1654,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52tty8a",
+    "id": "mxsp7b2a34sv8kq",
     "name": "Punkt_4",
     "shape": "box",
     "kind": "normal",
@@ -1671,7 +1671,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52uc06m",
+    "id": "mxsp7b2a34tqy9u",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -1688,7 +1688,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52vlnrc",
+    "id": "mxsp7b2a34uuixr",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -1705,7 +1705,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh52wsauy",
+    "id": "mxsp7b2a34vi3fx",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -1722,7 +1722,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh52x1v99",
+    "id": "mxsp7b2a34wlfle",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -1740,7 +1740,7 @@
     "label": "Etap 4/9: Ruchome wyspy"
    },
    {
-    "id": "mxacdqh52ysxzx",
+    "id": "mxsp7b2a34x4a1u",
     "name": "Skok_23",
     "shape": "box",
     "kind": "normal",
@@ -1757,7 +1757,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh52z5hfc",
+    "id": "mxsp7b2a34yl6ly",
     "name": "Ruchoma_24",
     "shape": "box",
     "kind": "normal",
@@ -1774,7 +1774,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh530py9z",
+    "id": "mxsp7b2a34z4myv",
     "name": "Ruchoma_25",
     "shape": "box",
     "kind": "normal",
@@ -1791,7 +1791,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh531ps04",
+    "id": "mxsp7b2a35026jf",
     "name": "Ruchoma_26",
     "shape": "box",
     "kind": "normal",
@@ -1808,7 +1808,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh532zfhr",
+    "id": "mxsp7b2a351gyfv",
     "name": "Skok_27",
     "shape": "box",
     "kind": "normal",
@@ -1825,7 +1825,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh533v4wm",
+    "id": "mxsp7b2a352ze51",
     "name": "Prom_28",
     "shape": "box",
     "kind": "normal",
@@ -1842,7 +1842,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh534rqgy",
+    "id": "mxsp7b2a353lpcw",
     "name": "Laser promu",
     "shape": "box",
     "kind": "kill",
@@ -1859,7 +1859,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh535qt37",
+    "id": "mxsp7b2a354n94a",
     "name": "Laser promu",
     "shape": "box",
     "kind": "kill",
@@ -1876,7 +1876,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh536hdyw",
+    "id": "mxsp7b2a355fwgd",
     "name": "Skok_29",
     "shape": "box",
     "kind": "normal",
@@ -1893,7 +1893,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh537mald",
+    "id": "mxsp7b2a3563lqa",
     "name": "Winda_30",
     "shape": "box",
     "kind": "normal",
@@ -1910,7 +1910,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh538v7da",
+    "id": "mxsp7b2a357xq7n",
     "name": "Skok_31",
     "shape": "box",
     "kind": "normal",
@@ -1927,7 +1927,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5399bdx",
+    "id": "mxsp7b2a358s306",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -1944,7 +1944,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53aeumn",
+    "id": "mxsp7b2a359q39e",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -1961,7 +1961,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53b2cwx",
+    "id": "mxsp7b2a35ax91a",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -1978,7 +1978,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53chkab",
+    "id": "mxsp7b2a35b8ikc",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -1995,7 +1995,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53dhbna",
+    "id": "mxsp7b2a35csx9l",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2012,7 +2012,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53eg7vi",
+    "id": "mxsp7b2a35d1sio",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2029,7 +2029,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53fii2l",
+    "id": "mxsp7b2a35e22g7",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2046,7 +2046,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53gg263",
+    "id": "mxsp7b2a35fixw3",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2063,7 +2063,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53ho5vt",
+    "id": "mxsp7b2a35g3rjj",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2080,7 +2080,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53icmx0",
+    "id": "mxsp7b2a35hskn4",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2097,7 +2097,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53j1i9y",
+    "id": "mxsp7b2a35igprb",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2114,7 +2114,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53klw16",
+    "id": "mxsp7b2a35jvyd5",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2131,7 +2131,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53lafxn",
+    "id": "mxsp7b2a35kvasa",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2148,7 +2148,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53merie",
+    "id": "mxsp7b2a35l62jw",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2165,7 +2165,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53n78wb",
+    "id": "mxsp7b2a35mwnrm",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2182,7 +2182,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53o7rys",
+    "id": "mxsp7b2a35n730m",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2199,7 +2199,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53psjte",
+    "id": "mxsp7b2a35oref7",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2216,7 +2216,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53qjfry",
+    "id": "mxsp7b2a35p5n49",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2233,7 +2233,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53rwkv0",
+    "id": "mxsp7b2a35qntt6",
     "name": "Punkt_5",
     "shape": "box",
     "kind": "normal",
@@ -2250,7 +2250,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53s7wev",
+    "id": "mxsp7b2a35r5ml4",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -2267,7 +2267,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53tvryu",
+    "id": "mxsp7b2a35sighe",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -2284,7 +2284,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh53uotms",
+    "id": "mxsp7b2a35tzejc",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -2301,7 +2301,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh53vqgua",
+    "id": "mxsp7b2a35uytfy",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -2319,7 +2319,7 @@
     "label": "Etap 5/9: Znikające chmury"
    },
    {
-    "id": "mxacdqh53wtbzz",
+    "id": "mxsp7b2a35vv5wm",
     "name": "Znikaj_1",
     "shape": "box",
     "kind": "normal",
@@ -2336,7 +2336,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53x2aao",
+    "id": "mxsp7b2a35w795c",
     "name": "Znikaj_2",
     "shape": "box",
     "kind": "normal",
@@ -2353,7 +2353,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53yg35a",
+    "id": "mxsp7b2a35xsel6",
     "name": "Znikaj_3",
     "shape": "box",
     "kind": "normal",
@@ -2370,7 +2370,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh53zq0ep",
+    "id": "mxsp7b2a35y8p3e",
     "name": "Znikaj_1",
     "shape": "box",
     "kind": "normal",
@@ -2387,7 +2387,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5400smx",
+    "id": "mxsp7b2a35zms3u",
     "name": "Znikaj_2",
     "shape": "box",
     "kind": "normal",
@@ -2404,7 +2404,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh541bf1r",
+    "id": "mxsp7b2a3606rye",
     "name": "Znikaj_3",
     "shape": "box",
     "kind": "normal",
@@ -2421,7 +2421,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh542vbk3",
+    "id": "mxsp7b2a361tmam",
     "name": "Znikaj_1",
     "shape": "box",
     "kind": "normal",
@@ -2438,7 +2438,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh543xy2q",
+    "id": "mxsp7b2a362q9fj",
     "name": "Znikaj_2",
     "shape": "box",
     "kind": "normal",
@@ -2455,7 +2455,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54483s0",
+    "id": "mxsp7b2a363ninq",
     "name": "Znikaj_3",
     "shape": "box",
     "kind": "normal",
@@ -2472,7 +2472,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh545earh",
+    "id": "mxsp7b2a364rmba",
     "name": "Skok_32",
     "shape": "box",
     "kind": "normal",
@@ -2489,7 +2489,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh546fhf4",
+    "id": "mxsp7b2a36535mr",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2506,7 +2506,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5473di8",
+    "id": "mxsp7b2a366vruf",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2523,7 +2523,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh548aq7e",
+    "id": "mxsp7b2a367lqr9",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2540,7 +2540,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh549yq81",
+    "id": "mxsp7b2a368m7vg",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2557,7 +2557,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54a1mw7",
+    "id": "mxsp7b2a369160b",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2574,7 +2574,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54bng13",
+    "id": "mxsp7b2a36a8pez",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2591,7 +2591,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54cz2te",
+    "id": "mxsp7b2a36b6uff",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2608,7 +2608,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54drdvt",
+    "id": "mxsp7b2a36cdg00",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2625,7 +2625,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54ewypb",
+    "id": "mxsp7b2a36dr6vc",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2642,7 +2642,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54faupe",
+    "id": "mxsp7b2a36ebq8b",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2659,7 +2659,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54gswur",
+    "id": "mxsp7b2a36f551k",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2676,7 +2676,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54hddn1",
+    "id": "mxsp7b2a36g20x9",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2693,7 +2693,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54ibg97",
+    "id": "mxsp7b2a36hxhjl",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2710,7 +2710,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54jacus",
+    "id": "mxsp7b2a36iiso4",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2727,7 +2727,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54kl0ci",
+    "id": "mxsp7b2a36j7p2v",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2744,7 +2744,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54ldi9e",
+    "id": "mxsp7b2a36kl3fw",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2761,7 +2761,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54m06ji",
+    "id": "mxsp7b2a36l6pvx",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2778,7 +2778,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54n1t14",
+    "id": "mxsp7b2a36mk7by",
     "name": "Chmura",
     "shape": "sphere",
     "kind": "normal",
@@ -2795,7 +2795,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54oulqe",
+    "id": "mxsp7b2a36no3kt",
     "name": "Punkt_6",
     "shape": "box",
     "kind": "normal",
@@ -2812,7 +2812,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54pxfvt",
+    "id": "mxsp7b2a36ot823",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -2829,7 +2829,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54qr244",
+    "id": "mxsp7b2a36p9dqx",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -2846,7 +2846,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh54rnyov",
+    "id": "mxsp7b2a36qkvm3",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -2863,7 +2863,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh54sy7k7",
+    "id": "mxsp7b2a36rykpu",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -2881,7 +2881,7 @@
     "label": "Etap 6/9: Wirówki"
    },
    {
-    "id": "mxacdqh54txi3q",
+    "id": "mxsp7b2a36swzfs",
     "name": "Tarcza_33",
     "shape": "cylinder",
     "kind": "normal",
@@ -2898,7 +2898,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54ucb2l",
+    "id": "mxsp7b2a36tpx3l",
     "name": "Oś",
     "shape": "cylinder",
     "kind": "normal",
@@ -2915,7 +2915,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh54v9di7",
+    "id": "mxsp7b2a36uo2cv",
     "name": "Wirnik_34",
     "shape": "box",
     "kind": "kill",
@@ -2932,7 +2932,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh54wb8b8",
+    "id": "mxsp7b2a36vri3e",
     "name": "Skok_35",
     "shape": "box",
     "kind": "normal",
@@ -2949,7 +2949,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54x51oz",
+    "id": "mxsp7b2a36wwqth",
     "name": "Tarcza_36",
     "shape": "cylinder",
     "kind": "normal",
@@ -2966,7 +2966,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh54ysw0e",
+    "id": "mxsp7b2a36x78ba",
     "name": "Oś",
     "shape": "cylinder",
     "kind": "normal",
@@ -2983,7 +2983,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh54zq7rb",
+    "id": "mxsp7b2b36y8xmr",
     "name": "Wirnik_37",
     "shape": "box",
     "kind": "kill",
@@ -3000,7 +3000,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh550kiul",
+    "id": "mxsp7b2b36z0kqo",
     "name": "Skok_38",
     "shape": "box",
     "kind": "normal",
@@ -3017,7 +3017,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh551dl00",
+    "id": "mxsp7b2b3703bme",
     "name": "Tarcza_39",
     "shape": "cylinder",
     "kind": "normal",
@@ -3034,7 +3034,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh552op2k",
+    "id": "mxsp7b2b371vytu",
     "name": "Oś",
     "shape": "cylinder",
     "kind": "normal",
@@ -3051,7 +3051,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh553yq6h",
+    "id": "mxsp7b2b372054k",
     "name": "Wirnik_40",
     "shape": "box",
     "kind": "kill",
@@ -3068,7 +3068,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh554405d",
+    "id": "mxsp7b2b373u6cg",
     "name": "Wirnik_41",
     "shape": "box",
     "kind": "kill",
@@ -3085,7 +3085,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh555we0d",
+    "id": "mxsp7b2b374apvs",
     "name": "Skok_42",
     "shape": "box",
     "kind": "normal",
@@ -3102,7 +3102,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh5561iu3",
+    "id": "mxsp7b2b375asg4",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -3121,7 +3121,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh557sphp",
+    "id": "mxsp7b2b37627bu",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -3138,7 +3138,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5580fus",
+    "id": "mxsp7b2b377u6yh",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -3157,7 +3157,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh559leei",
+    "id": "mxsp7b2b378pcv1",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -3174,7 +3174,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55aavif",
+    "id": "mxsp7b2b379wyij",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -3193,7 +3193,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh55bjizz",
+    "id": "mxsp7b2b37afa8n",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -3210,7 +3210,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55c9xoe",
+    "id": "mxsp7b2b37brra7",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -3229,7 +3229,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh55d7901",
+    "id": "mxsp7b2b37cw5lu",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -3246,7 +3246,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55e0hjl",
+    "id": "mxsp7b2b37dk0mu",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -3265,7 +3265,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh55f95zp",
+    "id": "mxsp7b2b37ekcls",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -3282,7 +3282,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55gou01",
+    "id": "mxsp7b2b37f8ks1",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -3301,7 +3301,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh55hzq6p",
+    "id": "mxsp7b2b37gcfmu",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -3318,7 +3318,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55ipxul",
+    "id": "mxsp7b2b37h76qc",
     "name": "Punkt_7",
     "shape": "box",
     "kind": "normal",
@@ -3335,7 +3335,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55jjbmq",
+    "id": "mxsp7b2b37iq3ay",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -3352,7 +3352,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55khado",
+    "id": "mxsp7b2b37j0rgx",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -3369,7 +3369,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55lffw0",
+    "id": "mxsp7b2b37kfmu2",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -3386,7 +3386,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh55mdqj9",
+    "id": "mxsp7b2b37lb4t8",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -3404,7 +3404,7 @@
     "label": "Etap 7/9: Trampoliny"
    },
    {
-    "id": "mxacdqh55nx5kh",
+    "id": "mxsp7b2b37mjoyu",
     "name": "Trampolina_43",
     "shape": "box",
     "kind": "bounce",
@@ -3421,7 +3421,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh55ofvjn",
+    "id": "mxsp7b2b37nzjhu",
     "name": "Półka_44",
     "shape": "box",
     "kind": "normal",
@@ -3438,7 +3438,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55phb47",
+    "id": "mxsp7b2b37o6mq3",
     "name": "Skok_45",
     "shape": "box",
     "kind": "normal",
@@ -3455,7 +3455,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55quqrb",
+    "id": "mxsp7b2b37pd3x7",
     "name": "Skok_46",
     "shape": "box",
     "kind": "normal",
@@ -3472,7 +3472,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55rjkq5",
+    "id": "mxsp7b2b37qc9q3",
     "name": "Skok_47",
     "shape": "box",
     "kind": "normal",
@@ -3489,7 +3489,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55s22gc",
+    "id": "mxsp7b2b37r2fmx",
     "name": "Skok_48",
     "shape": "box",
     "kind": "normal",
@@ -3506,7 +3506,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55tq3p6",
+    "id": "mxsp7b2b37sqk82",
     "name": "Skok_49",
     "shape": "box",
     "kind": "normal",
@@ -3523,7 +3523,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55upnl6",
+    "id": "mxsp7b2b37tvjjv",
     "name": "Trampolina_50",
     "shape": "box",
     "kind": "bounce",
@@ -3540,7 +3540,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh55vqjbe",
+    "id": "mxsp7b2b37uwlof",
     "name": "Półka_51",
     "shape": "box",
     "kind": "normal",
@@ -3557,7 +3557,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55wsmvs",
+    "id": "mxsp7b2b37vt5tz",
     "name": "Skok_52",
     "shape": "box",
     "kind": "normal",
@@ -3574,7 +3574,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55xuo4x",
+    "id": "mxsp7b2b37wwr77",
     "name": "Skok_53",
     "shape": "box",
     "kind": "normal",
@@ -3591,7 +3591,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh55ye7h7",
+    "id": "mxsp7b2b37xdx77",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -3609,7 +3609,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh55zprcm",
+    "id": "mxsp7b2b37y8fxq",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -3626,7 +3626,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56040to",
+    "id": "mxsp7b2b37zssfr",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -3644,7 +3644,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh5613nw2",
+    "id": "mxsp7b2b380gk1g",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -3661,7 +3661,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh562sx7m",
+    "id": "mxsp7b2b3815s6s",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -3679,7 +3679,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh5631w53",
+    "id": "mxsp7b2b382u3vd",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -3696,7 +3696,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh564f014",
+    "id": "mxsp7b2b383vkli",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -3714,7 +3714,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh565588l",
+    "id": "mxsp7b2b3843hqm",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -3731,7 +3731,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh566f3z3",
+    "id": "mxsp7b2b385rpc3",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -3749,7 +3749,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh567cmq8",
+    "id": "mxsp7b2b3860ehs",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -3766,7 +3766,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh568mwm4",
+    "id": "mxsp7b2b387s4ub",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -3784,7 +3784,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh5690osp",
+    "id": "mxsp7b2b388ejs2",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -3801,7 +3801,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56a4el1",
+    "id": "mxsp7b2b389tdw3",
     "name": "Punkt_8",
     "shape": "box",
     "kind": "normal",
@@ -3818,7 +3818,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh56b4vb4",
+    "id": "mxsp7b2b38ayjbh",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -3835,7 +3835,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh56c9las",
+    "id": "mxsp7b2b38bjyq4",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -3852,7 +3852,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56dw001",
+    "id": "mxsp7b2b38cqg44",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -3869,7 +3869,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56eo2ly",
+    "id": "mxsp7b2b38dj2gd",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -3887,7 +3887,7 @@
     "label": "Etap 8/9: Lasery"
    },
    {
-    "id": "mxacdqh56fr7qq",
+    "id": "mxsp7b2b38eb2eg",
     "name": "Korytarz_54",
     "shape": "box",
     "kind": "normal",
@@ -3905,7 +3905,7 @@
     "texture": "metal"
    },
    {
-    "id": "mxacdqh56g4tmo",
+    "id": "mxsp7b2b38f16sy",
     "name": "Laser_55",
     "shape": "box",
     "kind": "kill",
@@ -3922,7 +3922,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56hijv9",
+    "id": "mxsp7b2b38gcv86",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -3939,7 +3939,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56iph6f",
+    "id": "mxsp7b2b38h2vjp",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -3956,7 +3956,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56j072e",
+    "id": "mxsp7b2b38i9cgo",
     "name": "Laser_56",
     "shape": "box",
     "kind": "kill",
@@ -3973,7 +3973,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56kfl7d",
+    "id": "mxsp7b2b38jwj9d",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -3990,7 +3990,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56lc3el",
+    "id": "mxsp7b2b38kxbar",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4007,7 +4007,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56m2eh2",
+    "id": "mxsp7b2b38labba",
     "name": "Laser_57",
     "shape": "box",
     "kind": "kill",
@@ -4024,7 +4024,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56nl5v4",
+    "id": "mxsp7b2b38mxc8o",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4041,7 +4041,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56obdne",
+    "id": "mxsp7b2b38n7uar",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4058,7 +4058,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56pmyv5",
+    "id": "mxsp7b2b38obpcs",
     "name": "Skok_58",
     "shape": "box",
     "kind": "normal",
@@ -4075,7 +4075,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh56q6nwt",
+    "id": "mxsp7b2b38psq1r",
     "name": "Skok_59",
     "shape": "box",
     "kind": "normal",
@@ -4092,7 +4092,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh56r7r5q",
+    "id": "mxsp7b2b38qrpok",
     "name": "Korytarz_60",
     "shape": "box",
     "kind": "normal",
@@ -4110,7 +4110,7 @@
     "texture": "metal"
    },
    {
-    "id": "mxacdqh56szz24",
+    "id": "mxsp7b2b38rf0kj",
     "name": "Laser_61",
     "shape": "box",
     "kind": "kill",
@@ -4127,7 +4127,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56tdibr",
+    "id": "mxsp7b2b38sczod",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4144,7 +4144,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56ujz2u",
+    "id": "mxsp7b2b38tb9n6",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4161,7 +4161,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56v13dy",
+    "id": "mxsp7b2b38uutid",
     "name": "Laser_62",
     "shape": "box",
     "kind": "kill",
@@ -4178,7 +4178,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56wm1u0",
+    "id": "mxsp7b2b38vdtly",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4195,7 +4195,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56x9hii",
+    "id": "mxsp7b2b38widul",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4212,7 +4212,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh56y8d8v",
+    "id": "mxsp7b2b38x1jg1",
     "name": "Laser_63",
     "shape": "box",
     "kind": "kill",
@@ -4229,7 +4229,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh56zh7v6",
+    "id": "mxsp7b2b38yodcz",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4246,7 +4246,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5704vse",
+    "id": "mxsp7b2b38zp8mk",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4263,7 +4263,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh571gbri",
+    "id": "mxsp7b2b390sbly",
     "name": "Laser_64",
     "shape": "box",
     "kind": "kill",
@@ -4280,7 +4280,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh572embr",
+    "id": "mxsp7b2b391mury",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4297,7 +4297,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5736xvy",
+    "id": "mxsp7b2b3923d92",
     "name": "Emiter",
     "shape": "box",
     "kind": "normal",
@@ -4314,7 +4314,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh574lv9g",
+    "id": "mxsp7b2b393u2nb",
     "name": "Skok_65",
     "shape": "box",
     "kind": "normal",
@@ -4331,7 +4331,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57565wu",
+    "id": "mxsp7b2b394rrow",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4350,7 +4350,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh576b298",
+    "id": "mxsp7b2b395pi64",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4367,7 +4367,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh577eor5",
+    "id": "mxsp7b2b396uegx",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4386,7 +4386,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh578a6y0",
+    "id": "mxsp7b2b397w5qu",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4403,7 +4403,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh5797cke",
+    "id": "mxsp7b2b3985yo0",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4422,7 +4422,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh57azsrl",
+    "id": "mxsp7b2b399xmbh",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4439,7 +4439,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57bak5u",
+    "id": "mxsp7b2b39awaoj",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4458,7 +4458,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh57cnkg8",
+    "id": "mxsp7b2b39bzue1",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4475,7 +4475,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57d9nlo",
+    "id": "mxsp7b2b39c87xe",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4494,7 +4494,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh57e26x9",
+    "id": "mxsp7b2b39drx5c",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4511,7 +4511,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57fpcie",
+    "id": "mxsp7b2b39e1xms",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4530,7 +4530,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh57gav8y",
+    "id": "mxsp7b2b39frbvk",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4547,7 +4547,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57hl2e8",
+    "id": "mxsp7b2b39g7001",
     "name": "Kryształ",
     "shape": "box",
     "kind": "normal",
@@ -4566,7 +4566,7 @@
     "rx": 12
    },
    {
-    "id": "mxacdqh57ij3tr",
+    "id": "mxsp7b2b39h1f0e",
     "name": "Pierścień",
     "shape": "cylinder",
     "kind": "normal",
@@ -4583,7 +4583,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57jj12i",
+    "id": "mxsp7b2b39ik86c",
     "name": "Punkt_9",
     "shape": "box",
     "kind": "normal",
@@ -4600,7 +4600,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57kim4v",
+    "id": "mxsp7b2b39j71od",
     "name": "Obramowanie",
     "shape": "box",
     "kind": "normal",
@@ -4617,7 +4617,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57ln91i",
+    "id": "mxsp7b2b39k3kxn",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -4634,7 +4634,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57m2sck",
+    "id": "mxsp7b2b39lxlwa",
     "name": "Słup bramy",
     "shape": "box",
     "kind": "normal",
@@ -4651,7 +4651,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh57nomiu",
+    "id": "mxsp7b2b39m3cjy",
     "name": "Brama",
     "shape": "box",
     "kind": "normal",
@@ -4669,7 +4669,7 @@
     "label": "Etap 9/9: Piekielny finał"
    },
    {
-    "id": "mxacdqh57ox3k9",
+    "id": "mxsp7b2b39n28q0",
     "name": "Skok_66",
     "shape": "box",
     "kind": "normal",
@@ -4686,7 +4686,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57ppbpl",
+    "id": "mxsp7b2b39oqulf",
     "name": "Skok_67",
     "shape": "box",
     "kind": "normal",
@@ -4703,7 +4703,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57qvq7r",
+    "id": "mxsp7b2b39p9u3i",
     "name": "Skok_68",
     "shape": "box",
     "kind": "normal",
@@ -4720,7 +4720,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57rbgzl",
+    "id": "mxsp7b2b39q0230",
     "name": "Skok_69",
     "shape": "box",
     "kind": "normal",
@@ -4737,7 +4737,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh57slh2r",
+    "id": "mxsp7b2b39rf6us",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -4754,7 +4754,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh57tfbom",
+    "id": "mxsp7b2b39sy2ll",
     "name": "Lawa",
     "shape": "box",
     "kind": "kill",
@@ -4771,7 +4771,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh57uubnu",
+    "id": "mxsp7b2b39tacnt",
     "name": "Ruchoma_70",
     "shape": "box",
     "kind": "normal",
@@ -4788,7 +4788,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh67vf2to",
+    "id": "mxsp7b2b39upiwf",
     "name": "Znikaj_1",
     "shape": "box",
     "kind": "normal",
@@ -4805,7 +4805,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh67wjvay",
+    "id": "mxsp7b2b39v1rxy",
     "name": "Znikaj_2",
     "shape": "box",
     "kind": "normal",
@@ -4822,7 +4822,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh67xzr97",
+    "id": "mxsp7b2b39w2cpn",
     "name": "Znikaj_3",
     "shape": "box",
     "kind": "normal",
@@ -4839,7 +4839,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh67y8ad4",
+    "id": "mxsp7b2b39xkmcv",
     "name": "Skok_74",
     "shape": "box",
     "kind": "normal",
@@ -4856,7 +4856,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh67zhfiu",
+    "id": "mxsp7b2b39ycebv",
     "name": "Tarcza_75",
     "shape": "cylinder",
     "kind": "normal",
@@ -4873,7 +4873,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh680u8rt",
+    "id": "mxsp7b2b39zcuor",
     "name": "Oś",
     "shape": "cylinder",
     "kind": "normal",
@@ -4890,7 +4890,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh681kh6y",
+    "id": "mxsp7b2b3a0rzep",
     "name": "Wirnik_76",
     "shape": "box",
     "kind": "kill",
@@ -4907,7 +4907,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh682v7tl",
+    "id": "mxsp7b2b3a1jof1",
     "name": "Wirnik_77",
     "shape": "box",
     "kind": "kill",
@@ -4924,7 +4924,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh683broc",
+    "id": "mxsp7b2b3a27c8x",
     "name": "Skok_78",
     "shape": "box",
     "kind": "normal",
@@ -4941,7 +4941,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh684s74f",
+    "id": "mxsp7b2b3a3j8ng",
     "name": "Skok_79",
     "shape": "box",
     "kind": "normal",
@@ -4958,7 +4958,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh685pdo3",
+    "id": "mxsp7b2b3a4lodt",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -4976,7 +4976,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh6866kdz",
+    "id": "mxsp7b2b3a5ciqh",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -4993,7 +4993,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh687rmhm",
+    "id": "mxsp7b2b3a6qc0p",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5011,7 +5011,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh688ybd8",
+    "id": "mxsp7b2b3a7h6ez",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5028,7 +5028,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh689slm2",
+    "id": "mxsp7b2b3a8m4zc",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5046,7 +5046,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh68adk17",
+    "id": "mxsp7b2b3a9dsa8",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5063,7 +5063,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68bga3s",
+    "id": "mxsp7b2b3aapsnk",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5081,7 +5081,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh68c4j4t",
+    "id": "mxsp7b2b3ab321l",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5098,7 +5098,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68dwm23",
+    "id": "mxsp7b2b3acyfv8",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5116,7 +5116,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh68e46zh",
+    "id": "mxsp7b2b3ad7gnt",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5133,7 +5133,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68fpi11",
+    "id": "mxsp7b2b3aexp1g",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5151,7 +5151,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh68gp8vs",
+    "id": "mxsp7b2b3afegn1",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5168,7 +5168,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68hjduh",
+    "id": "mxsp7b2b3agsdnu",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5186,7 +5186,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh68ilv6z",
+    "id": "mxsp7b2b3ah4qg0",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5203,7 +5203,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68jfooi",
+    "id": "mxsp7b2b3aipezg",
     "name": "Skała",
     "shape": "cylinder",
     "kind": "normal",
@@ -5221,7 +5221,7 @@
     "texture": "stone"
    },
    {
-    "id": "mxacdqh68k2kf1",
+    "id": "mxsp7b2b3ajqbun",
     "name": "Czubek",
     "shape": "sphere",
     "kind": "normal",
@@ -5238,7 +5238,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68l930x",
+    "id": "mxsp7b2b3akaggt",
     "name": "Meta",
     "shape": "box",
     "kind": "normal",
@@ -5255,7 +5255,7 @@
     "material": "neon"
    },
    {
-    "id": "mxacdqh68myo6i",
+    "id": "mxsp7b2b3alzfav",
     "name": "Słup mety",
     "shape": "box",
     "kind": "normal",
@@ -5272,7 +5272,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh68n1dqg",
+    "id": "mxsp7b2b3amc13k",
     "name": "Słup mety",
     "shape": "box",
     "kind": "normal",
@@ -5289,7 +5289,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh68o3rfc",
+    "id": "mxsp7b2b3an3htz",
     "name": "Brama mety",
     "shape": "box",
     "kind": "normal",
@@ -5307,7 +5307,7 @@
     "label": "META 🏆"
    },
    {
-    "id": "mxacdqh68p7cyb",
+    "id": "mxsp7b2b3aolbpr",
     "name": "Cokół",
     "shape": "cylinder",
     "kind": "normal",
@@ -5324,7 +5324,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh68qjyct",
+    "id": "mxsp7b2b3ap12pg",
     "name": "Puchar nóżka",
     "shape": "cylinder",
     "kind": "normal",
@@ -5341,7 +5341,7 @@
     "material": "metal"
    },
    {
-    "id": "mxacdqh68rgl77",
+    "id": "mxsp7b2b3aqv9mp",
     "name": "Puchar",
     "shape": "sphere",
     "kind": "normal",
@@ -5359,7 +5359,7 @@
     "emitter": "sparks"
    },
    {
-    "id": "mxacdqh68sgzpv",
+    "id": "mxsp7b2b3areyvk",
     "name": "Pochodnia",
     "shape": "cylinder",
     "kind": "normal",
@@ -5377,7 +5377,7 @@
     "emitter": "fire"
    },
    {
-    "id": "mxacdqh68ta420",
+    "id": "mxsp7b2b3asrkzu",
     "name": "Pochodnia",
     "shape": "cylinder",
     "kind": "normal",
@@ -5395,7 +5395,7 @@
     "emitter": "fire"
    },
    {
-    "id": "mxacdqh68u26iu",
+    "id": "mxsp7b2b3attuvk",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5412,7 +5412,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh68ve3cb",
+    "id": "mxsp7b2b3aukqge",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5429,7 +5429,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh68wr479",
+    "id": "mxsp7b2b3av7x5j",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5446,7 +5446,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh68x66fm",
+    "id": "mxsp7b2b3awfcl2",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5463,7 +5463,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh68ymzn4",
+    "id": "mxsp7b2b3ax773w",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5480,7 +5480,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh68zsj7m",
+    "id": "mxsp7b2b3ay809w",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5497,7 +5497,7 @@
     "material": "plastic"
    },
    {
-    "id": "mxacdqh690600a",
+    "id": "mxsp7b2b3azalmr",
     "name": "Morze lawy",
     "shape": "box",
     "kind": "kill",
@@ -5516,14 +5516,14 @@
   ],
   "scripts": [
    {
-    "id": "mxacdqh691jlti",
+    "id": "mxsp7b2b3b03jcz",
     "name": "Gra",
     "type": "lua",
     "enabled": true,
-    "source": "-- Hard Obby: punkty kontrolne, licznik czasu i upadków, rekordy i odznaki.\nlocal ETAPY = { \"Rozgrzewka\", \"Lawowe pola\", \"Wąskie belki\", \"Ruchome wyspy\", \"Znikające chmury\", \"Wirówki\", \"Trampoliny\", \"Lasery\", \"Piekielny finał\" }\nlocal ILE = #ETAPY\nlocal stan = {}      -- gracz -> postęp\nlocal punkty = {}    -- numer etapu -> { x, y, z }\n\nfor i = 1, ILE do\n  local x, y, z = getPosition(\"Punkt_\" .. i)\n  punkty[i] = { x, y + 0.6, z + 2 }\nend\nlocal sx, sy, sz = getPosition(\"Start\")\npunkty[0] = { sx, sy + 0.6, sz }\n\nlocal function czas(s)\n  local t = s.czas\n  if s.start then t = t + (time() - s.start) end\n  return t\nend\n\nlocal function ladnyCzas(t)\n  local m = math.floor(t // 60)\n  return string.format(\"%d:%04.1f\", m, t - m * 60)\nend\n\nlocal function zapisz(p)\n  local s = stan[p]\n  -- po ukończeniu zapis jest już wyzerowany (następne wejście = nowy bieg)\n  if not s or s.meta then return end\n  saveData(p, \"etap\", s.etap)\n  saveData(p, \"upadki\", s.upadki)\n  saveData(p, \"czas\", czas(s))\nend\n\nlocal function hud(p)\n  local s = stan[p]\n  if not s then return end\n  setGuiText(p, \"HUD\", \"Etap\", s.meta and \"🏆 Meta!\" or (\"🚩 Etap \" .. s.etap .. \"/\" .. ILE))\n  setGuiText(p, \"HUD\", \"Nazwa\", s.etap == 0 and \"Start\" or ETAPY[s.etap])\n  setGuiText(p, \"HUD\", \"Pasek\", string.rep(\"■\", s.etap) .. string.rep(\"□\", ILE - s.etap))\n  setGuiText(p, \"HUD\", \"Upadki\", \"💀 \" .. s.upadki)\n  setGuiText(p, \"HUD\", \"Rekord\", s.rekord > 0 and (\"⭐ \" .. ladnyCzas(s.rekord)) or \"⭐ --\")\n  setGuiText(p, \"HUD\", \"Czas\", \"⏱ \" .. ladnyCzas(czas(s)))\nend\n\nlocal function menu(p)\n  local s = stan[p]\n  local rek = loadGlobal(\"rekord\", 0)\n  local kto = loadGlobal(\"rekordNick\", \"\")\n  setGuiText(p, \"Menu\", \"Postep\", s.etap > 0 and (\"Twój zapis: etap \" .. s.etap .. \"/\" .. ILE .. \", upadki: \" .. s.upadki) or \"9 etapów. Jesteś gotów?\")\n  setGuiText(p, \"Menu\", \"Rekordy\", rek > 0 and (\"Rekord gry: \" .. ladnyCzas(rek) .. \" (\" .. kto .. \")\") or \"Rekord gry: jeszcze nikt nie ukończył!\")\n  setGuiText(p, \"Menu\", \"Graj\", s.etap > 0 and \"▶ Kontynuuj\" or \"▶ Graj\")\n  showGui(p, \"Menu\")\nend\n\nlocal function naPunkt(p)\n  local s = stan[p]\n  local c = punkty[s.etap]\n  teleport(p, c[1], c[2], c[3])\nend\n\nlocal function odNowa(p)\n  local s = stan[p]\n  s.etap, s.upadki, s.czas, s.meta, s.start = 0, 0, 0, false, time()\n  setScore(p, 0)\n  zapisz(p)\n  naPunkt(p)\n  hud(p)\nend\n\nonPlayerJoin(function(p)\n  local s = {\n    etap = loadData(p, \"etap\", 0),\n    upadki = loadData(p, \"upadki\", 0),\n    czas = loadData(p, \"czas\", 0),\n    rekord = loadData(p, \"rekord\", 0),\n    meta = false,\n  }\n  stan[p] = s\n  setScore(p, s.etap)\n  hud(p)\n  menu(p)\n  tell(p, \"🔥 Hard Obby: dojdź do złotej mety. Czerwone = śmierć. Zielone platformy zapisują postęp!\")\nend)\n\nonPlayerLeave(function(p)\n  zapisz(p)\n  stan[p] = nil\nend)\n\nonRespawn(function(p)\n  if stan[p] then naPunkt(p) end\nend)\n\nonDied(function(p)\n  local s = stan[p]\n  if not s or s.meta then return end\n  s.upadki = s.upadki + 1\n  zapisz(p)\n  hud(p)\nend)\n\nfor i = 1, ILE do\n  onTouch(\"Punkt_\" .. i, function(p)\n    local s = stan[p]\n    if not s or s.meta or i ~= s.etap + 1 then return end\n    s.etap = i\n    setScore(p, i)\n    zapisz(p)\n    hud(p)\n    tell(p, \"✅ Punkt kontrolny! Etap \" .. i .. \"/\" .. ILE .. \": \" .. ETAPY[i])\n    if i == 2 then awardBadge(p, \"Pierwszy etap za Tobą\") end\n    if i == 6 then\n      awardBadge(p, \"Połowa drogi\")\n      say(\"🔥 \" .. playerName(p) .. \" jest już na etapie \" .. i .. \"!\")\n    end\n    if i == ILE then say(\"😱 \" .. playerName(p) .. \" dotarł(a) do piekielnego finału!\") end\n  end)\nend\n\nonTouch(\"Meta\", function(p)\n  local s = stan[p]\n  if not s or s.meta or s.etap < ILE then return end\n  local t = czas(s)\n  s.meta, s.czas, s.start = true, t, nil\n  addScore(p, 1)\n  local nowy = s.rekord == 0 or t < s.rekord\n  if nowy then\n    s.rekord = t\n    saveData(p, \"rekord\", t)\n  end\n  local globalny = loadGlobal(\"rekord\", 0)\n  if globalny == 0 or t < globalny then\n    saveGlobal(\"rekord\", t)\n    saveGlobal(\"rekordNick\", playerName(p))\n  end\n  -- następne wejście do gry zaczyna nowy bieg\n  saveData(p, \"etap\", 0)\n  saveData(p, \"upadki\", 0)\n  saveData(p, \"czas\", 0)\n  awardBadge(p, \"Hard Obby\")\n  if s.upadki <= 10 then awardBadge(p, \"Stalowe nerwy\") end\n  setGuiText(p, \"Wygrana\", \"Wynik\", \"Czas: \" .. ladnyCzas(t) .. \"   Upadki: \" .. s.upadki)\n  setGuiText(p, \"Wygrana\", \"Nowy\", nowy and \"⭐ Nowy rekord osobisty!\" or (\"Twój rekord: \" .. ladnyCzas(s.rekord)))\n  showGui(p, \"Wygrana\")\n  hud(p)\n  say(\"🏆 \" .. playerName(p) .. \" ukończył(a) Hard Obby w \" .. ladnyCzas(t) .. \"!\")\nend)\n\nonGuiClick(function(p, gui, button)\n  local s = stan[p]\n  if not s then return end\n  if gui == \"Menu\" and button == \"Graj\" then\n    hideGui(p, \"Menu\")\n    if not s.start and not s.meta then\n      s.start = time()\n      naPunkt(p)\n    end\n  elseif gui == \"Menu\" and button == \"OdNowa\" then\n    hideGui(p, \"Menu\")\n    odNowa(p)\n  elseif gui == \"HUD\" and button == \"Wroc\" then\n    if not s.meta and cooldown(\"wroc_\" .. playerName(p), 2) then naPunkt(p) end\n  elseif gui == \"HUD\" and button == \"Pomoc\" then\n    menu(p)\n  elseif gui == \"Wygrana\" and button == \"Jeszcze\" then\n    hideGui(p, \"Wygrana\")\n    odNowa(p)\n  end\nend)\n\nevery(0.5, function()\n  for _, p in ipairs(getPlayers()) do\n    local s = stan[p]\n    if s and s.start then setGuiText(p, \"HUD\", \"Czas\", \"⏱ \" .. ladnyCzas(czas(s))) end\n  end\nend)\n"
+    "source": "-- Hard Obby: punkty kontrolne, licznik czasu i upadków, rekordy i odznaki.\nlocal ETAPY = { \"Rozgrzewka\", \"Lawowe pola\", \"Wąskie belki\", \"Ruchome wyspy\", \"Znikające chmury\", \"Wirówki\", \"Trampoliny\", \"Lasery\", \"Piekielny finał\" }\nlocal ILE = #ETAPY\nlocal stan = {}      -- gracz -> postęp\nlocal punkty = {}    -- numer etapu -> { x, y, z }\n\nfor i = 1, ILE do\n  local x, y, z = getPosition(\"Punkt_\" .. i)\n  punkty[i] = { x, y + 0.6, z + 2 }\nend\nlocal sx, sy, sz = getPosition(\"Start\")\npunkty[0] = { sx, sy + 0.6, sz }\n\nlocal function czas(s)\n  local t = s.czas\n  if s.start then t = t + (time() - s.start) end\n  return t\nend\n\nlocal function ladnyCzas(t)\n  local m = math.floor(t // 60)\n  return string.format(\"%d:%04.1f\", m, t - m * 60)\nend\n\nlocal function zapisz(p)\n  local s = stan[p]\n  -- po ukończeniu zapis jest już wyzerowany (następne wejście = nowy bieg)\n  if not s or s.meta then return end\n  saveData(p, \"etap\", s.etap)\n  saveData(p, \"upadki\", s.upadki)\n  saveData(p, \"czas\", czas(s))\nend\n\nlocal function hud(p)\n  local s = stan[p]\n  if not s then return end\n  setGuiText(p, \"HUD\", \"Etap\", s.meta and \"Meta!\" or (\"Etap \" .. s.etap .. \"/\" .. ILE))\n  setGuiText(p, \"HUD\", \"Nazwa\", s.etap == 0 and \"Start\" or ETAPY[s.etap])\n  PlayerGui(p).HUD:FindFirstChild(\"Pasek\", true).Value = s.etap\n  setGuiText(p, \"HUD\", \"Upadki\", tostring(s.upadki))\n  setGuiText(p, \"HUD\", \"Rekord\", s.rekord > 0 and ladnyCzas(s.rekord) or \"--\")\n  setGuiText(p, \"HUD\", \"Czas\", ladnyCzas(czas(s)))\nend\n\nlocal function menu(p)\n  local s = stan[p]\n  local rek = loadGlobal(\"rekord\", 0)\n  local kto = loadGlobal(\"rekordNick\", \"\")\n  setGuiText(p, \"Menu\", \"Postep\", s.etap > 0 and (\"Twój zapis: etap \" .. s.etap .. \"/\" .. ILE .. \", upadki: \" .. s.upadki) or \"9 etapów. Jesteś gotów?\")\n  setGuiText(p, \"Menu\", \"Rekordy\", rek > 0 and (\"Rekord gry: \" .. ladnyCzas(rek) .. \" (\" .. kto .. \")\") or \"Rekord gry: jeszcze nikt nie ukończył!\")\n  setGuiText(p, \"Menu\", \"Graj\", s.etap > 0 and \"Kontynuuj\" or \"Graj\")\n  showGui(p, \"Menu\")\nend\n\nlocal function naPunkt(p)\n  local s = stan[p]\n  local c = punkty[s.etap]\n  teleport(p, c[1], c[2], c[3])\nend\n\nlocal function odNowa(p)\n  local s = stan[p]\n  s.etap, s.upadki, s.czas, s.meta, s.start = 0, 0, 0, false, time()\n  setScore(p, 0)\n  zapisz(p)\n  naPunkt(p)\n  hud(p)\nend\n\nonPlayerJoin(function(p)\n  local s = {\n    etap = loadData(p, \"etap\", 0),\n    upadki = loadData(p, \"upadki\", 0),\n    czas = loadData(p, \"czas\", 0),\n    rekord = loadData(p, \"rekord\", 0),\n    meta = false,\n  }\n  stan[p] = s\n  setScore(p, s.etap)\n  hud(p)\n  menu(p)\n  tell(p, \"🔥 Hard Obby: dojdź do złotej mety. Czerwone = śmierć. Zielone platformy zapisują postęp!\")\nend)\n\nonPlayerLeave(function(p)\n  zapisz(p)\n  stan[p] = nil\nend)\n\nonRespawn(function(p)\n  if stan[p] then naPunkt(p) end\nend)\n\nonDied(function(p)\n  local s = stan[p]\n  if not s or s.meta then return end\n  s.upadki = s.upadki + 1\n  zapisz(p)\n  hud(p)\nend)\n\nfor i = 1, ILE do\n  onTouch(\"Punkt_\" .. i, function(p)\n    local s = stan[p]\n    if not s or s.meta or i ~= s.etap + 1 then return end\n    s.etap = i\n    setScore(p, i)\n    zapisz(p)\n    hud(p)\n    tell(p, \"✅ Punkt kontrolny! Etap \" .. i .. \"/\" .. ILE .. \": \" .. ETAPY[i])\n    if i == 2 then awardBadge(p, \"Pierwszy etap za Tobą\") end\n    if i == 6 then\n      awardBadge(p, \"Połowa drogi\")\n      say(\"🔥 \" .. playerName(p) .. \" jest już na etapie \" .. i .. \"!\")\n    end\n    if i == ILE then say(\"😱 \" .. playerName(p) .. \" dotarł(a) do piekielnego finału!\") end\n  end)\nend\n\nonTouch(\"Meta\", function(p)\n  local s = stan[p]\n  if not s or s.meta or s.etap < ILE then return end\n  local t = czas(s)\n  s.meta, s.czas, s.start = true, t, nil\n  addScore(p, 1)\n  local nowy = s.rekord == 0 or t < s.rekord\n  if nowy then\n    s.rekord = t\n    saveData(p, \"rekord\", t)\n  end\n  local globalny = loadGlobal(\"rekord\", 0)\n  if globalny == 0 or t < globalny then\n    saveGlobal(\"rekord\", t)\n    saveGlobal(\"rekordNick\", playerName(p))\n  end\n  -- następne wejście do gry zaczyna nowy bieg\n  saveData(p, \"etap\", 0)\n  saveData(p, \"upadki\", 0)\n  saveData(p, \"czas\", 0)\n  awardBadge(p, \"Hard Obby\")\n  if s.upadki <= 10 then awardBadge(p, \"Stalowe nerwy\") end\n  setGuiText(p, \"Wygrana\", \"Wynik\", \"Czas: \" .. ladnyCzas(t) .. \"   Upadki: \" .. s.upadki)\n  setGuiText(p, \"Wygrana\", \"Nowy\", nowy and \"Nowy rekord osobisty!\" or (\"Twój rekord: \" .. ladnyCzas(s.rekord)))\n  showGui(p, \"Wygrana\")\n  hud(p)\n  say(\"🏆 \" .. playerName(p) .. \" ukończył(a) Hard Obby w \" .. ladnyCzas(t) .. \"!\")\nend)\n\nonGuiClick(function(p, gui, button)\n  local s = stan[p]\n  if not s then return end\n  if gui == \"Menu\" and button == \"Graj\" then\n    hideGui(p, \"Menu\")\n    if not s.start and not s.meta then\n      s.start = time()\n      naPunkt(p)\n    end\n  elseif gui == \"Menu\" and button == \"OdNowa\" then\n    hideGui(p, \"Menu\")\n    odNowa(p)\n  elseif gui == \"HUD\" and button == \"Wroc\" then\n    if not s.meta and cooldown(\"wroc_\" .. playerName(p), 2) then naPunkt(p) end\n  elseif gui == \"HUD\" and button == \"Pomoc\" then\n    menu(p)\n  elseif gui == \"Wygrana\" and button == \"Jeszcze\" then\n    hideGui(p, \"Wygrana\")\n    odNowa(p)\n  end\nend)\n\nevery(0.5, function()\n  for _, p in ipairs(getPlayers()) do\n    local s = stan[p]\n    if s and s.start then setGuiText(p, \"HUD\", \"Czas\", ladnyCzas(czas(s))) end\n  end\nend)\n"
    },
    {
-    "id": "mxacdqh692yy9n",
+    "id": "mxsp7b2b3b1zvxj",
     "name": "Przeszkody",
     "type": "lua",
     "enabled": true,
@@ -5535,399 +5535,3233 @@
     "id": "hoHud",
     "name": "HUD",
     "open": true,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "ho1",
-      "type": "frame",
-      "name": "TloEtap",
-      "x": 1.5,
-      "y": 26,
-      "w": 22,
-      "h": 15,
-      "bg": "#000000",
-      "bgOpacity": 0.55,
-      "radius": 14
+      "id": "hoHud.0",
+      "cls": "Frame",
+      "name": "Zegar",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0.12,
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 66
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 290
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 70
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "BackgroundColor3": "#17171b",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "ho2",
-      "type": "text",
-      "name": "Etap",
-      "x": 2,
-      "y": 26.5,
-      "w": 21,
-      "h": 6,
-      "text": "🚩 Etap 0/9",
-      "fontSize": 28,
-      "color": "#ffd24a",
-      "align": "center",
-      "bold": true
+      "id": "hoHud.1",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "md",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       }
+      },
+      "parent": "hoHud.0"
      },
      {
-      "id": "ho3",
-      "type": "text",
-      "name": "Nazwa",
-      "x": 2,
-      "y": 32,
-      "w": 21,
-      "h": 4,
-      "text": "Start",
-      "fontSize": 18,
-      "color": "#d0d0e0",
-      "align": "center",
-      "bold": true
+      "id": "hoHud.2",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a42",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.2,
+       "StrokeAlpha": 1,
+       "Thickness": 1.2,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "hoHud.0"
      },
      {
-      "id": "ho4",
-      "type": "text",
-      "name": "Pasek",
-      "x": 2,
-      "y": 36,
-      "w": 21,
-      "h": 4,
-      "text": "□□□□□□□□□",
-      "fontSize": 20,
-      "color": "#39e66a",
-      "align": "center",
-      "bold": true
+      "id": "hoHud.3",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 2,
+       "Blur": 28,
+       "OffsetY": 16,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "hoHud.0"
      },
      {
-      "id": "ho5",
-      "type": "frame",
-      "name": "TloCzas",
-      "x": 39,
-      "y": 2,
-      "w": 22,
-      "h": 8,
-      "bg": "#000000",
-      "bgOpacity": 0.55,
-      "radius": 14
+      "id": "hoHud.4",
+      "cls": "ImageLabel",
+      "name": "ZegarIkona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "muted",
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 20
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 34
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 34
+        }
+       },
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 0.5
+       },
+       "Image": "icon:clock",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#8b8b94"
+      },
+      "parent": "hoHud.0"
      },
      {
-      "id": "ho6",
-      "type": "text",
+      "id": "hoHud.5",
+      "cls": "TextLabel",
       "name": "Czas",
-      "x": 39,
-      "y": 2.5,
-      "w": 22,
-      "h": 7,
-      "text": "⏱ 0:00.0",
-      "fontSize": 30,
-      "color": "#ffffff",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 44,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 66
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -82
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "0:00.0",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoHud.0"
      },
      {
-      "id": "ho7",
-      "type": "frame",
-      "name": "TloLicz",
-      "x": 1.5,
-      "y": 42,
-      "w": 22,
-      "h": 6,
-      "bg": "#000000",
-      "bgOpacity": 0.55,
-      "radius": 14
+      "id": "hoHud.6",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 44,
+       "MinTextSize": 22
+      },
+      "parent": "hoHud.5"
      },
      {
-      "id": "ho8",
-      "type": "text",
+      "id": "hoHud.7",
+      "cls": "Frame",
+      "name": "Tor",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0.12,
+       "Position": {
+        "X": {
+         "Scale": 1,
+         "Offset": -16
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 250
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 300
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 188
+        }
+       },
+       "AnchorPoint": {
+        "X": 1,
+        "Y": 0
+       },
+       "BackgroundColor3": "#17171b",
+       "BgRole": "surface"
+      }
+     },
+     {
+      "id": "hoHud.8",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "md",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       }
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.9",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a42",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.2,
+       "StrokeAlpha": 1,
+       "Thickness": 1.2,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.a",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 2,
+       "Blur": 28,
+       "OffsetY": 16,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.b",
+      "cls": "UIPadding",
+      "name": "Padding",
+      "props": {
+       "PaddingLeft": {
+        "Scale": 0,
+        "Offset": 16
+       },
+       "PaddingRight": {
+        "Scale": 0,
+        "Offset": 16
+       },
+       "PaddingTop": {
+        "Scale": 0,
+        "Offset": 16
+       },
+       "PaddingBottom": {
+        "Scale": 0,
+        "Offset": 16
+       }
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.c",
+      "cls": "TextLabel",
+      "name": "Naglowek",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 14,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 18
+        }
+       },
+       "TextColor3": "#8b8b94",
+       "TextRole": "muted",
+       "Text": "TWÓJ TOR",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.d",
+      "cls": "TextLabel",
+      "name": "Etap",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 30,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 22
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 38
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Etap 0/9",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.e",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 30,
+       "MinTextSize": 16
+      },
+      "parent": "hoHud.d"
+     },
+     {
+      "id": "hoHud.f",
+      "cls": "TextLabel",
+      "name": "Nazwa",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 19,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 58
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 24
+        }
+       },
+       "TextColor3": "#8b8b94",
+       "TextRole": "muted",
+       "Text": "Start",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.g",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 19,
+       "MinTextSize": 12
+      },
+      "parent": "hoHud.f"
+     },
+     {
+      "id": "hoHud.h",
+      "cls": "Frame",
+      "name": "Pasek",
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 22
+        }
+       },
+       "BackgroundColor3": "#f2f2f4",
+       "BgRole": "text",
+       "BackgroundTransparency": 0.82,
+       "BorderSizePixel": 0,
+       "Behavior": "Bar",
+       "Min": 0,
+       "Max": 9,
+       "Value": 0,
+       "Component": "ProgressBar",
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 90
+        }
+       }
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.i",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0.5,
+        "Offset": 0
+       },
+       "RadiusRole": "pill"
+      },
+      "parent": "hoHud.h"
+     },
+     {
+      "id": "hoHud.j",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a42",
+       "ColorRole": "stroke",
+       "ApplyStrokeMode": "Border",
+       "Thickness": 0.7,
+       "ThicknessMul": 0.7,
+       "Transparency": 0.3
+      },
+      "parent": "hoHud.h"
+     },
+     {
+      "id": "hoHud.k",
+      "cls": "Frame",
+      "name": "Fill",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 2
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 2
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -4
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -4
+        }
+       },
+       "BackgroundColor3": "#ff4d2e",
+       "BgRole": "danger",
+       "BorderSizePixel": 0
+      },
+      "parent": "hoHud.h"
+     },
+     {
+      "id": "hoHud.l",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0.5,
+        "Offset": 0
+       },
+       "RadiusRole": "pill"
+      },
+      "parent": "hoHud.k"
+     },
+     {
+      "id": "hoHud.m",
+      "cls": "UIGradient",
+      "name": "Gradient",
+      "props": {
+       "Color": [
+        {
+         "t": 0,
+         "c": "#ffffff"
+        },
+        {
+         "t": 1,
+         "c": "#c6c6c6"
+        }
+       ],
+       "Rotation": 90,
+       "GradRole": "danger",
+       "GradStrength": 0.7,
+       "Enabled": false
+      },
+      "parent": "hoHud.k"
+     },
+     {
+      "id": "hoHud.n",
+      "cls": "UIAnimation",
+      "name": "Przejscie",
+      "props": {
+       "Transition": 0.35,
+       "Easing": "Quad"
+      },
+      "parent": "hoHud.k"
+     },
+     {
+      "id": "hoHud.o",
+      "cls": "TextLabel",
+      "name": "Napis",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Text": "",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 14,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "MinTextPx": 11,
+       "ZIndex": 3,
+       "TextStrokeTransparency": 0.6
+      },
+      "parent": "hoHud.h"
+     },
+     {
+      "id": "hoHud.p",
+      "cls": "ImageLabel",
+      "name": "CzaszkaIkona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "danger",
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 126
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 30
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 30
+        }
+       },
+       "Image": "icon:skull",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ff4d2e"
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.q",
+      "cls": "TextLabel",
       "name": "Upadki",
-      "x": 2,
-      "y": 42.5,
-      "w": 8,
-      "h": 5,
-      "text": "💀 0",
-      "fontSize": 22,
-      "color": "#ff8a8a",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 40
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 70
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 38
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "0",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoHud.7"
      },
      {
-      "id": "ho9",
-      "type": "text",
+      "id": "hoHud.r",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 28,
+       "MinTextSize": 14
+      },
+      "parent": "hoHud.q"
+     },
+     {
+      "id": "hoHud.s",
+      "cls": "ImageLabel",
+      "name": "PucharIkona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "accent",
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 140
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 126
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 30
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 30
+        }
+       },
+       "Image": "icon:trophy",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ffb020"
+      },
+      "parent": "hoHud.7"
+     },
+     {
+      "id": "hoHud.t",
+      "cls": "TextLabel",
       "name": "Rekord",
-      "x": 10,
-      "y": 42.5,
-      "w": 13,
-      "h": 5,
-      "text": "⭐ --",
-      "fontSize": 22,
-      "color": "#ffe27a",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 180
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 122
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -180
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 38
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "--",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoHud.7"
      },
      {
-      "id": "ho10",
-      "type": "button",
+      "id": "hoHud.u",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 24,
+       "MinTextSize": 12
+      },
+      "parent": "hoHud.t"
+     },
+     {
+      "id": "hoHud.v",
+      "cls": "TextButton",
       "name": "Wroc",
-      "x": 1.5,
-      "y": 49.5,
-      "w": 16,
-      "h": 6.5,
-      "text": "↩ Do punktu",
-      "fontSize": 20,
-      "bold": true,
-      "color": "#ffffff",
-      "bg": "#3a86ff",
-      "radius": 16,
-      "align": "center"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 220
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 68
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 1,
+         "Offset": -16
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 440
+        }
+       },
+       "BackgroundColor3": "#222228",
+       "BgRole": "surface2",
+       "BorderSizePixel": 0,
+       "Text": "Do punktu",
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "secondary",
+       "AnchorPoint": {
+        "X": 1,
+        "Y": 0
+       }
+      }
      },
      {
-      "id": "ho11",
-      "type": "button",
+      "id": "hoHud.w",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.x",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.y",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.z",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.10",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.11",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.12",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.13",
+      "cls": "UIPadding",
+      "name": "Padding",
+      "props": {
+       "PaddingLeft": {
+        "Scale": 0,
+        "Offset": 34
+       }
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.14",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": -76.94
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 25
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 25
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Image": "icon:refresh",
+       "ImageColor3": "#f2f2f4",
+       "ImageRole": "text",
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       }
+      },
+      "parent": "hoHud.v"
+     },
+     {
+      "id": "hoHud.15",
+      "cls": "ImageButton",
       "name": "Pomoc",
-      "x": 18,
-      "y": 49.5,
-      "w": 5.5,
-      "h": 6.5,
-      "text": "☰",
-      "fontSize": 24,
-      "bold": true,
-      "color": "#ffffff",
-      "bg": "#555a70",
-      "radius": 16,
-      "align": "center"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 68
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 68
+        }
+       },
+       "BackgroundColor3": "#17171b",
+       "BgRole": "surface",
+       "BorderSizePixel": 0,
+       "Image": "",
+       "AutoButtonColor": false,
+       "Component": "IconButton",
+       "Tooltip": "Menu",
+       "Position": {
+        "X": {
+         "Scale": 1,
+         "Offset": -244
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 440
+        }
+       },
+       "AnchorPoint": {
+        "X": 1,
+        "Y": 0
+       }
+      }
+     },
+     {
+      "id": "hoHud.16",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "hoHud.15"
+     },
+     {
+      "id": "hoHud.17",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0.55,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.55,
+         "Offset": 0
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Image": "icon:menu",
+       "ImageColor3": "#f2f2f4",
+       "ImageRole": "text",
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       }
+      },
+      "parent": "hoHud.15"
+     },
+     {
+      "id": "hoHud.18",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.15,
+        "Scale": 1.06
+       }
+      },
+      "parent": "hoHud.15"
+     },
+     {
+      "id": "hoHud.19",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.85,
+        "Scale": 0.94
+       }
+      },
+      "parent": "hoHud.15"
+     },
+     {
+      "id": "hoHud.1a",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "hoHud.15"
+     },
+     {
+      "id": "hoHud.1b",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "hoHud.15"
      }
-    ]
+    ],
+    "theme": "mono",
+    "design": true
    },
    {
     "id": "hoMenu",
     "name": "Menu",
     "open": true,
-    "modal": true,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "ho12",
-      "type": "frame",
+      "id": "hoMenu.0",
+      "cls": "Frame",
+      "name": "Tlo",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0.38,
+       "Active": true,
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "BackgroundColor3": "#000000"
+      }
+     },
+     {
+      "id": "hoMenu.1",
+      "cls": "Frame",
       "name": "Okno",
-      "x": 22,
-      "y": 8,
-      "w": 56,
-      "h": 82,
-      "bg": "#161221",
-      "bgOpacity": 0.94,
-      "radius": 22,
-      "border": "#ff3b3b"
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "ClipsDescendants": true,
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": -20
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 940
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 500
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       },
+       "BackgroundColor3": "#17171b",
+       "BgRole": "surface"
+      }
      },
      {
-      "id": "ho13",
-      "type": "text",
+      "id": "hoMenu.2",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "md",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       }
+      },
+      "parent": "hoMenu.1"
+     },
+     {
+      "id": "hoMenu.3",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a42",
+       "ColorRole": "stroke",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "hoMenu.1"
+     },
+     {
+      "id": "hoMenu.4",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "hoMenu.1"
+     },
+     {
+      "id": "hoMenu.5",
+      "cls": "UIAnimation",
+      "name": "Animation",
+      "props": {
+       "Show": "Pop",
+       "Duration": 0.3,
+       "Easing": "Back"
+      },
+      "parent": "hoMenu.1"
+     },
+     {
+      "id": "hoMenu.6",
+      "cls": "Frame",
+      "name": "Plyta",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 360
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "BackgroundColor3": "#ff4d2e",
+       "BgRole": "primary"
+      },
+      "parent": "hoMenu.1"
+     },
+     {
+      "id": "hoMenu.7",
+      "cls": "UIGradient",
+      "name": "Gradient",
+      "props": {
+       "Color": [
+        {
+         "t": 0,
+         "c": "#ffffff"
+        },
+        {
+         "t": 1,
+         "c": "#d6d6d6"
+        }
+       ],
+       "Rotation": 90,
+       "GradRole": "primary",
+       "GradStrength": 0.5,
+       "Enabled": false
+      },
+      "parent": "hoMenu.6"
+     },
+     {
+      "id": "hoMenu.8",
+      "cls": "ImageLabel",
+      "name": "OgienIkona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "primaryText",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 56
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 88
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 88
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "Image": "icon:fire",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ffffff"
+      },
+      "parent": "hoMenu.6"
+     },
+     {
+      "id": "hoMenu.9",
+      "cls": "TextLabel",
       "name": "Tytul",
-      "x": 22,
-      "y": 11,
-      "w": 56,
-      "h": 15,
-      "text": "HARD OBBY",
-      "fontSize": 76,
-      "color": "#ff4d4d",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 84,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 20
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 160
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -40
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 84
+        }
+       },
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "Text": "HARD",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoMenu.6"
      },
      {
-      "id": "ho14",
-      "type": "text",
+      "id": "hoMenu.a",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 84,
+       "MinTextSize": 30
+      },
+      "parent": "hoMenu.9"
+     },
+     {
+      "id": "hoMenu.b",
+      "cls": "TextLabel",
+      "name": "Tytul2",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 84,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 20
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 238
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -40
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 84
+        }
+       },
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "Text": "OBBY",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoMenu.6"
+     },
+     {
+      "id": "hoMenu.c",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 84,
+       "MinTextSize": 30
+      },
+      "parent": "hoMenu.b"
+     },
+     {
+      "id": "hoMenu.d",
+      "cls": "TextLabel",
       "name": "Opis",
-      "x": 24,
-      "y": 27,
-      "w": 52,
-      "h": 6,
-      "text": "Bardzo trudny tor przeszkód nad lawą 🔥",
-      "fontSize": 22,
-      "color": "#d0d0e0",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -88
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -48
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 60
+        }
+       },
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "Text": "Bardzo trudny tor nad lawą",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoMenu.6"
      },
      {
-      "id": "ho15",
-      "type": "text",
+      "id": "hoMenu.e",
+      "cls": "Frame",
+      "name": "Prawa",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 1,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 392
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 32
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -424
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -64
+        }
+       }
+      },
+      "parent": "hoMenu.1"
+     },
+     {
+      "id": "hoMenu.f",
+      "cls": "TextLabel",
+      "name": "ZasadyNaglowek",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 15,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 20
+        }
+       },
+       "TextColor3": "#8b8b94",
+       "TextRole": "muted",
+       "Text": "ZASADY",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoMenu.e"
+     },
+     {
+      "id": "hoMenu.g",
+      "cls": "Frame",
       "name": "Zasady",
-      "x": 24,
-      "y": 34,
-      "w": 52,
-      "h": 6,
-      "text": "🟥 czerwone = śmierć   🟩 zielone = zapis",
-      "fontSize": 20,
-      "color": "#ffffff",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 1,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 28
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 176
+        }
+       }
+      },
+      "parent": "hoMenu.e"
      },
      {
-      "id": "ho16",
-      "type": "text",
+      "id": "hoMenu.h",
+      "cls": "Frame",
+      "name": "Zasada0",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 1,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 48
+        }
+       }
+      },
+      "parent": "hoMenu.g"
+     },
+     {
+      "id": "hoMenu.i",
+      "cls": "Frame",
+      "name": "Znak",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 40
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 40
+        }
+       },
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 0.5
+       },
+       "BackgroundColor3": "#ff4d2e",
+       "BgRole": "danger"
+      },
+      "parent": "hoMenu.h"
+     },
+     {
+      "id": "hoMenu.j",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "sm",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 6
+       }
+      },
+      "parent": "hoMenu.i"
+     },
+     {
+      "id": "hoMenu.k",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "primaryText",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 24
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       },
+       "Image": "icon:skull",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ffffff"
+      },
+      "parent": "hoMenu.i"
+     },
+     {
+      "id": "hoMenu.l",
+      "cls": "TextLabel",
+      "name": "Opis",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 54
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -54
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "czerwone = śmierć",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoMenu.h"
+     },
+     {
+      "id": "hoMenu.m",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 22,
+       "MinTextSize": 12
+      },
+      "parent": "hoMenu.l"
+     },
+     {
+      "id": "hoMenu.n",
+      "cls": "Frame",
+      "name": "Zasada1",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 1,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 56
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 48
+        }
+       }
+      },
+      "parent": "hoMenu.g"
+     },
+     {
+      "id": "hoMenu.o",
+      "cls": "Frame",
+      "name": "Znak",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 40
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 40
+        }
+       },
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 0.5
+       },
+       "BackgroundColor3": "#4ade80",
+       "BgRole": "success"
+      },
+      "parent": "hoMenu.n"
+     },
+     {
+      "id": "hoMenu.p",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "sm",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 6
+       }
+      },
+      "parent": "hoMenu.o"
+     },
+     {
+      "id": "hoMenu.q",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "primaryText",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 24
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       },
+       "Image": "icon:flag",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ffffff"
+      },
+      "parent": "hoMenu.o"
+     },
+     {
+      "id": "hoMenu.r",
+      "cls": "TextLabel",
+      "name": "Opis",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 54
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -54
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "zielone = punkt zapisu",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoMenu.n"
+     },
+     {
+      "id": "hoMenu.s",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 22,
+       "MinTextSize": 12
+      },
+      "parent": "hoMenu.r"
+     },
+     {
+      "id": "hoMenu.t",
+      "cls": "Frame",
+      "name": "Zasada2",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 1,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 112
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 48
+        }
+       }
+      },
+      "parent": "hoMenu.g"
+     },
+     {
+      "id": "hoMenu.u",
+      "cls": "Frame",
+      "name": "Znak",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 40
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 40
+        }
+       },
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 0.5
+       },
+       "BackgroundColor3": "#facc15",
+       "BgRole": "warn"
+      },
+      "parent": "hoMenu.t"
+     },
+     {
+      "id": "hoMenu.v",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "sm",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 6
+       }
+      },
+      "parent": "hoMenu.u"
+     },
+     {
+      "id": "hoMenu.w",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "primaryText",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 24
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 24
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       },
+       "Image": "icon:warning",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ffffff"
+      },
+      "parent": "hoMenu.u"
+     },
+     {
+      "id": "hoMenu.x",
+      "cls": "TextLabel",
+      "name": "Opis",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 54
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -54
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "uważaj na ruchome płyty",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoMenu.t"
+     },
+     {
+      "id": "hoMenu.y",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 22,
+       "MinTextSize": 12
+      },
+      "parent": "hoMenu.x"
+     },
+     {
+      "id": "hoMenu.z",
+      "cls": "TextLabel",
       "name": "Postep",
-      "x": 24,
-      "y": 42,
-      "w": 52,
-      "h": 6,
-      "text": "9 etapów. Jesteś gotów?",
-      "fontSize": 22,
-      "color": "#ffd24a",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 26,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 216
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 36
+        }
+       },
+       "TextColor3": "#ffb020",
+       "TextRole": "accent",
+       "Text": "9 etapów. Jesteś gotów?",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoMenu.e"
      },
      {
-      "id": "ho17",
-      "type": "button",
+      "id": "hoMenu.10",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 26,
+       "MinTextSize": 14
+      },
+      "parent": "hoMenu.z"
+     },
+     {
+      "id": "hoMenu.11",
+      "cls": "TextButton",
       "name": "Graj",
-      "x": 34,
-      "y": 51,
-      "w": 32,
-      "h": 12,
-      "text": "▶ Graj",
-      "fontSize": 38,
-      "bold": true,
-      "color": "#ffffff",
-      "bg": "#2ecc71",
-      "radius": 16,
-      "align": "center"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0.62,
+         "Offset": -6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 76
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -76
+        }
+       },
+       "BackgroundColor3": "#ff4d2e",
+       "BgRole": "primary",
+       "BorderSizePixel": 0,
+       "Text": "Graj",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 36,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "primary",
+       "TextXAlignment": "Left",
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 1
+       }
+      },
+      "parent": "hoMenu.e"
      },
      {
-      "id": "ho18",
-      "type": "button",
+      "id": "hoMenu.12",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.13",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.14",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.15",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.16",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.17",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.18",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.19",
+      "cls": "UIPadding",
+      "name": "Padding",
+      "props": {
+       "PaddingLeft": {
+        "Scale": 0,
+        "Offset": 75
+       }
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.1a",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": -34.5
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 41
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 41
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Image": "icon:play",
+       "ImageColor3": "#ffffff",
+       "ImageRole": "primaryText",
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       }
+      },
+      "parent": "hoMenu.11"
+     },
+     {
+      "id": "hoMenu.1b",
+      "cls": "TextButton",
       "name": "OdNowa",
-      "x": 39,
-      "y": 66,
-      "w": 22,
-      "h": 8,
-      "text": "↺ Od nowa",
-      "fontSize": 24,
-      "bold": true,
-      "color": "#ffffff",
-      "bg": "#6c5b7b",
-      "radius": 16,
-      "align": "center"
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0.38,
+         "Offset": -6
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 76
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0.62,
+         "Offset": 6
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -76
+        }
+       },
+       "BackgroundColor3": "#222228",
+       "BgRole": "surface2",
+       "BorderSizePixel": 0,
+       "Text": "Od nowa",
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "secondary",
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 1
+       }
+      },
+      "parent": "hoMenu.e"
      },
      {
-      "id": "ho19",
-      "type": "text",
+      "id": "hoMenu.1c",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1d",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1e",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1f",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1g",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1h",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1i",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1j",
+      "cls": "UIPadding",
+      "name": "Padding",
+      "props": {
+       "PaddingLeft": {
+        "Scale": 0,
+        "Offset": 34
+       }
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1k",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": -64.62
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 25
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 25
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Image": "icon:refresh",
+       "ImageColor3": "#f2f2f4",
+       "ImageRole": "text",
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       }
+      },
+      "parent": "hoMenu.1b"
+     },
+     {
+      "id": "hoMenu.1l",
+      "cls": "TextLabel",
       "name": "Rekordy",
-      "x": 24,
-      "y": 78,
-      "w": 52,
-      "h": 7,
-      "text": "Rekord gry: --",
-      "fontSize": 20,
-      "color": "#ffe27a",
-      "align": "center",
-      "bold": true
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 20,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Left",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -34
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 28
+        }
+       },
+       "TextColor3": "#8b8b94",
+       "TextRole": "muted",
+       "Text": "Rekord gry: --",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoMenu.e"
+     },
+     {
+      "id": "hoMenu.1m",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 20,
+       "MinTextSize": 12
+      },
+      "parent": "hoMenu.1l"
      }
-    ]
+    ],
+    "theme": "mono",
+    "design": true,
+    "modal": true
    },
    {
     "id": "hoWin",
     "name": "Wygrana",
     "open": false,
-    "modal": true,
-    "elements": [
+    "elements": [],
+    "tree": [
      {
-      "id": "ho20",
-      "type": "frame",
-      "name": "Okno",
-      "x": 24,
-      "y": 18,
-      "w": 52,
-      "h": 62,
-      "bg": "#161221",
-      "bgOpacity": 0.94,
-      "radius": 22,
-      "border": "#ffd700"
-     },
-     {
-      "id": "ho21",
-      "type": "text",
-      "name": "Tytul",
-      "x": 24,
-      "y": 22,
-      "w": 52,
-      "h": 13,
-      "text": "🏆 UKOŃCZONE!",
-      "fontSize": 56,
-      "color": "#ffd700",
-      "align": "center",
-      "bold": true
-     },
-     {
-      "id": "ho22",
-      "type": "text",
-      "name": "Podtytul",
-      "x": 26,
-      "y": 36,
-      "w": 48,
-      "h": 7,
-      "text": "Pokonałeś Hard Obby!",
-      "fontSize": 26,
-      "color": "#ffffff",
-      "align": "center",
-      "bold": true
-     },
-     {
-      "id": "ho23",
-      "type": "text",
-      "name": "Wynik",
-      "x": 26,
-      "y": 45,
-      "w": 48,
-      "h": 7,
-      "text": "",
-      "fontSize": 26,
-      "color": "#bfe3ff",
-      "align": "center",
-      "bold": true
-     },
-     {
-      "id": "ho24",
-      "type": "text",
-      "name": "Nowy",
-      "x": 26,
-      "y": 53,
-      "w": 48,
-      "h": 6,
-      "text": "",
-      "fontSize": 22,
-      "color": "#ffe27a",
-      "align": "center",
-      "bold": true
-     },
-     {
-      "id": "ho25",
-      "type": "button",
-      "name": "Jeszcze",
-      "x": 29,
-      "y": 65,
-      "w": 20,
-      "h": 10,
-      "text": "↺ Jeszcze raz",
-      "fontSize": 24,
-      "bold": true,
-      "color": "#ffffff",
-      "bg": "#2ecc71",
-      "radius": 16,
-      "align": "center"
-     },
-     {
-      "id": "ho26",
-      "type": "button",
-      "name": "Zostan",
-      "x": 51,
-      "y": 65,
-      "w": 20,
-      "h": 10,
-      "text": "✖ Zostań na mecie",
-      "fontSize": 20,
-      "bold": true,
-      "color": "#ffffff",
-      "bg": "#555a70",
-      "radius": 16,
-      "align": "center",
-      "action": {
-       "type": "close"
+      "id": "hoWin.0",
+      "cls": "Frame",
+      "name": "Tlo",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0.4,
+       "Active": true,
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": 0
+        }
+       },
+       "BackgroundColor3": "#000000"
       }
+     },
+     {
+      "id": "hoWin.1",
+      "cls": "Frame",
+      "name": "Okno",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": -20
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 660
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 470
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       },
+       "BackgroundColor3": "#17171b",
+       "BgRole": "surface"
+      }
+     },
+     {
+      "id": "hoWin.2",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "md",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       }
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.3",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#ffb020",
+       "ColorRole": "accent",
+       "ThicknessMul": 1.4,
+       "StrokeAlpha": 1,
+       "Thickness": 1.4,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.4",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 3,
+       "Blur": 36,
+       "OffsetY": 24,
+       "Transparency": 0.6,
+       "OffsetX": 0,
+       "Enabled": true
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.5",
+      "cls": "UIAnimation",
+      "name": "Animation",
+      "props": {
+       "Show": "Pop",
+       "Duration": 0.3,
+       "Easing": "Back"
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.6",
+      "cls": "ImageLabel",
+      "name": "Puchar",
+      "props": {
+       "BackgroundTransparency": 1,
+       "ImageRole": "accent",
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 30
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 84
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 84
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "Image": "icon:trophy",
+       "BorderSizePixel": 0,
+       "ImageColor3": "#ffb020"
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.7",
+      "cls": "TextLabel",
+      "name": "Tytul",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 58,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 128
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -60
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 70
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "UKOŃCZONE",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.8",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 58,
+       "MinTextSize": 26
+      },
+      "parent": "hoWin.7"
+     },
+     {
+      "id": "hoWin.9",
+      "cls": "TextLabel",
+      "name": "Podtytul",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 26,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 200
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -60
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 34
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "TextColor3": "#8b8b94",
+       "TextRole": "muted",
+       "Text": "Pokonałeś Hard Obby!",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.a",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 26,
+       "MinTextSize": 14
+      },
+      "parent": "hoWin.9"
+     },
+     {
+      "id": "hoWin.b",
+      "cls": "Frame",
+      "name": "Wyniki",
+      "props": {
+       "BorderSizePixel": 0,
+       "BackgroundTransparency": 0,
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": 0
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 246
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -80
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 92
+        }
+       },
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0
+       },
+       "BackgroundColor3": "#222228",
+       "BgRole": "surface2"
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.c",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "RadiusRole": "md",
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       }
+      },
+      "parent": "hoWin.b"
+     },
+     {
+      "id": "hoWin.d",
+      "cls": "UIStroke",
+      "name": "Stroke",
+      "props": {
+       "Color": "#3a3a42",
+       "ColorRole": "stroke",
+       "ThicknessMul": 0.7,
+       "StrokeAlpha": 0.55,
+       "Thickness": 0.7,
+       "ApplyStrokeMode": "Border",
+       "Transparency": 0.44999999999999996
+      },
+      "parent": "hoWin.b"
+     },
+     {
+      "id": "hoWin.e",
+      "cls": "TextLabel",
+      "name": "Wynik",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 30,
+       "MinTextPx": 11,
+       "FontRole": "heading",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 16
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 8
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -32
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 40
+        }
+       },
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "Text": "Czas: 0:00.0",
+       "BorderSizePixel": 0,
+       "Font": "GothamBold"
+      },
+      "parent": "hoWin.b"
+     },
+     {
+      "id": "hoWin.f",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 30,
+       "MinTextSize": 16
+      },
+      "parent": "hoWin.e"
+     },
+     {
+      "id": "hoWin.g",
+      "cls": "TextLabel",
+      "name": "Nowy",
+      "props": {
+       "BackgroundTransparency": 1,
+       "TextSize": 22,
+       "MinTextPx": 11,
+       "FontRole": "body",
+       "TextXAlignment": "Center",
+       "TextYAlignment": "Center",
+       "TextWrapped": false,
+       "TextScaled": true,
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 16
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 50
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 1,
+         "Offset": -32
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 32
+        }
+       },
+       "TextColor3": "#ffb020",
+       "TextRole": "accent",
+       "Text": "",
+       "BorderSizePixel": 0,
+       "Font": "Gotham"
+      },
+      "parent": "hoWin.b"
+     },
+     {
+      "id": "hoWin.h",
+      "cls": "UITextSizeConstraint",
+      "name": "TextSizeConstraint",
+      "props": {
+       "MaxTextSize": 22,
+       "MinTextSize": 12
+      },
+      "parent": "hoWin.g"
+     },
+     {
+      "id": "hoWin.i",
+      "cls": "TextButton",
+      "name": "Jeszcze",
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0.55,
+         "Offset": -50
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0,
+         "Offset": 40
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -36
+        }
+       },
+       "BackgroundColor3": "#ff4d2e",
+       "BgRole": "primary",
+       "BorderSizePixel": 0,
+       "Text": "Jeszcze raz",
+       "TextColor3": "#ffffff",
+       "TextRole": "primaryText",
+       "TextSize": 28,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "primary",
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 1
+       }
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.j",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.k",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.l",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.m",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.n",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.o",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.p",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.q",
+      "cls": "UIPadding",
+      "name": "Padding",
+      "props": {
+       "PaddingLeft": {
+        "Scale": 0,
+        "Offset": 43
+       }
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.r",
+      "cls": "ImageLabel",
+      "name": "Ikona",
+      "props": {
+       "Position": {
+        "X": {
+         "Scale": 0.5,
+         "Offset": -113.24000000000001
+        },
+        "Y": {
+         "Scale": 0.5,
+         "Offset": 0
+        }
+       },
+       "Size": {
+        "X": {
+         "Scale": 0,
+         "Offset": 32
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 32
+        }
+       },
+       "BackgroundTransparency": 1,
+       "Image": "icon:refresh",
+       "ImageColor3": "#ffffff",
+       "ImageRole": "primaryText",
+       "AnchorPoint": {
+        "X": 0.5,
+        "Y": 0.5
+       }
+      },
+      "parent": "hoWin.i"
+     },
+     {
+      "id": "hoWin.s",
+      "cls": "TextButton",
+      "name": "Zostan",
+      "props": {
+       "Size": {
+        "X": {
+         "Scale": 0.45,
+         "Offset": -50
+        },
+        "Y": {
+         "Scale": 0,
+         "Offset": 72
+        }
+       },
+       "Position": {
+        "X": {
+         "Scale": 0.55,
+         "Offset": 10
+        },
+        "Y": {
+         "Scale": 1,
+         "Offset": -36
+        }
+       },
+       "BackgroundColor3": "#222228",
+       "BgRole": "surface2",
+       "BorderSizePixel": 0,
+       "Text": "Zostań",
+       "TextColor3": "#f2f2f4",
+       "TextRole": "text",
+       "TextSize": 24,
+       "MinTextPx": 11,
+       "Font": "GothamBold",
+       "FontRole": "heading",
+       "AutoButtonColor": false,
+       "Component": "Button",
+       "Variant": "secondary",
+       "Action": {
+        "type": "close"
+       },
+       "AnchorPoint": {
+        "X": 0,
+        "Y": 1
+       }
+      },
+      "parent": "hoWin.1"
+     },
+     {
+      "id": "hoWin.t",
+      "cls": "UICorner",
+      "name": "Corner",
+      "props": {
+       "CornerRadius": {
+        "Scale": 0,
+        "Offset": 10
+       },
+       "RadiusRole": "md"
+      },
+      "parent": "hoWin.s"
+     },
+     {
+      "id": "hoWin.u",
+      "cls": "UIShadow",
+      "name": "Shadow",
+      "props": {
+       "Color": "#000000",
+       "ColorRole": "shadow",
+       "Elevation": 1,
+       "Blur": 20,
+       "OffsetX": 0,
+       "OffsetY": 8,
+       "Transparency": 0.6,
+       "Enabled": true
+      },
+      "parent": "hoWin.s"
+     },
+     {
+      "id": "hoWin.v",
+      "cls": "UIState",
+      "name": "Hover",
+      "props": {
+       "State": "Hover",
+       "Props": {
+        "Brightness": 1.12,
+        "Scale": 1.03
+       }
+      },
+      "parent": "hoWin.s"
+     },
+     {
+      "id": "hoWin.w",
+      "cls": "UIState",
+      "name": "Pressed",
+      "props": {
+       "State": "Pressed",
+       "Props": {
+        "Brightness": 0.88,
+        "Scale": 0.97,
+        "OffsetY": 2
+       }
+      },
+      "parent": "hoWin.s"
+     },
+     {
+      "id": "hoWin.x",
+      "cls": "UIAnimation",
+      "name": "Transition",
+      "props": {
+       "Transition": 0.14,
+       "Easing": "Quad"
+      },
+      "parent": "hoWin.s"
+     },
+     {
+      "id": "hoWin.y",
+      "cls": "UISound",
+      "name": "Sound",
+      "props": {
+       "Click": "click",
+       "Hover": "hover"
+      },
+      "parent": "hoWin.s"
+     },
+     {
+      "id": "hoWin.z",
+      "cls": "UITextSizeConstraint",
+      "name": "Max",
+      "props": {
+       "MaxTextSize": 40,
+       "MinTextSize": 8
+      },
+      "parent": "hoWin.s"
      }
-    ]
+    ],
+    "theme": "mono",
+    "design": true,
+    "modal": true
    }
   ],
   "skyColor": "#ff9966",
   "skybox": "sunset",
+  "atmosphere": {
+   "hour": 18.6,
+   "cycle": 0,
+   "wind": 0.4
+  },
+  "light": {
+   "brightness": 0.9,
+   "fog": 700,
+   "flashlight": false
+  },
   "gravity": 196.2,
   "tools": [],
   "pvp": false,
@@ -5945,7 +8779,7 @@
   "music": "Wieża przeszkód",
   "badges": [
    {
-    "id": "mxacdqh693hxmi",
+    "id": "mxsp7b2d3b2wbmg",
     "name": "Witaj w grze!",
     "description": "Za pierwsze wejście do gry",
     "icon": "👋",
@@ -5953,7 +8787,7 @@
     "reward": 5
    },
    {
-    "id": "mxacdqh694e3qp",
+    "id": "mxsp7b2d3b3mnva",
     "name": "Pierwszy etap za Tobą",
     "icon": "🥉",
     "description": "Dotrzyj do etapu 2",
@@ -5961,7 +8795,7 @@
     "reward": 5
    },
    {
-    "id": "mxacdqh695pvbj",
+    "id": "mxsp7b2d3b42o6a",
     "name": "Połowa drogi",
     "icon": "🥈",
     "description": "Dotrzyj do etapu 6",
@@ -5969,7 +8803,7 @@
     "reward": 10
    },
    {
-    "id": "mxacdqh696sbo0",
+    "id": "mxsp7b2d3b5u1u9",
     "name": "Hard Obby",
     "icon": "🏆",
     "description": "Ukończ cały tor",
@@ -5977,7 +8811,7 @@
     "reward": 25
    },
    {
-    "id": "mxacdqh697mac6",
+    "id": "mxsp7b2d3b687yn",
     "name": "Stalowe nerwy",
     "icon": "💎",
     "description": "Ukończ tor z najwyżej 10 upadkami",

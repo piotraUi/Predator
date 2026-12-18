@@ -51,6 +51,6 @@ test("Skille asystenta: skillDocs.ts jest aktualny (npx tsx scripts/build-skills
     assert.ok(r.ok && !r.text.startsWith("---") && r.text.length > 500, name);
   }
   assert.ok(Object.keys(SKILL_DOCS).length === ASSISTANT_SKILLS.length);
-  assert.match(readSkill("gui-design", 0).text, /use the "Drewno" style/);
+  assert.match(readSkill("gui-design", 0).text, /use the "neon" theme/);
   assert.equal(readSkill("nie-ma").ok, false);
 });

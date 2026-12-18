@@ -198,7 +198,7 @@ for (const [file, thumb] of [["Tacos World", "tacos"], ["Tunnel Escape", "tunnel
   demos.push([file, parseGameFile(text).description, fromFile(file + ".pgame"), thumb]);
 }
 // Katalog Avatara: natywna gra 3D z całym katalogiem (przymierzalnia); aktualizuje się, gdy zmieni się katalog
-fileHashes.set("Katalog Avatara", crypto.createHash("sha1").update("v1:" + CATALOG.map((i) => i.id).join(",")).digest("hex"));
+fileHashes.set("Katalog Avatara", crypto.createHash("sha1").update("v2:" + CATALOG.map((i) => i.id).join(",") + JSON.stringify(demoAvatarCatalog().guis)).digest("hex"));
 demos.push([
   "Katalog Avatara",
   "Przymierzalnia wszystkich rzeczy ze sklepu: czapki, twarze, koszulki, spodnie, plecy i szyja. Klikaj w katalog, zakładaj na siebie, sprawdzaj w lustrze i losuj stylizacje.",

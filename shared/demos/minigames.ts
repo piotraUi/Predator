@@ -1,7 +1,8 @@
 // Przykładowe minigry: Pizzeria Tycoon, Chowany, Wyścigi i Wieża Piekieł (jak Tower of Hell).
 // Mapy są budowane z kodu (te same klocki, co w Studio), a zasady gry są w skryptach Lua.
 import type { BadgeDef, Part, WorldData, WorldScript } from "../types.ts";
-import type { GuiDef, GuiEl } from "../gui.ts";
+import type { GuiDef } from "../gui.ts";
+import { pizzeriaHud, raceHud, towerHud } from "./ui/minigames.ts";
 import { makePart, makeTool, newId, spawnPart, welcomeBadge } from "../world.ts";
 import { demoCandyTycoon } from "./candyTycoon.ts";
 import { demoHardObby } from "./hardObby.ts";
@@ -156,13 +157,13 @@ local saved = {}       -- gracz -> ile ulepszeń kupił (z zapisu)
 
 local function hud(p)
   local money = getScore(p)
-  setGuiText(p, "HUD", "Pieniadze", "💰 " .. formatNumber(money))
-  setGuiText(p, "HUD", "Dochod", myPlot[p] and ("+" .. income[p] .. " 💰/s") or "Zajmij działkę!")
+  setGuiText(p, "HUD", "Pieniadze", formatNumber(money))
+  setGuiText(p, "HUD", "Dochod", myPlot[p] and ("+" .. income[p] .. " monet/s") or "Zajmij działkę!")
   local it = myPlot[p] and items[step[p]]
   if it then
-    setGuiText(p, "HUD", "Nastepne", "Następne: " .. it.key .. " - " .. it.cost .. " 💰")
+    setGuiText(p, "HUD", "Nastepne", "Następne: " .. it.key .. " - " .. it.cost .. " monet")
   elseif myPlot[p] then
-    setGuiText(p, "HUD", "Nastepne", "👑 Pizzeria gotowa!")
+    setGuiText(p, "HUD", "Nastepne", "Pizzeria gotowa!")
   else
     setGuiText(p, "HUD", "Nastepne", "Wejdź na świecący kwadrat przy wolnej działce")
   end
@@ -332,18 +333,7 @@ end)
 
 /** licznik pieniędzy pizzerii: przy lewej krawędzi pod czatem, styl ciepłej pizzerii */
 function tycoonHud(): GuiDef {
-  let id = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `pz${++id}`, type, name, x, y, w, h, ...o });
-  return {
-    id: "pzHud", name: "HUD", open: true,
-    elements: [
-      el("frame", "Tlo", 1.5, 34, 24, 19, { bg: "#fff3d6", bg2: "#ffd59e", border: "#b23a1e", borderWidth: 4, radius: 16 }),
-      el("text", "Tytul", 2, 34.6, 23, 4.4, { text: "🍕 Pizzeria", fontSize: 18, bold: true, color: "#b23a1e", align: "center", font: "cartoon" }),
-      el("text", "Pieniadze", 2, 39, 23, 6, { text: "💰 0", fontSize: 30, bold: true, color: "#3d2a12", align: "center", font: "cartoon" }),
-      el("text", "Dochod", 2, 45, 23, 3.6, { text: "Zajmij działkę!", fontSize: 17, bold: true, color: "#2e7d32", align: "center" }),
-      el("text", "Nastepne", 2.5, 48.6, 22, 4, { text: "", fontSize: 14, color: "#5a4320", align: "center" }),
-    ],
-  };
+  return pizzeriaHud();
 }
 
 // =====================================================================
@@ -727,7 +717,7 @@ end)
 -- czas wyścigu na ekranie
 every(0.5, function()
   for p in pairs(racers) do
-    if racing and not finished[p] then setGuiText(p, "HUD", "Czas", "⏱ " .. math.floor(time() - startTime) .. " s") end
+    if racing and not finished[p] then setGuiText(p, "HUD", "Czas", math.floor(time() - startTime) .. " s") end
   end
 end)
 
@@ -779,20 +769,10 @@ spawn(function()
   end
 end)
 `;
-  let gid = 0;
-  const el = (type: GuiEl["type"], name: string, x: number, y: number, w: number, h: number, o: Partial<GuiEl> = {}): GuiEl => ({ id: `rc${++gid}`, type, name, x, y, w, h, ...o });
-  const hud: GuiDef = {
-    id: "rcHud", name: "HUD", open: true,
-    elements: [
-      el("frame", "Tlo", 36, 11, 28, 10, { bg: "#111111", bgOpacity: 0.6, radius: 12, border: "#ff5252", borderWidth: 3 }),
-      el("text", "Czas", 36, 11.3, 28, 5, { text: "⏱ 0 s", fontSize: 26, bold: true, color: "#ffffff", align: "center", font: "impact" }),
-      el("text", "Etap", 36, 16, 28, 4.5, { text: "Czekamy na start", fontSize: 18, bold: true, color: "#76ff03", align: "center" }),
-    ],
-  };
   return {
     parts,
     scripts: [script("Wyścig", src)],
-    guis: [hud],
+    guis: [raceHud()],
     skyColor: "#87ceeb",
     skybox: "day",
     atmosphere: { hour: 12, cycle: 0, wind: 0.35 },
@@ -951,7 +931,7 @@ end)
 -- licznik rundy (na ekranie u góry)
 every(1, function()
   left = left - 1
-  setGuiText(nil, "HUD", "Czas", "⏱ " .. formatTime(math.max(0, left)))
+  setGuiText(nil, "HUD", "Czas", formatTime(math.max(0, left)))
   if left == 60 or left == 30 or left == 10 then say("⏱️ Wieża zmieni się za " .. left .. " s!") end
   if left <= 0 then
     playSound(nil, "reset")
@@ -965,13 +945,7 @@ end)
   return {
     parts,
     scripts: [script("Wieża", src)],
-    guis: [{
-      id: "twHud", name: "HUD", open: true,
-      elements: [
-        { id: "tw1", type: "frame", name: "Tlo", x: 40, y: 11, w: 20, h: 7, bg: "#1a1030", bgOpacity: 0.7, radius: 12, border: "#ff5400", borderWidth: 3 },
-        { id: "tw2", type: "text", name: "Czas", x: 40, y: 11.5, w: 20, h: 6, text: "⏱ 6:00", fontSize: 28, bold: true, color: "#ffd166", align: "center", font: "impact" },
-      ],
-    }],
+    guis: [towerHud()],
     skyColor: "#1a1030",
     skybox: "hell",
     light: { brightness: 0.8, fog: 420, flashlight: false },

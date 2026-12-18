@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { guiEl } from "../gui.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { mock, test } from "node:test";
@@ -31,7 +32,7 @@ function setup() {
   };
   const click = (sid: string, gui: string, button: string) => {
     const g = data.guis!.find((x) => x.name === gui)!;
-    sim.handle(sid, "gui", { g: g.id, e: g.elements.find((e) => e.name === button)!.id });
+    sim.handle(sid, "gui", { g: g.id, e: guiEl(g, button)!.id });
   };
   return { sim, sent, w, lvl, byObj, levelName, wait, click };
 }

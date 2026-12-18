@@ -971,6 +971,8 @@ export class Sim2D {
     const S = (v: LuaValue) => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
     const N = (v: LuaValue, def = 0) => (typeof v === "number" && Number.isFinite(v) ? v : def);
     this.lua.defineFunctions(guiLuaFunctions(this.gui, () => [...this.players.keys()], (text) => this.log(text, true)));
+    // MouseEnter / MouseLeave w skryptach (elementy z ReportHover)
+    this.gui.onHover = (sid, gui, el, kind) => this.lua?.editorClick(gui, el, sid, "\u0002" + kind);
     // wybór postaci z menu gry (jak przycisk postaci w menu ☰): postać gracza na zwykłych poziomach
     this.lua.defineFunctions({
       chooseCharacter: (sid: unknown, name: unknown) => {

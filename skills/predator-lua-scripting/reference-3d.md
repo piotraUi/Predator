@@ -109,6 +109,13 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 - `setGuiText(player, "Licznik", "Napis", "⭐ 5")` — zmień napis w GUI (nil = wszystkim)
 - `isGuiOpen(player, "Menu")` — czy GUI jest otwarte u gracza
 - `StarterGui.Menu.Okno.Przycisk.Activated:Connect(function(player) end)` — zaawansowane GUI: elementy po nazwie (FindFirstChild, Visible, Text, Position = UDim2.new(...)); PlayerGui(player) zmienia tylko u jednego gracza
+- `StarterGui.Menu.Glosnosc.Changed:Connect(function(player, value) end)` — przełącznik, suwak, lista wyboru i zakładki (Behavior w edytorze GUI): gracz zmienił Value; wartość możesz też czytać i ustawiać: StarterGui.Menu.Glosnosc.Value = 70
+- `StarterGui.HUD.Zdrowie.Pasek.Value = 40` — pasek (Behavior Bar): wypełnienie rośnie z Value / Max (zdrowie, postęp); Max, Min też można ustawić
+- `StarterGui.Menu.Graj.MouseEnter:Connect(function(player) end)` — najechanie myszą; MouseLeave - zjechanie. Tylko elementy z ReportHover = true (żeby nie zalewać serwera)
+- `StarterGui.Menu.Okno:TweenTo({ Position = UDim2.new(0.5, 0, 0.5, 0), BackgroundTransparency = 0 }, 0.4, "Back")` — płynna animacja GUI u gracza (60 klatek): dowolne właściwości (Position, Size, kolory, Rotation, Scale...); styl: Quad, Sine, Cubic, Expo, Back, Spring, Elastic, Bounce, Linear
+- `StarterGui.HUD.Monety:Animate("Pulse")` — jednorazowy efekt na elemencie: Pulse, Pop, Bounce, Shake, Wiggle, Flash, Fade (np. po zdobyciu monety)
+- `StarterGui.Menu.Graj.Visible / Text / TextColor3 / BackgroundColor3 / ImageColor3 / Image = "icon:heart" / Rotation / ZIndex / TextSize / Font / Tooltip / Interactable` — wszystkie właściwości elementów GUI można czytać i zmieniać ze skryptu (UDim2.new, Color3.fromRGB); UIState, UIAnimation, UIShadow itd. są dziećmi elementu
+- `CreateGui("toast", { text = "Brawo!", theme = "neon", kind = "success" }, StarterGui)` — gotowy komponent ze skryptu: window, dialog, menu, toast, button, toggle, slider, input, dropdown, tabs, progress, health, counter, hotbar, inventory, shop-card, tooltip, badge; motywy: neon, candy, glass, clean, fantasy, scifi, cartoon, mono, forest, pixel; Parent = StarterGui albo PlayerGui(player); usuwanie :Destroy()
 - `speak(player, "Cześć!", "pl-PL")` — przeczytaj tekst na głos ("en-US" = po angielsku)
 - `prompt(player, "pytanie1", "Ile to 2+2?")` — okienko z pytaniem - odpowiedź przychodzi do onAnswer
 
@@ -171,7 +178,7 @@ Pełna lista funkcji dostępnych w skryptach gry. **Funkcji, których tu nie ma,
 
 - `player.WalkSpeed = 30  player:Kick("powód")` — gracz jak obiekt: Name, UserId, Health, Score, WalkSpeed, JumpPower, Position, Team, PlayerGui; Kill, TakeDamage, Heal, GiveTool, RemoveTool, Tell
 - `Players.PlayerAdded:Connect(function(player) end)` — także Players.PlayerRemoving, Players:GetPlayers(), a w skrypcie gracza Players.LocalPlayer
-- `local g = Instance.new("ScreenGui", StarterGui)` — GUI ze skryptu: StarterGui = wszyscy, PlayerGui(player) = jeden gracz; klasy: Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame, UIListLayout
+- `local g = Instance.new("ScreenGui", StarterGui)` — GUI ze skryptu: StarterGui = wszyscy, PlayerGui(player) = jeden gracz; klasy: Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame, CanvasGroup + modyfikatory UICorner, UIStroke, UIGradient, UIShadow, UIBlur, UIPadding, UIScale, UIListLayout, UIGridLayout, UIFlexItem, UIState, UIAnimation...
 - `local b = Instance.new("TextButton", g) b.Text = "Kup" b.Position = UDim2.new(0.4, 0, 0.5, 0)` — właściwości: Text, Size, Position, AnchorPoint, BackgroundColor3, BackgroundTransparency, TextColor3, TextSize, CornerRadius, Visible, Image; usuwanie :Destroy()
 - `b.Activated:Connect(function(player) ... end)` — kliknięcie przycisku; pole TextBox: FocusLost:Connect(function(player, text) end)
 - `workspace.Drzwi.Color = Color3.fromRGB(255, 0, 0)` — klocek jako obiekt (serwer gry 3D): Position, Size, Color, Transparency, CanCollide, Rotation, Name

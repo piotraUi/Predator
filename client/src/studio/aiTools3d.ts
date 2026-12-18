@@ -17,6 +17,7 @@ import { makeUnion } from "../../../shared/csg.ts";
 import { behaviorScript, BEHAVIORS, MODEL_BEHAVIOR, TOOLBOX } from "./toolbox.ts";
 import { modelBounds, scaleModel } from "./gizmo.ts";
 import { guisSummary, guiTool, list, n, r2, runTest, s, same, scriptsSummary, scriptTool, ToolError, type AiAttachments, type Args } from "./aiCommon.ts";
+import { renderGuiTool } from "./aiGuiRender.ts";
 
 /** to, czego narzędzia potrzebują od Studia 3D */
 export interface Studio3DHooks {
@@ -669,11 +670,14 @@ export function tools3d(hk: Studio3DHooks, att: AiAttachments) {
       }
       case "get_gui":
       case "save_gui":
+      case "list_gui_components":
       case "delete_gui": {
         const r = guiTool({ mode: "3d", data: d, att }, name, a);
         hk.changed();
         return r;
       }
+      case "render_gui":
+        return renderGuiTool({ mode: "3d", data: d, att }, a);
       case "run_test":
         return runTest("3d", sanitizeWorld(structuredClone(d)), hk.place(), a);
       case "show_to_user": {
