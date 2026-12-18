@@ -26,6 +26,8 @@ interface Mod {
   _wn_srv_message(id: number, name: number, json: number): void;
   _wn_srv_persisted(id: number, json: number): void;
   _wn_srv_has_errors(): number;
+  _wn_tool_check(pack: number): number;
+  _wn_tool_run(pack: number, frames: number, inputs: number, scene: number, screenshot: number): number;
   _free(ptr: number): void;
   stringToNewUTF8(s: string): number;
   UTF8ToString(ptr: number): string;
@@ -34,6 +36,39 @@ interface Mod {
 export function wnEngineDir(): string | null {
   const dirs = [path.join(config.clientDist, "engine2d"), path.join(config.root, "client", "public", "engine2d")];
   return dirs.find((d) => fs.existsSync(path.join(d, "waternelo-server.js"))) ?? null;
+}
+
+/** Narzędzia dla asystenta AI i MCP: sprawdzenie projektu i uruchomienie bez okna (wejście, zrzut ekranu). Moduł na jedno wywołanie. */
+export interface WnToolResult {
+  ok: boolean;
+  error?: string;
+  diagnostics?: { file: string; line: number; message: string; error: boolean }[];
+  frames?: number;
+  log?: { text: string; error: boolean }[];
+  state?: unknown;
+  png?: string;
+}
+export async function wnTool(kind: "check" | "run", pack: string, opts: { frames?: number; inputs?: unknown; scene?: string; screenshot?: boolean } = {}): Promise<WnToolResult> {
+  const dir = wnEngineDir();
+  if (!dir) throw new Error("Brak serwera silnika 2D (waternelo-server.wasm) - zbuduj go: npm run build:engine2d");
+  if (!factory) factory = createRequire(import.meta.url)(path.join(dir, "waternelo-server.js")) as Factory;
+  const m = await factory({ print: () => {}, printErr: () => {}, onWnServer: () => {} });
+  const alloc = (text: string) => m.stringToNewUTF8(text);
+  const free: number[] = [];
+  const own = (text: string) => {
+    const p = alloc(text);
+    free.push(p);
+    return p;
+  };
+  try {
+    const out =
+      kind === "check"
+        ? m._wn_tool_check(own(pack))
+        : m._wn_tool_run(own(pack), Math.round(opts.frames ?? 120), own(JSON.stringify(opts.inputs ?? [])), own(opts.scene ?? ""), opts.screenshot === false ? 0 : 1);
+    return JSON.parse(m.UTF8ToString(out)) as WnToolResult;
+  } finally {
+    free.forEach((p) => m._free(p));
+  }
 }
 
 type Factory = (overrides: Record<string, unknown>) => Promise<Mod>;

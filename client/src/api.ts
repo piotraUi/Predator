@@ -191,6 +191,8 @@ export const api = {
   htmlGame: (id: number) => req<{ id: number; name: string; html: string; ownerName: string }>("GET", `/worlds/${id}/html`),
   /** gra 2D Waternelo: paczka projektu do odtwarzacza */
   wnGame: (id: number) => req<{ id: number; name: string; pack: string; ownerName: string; maxPlayers: number; net?: { enabled: boolean; maxPlayers: number } }>("GET", `/worlds/${id}/wn`),
+  /** narzędzia asystenta/MCP dla gier Waternelo: check albo run (zrzut ekranu jako data URL) */
+  wnTool: (body: Record<string, unknown>) => req<Record<string, unknown>>("POST", "/wn/tool", body),
   htmlVisit: (id: number) => req<{ ok: true }>("POST", `/worlds/${id}/visit`),
   saveWorld: (
     id: number,

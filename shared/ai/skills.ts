@@ -12,7 +12,11 @@ export const ASSISTANT_SKILLS: [string, string][] = [
   ["predator-lua-scripting", "writing or fixing Lua scripts, NPCs and bots"],
   ["predator-game-templates", "ready, tested scripts for common mechanics (obby, tycoon, rounds...)"],
   ["predator-testing-debugging", "testing with run_test and fixing errors"],
-  ["predator-2d-games", "2D games"],
+  ["predator-2d-games", "2D games in the OLD Lua 2D engine (existing games)"],
+  ["predator-waternelo", "NEW 2D engine (Waternelo, WaterScript .wl): entry point and workflow - use for every new 2D game"],
+  ["predator-waternelo-script", "writing and fixing WaterScript (.wl) scripts"],
+  ["predator-waternelo-scenes", "Waternelo scenes, objects, physics, GUI, recipes for platformer / top-down / shooter / menu"],
+  ["predator-waternelo-testing", "testing Waternelo games: wn_check, wn_run with scripted input and screenshots"],
 ];
 
 /** losowy styl dopisywany do skilla o GUI, żeby okna bez narzuconego tematu nie wychodziły wszystkie tak samo */

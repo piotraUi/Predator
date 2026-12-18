@@ -362,6 +362,23 @@ test("gry Waternelo w sieci: dwóch graczy, stan, wiadomości, ekonomia tylko z 
   for (const r of [a.room, e2.room]) await r.leave();
 });
 
+test("narzędzia Waternelo dla AI i MCP: check i uruchomienie bez okna ze zrzutem ekranu", { skip: wnEngineDir() === null && "silnik 2D nie jest zbudowany" }, async () => {
+  await players();
+  const script = `var x = 10\nfunc update(dt) { if key("right") { x += 100 * dt } }\nfunc draw() { draw_rect(x, 80, 20, 20, "#ff0000") }\nfunc stop() { print("x=" + floor(x)) }\n`;
+  const good = testPack(script, { "scripts/other.wl": "func f() { return 1 }" });
+  const checked = await ok("POST", "/api/wn/tool", ala.token, { tool: "check", pack: good });
+  assert.equal(checked.ok, true);
+  const bad = await ok("POST", "/api/wn/tool", ala.token, { tool: "check", pack: testPack("func start() { print(literowka) }") });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.diagnostics.some((d: { message: string }) => d.message.includes("'literowka'")), "niezdefiniowana nazwa jest zgłaszana");
+  const ran = await ok("POST", "/api/wn/tool", ala.token, { tool: "run", pack: good, frames: 60, inputs: [{ from: 0, to: 60, keys: ["right"] }] });
+  assert.equal(ran.ok, true);
+  assert.ok(ran.png.startsWith("data:image/png;base64,"), "zrzut ekranu jest dołączony");
+  assert.ok(ran.png.length > 200);
+  assert.equal((await call("POST", "/api/wn/tool", ala.token, { tool: "run", pack: "nie paczka" })).status, 400);
+  assert.equal((await call("POST", "/api/wn/tool", undefined, { tool: "check", pack: good })).status, 401);
+});
+
 test("biblioteka modeli", async () => {
   await players();
   assert.equal((await call("POST", "/api/models", ala.token, { name: "pusty", model: {} })).status, 400);

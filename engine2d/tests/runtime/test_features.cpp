@@ -52,7 +52,8 @@ namespace
         Json state() const { return game.snapshot(); }
         double prop(const std::string& entity, const char* key) const
         {
-            for (const Json& e : state()["entities"].items())
+            const Json snapshot = state();
+            for (const Json& e : snapshot["entities"].items())
                 if (e["name"].asString() == entity) return e[key].asNumber();
             return -9999;
         }
@@ -196,7 +197,7 @@ func update(dt) {
     CHECK(r.ok);
     r.step(1);
     CHECK(r.prop("Bohater", "sprite") == -9999 || true);
-    auto frame = [&] { for (const Json& e : r.state()["entities"].items()) if (e["name"].asString() == "Bohater") return e["sprite"]["frame"].asInt(); return -1; };
+    auto frame = [&] { const Json snap = r.state(); for (const Json& e : snap["entities"].items()) if (e["name"].asString() == "Bohater") return e["sprite"]["frame"].asInt(); return -1; };
     r.step(8);          // 0,13 s: klatka 2 -> 3
     CHECK(frame() == 3);
     r.step(60);
@@ -309,4 +310,36 @@ WN_TEST(check_accepts_new_scene_fields)
     CHECK(text.find("nie ma klipu 'nie-ma'") != std::string::npos);
     CHECK(text.find("rozmiar kafelka") != std::string::npos);
     CHECK(text.find("brak danych mapy") != std::string::npos);
+}
+
+WN_TEST(mine_template_digs_terrain_and_collects_ore)
+{
+    const std::string dir = (std::filesystem::temp_directory_path() / "waternelo-test-features" / "mine").u8string();
+    removeTree(dir);
+    std::string error;
+    CHECK(createProject(dir, "mine", error));
+    CHECK(checkProject(dir).empty());
+    Run r(dir);
+    CHECK(r.ok);
+    r.step(240);                       // gracz spada na powierzchnię
+    CHECK(!r.game.hasErrors());
+    const double standing = r.prop("Gracz", "y");
+    CHECK(standing > 40 && standing < 400);
+    auto airTiles = [&] {
+        const Json snap = r.state();
+        const Json cells = snap["tilemaps"].at(0)["data"];
+        int n = 0;
+        for (const Json& v : cells.items()) n += v.asInt() == 0;
+        return n;
+    };
+    const int airBefore = airTiles();
+    CHECK(airBefore > 500 && airBefore < 2000); // teren wygenerowany: powietrze nad powierzchnią i kilka jaskiń
+    InputState down;
+    down.down[int(Key::Down)] = true;
+    r.step(300, down);                 // kopie pod sobą i opada w głąb
+    CHECK(r.prop("Gracz", "y") > standing + 40);
+    CHECK(!r.game.hasErrors());
+    CHECK(airTiles() >= airBefore + 10); // wykopano tunel
+    const Image img = r.render();
+    CHECK(img.width == 480 && img.height == 270);
 }

@@ -60,3 +60,11 @@ write(
   "predator-map-design/skyboxes.md",
   `${GEN}# Niebo i klimat\n\nUstawiasz je w \`game_settings\` (pole \`skybox\`) albo w skrypcie \`setSkybox(nazwa)\`. Każde niebo ma własne światło, mgłę i kolor odcienia.\n\n| id | nazwa | światło | uwagi |\n|---|---|---|---|\n` + SKYBOXES.map((s) => `| \`${s.id}\` | ${s.name} | ${s.light} | góra ${s.top}, horyzont ${s.horizon}, mgła ${s.fog} |`).join("\n"),
 );
+
+// Dokumentacja silnika 2D (Waternelo) dla narzędzia MCP wn_docs: te same pliki co w engine2d/docs
+const wnDir = path.join(root, "..", "engine2d", "docs");
+const wnDocs = Object.fromEntries(
+  ["OVERVIEW", "FORMAT", "SCRIPT"].map((n) => [n.toLowerCase(), fs.readFileSync(path.join(wnDir, n + ".md"), "utf8").replace(/\r\n/g, "\n")]),
+);
+fs.writeFileSync(path.join(root, "..", "shared", "ai", "wnDocs.ts"), "// Plik wygenerowany przez scripts/build-skills.ts - nie edytuj ręcznie\nexport const WN_DOCS: Record<string, string> = " + JSON.stringify(wnDocs, null, 1) + ";\n", "utf8");
+console.log("zapisano shared/ai/wnDocs.ts");

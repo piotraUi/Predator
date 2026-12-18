@@ -12,6 +12,7 @@ import { genreSelect } from "../studio/productEditor.ts";
 import { toThumbnail } from "../studio/thumbnail.ts";
 import { pickDataUrl } from "../files.ts";
 import { wnFrame, type WnFrame } from "../wn/frame.ts";
+import { registerWnMcp } from "../studio/mcpBridge.ts";
 import { ask, h, logo, modal, toast } from "../ui/dom.ts";
 
 type Go = (screen: string, params?: Record<string, unknown>) => void;
@@ -190,6 +191,22 @@ export function studioWnScreen(root: HTMLElement, params: { worldId?: number; lo
     const doc = docTab(() => meta.name, () => dirty, () => void leave());
     cleanups.push(useStudioTheme());
     el.append(toolbar, doc.el, h("div", { class: "wn-editor" }, frame.el));
+
+    // asystent AI / MCP (aplikacja na komputer): narzędzia wn_* pracują na tym projekcie
+    cleanups.push(
+      registerWnMcp(
+        {
+          getPack: () => frame.getPack(),
+          setPack: async (next) => {
+            frame.send("open", next);
+            markDirty();
+            await new Promise((r) => setTimeout(r, 400));
+            await save(true);
+          },
+        },
+        meta.name,
+      ),
+    );
 
     // pierwszy projekt albo istniejący: edytor zgłasza "ready", wtedy wysyłamy paczkę
     frame.once("ready", 60_000).then(

@@ -2,6 +2,7 @@ import { jsonBody } from "./body.ts";
 import { demoBlocks } from "../../shared/demos/blocks.ts";
 import { HTML_STARTER } from "../../shared/htmlGame.ts";
 import { parseWnPack, wnProjectInfo } from "./wnPack.ts";
+import { wnTool, wnEngineDir } from "./wnServer.ts";
 import { giveGamesToCreator } from "./creators.ts";
 import { emptyWorld2D, topDownWorld2D } from "../../shared/world2d.ts";
 import express, { type Response } from "express";
@@ -331,6 +332,37 @@ api.get("/worlds/:id/wn", requireAuth, (req, res) => {
   const data = sanitizeWorld(JSON.parse(w.data));
   const project = wnProjectInfo(data.wn?.pack ?? "");
   res.json({ id: w.id, name: w.name, pack: data.wn?.pack ?? "", ownerName: users.byId(w.owner_id)?.username ?? "?", maxPlayers: w.max_players, net: project.net });
+});
+
+/**
+ * Narzędzia dla asystenta AI i MCP w Studio Waternelo: sprawdzenie projektu ("check") i uruchomienie bez okna ("run": liczba klatek,
+ * wejście klawiszy/myszy, zrzut ekranu PNG jako data URL). Silnik działa na serwerze (WebAssembly), paczka musi przejść walidację.
+ */
+const wnToolRate = new Map<number, number[]>();
+api.post("/wn/tool", requireAuth, async (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const now = Date.now();
+  const recent = (wnToolRate.get(me.id) ?? []).filter((t) => now - t < 60_000);
+  if (recent.length >= 20) return fail(res, 429, "Za dużo uruchomień - poczekaj chwilę (limit 20 na minutę)");
+  wnToolRate.set(me.id, [...recent, now]);
+  const b = req.body ?? {};
+  const pack = typeof b.pack === "string" ? b.pack : "";
+  const info = parseWnPack(pack);
+  if (!info.ok || !info.files.has("project.json")) return fail(res, 400, info.error ?? "Brak project.json w paczce");
+  if (!wnEngineDir()) return fail(res, 503, "Silnik 2D nie jest zbudowany na tym serwerze");
+  try {
+    const kind = b.tool === "run" ? "run" : "check";
+    const result = await wnTool(kind, pack, {
+      frames: Math.min(1800, Math.max(1, Math.round(Number(b.frames) || 120))),
+      inputs: Array.isArray(b.inputs) ? b.inputs.slice(0, 40) : [],
+      scene: typeof b.scene === "string" ? b.scene.slice(0, 120) : "",
+      screenshot: b.screenshot !== false,
+    });
+    const out = result.png ? { ...result, png: "data:image/png;base64," + result.png } : result;
+    res.json(out);
+  } catch (e) {
+    fail(res, 500, (e as Error).message);
+  }
 });
 
 /** tabele wyników gry Waternelo (score_add / score_set / score_max na serwerze gry) */

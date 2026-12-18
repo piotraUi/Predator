@@ -23,6 +23,7 @@ namespace
         { "shooter", "Strzelanka", "pokonaj wrogów" },
         { "menu", "Gra z menu", "menu i ustawienia" },
         { "coop", "Wieloosobowa", "monety z serwerem" },
+        { "mine", "Kopalnia", "kop teren, rudy" },
     };
 
     // Miniaturka szablonu 44x32
@@ -53,6 +54,13 @@ namespace
             c.fillRect({ x + 21, y + 10, 2, 5 }, { 250, 204, 21, 255 });
             c.fillRect({ x + 9, y + 5, 7, 6 }, { 248, 113, 113, 255 });
             c.fillRect({ x + 29, y + 7, 7, 6 }, { 244, 114, 182, 255 });
+        }
+        else if (id == "mine")
+        {
+            c.fillRect({ x + 4, y + 14, 36, 14 }, { 139, 90, 43, 255 });
+            c.fillRect({ x + 4, y + 21, 36, 7 }, { 85, 96, 112, 255 });
+            c.fillCircle(x + 26, y + 24, 2.5f, { 250, 204, 21, 255 });
+            c.fillRect({ x + 12, y + 6, 6, 8 }, { 74, 222, 128, 255 });
         }
         else if (id == "coop")
         {

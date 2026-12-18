@@ -69,9 +69,10 @@ try {
   const sweep = async () => {
     const start = Date.now();
     let dir = "ArrowLeft";
-    await key(A, "ArrowUp", true); await sleep(1300); await key(A, "ArrowUp", false); // do górnej krawędzi
-    for (let row = 0; row < 10 && Date.now() - start < 90000; row++) {
-      await key(A, dir, true); await sleep(3800); await key(A, dir, false);
+    await key(A, "ArrowUp", true); await sleep(2600); await key(A, "ArrowUp", false); // do górnej krawędzi
+    for (let row = 0; row < 12 && Date.now() - start < 170000; row++) {
+      await A.b.click(500, 360); // odnawia fokus ramki (czasem ginie przy dwóch przeglądarkach naraz)
+      await key(A, dir, true); await sleep(7000); await key(A, dir, false); // przy wolnym renderze gra biegnie wolniej niż zegar, więc z zapasem
       dir = dir === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
       await key(A, "ArrowDown", true); await sleep(230); await key(A, "ArrowDown", false);
       if ((await coinsOf(ala)) > coins0) return true;
@@ -87,6 +88,7 @@ try {
   check(board.top?.[0]?.name === "gracz_ala", "tabela wyników na serwerze ma Alę na czele");
   const info = (await srv.call("GET", `/api/worlds/${w.id}/info`, ala.token)).body;
   check(info.badges?.[0]?.mine === true, "Ala dostała odznakę za pierwszą monetę");
+  if (!got) console.log("logi Ali:\n" + A.b.logs.slice(-12).join("\n"));
   check(browsers.every((x) => x.logs.filter((l) => /WYJATEK|abort/i.test(l)).length === 0), "brak wyjątków w konsolach stron");
 } finally { browsers.forEach((b) => b.close()); await srv.stop(); }
 console.log("zrzuty:", out);

@@ -160,6 +160,7 @@ namespace wn::runtime
             { "shooter", buildShooterTemplate },
             { "menu", buildMenuTemplate },
             { "coop", buildCoopTemplate },
+            { "mine", buildMineTemplate },
         };
         return list;
     }

@@ -66,6 +66,7 @@ export async function launch({ width = 1280, height = 800, dpr = 1, mobile = fal
   await send("Runtime.enable");
   await send("Page.enable");
   await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: dpr, mobile });
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // strona zawsze "ma fokus" (kilka przegladarek naraz)
   if (mobile) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   const ev = async (expr) => {
     const r = await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true });

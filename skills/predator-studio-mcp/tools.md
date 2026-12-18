@@ -41,12 +41,64 @@ Marks the game as changed and saves it (autosave / write to the file or server t
 
 Bez parametrów.
 
-## read_skill
+## wn_docs
 
-Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: Roblox-style UI tree, theme kits, components, render_gui review); predator-characters-animations (custom characters, animations and emotes, music and sounds, shop products, terrain, weather); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games).
+Documentation of the NEW 2D engine (Waternelo, WaterScript .wl). topic: 'overview', 'format' (project.json, scenes, entities, tilemaps, clips) or 'script' (language, game API, network, effects). READ 'script' and 'format' before writing files - functions that are not listed do not exist.
 
 Parametry:
-  - `name` (wymagane): string [predator-game-design|predator-3d-building|predator-map-design|predator-gui-design|predator-characters-animations|predator-lua-scripting|predator-game-templates|predator-testing-debugging|predator-2d-games] — Skill name
+  - `topic` (wymagane): string [overview|format|script] — 
+
+## wn_list_files
+
+Lists the files of the open Waternelo (2D engine) game: project.json, scenes/*.scene.json, scripts/*.wl, assets. Call it first for a Waternelo game.
+
+Bez parametrów.
+
+## wn_read_file
+
+Reads one file of the open Waternelo game. Text files (.wl, .json) come back as text; PNG images come back as an attached image.
+
+Parametry:
+  - `path` (wymagane): string — e.g. 'scripts/player.wl' or 'scenes/main.scene.json'
+
+## wn_write_file
+
+Creates or replaces a file in the open Waternelo game (the editor reloads the project, the user can keep editing; changes autosave). Text files by default (.wl, .json - JSON is validated). For PNG/audio/fonts pass encoding 'base64'. Always run wn_check afterwards.
+
+Parametry:
+  - `path` (wymagane): string — 
+  - `content` (wymagane): string — 
+  - `encoding`: string [utf8|base64] — 
+
+## wn_delete_file
+
+Deletes a file from the open Waternelo game (not project.json).
+
+Parametry:
+  - `path` (wymagane): string — 
+
+## wn_check
+
+Checks the open Waternelo project without running it: JSON and scene errors, missing files and assets, script syntax and names that are not defined anywhere (typos). Returns diagnostics with file and line. Run it after every batch of changes and fix every error.
+
+Bez parametrów.
+
+## wn_run
+
+Runs the open Waternelo game headless for N frames (60 per second) with scripted input and returns the log (print output and script errors), the final scene state and a SCREENSHOT of the last frame. inputs: [{from, to, keys: ['right','space'], mouse: [x, y], down: true}] - frames from..to hold these keys. Use it to verify movement, collisions, scoring and how the game looks.
+
+Parametry:
+  - `frames`: integer — How many frames to run (default 120, max 1800)
+  - `inputs`: array — 
+  - `scene`: string — Scene to start in (default: the start scene)
+  - `screenshot`: boolean — Attach a screenshot (default true)
+
+## read_skill
+
+Read an expert guide for the task BEFORE doing it (once per conversation for each skill): predator-game-design (planning a whole game or making it more fun); predator-3d-building (building anything from parts); predator-map-design (maps, areas, sky and atmosphere); predator-gui-design (menus, HUD, shops, windows: Roblox-style UI tree, theme kits, components, render_gui review); predator-characters-animations (custom characters, animations and emotes, music and sounds, shop products, terrain, weather); predator-lua-scripting (writing or fixing Lua scripts, NPCs and bots); predator-game-templates (ready, tested scripts for common mechanics (obby, tycoon, rounds...)); predator-testing-debugging (testing with run_test and fixing errors); predator-2d-games (2D games in the OLD Lua 2D engine (existing games)); predator-waternelo (NEW 2D engine (Waternelo, WaterScript .wl): entry point and workflow - use for every new 2D game); predator-waternelo-script (writing and fixing WaterScript (.wl) scripts); predator-waternelo-scenes (Waternelo scenes, objects, physics, GUI, recipes for platformer / top-down / shooter / menu); predator-waternelo-testing (testing Waternelo games: wn_check, wn_run with scripted input and screenshots).
+
+Parametry:
+  - `name` (wymagane): string [predator-game-design|predator-3d-building|predator-map-design|predator-gui-design|predator-characters-animations|predator-lua-scripting|predator-game-templates|predator-testing-debugging|predator-2d-games|predator-waternelo|predator-waternelo-script|predator-waternelo-scenes|predator-waternelo-testing] — Skill name
 
 ## get_overview
 

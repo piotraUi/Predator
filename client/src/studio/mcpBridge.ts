@@ -1,7 +1,8 @@
 // MCP w Studio (aplikacja na komputer): zewnętrzne programy (Claude Code, Codex, opencode) wołają narzędzia,
 // a Studio wykonuje je na otwartej grze - tak samo jak asystent AI (z cofaniem i zapisem).
 import { groupLuaHelp, LUA_HELP, LUA_HELP_2D } from "../../../shared/luaHelp.ts";
-import { mcpTools, META_NAMES } from "../../../shared/ai/mcpTools.ts";
+import { mcpTools, META_NAMES, WN_NAMES } from "../../../shared/ai/mcpTools.ts";
+import { handleWnTool, WnToolError, type WnMcpHost } from "../wn/mcpTools.ts";
 import { ToolError, type Args } from "./aiCommon.ts";
 import type { AiHost } from "./aiAssistant.ts";
 
@@ -12,7 +13,7 @@ export interface McpCall {
 }
 
 /** to samo co READ_ONLY w oknie asystenta: tych narzędzi nie liczymy jako zmiany (bez punktu cofania) */
-const READ_ONLY = new Set(["read_skill", "render_gui", "list_gui_components", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "list_examples", "get_example", ...META_NAMES]);
+const READ_ONLY = new Set([...WN_NAMES, "read_skill", "render_gui", "list_gui_components", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "list_examples", "get_example", ...META_NAMES]);
 
 export interface DesktopMcp {
   setTools(tools: unknown): Promise<void>;
@@ -24,6 +25,8 @@ export const desktopMcp = (): DesktopMcp | undefined => (window as unknown as { 
 
 /** ostatnio otwarte Studio (jedno naraz); null = żadne */
 let active: { host: () => AiHost; name: string } | null = null;
+/** otwarte Studio gry 2D Waternelo (jedno naraz): narzędzia wn_* działają na jego projekcie */
+let activeWn: { host: WnMcpHost; name: string } | null = null;
 
 function luaReference(mode: "3d" | "2d", topic?: string) {
   const groups = groupLuaHelp(mode === "2d" ? LUA_HELP_2D : LUA_HELP).filter(([g]) => !topic || g.toLowerCase().includes(topic.toLowerCase()));
@@ -77,6 +80,12 @@ function applyOps(root: unknown, ops: { op: string; path: unknown; value?: unkno
 }
 
 async function handle(c: McpCall): Promise<unknown> {
+  if (WN_NAMES.has(c.name)) {
+    if (c.name === "wn_docs") return handleWnTool({ getPack: async () => "", setPack: async () => {} }, c.name, c.args);
+    if (!activeWn) throw new ToolError("No Waternelo (new 2D engine) game is open in Predator Studio. Ask the user to open or create a 'Gra 2D' game in Studio.");
+    return handleWnTool(activeWn.host, c.name, c.args);
+  }
+  if (c.name === "studio_info" && activeWn && !active) return { open: true, mode: "wn", engine: "Waternelo (new 2D engine, WaterScript)", game: activeWn.name, note: "Use the wn_* tools: wn_docs, wn_list_files, wn_read_file, wn_write_file, wn_check, wn_run." };
   if (c.name === "studio_info") {
     if (!active) return { open: false, note: "No game is open in Predator Studio. Ask the user to open or create a game in Studio (desktop app)." };
     const host = active.host();
@@ -144,13 +153,38 @@ export function registerStudioMcp(host: () => AiHost, name: string): () => void 
     mcp.onCall((c) => {
       handle(c).then(
         (result) => mcp.reply(c.id, { result }),
-        (e) => mcp.reply(c.id, { error: e instanceof ToolError ? e.message : "Tool crashed: " + ((e as Error)?.message ?? e) }),
+        (e) => mcp.reply(c.id, { error: e instanceof ToolError || e instanceof WnToolError ? e.message : "Tool crashed: " + ((e as Error)?.message ?? e) }),
       );
     });
   }
   return () => {
     if (active === me) {
       active = null;
+      void mcp.setSession(null);
+    }
+  };
+}
+
+/** Studio gry 2D Waternelo: udostępnia projekt narzędziom wn_*; zwraca funkcję sprzątającą */
+export function registerWnMcp(host: WnMcpHost, name: string): () => void {
+  const mcp = desktopMcp();
+  if (!mcp) return () => {};
+  const me = { host, name };
+  activeWn = me;
+  void mcp.setTools(mcpTools());
+  void mcp.setSession({ mode: "2d", name: "Waternelo: " + name });
+  if (!wired) {
+    wired = true;
+    mcp.onCall((c) => {
+      handle(c).then(
+        (result) => mcp.reply(c.id, { result }),
+        (e) => mcp.reply(c.id, { error: e instanceof ToolError || e instanceof WnToolError ? e.message : "Tool crashed: " + ((e as Error)?.message ?? e) }),
+      );
+    });
+  }
+  return () => {
+    if (activeWn === me) {
+      activeWn = null;
       void mcp.setSession(null);
     }
   };

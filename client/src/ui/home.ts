@@ -1057,10 +1057,10 @@ async function createView(el: HTMLElement, ctx: Ctx) {
         ...(
           [
             ["3d", "cube", "Gra 3D", "Klocki, postacie, narzędzia - jak w Robloxie"],
-            ["2d", "gamepad", "Gra 2D", "Platformówka z obrazków: skakanie, monety, poziomy"],
-            ["2dtop", "map", "Gra 2D z góry", "Widok z góry jak w RPG: chodzenie w 4 strony"],
+            ["wn", "gamepad", "Gra 2D", "Nowy silnik 2D: platformówki, widok z góry, kopalnia, gry wieloosobowe, sterowanie dotykiem"],
             ["blocks", "pickaxe", "Świat z bloków", "Jak Minecraft: kopanie, crafting, noc z potworami"],
-            ["wn", "gamepad", "Gra 2D (silnik Waternelo)", "Nowy silnik 2D: edytor scen, skrypty WaterScript, sterowanie dotykiem"],
+            ["2d", "gamepad", "Gra 2D (stary silnik)", "Dotychczasowy edytor 2D z Lua - dla istniejących gier i przyzwyczajonych"],
+            ["2dtop", "map", "Gra 2D z góry (stary silnik)", "Dotychczasowy widok z góry z Lua"],
             ["html", "globe", "Gra HTML", "Własna strona z grą (HTML, CSS, JS) - pokazuje się w ramce, nie jest grą Predatora"],
           ] as const
         ).map(([m, ic, label, desc]) =>

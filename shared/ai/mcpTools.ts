@@ -79,6 +79,64 @@ export const META_TOOLS: McpTool[] = [
     inputSchema: { type: "object", properties: {} },
   },
 ];
+/**
+ * Narzędzia silnika 2D Waternelo (Studio gry 2D "Gra 2D"): działają na paczce projektu otwartej gry, nie na starych grach Lua.
+ * Wykonuje je client/src/wn/mcpTools.ts; check i run idą przez serwer (POST /api/wn/tool).
+ */
+export const WN_TOOLS: McpTool[] = [
+  {
+    name: "wn_docs",
+    description:
+      "Documentation of the NEW 2D engine (Waternelo, WaterScript .wl). topic: 'overview', 'format' (project.json, scenes, entities, tilemaps, clips) or 'script' (language, game API, network, effects). READ 'script' and 'format' before writing files - functions that are not listed do not exist.",
+    inputSchema: { type: "object", properties: { topic: { type: "string", enum: ["overview", "format", "script"] } }, required: ["topic"] },
+  },
+  {
+    name: "wn_list_files",
+    description: "Lists the files of the open Waternelo (2D engine) game: project.json, scenes/*.scene.json, scripts/*.wl, assets. Call it first for a Waternelo game.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "wn_read_file",
+    description: "Reads one file of the open Waternelo game. Text files (.wl, .json) come back as text; PNG images come back as an attached image.",
+    inputSchema: { type: "object", properties: { path: { type: "string", description: "e.g. 'scripts/player.wl' or 'scenes/main.scene.json'" } }, required: ["path"] },
+  },
+  {
+    name: "wn_write_file",
+    description:
+      "Creates or replaces a file in the open Waternelo game (the editor reloads the project, the user can keep editing; changes autosave). Text files by default (.wl, .json - JSON is validated). For PNG/audio/fonts pass encoding 'base64'. Always run wn_check afterwards.",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" }, content: { type: "string" }, encoding: { type: "string", enum: ["utf8", "base64"] } },
+      required: ["path", "content"],
+    },
+  },
+  {
+    name: "wn_delete_file",
+    description: "Deletes a file from the open Waternelo game (not project.json).",
+    inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+  },
+  {
+    name: "wn_check",
+    description:
+      "Checks the open Waternelo project without running it: JSON and scene errors, missing files and assets, script syntax and names that are not defined anywhere (typos). Returns diagnostics with file and line. Run it after every batch of changes and fix every error.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "wn_run",
+    description:
+      "Runs the open Waternelo game headless for N frames (60 per second) with scripted input and returns the log (print output and script errors), the final scene state and a SCREENSHOT of the last frame. inputs: [{from, to, keys: ['right','space'], mouse: [x, y], down: true}] - frames from..to hold these keys. Use it to verify movement, collisions, scoring and how the game looks.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        frames: { type: "integer", description: "How many frames to run (default 120, max 1800)" },
+        inputs: { type: "array", items: { type: "object", properties: { from: { type: "integer" }, to: { type: "integer" }, keys: { type: "array", items: { type: "string" } }, mouse: { type: "array", items: { type: "number" } }, down: { type: "boolean" } } } },
+        scene: { type: "string", description: "Scene to start in (default: the start scene)" },
+        screenshot: { type: "boolean", description: "Attach a screenshot (default true)" },
+      },
+    },
+  },
+];
+export const WN_NAMES = new Set(WN_TOOLS.map((t) => t.name));
 export const META_NAMES = new Set(META_TOOLS.map((t) => t.name));
 
 /** wszystkie narzędzia: wspólne nazwy 3D i 2D (get_overview, run_test, show_to_user) łączymy w jeden schemat */
@@ -103,5 +161,5 @@ export function mcpTools(): McpTool[] {
   };
   for (const d of TOOLS_3D as Decl[]) add(d, "3d");
   for (const d of TOOLS_2D as Decl[]) add(d, "2d");
-  return [...META_TOOLS, ...map.values()];
+  return [...META_TOOLS, ...WN_TOOLS, ...map.values()];
 }

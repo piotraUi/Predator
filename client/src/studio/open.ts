@@ -22,6 +22,7 @@ export function studioOpenScreen(root: HTMLElement, params: { worldId?: number; 
             ? (await import("../studio2d/studio2d.ts")).studio2dScreen
             : (await import("./studio.ts")).studioScreen;
       if (disposed) return;
+      if (mode === "2d") toast("To stary edytor 2D (Lua). Nowe gry 2D robisz w nowym silniku: Twórz -> Nowa gra -> Gra 2D.", "info");
       loading.remove();
       inner = screen(root, { ...params, loaded }, go);
     } catch (e) {

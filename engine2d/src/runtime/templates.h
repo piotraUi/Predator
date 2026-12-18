@@ -65,4 +65,5 @@ namespace wn::runtime
     TemplateFiles buildShooterTemplate();
     TemplateFiles buildMenuTemplate();
     TemplateFiles buildCoopTemplate();
+    TemplateFiles buildMineTemplate();
 }

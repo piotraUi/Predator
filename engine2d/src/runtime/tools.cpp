@@ -234,7 +234,7 @@ namespace wn::runtime
             if (templateName == t.name) chosen = &t;
         if (!chosen)
         {
-            error = "Nieznany szablon: " + templateName + " (dostępne: empty, platformer, topdown, shooter, menu, coop)";
+            error = "Nieznany szablon: " + templateName + " (dostępne: empty, platformer, topdown, shooter, menu, coop, mine)";
             return false;
         }
         if (dir.empty())
