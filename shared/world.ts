@@ -3,6 +3,7 @@ import { meshId, sanitizeMeshes } from "./meshes.ts";
 import { sanitizeGuis } from "./gui.ts";
 import { sanitizePlaces } from "./places.ts";
 import { sanitizeWorld2D } from "./world2d.ts";
+import { MAX_WN_PACK_CHARS } from "./wnGame.ts";
 import { sanitizeTerrain } from "./terrain.ts";
 import { voxelConfig } from "./voxel.ts";
 import { ITEM_PRESETS, MAX_TOOL_PARTS, TOOL_MODELS, TOOL_PART_LIMIT, TOOL_TEMPLATES } from "./tools.ts";
@@ -133,6 +134,13 @@ function sanitizeHtmlWorld(w: Record<string, unknown>): WorldData {
   };
 }
 
+/** gra Waternelo: tylko paczka projektu (limit rozmiaru; poprawność sprawdza serwer przy zapisie) */
+function sanitizeWnWorld(w: Record<string, unknown>): WorldData {
+  const base = sanitizeWorld({ ...w, mode: "3d", html: undefined, wn: undefined, blocks: undefined, terrain: undefined, parts: [], scripts: [], places: [], guis: [], tools: [], characters: [], animations: [], products: [] });
+  const pack = (w.wn as { pack?: unknown } | undefined)?.pack;
+  return { ...base, mode: "wn", wn: { pack: typeof pack === "string" && pack.length <= MAX_WN_PACK_CHARS ? pack : "" }, badges: sanitizeBadges(w.badges) };
+}
+
 const sanitizePartLight = (l: Record<string, unknown>) => ({
   color: typeof l.color === "string" && COLOR_RE.test(l.color) ? l.color : "#ffffff",
   range: num(l.range, 1, 120, 12),
@@ -142,6 +150,7 @@ const sanitizePartLight = (l: Record<string, unknown>) => ({
 export function sanitizeWorld(input: unknown): WorldData {
   const w = (input ?? {}) as Record<string, unknown>;
   if (w.mode === "html") return sanitizeHtmlWorld(w);
+  if (w.mode === "wn") return sanitizeWnWorld(w);
   const places = w.mode === "2d" ? undefined : sanitizePlaces(w.places);
   const placeIds = new Set((places ?? []).map((p) => p.id));
   const rawParts = Array.isArray(w.parts) ? w.parts.slice(0, MAX_PARTS) : [];

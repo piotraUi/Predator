@@ -1,0 +1,2041 @@
+{
+  "background": "#1e293b",
+  "gravity": [
+    0,
+    0
+  ],
+  "script": "scripts/level.wl",
+  "entities": [
+    {
+      "name": "Kafel",
+      "x": 32,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 160,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 288,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 416,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 544,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 672,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 800,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 928,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1056,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1184,
+      "y": 32,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 96,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 224,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 352,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 480,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 608,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 736,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 864,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 992,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1120,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1248,
+      "y": 96,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 32,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 160,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 288,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 416,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 544,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 672,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 800,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 928,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1056,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1184,
+      "y": 160,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 96,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 224,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 352,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 480,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 608,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 736,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 864,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 992,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1120,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1248,
+      "y": 224,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 32,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 160,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 288,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 416,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 544,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 672,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 800,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 928,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1056,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1184,
+      "y": 288,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 96,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 224,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 352,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 480,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 608,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 736,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 864,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 992,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1120,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1248,
+      "y": 352,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 32,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 160,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 288,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 416,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 544,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 672,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 800,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 928,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1056,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1184,
+      "y": 416,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 96,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 224,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 352,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 480,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 608,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 736,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 864,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 992,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1120,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1248,
+      "y": 480,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 32,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 160,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 288,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 416,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 544,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 672,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 800,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 928,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1056,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1184,
+      "y": 544,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 96,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 224,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 352,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 480,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 608,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 736,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 864,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 992,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1120,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1248,
+      "y": 608,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 32,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 160,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 288,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 416,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 544,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 672,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 800,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 928,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1056,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Kafel",
+      "x": 1184,
+      "y": 672,
+      "w": 64,
+      "h": 64,
+      "sprite": {
+        "shape": "rect",
+        "color": "#243349"
+      },
+      "layer": -10
+    },
+    {
+      "name": "Ściana",
+      "x": 640,
+      "y": 12,
+      "w": 1280,
+      "h": 24,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 640,
+      "y": 3,
+      "w": 1280,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 640,
+      "y": 708,
+      "w": 1280,
+      "h": 24,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 640,
+      "y": 699,
+      "w": 1280,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 12,
+      "y": 360,
+      "w": 24,
+      "h": 672,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 12,
+      "y": 27,
+      "w": 24,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 1268,
+      "y": 360,
+      "w": 24,
+      "h": 672,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 1268,
+      "y": 27,
+      "w": 24,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 236,
+      "y": 260,
+      "w": 32,
+      "h": 200,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 236,
+      "y": 163,
+      "w": 32,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 342,
+      "y": 344,
+      "w": 180,
+      "h": 32,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 342,
+      "y": 331,
+      "w": 180,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 536,
+      "y": 124,
+      "w": 32,
+      "h": 200,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 536,
+      "y": 27,
+      "w": 32,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 600,
+      "y": 476,
+      "w": 240,
+      "h": 32,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 600,
+      "y": 463,
+      "w": 240,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 816,
+      "y": 320,
+      "w": 32,
+      "h": 240,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 816,
+      "y": 203,
+      "w": 32,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 912,
+      "y": 216,
+      "w": 160,
+      "h": 32,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 912,
+      "y": 203,
+      "w": 160,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 1080,
+      "y": 456,
+      "w": 160,
+      "h": 32,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 1080,
+      "y": 443,
+      "w": 160,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Ściana",
+      "x": 276,
+      "y": 618,
+      "w": 32,
+      "h": 156,
+      "tags": [
+        "wall"
+      ],
+      "sprite": {
+        "shape": "rect",
+        "color": "#475569"
+      },
+      "body": {
+        "type": "static",
+        "gravity": true,
+        "bounce": 0,
+        "solid": true
+      }
+    },
+    {
+      "name": "Krawędź",
+      "x": 276,
+      "y": 543,
+      "w": 32,
+      "h": 6,
+      "sprite": {
+        "shape": "rect",
+        "color": "#94a3b8"
+      },
+      "layer": 1
+    },
+    {
+      "name": "Portal",
+      "x": 1180,
+      "y": 620,
+      "w": 40,
+      "h": 40,
+      "sprite": {
+        "shape": "circle",
+        "color": "#334155"
+      },
+      "layer": 1,
+      "script": "scripts/portal.wl",
+      "props": {
+        "next": "level2"
+      }
+    },
+    {
+      "name": "Kryształ",
+      "x": 300,
+      "y": 100,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 340,
+      "y": 260,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 140,
+      "y": 460,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 600,
+      "y": 140,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 600,
+      "y": 560,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 700,
+      "y": 330,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 920,
+      "y": 320,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 1160,
+      "y": 120,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 1080,
+      "y": 540,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Kryształ",
+      "x": 420,
+      "y": 630,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "gem"
+      ],
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/gem.wl"
+    },
+    {
+      "name": "Serce",
+      "x": 140,
+      "y": 640,
+      "w": 18,
+      "h": 18,
+      "tags": [
+        "heart"
+      ],
+      "sprite": {
+        "image": "assets/heart.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      },
+      "layer": 2,
+      "script": "scripts/heart.wl"
+    },
+    {
+      "name": "Gracz",
+      "x": 100,
+      "y": 100,
+      "w": 22,
+      "h": 22,
+      "tags": [
+        "player"
+      ],
+      "sprite": {
+        "image": "assets/hero.png",
+        "frameWidth": 12,
+        "frameHeight": 12,
+        "frame": 0
+      },
+      "layer": 4,
+      "body": {
+        "type": "dynamic",
+        "gravity": false,
+        "bounce": 0,
+        "solid": true
+      },
+      "script": "scripts/player.wl",
+      "props": {
+        "speed": 155,
+        "world_w": 1280,
+        "world_h": 720
+      }
+    },
+    {
+      "name": "Duch",
+      "x": 640,
+      "y": 280,
+      "w": 24,
+      "h": 24,
+      "tags": [
+        "ghost"
+      ],
+      "sprite": {
+        "image": "assets/ghost.png",
+        "frameWidth": 12,
+        "frameHeight": 12,
+        "frame": 0
+      },
+      "layer": 5,
+      "body": {
+        "type": "kinematic",
+        "gravity": false,
+        "bounce": 0,
+        "solid": false
+      },
+      "script": "scripts/ghost.wl",
+      "props": {
+        "speed": 66,
+        "sight": 170
+      }
+    },
+    {
+      "name": "Duch",
+      "x": 960,
+      "y": 100,
+      "w": 24,
+      "h": 24,
+      "tags": [
+        "ghost"
+      ],
+      "sprite": {
+        "image": "assets/ghost.png",
+        "frameWidth": 12,
+        "frameHeight": 12,
+        "frame": 0
+      },
+      "layer": 5,
+      "body": {
+        "type": "kinematic",
+        "gravity": false,
+        "bounce": 0,
+        "solid": false
+      },
+      "script": "scripts/ghost.wl",
+      "props": {
+        "speed": 66,
+        "sight": 170
+      }
+    },
+    {
+      "name": "Duch",
+      "x": 760,
+      "y": 600,
+      "w": 24,
+      "h": 24,
+      "tags": [
+        "ghost"
+      ],
+      "sprite": {
+        "image": "assets/ghost.png",
+        "frameWidth": 12,
+        "frameHeight": 12,
+        "frame": 0
+      },
+      "layer": 5,
+      "body": {
+        "type": "kinematic",
+        "gravity": false,
+        "bounce": 0,
+        "solid": false
+      },
+      "script": "scripts/ghost.wl",
+      "props": {
+        "speed": 66,
+        "sight": 170
+      }
+    }
+  ]
+}

@@ -410,9 +410,11 @@ export interface WorldData {
   goreStyle?: "realistic";
   /** "2d" = gra 2D (platformówka) - wtedy świat jest w world2d, a parts są puste;
    *  "html" = gra HTML (strona w ramce, nie gra Predatora) - kod w polu html */
-  mode?: "3d" | "2d" | "html";
+  mode?: "3d" | "2d" | "html" | "wn";
   /** gra HTML: cała gra jako jeden plik HTML (CSS, JS i obrazki w środku) */
   html?: string;
+  /** gra 2D silnika Waternelo (mode "wn"): paczka projektu (JSON z plikami w base64), patrz shared/wnGame.ts */
+  wn?: { pack: string };
   world2d?: World2D;
   /** GUI na ekranie gracza (2D i 3D) */
   guis?: GuiDef[];
@@ -586,8 +588,8 @@ export interface WorldInfo {
   dislikes: number;
   /** kategoria gry (id z GENRES) */
   genre?: string;
-  /** "html" = gra HTML (strona internetowa w ramce, nie gra Predatora) */
-  kind?: "html";
+  /** "html" = gra HTML (strona internetowa w ramce, nie gra Predatora); "wn" = gra 2D silnika Waternelo */
+  kind?: "html" | "wn";
   /** gra, którą współtworzę (nie jestem właścicielem) */
   coEditor?: boolean;
   /** głos zalogowanego gracza: 1, -1 albo 0 */

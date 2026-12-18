@@ -8,6 +8,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { Client } from "colyseus.js";
 import { CATALOG } from "../../shared/catalog.ts";
+import { NET_SCRIPT, testPack } from "./wnTestUtil.ts";
+import { wnEngineDir } from "./wnServer.ts";
 import { GROUP_COLORS, GROUP_ICONS, REPORT_REASONS } from "../../shared/types.ts";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "predator-api-"));
@@ -184,6 +186,180 @@ test("gry: tworzenie, zapis, publikacja, głosy, uprawnienia", async () => {
   assert.ok((await ok("GET", `/api/worlds/${html.id}/html`, ala.token)).html);
   await ok("POST", `/api/worlds/${html.id}/visit`, ala.token);
   if (html.id !== game.id) assert.equal((await call("GET", `/api/worlds/${html.id}/html`, eve.token)).status, 404);
+});
+
+/** minimalna paczka gry Waternelo (format engine2d/): project.json + scena + skrypt */
+function wnPack(files: Record<string, string | Buffer> = {}) {
+  const base: Record<string, string | Buffer> = {
+    "project.json": JSON.stringify({ name: "Test Waternelo", width: 320, height: 180, mainScene: "scenes/main.scene.json" }),
+    "scenes/main.scene.json": JSON.stringify({ entities: [{ name: "Napis", text: { value: "Witaj w grze" } }] }),
+    "scripts/a.wl": 'print("cześć")\n',
+  };
+  const all = { ...base, ...files };
+  return JSON.stringify({ format: "waternelo-pack", version: 1, files: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, Buffer.from(v).toString("base64")])) });
+}
+
+test("gry Waternelo (wn): tworzenie, zapis paczki, walidacja, publikacja, odtwarzanie", async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Gra wn", mode: "wn" });
+  assert.equal(w.kind, "wn");
+  const full = await ok("GET", `/api/worlds/${w.id}`, ala.token);
+  assert.equal(full.data.mode, "wn");
+  assert.equal(full.data.wn.pack, "");
+  // nie ma czego publikować
+  assert.equal((await call("PUT", `/api/worlds/${w.id}`, ala.token, { published: true })).status, 400);
+  // złe paczki
+  const put = (pack: string) => call("PUT", `/api/worlds/${w.id}`, ala.token, { data: { ...full.data, wn: { pack } } });
+  assert.equal((await put("to nie json")).status, 400);
+  assert.equal((await put(JSON.stringify({ format: "inny", files: {} }))).status, 400);
+  assert.equal((await put(wnPack({ "../poza.json": "{}" }))).status, 400, "ścieżka z .. odrzucona");
+  assert.equal((await put(wnPack({ "scripts/zly.exe": "MZ" }))).status, 400, "niedozwolone rozszerzenie");
+  assert.equal((await put(wnPack({ "assets/falsz.png": "to nie png" }))).status, 400, "plik .png, który nie jest PNG");
+  assert.equal((await put(wnPack({ "scenes/uszkodzona.scene.json": "{" }))).status, 400, "uszkodzony JSON");
+  const noProject = JSON.parse(wnPack());
+  delete noProject.files["project.json"];
+  assert.equal((await put(JSON.stringify(noProject))).status, 400, "brak project.json");
+  // dobra paczka
+  const good = wnPack();
+  const saved = await ok("PUT", `/api/worlds/${w.id}`, ala.token, { data: { ...full.data, wn: { pack: good } } });
+  assert.equal(saved.kind, "wn");
+  assert.equal((await ok("GET", `/api/worlds/${w.id}`, ala.token)).data.wn.pack, good);
+  // klient nie może zmienić rodzaju gry na 3D z paczką w środku
+  const sneaky = await ok("PUT", `/api/worlds/${w.id}`, ala.token, { data: { ...full.data, mode: "3d", wn: { pack: good } } });
+  assert.notEqual(sneaky.kind, "wn");
+  await ok("PUT", `/api/worlds/${w.id}`, ala.token, { data: { ...full.data, mode: "wn", wn: { pack: good } } });
+  // odtwarzanie: niepublikowana tylko dla twórcy
+  assert.equal((await ok("GET", `/api/worlds/${w.id}/wn`, ala.token)).pack, good);
+  assert.equal((await call("GET", `/api/worlds/${w.id}/wn`, eve.token)).status, 404);
+  assert.equal((await call("PUT", `/api/worlds/${w.id}`, eve.token, { data: { ...full.data, wn: { pack: good } } })).status, 403);
+  await ok("PUT", `/api/worlds/${w.id}`, ala.token, { published: true });
+  const played = await ok("GET", `/api/worlds/${w.id}/wn`, eve.token);
+  assert.equal(played.pack, good);
+  assert.equal(played.name, "Gra wn");
+  await ok("POST", `/api/worlds/${w.id}/visit`, eve.token);
+  assert.ok((await ok("GET", "/api/worlds?q=Gra wn", eve.token)).some((x: { id: number; kind?: string }) => x.id === w.id && x.kind === "wn"));
+  // zwykła gra nie jest grą Waternelo
+  const normal = (await ok("GET", "/api/worlds/mine", ala.token)).find((x: { kind?: string }) => !x.kind);
+  assert.equal((await call("GET", `/api/worlds/${normal.id}/wn`, ala.token)).status, 404);
+  // serwer gry Predatora odmawia wejścia do gry Waternelo
+  const client = new Client(base.replace("http", "ws"));
+  await assert.rejects(client.joinOrCreate("world", { worldId: w.id, token: eve.token }));
+});
+
+test("gry Waternelo w sieci: dwóch graczy, stan, wiadomości, ekonomia tylko z serwera, limity", { skip: wnEngineDir() === null && "silnik 2D nie jest zbudowany (npm run build:engine2d)" }, async () => {
+  await players();
+  const w = await ok("POST", "/api/worlds", ala.token, { name: "Sieciowa 2D", mode: "wn" });
+  const full = await ok("GET", `/api/worlds/${w.id}`, ala.token);
+  const pack = testPack(NET_SCRIPT, {}, { badges: [{ id: "pierwsza", name: "Pierwsza moneta", description: "Zdobądź monetę", icon: "🪙", reward: 7 }] });
+  await ok("PUT", `/api/worlds/${w.id}`, ala.token, { data: { ...full.data, wn: { pack } }, published: true });
+  assert.equal((await ok("GET", `/api/worlds/${w.id}/info`, eve.token)).badges[0].name, "Pierwsza moneta", "odznaka z project.json jest na stronie gry");
+  assert.equal((await ok("GET", `/api/worlds/${w.id}/wn`, eve.token)).net.enabled, true);
+
+  const client = new Client(base.replace("http", "ws"));
+  const join = async (p: Player) => {
+    const room = await client.joinOrCreate("wn", { worldId: w.id, token: p.token });
+    const got: { hello?: any; msgs: { name: string; data: any }[]; states: any[]; coins: any[]; badges: any[]; chats: any[]; joins: any[]; leaves: any[] } = { msgs: [], states: [], coins: [], badges: [], chats: [], joins: [], leaves: [] };
+    room.onMessage("hello", (m) => (got.hello = m));
+    room.onMessage("msg", (m) => got.msgs.push(m));
+    room.onMessage("state", (m) => got.states.push(m));
+    room.onMessage("coins", (m) => got.coins.push(m));
+    room.onMessage("badge", (m) => got.badges.push(m));
+    room.onMessage("chat", (m) => got.chats.push(m));
+    room.onMessage("join", (m) => got.joins.push(m));
+    room.onMessage("leave", (m) => got.leaves.push(m));
+    return { room, got };
+  };
+  const coinsOf = async (p: Player) => (await ok("GET", "/api/me", p.token)).user.coins as number;
+
+  const a = await join(ala);
+  await pause(400);
+  const e = await join(eve);
+  await pause(600);
+  assert.equal(e.room.roomId, a.room.roomId, "obaj gracze trafiają do tego samego pokoju");
+  assert.equal(a.got.hello.me.name, ala.name);
+  assert.deepEqual(e.got.hello.players.map((p: { name: string }) => p.name), [ala.name], "drugi gracz widzi pierwszego");
+  assert.equal(a.got.joins.length, 1, "pierwszy widzi dołączenie drugiego");
+  assert.deepEqual(e.got.msgs.find((m) => m.name === "witaj")?.data, { n: 1 }, "skrypt serwera wita gracza po on_player_join");
+
+  // stan publiczny: eve widzi ruch Ali, a Ala nie dostaje własnego stanu; śmieci są czyszczone
+  a.room.send("state", { x: 12.5, y: 40, anim: "run", obj: { zle: 1 }, big: "x".repeat(500) });
+  await pause(400);
+  const st = e.got.states.find((s) => s.id === a.got.hello.me.id);
+  assert.ok(st, "eve dostała stan Ali");
+  assert.equal(st.state.x, 12.5);
+  assert.equal(st.state.anim, "run");
+  assert.equal(st.state.obj, undefined, "obiekty zagnieżdżone są odrzucane");
+  assert.equal(st.state.big.length, 64, "napisy są skracane");
+  assert.equal(a.got.states.length, 0, "nadawca nie dostaje własnego stanu");
+
+  // uczciwa nagroda: monety przyznaje skrypt serwera
+  const before = await coinsOf(eve);
+  e.room.send("msg", { name: "moneta", data: { ile: 2 } });
+  await pause(500);
+  assert.equal((await coinsOf(eve)) - before, 2);
+  assert.equal(e.got.coins.at(-1).added, 2);
+  // oszustwa: za duża nagroda wołana ze skryptu, zmyślone polecenia platformy i wiadomości udające serwer
+  e.room.send("msg", { name: "oszust", data: null });
+  e.room.send("msg", { name: "moneta", data: { ile: 999 } });
+  e.room.send("coins", { id: 1, amount: 999999 });
+  e.room.send("give_coins", { amount: 999999 });
+  e.room.send("msg", { name: "x".repeat(60), data: 1 });
+  e.room.send("msg", { name: "moneta", data: { ile: "x".repeat(5000) } });
+  await pause(500);
+  assert.equal((await coinsOf(eve)) - before, 2, "żadna próba oszustwa nie dała monet");
+  assert.equal(e.room.connection.isOpen, true, "serwer nie wyrzuca ani nie wywraca się od śmieci");
+
+  // odznaka: raz, z nagrodą w monetach; niezadeklarowana odznaka nic nie daje
+  const b0 = await coinsOf(eve);
+  e.room.send("msg", { name: "odznaka", data: null });
+  await pause(400);
+  e.room.send("msg", { name: "odznaka", data: null });
+  await pause(400);
+  assert.equal(e.got.badges.length, 1, "odznaka tylko raz");
+  assert.equal(e.got.badges[0].name, "Pierwsza moneta");
+  assert.equal((await coinsOf(eve)) - b0, 7);
+  assert.ok((await ok("GET", `/api/worlds/${w.id}/info`, eve.token)).badges[0].mine);
+
+  // dzienny limit monet w jednej grze: 150, bez względu na liczbę zdarzeń
+  for (let i = 0; i < 80; i++) {
+    e.room.send("msg", { name: "moneta", data: { ile: 3 } });
+    if (i % 20 === 19) await pause(1200); // limit wiadomości na sekundę nie powinien być przeszkodą dla uczciwej gry
+  }
+  await pause(1500);
+  const total = (await coinsOf(eve)) - before;
+  assert.ok(total <= 150, `limit dzienny na grę: zarobiono ${total}`);
+  assert.ok(total >= 100, `uczciwa gra zarabia do limitu: ${total}`);
+  assert.ok(e.got.coins.some((c) => c.capped), "gracz dostaje informację o limicie");
+
+  // wyniki
+  const board = await ok("GET", `/api/worlds/${w.id}/scores?board=monety`, eve.token);
+  assert.equal(board.top[0].name, eve.name);
+  assert.ok(board.top[0].score >= 2);
+
+  // czat: filtr i wyciszenie
+  a.room.send("chat", "Cześć wszystkim");
+  await pause(400);
+  assert.ok(e.got.chats.some((c) => c.from === ala.name && c.text === "Cześć wszystkim"));
+
+  // wyjście: dane gracza zostają (kolejne wejście = n 2), pozostali dostają "leave"
+  e.room.leave();
+  await pause(800);
+  assert.equal(a.got.leaves.length, 1);
+  const e2 = await join(eve);
+  await pause(600);
+  assert.deepEqual(e2.got.msgs.find((m) => m.name === "witaj")?.data, { n: 2 }, "zapisane dane gracza wróciły po ponownym wejściu");
+
+  // gra bez trybu sieciowego nie ma pokoju
+  const solo = await ok("POST", "/api/worlds", ala.token, { name: "Solo 2D", mode: "wn" });
+  const soloFull = await ok("GET", `/api/worlds/${solo.id}`, ala.token);
+  await ok("PUT", `/api/worlds/${solo.id}`, ala.token, { data: { ...soloFull.data, wn: { pack: testPack("", {}, { net: { enabled: false } }) } }, published: true });
+  await assert.rejects(client.joinOrCreate("wn", { worldId: solo.id, token: eve.token }), /wieloosobowa/);
+  // niepublikowana gra: tylko twórca
+  const hidden = await ok("POST", "/api/worlds", ala.token, { name: "Ukryta 2D", mode: "wn" });
+  const hiddenFull = await ok("GET", `/api/worlds/${hidden.id}`, ala.token);
+  await ok("PUT", `/api/worlds/${hidden.id}`, ala.token, { data: { ...hiddenFull.data, wn: { pack } } });
+  await assert.rejects(client.joinOrCreate("wn", { worldId: hidden.id, token: eve.token }), /nie jest opublikowana/);
+  for (const r of [a.room, e2.room]) await r.leave();
 });
 
 test("biblioteka modeli", async () => {

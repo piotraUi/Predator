@@ -1,0 +1,6 @@
+{
+  "name": "shooter",
+  "width": 480,
+  "height": 640,
+  "mainScene": "scenes/main.scene.json"
+}

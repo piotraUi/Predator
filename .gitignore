@@ -11,3 +11,8 @@ client/dist-app/
 
 # filmy do Kina (wgrywane w Panelu admina -> Aplikacje; duze pliki, nie do gita)
 data/filmy/
+
+# silnik 2D: artefakty budowy
+engine2d/build/
+engine2d/dist/
+engine2d/export/

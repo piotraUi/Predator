@@ -1,6 +1,7 @@
 import { jsonBody } from "./body.ts";
 import { demoBlocks } from "../../shared/demos/blocks.ts";
 import { HTML_STARTER } from "../../shared/htmlGame.ts";
+import { parseWnPack, wnProjectInfo } from "./wnPack.ts";
 import { giveGamesToCreator } from "./creators.ts";
 import { emptyWorld2D, topDownWorld2D } from "../../shared/world2d.ts";
 import express, { type Response } from "express";
@@ -21,7 +22,7 @@ import {
 } from "./auth.ts";
 import { config } from "./config.ts";
 import { live } from "./live.ts";
-import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, plugins, purchases, messages, sessions, toPublicUser, users, votes, worlds, type MessageRow, type WorldListRow } from "./db.ts";
+import { alerts, badges, canEdit, db, editors, friends, isAdminName, isSuperAdmin, models, plugins, purchases, messages, sessions, toPublicUser, users, votes, wnScores, worlds, type MessageRow, type WorldListRow } from "./db.ts";
 import { presence } from "./presence.ts";
 import { blood } from "./gutokid.ts";
 import { scary } from "./unknownBot.ts";
@@ -60,7 +61,7 @@ function worldInfo(w: WorldListRow): WorldInfo {
     likes: w.likes,
     dislikes: w.dislikes,
     ...(w.genre ? { genre: w.genre } : {}),
-    ...(w.kind === "html" ? { kind: "html" as const } : {}),
+    ...(w.kind === "html" ? { kind: "html" as const } : w.kind === "wn" ? { kind: "wn" as const } : {}),
   };
 }
 
@@ -318,12 +319,35 @@ api.get("/worlds/:id/html", requireAuth, (req, res) => {
   res.json({ id: w.id, name: w.name, html: data.html ?? "", ownerName: users.byId(w.owner_id)?.username ?? "?" });
 });
 
+/**
+ * Gra 2D Waternelo: paczka projektu do odtwarzacza (opublikowana albo własna / współtworzona).
+ * Jak przy grach HTML: ukryta przez moderację gra nie jest opublikowana, więc inni jej tu nie dostaną.
+ */
+api.get("/worlds/:id/wn", requireAuth, (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const w = worlds.byId(Number(req.params.id));
+  if (!w || w.kind !== "wn") return fail(res, 404, "Nie ma takiej gry");
+  if (!w.published && !canEdit(w, me.id)) return fail(res, 404, "Nie ma takiej gry");
+  const data = sanitizeWorld(JSON.parse(w.data));
+  const project = wnProjectInfo(data.wn?.pack ?? "");
+  res.json({ id: w.id, name: w.name, pack: data.wn?.pack ?? "", ownerName: users.byId(w.owner_id)?.username ?? "?", maxPlayers: w.max_players, net: project.net });
+});
+
+/** tabele wyników gry Waternelo (score_add / score_set / score_max na serwerze gry) */
+api.get("/worlds/:id/scores", requireAuth, (req, res) => {
+  const me = (req as AuthedRequest).user;
+  const w = worlds.byId(Number(req.params.id));
+  if (!w || w.kind !== "wn" || (!w.published && !canEdit(w, me.id))) return fail(res, 404, "Nie ma takiej gry");
+  const board = typeof req.query.board === "string" ? req.query.board.slice(0, 30) : "";
+  res.json({ boards: wnScores.boards(w.id), ...(board ? { board, top: wnScores.top(w.id, board, 20) } : {}) });
+});
+
 /** wejście do gry HTML: wizyta w statystykach i monety dla twórcy (raz na 10 minut od jednego gracza) */
 const lastHtmlVisit = new Map<string, number>();
 api.post("/worlds/:id/visit", requireAuth, (req, res) => {
   const me = (req as AuthedRequest).user;
   const w = worlds.byId(Number(req.params.id));
-  if (!w || w.kind !== "html" || (!w.published && !canEdit(w, me.id))) return fail(res, 404, "Nie ma takiej gry HTML");
+  if (!w || (w.kind !== "html" && w.kind !== "wn") || (!w.published && !canEdit(w, me.id))) return fail(res, 404, "Nie ma takiej gry");
   const key = `${me.id}:${w.id}`;
   const now = Date.now();
   if (w.owner_id !== me.id && now - (lastHtmlVisit.get(key) ?? 0) > 10 * 60_000) {
@@ -522,9 +546,11 @@ api.post("/worlds", requireAuth, (req, res) => {
         ? demoBlocks(Math.floor(Math.random() * 1_000_000))
         : mode === "html"
           ? { ...emptyWorld(), parts: [], mode: "html" as const, html: HTML_STARTER }
-          : emptyWorld();
+          : mode === "wn"
+            ? { ...emptyWorld(), parts: [], mode: "wn" as const, wn: { pack: "" } }
+            : emptyWorld();
   // każda nowa gra ma od razu odznakę za wejście - twórca może ją zmienić w Studio
-  const data = mode === "html" ? sanitizeWorld(base) : { ...base, badges: base.badges?.length ? base.badges : [welcomeBadge()] };
+  const data = mode === "html" || mode === "wn" ? sanitizeWorld(base) : { ...base, badges: base.badges?.length ? base.badges : [welcomeBadge()] };
   const w = worlds.create(user.id, name, data, DEFAULT_MAX_PLAYERS);
   res.json(infoById(w.id));
 });
@@ -601,6 +627,15 @@ api.put("/worlds/:id", requireAuth, (req, res) => {
   if (w.owner_id !== meId) b.published = undefined;
   const maxPlayers = Math.round(Number(b.maxPlayers) || DEFAULT_MAX_PLAYERS);
   const wantPublish = b.published === undefined ? !!w.published : !!b.published;
+  const nextData = sanitizeWorld(b.data === undefined ? JSON.parse(w.data) : b.data);
+  // gra Waternelo: paczka musi być poprawna (pliki, rozmiary, bezpieczne ścieżki), a publikowana - niepusta
+  if (nextData.mode === "wn") {
+    const packInfo = parseWnPack(nextData.wn?.pack ?? "");
+    if (!packInfo.ok) return fail(res, 400, packInfo.error ?? "Niepoprawna paczka gry");
+    if (wantPublish && !packInfo.files.has("project.json")) return fail(res, 400, "Nie ma czego publikować - gra jest pusta");
+    // odznaki gry zadeklarowane w project.json trafiają do strony gry (przyznaje je tylko skrypt serwera: give_badge)
+    nextData.badges = wnProjectInfo(nextData.wn?.pack ?? "").badges;
+  }
   // gra zatrzymana przez moderację czeka na ponowne sprawdzenie, zanim znów będzie widoczna
   const mod = beforePublish(w.id, wantPublish, !!w.published);
   worlds.update(w.id, {
@@ -608,7 +643,7 @@ api.put("/worlds/:id", requireAuth, (req, res) => {
     description: String(b.description ?? w.description).slice(0, 500),
     maxPlayers: Math.min(MAX_PLAYERS_LIMIT, Math.max(1, maxPlayers)),
     published: mod.publish,
-    data: sanitizeWorld(b.data === undefined ? JSON.parse(w.data) : b.data),
+    data: nextData,
   });
   if (typeof b.thumbnail === "string" && b.thumbnail.length <= MAX_THUMB && THUMB_RE.test(b.thumbnail))
     worlds.setThumbnail(w.id, b.thumbnail);

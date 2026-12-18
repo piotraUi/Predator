@@ -13,6 +13,7 @@
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "test": "npm test -w server",
+    "build:engine2d": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-engine2d.ps1",
     "export-games": "tsx scripts/export-games.ts",
     "port-games": "tsx scripts/port-games.ts",
     "music": "tsx scripts/retro-music.ts",

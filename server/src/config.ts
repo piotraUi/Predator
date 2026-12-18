@@ -26,4 +26,7 @@ export const config = {
   dailyBonus: 25,
   /** Monety dla twórcy za każde wejście innego gracza do jego gry */
   creatorCoinsPerVisit: 1,
+  /** Gry Waternelo: ile monet gracz może zarobić w jednej grze w ciągu dnia i we wszystkich takich grach razem */
+  wnCoinsPerGamePerDay: 150,
+  wnCoinsPerDay: 300,
 };

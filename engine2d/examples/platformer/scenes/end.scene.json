@@ -1,0 +1,49 @@
+{
+  "background": "#1e293b",
+  "gravity": [
+    0,
+    0
+  ],
+  "script": "scripts/end.wl",
+  "entities": [
+    {
+      "name": "Bohater",
+      "x": 320,
+      "y": 268,
+      "w": 44,
+      "h": 56,
+      "sprite": {
+        "image": "assets/hero.png",
+        "frameWidth": 12,
+        "frameHeight": 14,
+        "frame": 0
+      }
+    },
+    {
+      "name": "Moneta",
+      "x": 250,
+      "y": 268,
+      "w": 24,
+      "h": 24,
+      "sprite": {
+        "image": "assets/coin.png",
+        "frameWidth": 8,
+        "frameHeight": 8,
+        "frame": 0
+      }
+    },
+    {
+      "name": "Moneta",
+      "x": 390,
+      "y": 268,
+      "w": 24,
+      "h": 24,
+      "sprite": {
+        "image": "assets/coin.png",
+        "frameWidth": 8,
+        "frameHeight": 8,
+        "frame": 0
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 import crypto from "node:crypto";
 import type { WorldData } from "../../shared/types.ts";
 import { htmlContent } from "../../shared/htmlGame.ts";
+import { wnContent } from "./wnPack.ts";
 import { alerts, db, isModeratorName, isSuperAdmin, users, worlds } from "./db.ts";
 import { kickUserEverywhere } from "./kick.ts";
 import { mutes } from "./social.ts";
@@ -664,6 +665,13 @@ export function worldContent(name: string, description: string, data: WorldData,
     h.sounds.forEach((u, i) => sounds.push({ where: `dźwięk ${i + 1} w grze HTML`, url: u }));
     code = h.code;
     problems = h.problems;
+  }
+  // gra Waternelo: napisy ze scen i skryptów, obrazy PNG i dźwięki z paczki projektu
+  if (data.mode === "wn") {
+    const c = wnContent(data.wn?.pack ?? "");
+    c.texts.forEach((t) => texts.push({ where: "napisy w grze Waternelo", text: t }));
+    c.images.forEach((i) => images.push(i));
+    c.sounds.forEach((i) => sounds.push(i));
   }
   for (const s of data.sounds ?? []) sounds.push({ where: `dźwięk "${s.name}"`, url: s.url });
   // GUI: napisy i obrazki na ekranie gracza; nazwy miejsc gier 3D

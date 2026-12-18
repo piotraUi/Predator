@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Gra 2D - Predator</title>
+<link rel="icon" href="predator-icon.png">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Bahnschrift", system-ui, "Segoe UI", Roboto, sans-serif; color: #ececee; }
+  #canvas { position: fixed; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; border: 0; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; box-sizing: border-box; text-align: center; }
+  .screen[hidden] { display: none; }
+  #loading, #message { background: radial-gradient(circle at 50% 40%, #2a2a2e 0%, #1b1b1d 70%); }
+  .drop { width: 64px; height: 64px; animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  h1 { margin: 0; font-size: 28px; letter-spacing: .04em; }
+  .bar { width: min(320px, 80vw); height: 8px; border-radius: 4px; background: #2b2b30; overflow: hidden; }
+  .bar div { height: 100%; width: 30%; border-radius: 4px; background: linear-gradient(90deg, #b8363c, #e8777c); animation: slide 1.2s ease-in-out infinite; }
+  .bar.known div { animation: none; width: 0; transition: width .15s; }
+  @keyframes slide { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+  #status { color: #a2a2a9; font-size: 14px; }
+  #start { border: 0; cursor: pointer; background: rgba(5, 10, 20, .6); color: #fff; font: inherit; }
+  #start span.play { width: 88px; height: 88px; border-radius: 50%; background: #b8363c; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 32px rgba(184, 54, 60, .5); }
+  #start:hover span.play, #start:focus-visible span.play { background: #cc454b; }
+  #start strong { font-size: 22px; }
+  #message pre { max-width: min(720px, 92vw); max-height: 40vh; overflow: auto; margin: 0; padding: 12px 16px; text-align: left; white-space: pre-wrap; word-break: break-word; background: #242427; border: 1px solid #45454a; border-radius: 8px; font-size: 13px; color: #f0868b; }
+  #message p { margin: 0; max-width: 560px; line-height: 1.5; }
+  #message button { padding: 10px 22px; border: 0; border-radius: 8px; background: #b8363c; color: #fff; font: inherit; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .drop, .bar div { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Obraz gry"></canvas>
+
+<div id="loading" class="screen" role="status">
+  <img class="drop" src="predator-icon.png" alt="">
+  <h1>Predator</h1>
+  <div class="bar" id="bar"><div id="fill"></div></div>
+  <div id="status">Wczytywanie gry…</div>
+</div>
+
+<button id="start" class="screen" type="button" hidden>
+  <span class="play" aria-hidden="true"><svg width="36" height="36" viewBox="0 0 24 24"><path d="M7 4l14 8-14 8z" fill="#fff"/></svg></span>
+  <strong id="startText">Kliknij, aby grać</strong>
+</button>
+
+<div id="message" class="screen" role="alert" hidden>
+  <h1 id="messageTitle"></h1>
+  <p id="messageText"></p>
+  <pre id="messageDetails" hidden></pre>
+  <button type="button" onclick="location.reload()">Spróbuj ponownie</button>
+</div>
+
+<script src="wn-host.js"></script>
+<script>
+(function () {
+  'use strict';
+  var byId = function (id) { return document.getElementById(id); };
+  var canvas = byId('canvas');
+  var loading = byId('loading'), start = byId('start'), message = byId('message');
+  var log = [];
+  var pack = null;
+  var ready = false, finished = false;
+
+  function showMessage(title, text, details) {
+    loading.hidden = true;
+    start.hidden = true;
+    byId('messageTitle').textContent = title;
+    byId('messageText').textContent = text;
+    byId('messageDetails').textContent = details || '';
+    byId('messageDetails').hidden = !details;
+    message.hidden = false;
+  }
+
+  function fail(text, details) {
+    if (finished) return;
+    finished = true;
+    window.Module.wnPaused = true;
+    showMessage('Nie udało się uruchomić gry', text, details || log.slice(-15).join('\n'));
+    if (window.WnHost) window.WnHost.post('error', text);
+  }
+
+  function pause(first) {
+    if (!ready || finished) return;
+    window.Module.wnPaused = true;
+    byId('startText').textContent = first ? 'Kliknij, aby grać' : 'Pauza – kliknij, aby wrócić do gry';
+    start.hidden = false;
+  }
+
+  start.addEventListener('click', function () {
+    start.hidden = true;
+    window.Module.wnPaused = false;
+    window.focus();
+    canvas.focus({ preventScroll: true });
+  });
+  window.addEventListener('blur', function () { if (start.hidden) pause(false); });
+
+  window.Module = {
+    canvas: canvas,
+    wnPaused: false,
+    wnHost: window.WnHost && window.WnHost.active,
+    onWnHost: function (type, payload) { window.WnHost.post(type, payload); },
+    preRun: [function () {
+      var fs = window.Module.FS || window.FS;
+      fs.writeFile('/game.wnpack', pack);
+      pack = null;
+    }],
+    print: function (text) { console.log(text); },
+    printErr: function (text) { console.error(text); log.push(String(text)); if (log.length > 100) log.shift(); },
+    setStatus: function () {},
+    onRuntimeInitialized: function () {
+      if (window.WnHost) window.WnHost.engineReady();
+      byId('status').textContent = 'Uruchamianie…';
+      // Gdy program zakończy się bez narysowania klatki, pokaż, co wypisał
+      setTimeout(function () {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              if (!ready && canvas.clientWidth > 0 && canvas.clientHeight > 0)
+                fail('Gra zakończyła się, zanim cokolwiek wyświetliła.');
+            }, 1000);
+          });
+        });
+      }, 0);
+    },
+    onWnReady: function () {
+      ready = true;
+      if (window.WnHost) window.WnHost.post('ready', '');
+      loading.hidden = true;
+      pause(true);
+      if (!start.hidden) start.focus({ preventScroll: true });
+    },
+    onWnQuit: function () {
+      finished = true;
+      if (window.WnHost) window.WnHost.post('quit', '');
+      showMessage('Koniec gry', 'Dzięki za grę!');
+    },
+    onWnError: function (text) { fail('Wystąpił błąd w trakcie gry.', text); },
+    onAbort: function (reason) { fail('Silnik przerwał działanie.', String(reason || '') + '\n' + log.slice(-15).join('\n')); }
+  };
+
+  function download(url) {
+    return fetch(url, { cache: 'no-cache' }).then(function (response) {
+      if (!response.ok) throw new Error('Serwer odpowiedział: ' + response.status + ' ' + response.statusText);
+      var total = Number(response.headers.get('Content-Length')) || 0;
+      if (!response.body || !total || response.headers.get('Content-Encoding'))
+        return response.arrayBuffer().then(function (buffer) { return new Uint8Array(buffer); });
+      var reader = response.body.getReader(), chunks = [], received = 0;
+      byId('bar').classList.add('known');
+      function read() {
+        return reader.read().then(function (part) {
+          if (part.done) {
+            var data = new Uint8Array(received), offset = 0;
+            chunks.forEach(function (c) { data.set(c, offset); offset += c.length; });
+            return data;
+          }
+          chunks.push(part.value);
+          received += part.value.length;
+          byId('fill').style.width = Math.min(100, received / total * 100) + '%';
+          return read();
+        });
+      }
+      return read();
+    });
+  }
+
+  if (typeof WebAssembly !== 'object') {
+    fail('Ta przeglądarka nie obsługuje WebAssembly. Użyj nowszej wersji przeglądarki.');
+  } else if (location.protocol === 'file:') {
+    fail('Przeglądarka nie pozwala wczytać gry prosto z dysku. Uruchom ją przez serwer HTTP, np. poleceniem „python -m http.server” w katalogu gry, i otwórz http://localhost:8000.');
+  } else {
+    var boot = function (data) {
+      pack = data;
+      byId('bar').classList.remove('known');
+      byId('status').textContent = 'Wczytywanie silnika…';
+      var script = document.createElement('script');
+      script.src = 'waternelo-player.js';
+      script.onerror = function () { fail('Nie można wczytać pliku waternelo-player.js.'); };
+      document.body.appendChild(script);
+    };
+    if (window.WnHost && window.WnHost.active) {
+      // Osadzone w Predatorze: paczkę gry przysyła strona (wiadomość "play"), a stan gry wraca wiadomościami
+      window.WnHost.on('play', function (text) { boot(new TextEncoder().encode(String(text))); });
+      window.WnHost.on('pause', function () { pause(false); });
+      window.WnHost.on('resume', function () { if (ready && !finished) { start.hidden = true; window.Module.wnPaused = false; } });
+      window.WnHost.post('loaded', '');
+    } else {
+      download('game.wnpack').then(boot).catch(function (error) {
+        fail('Nie można wczytać pliku game.wnpack. Sprawdź, czy leży obok index.html.', String(error && error.message || error));
+      });
+    }
+  }
+
+  window.addEventListener('error', function (event) {
+    // błędy ładowania .wasm i wyjątki spoza pętli gry
+    if (!ready && event.message && event.message !== 'unwind') fail('Wystąpił błąd podczas uruchamiania.', event.message);
+  });
+  window.addEventListener('unhandledrejection', function (event) {
+    if (!ready && event.reason !== 'unwind') fail('Wystąpił błąd podczas uruchamiania.', String(event.reason));
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+{
+  "background": "#050816",
+  "gravity": [
+    0,
+    0
+  ],
+  "script": "scripts/level.wl",
+  "entities": [
+    {
+      "name": "Tło",
+      "x": 240,
+      "y": 320,
+      "w": 480,
+      "h": 640,
+      "layer": -10,
+      "script": "scripts/sky.wl"
+    },
+    {
+      "name": "Planeta",
+      "x": 400,
+      "y": 130,
+      "w": 120,
+      "h": 120,
+      "sprite": {
+        "shape": "circle",
+        "color": "#312e81"
+      },
+      "layer": -9
+    },
+    {
+      "name": "Blask planety",
+      "x": 385,
+      "y": 115,
+      "w": 70,
+      "h": 70,
+      "sprite": {
+        "shape": "circle",
+        "color": "#3730a3"
+      },
+      "layer": -9
+    },
+    {
+      "name": "Gracz",
+      "x": 240,
+      "y": 570,
+      "w": 30,
+      "h": 34,
+      "tags": [
+        "player"
+      ],
+      "sprite": {
+        "image": "assets/ship.png",
+        "frameWidth": 15,
+        "frameHeight": 17,
+        "frame": 0
+      },
+      "layer": 3,
+      "script": "scripts/player.wl",
+      "props": {
+        "speed": 270
+      }
+    }
+  ]
+}

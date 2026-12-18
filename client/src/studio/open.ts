@@ -14,9 +14,11 @@ export function studioOpenScreen(root: HTMLElement, params: { worldId?: number; 
   const mount = async (mode: WorldData["mode"], loaded?: { info: WorldInfo; data: WorldData }) => {
     try {
       const screen =
-        mode === "html"
-          ? (await import("../studioHtml/studioHtml.ts")).studioHtmlScreen
-          : mode === "2d"
+        mode === "wn"
+          ? (await import("../studioWn/studioWn.ts")).studioWnScreen
+          : mode === "html"
+            ? (await import("../studioHtml/studioHtml.ts")).studioHtmlScreen
+            : mode === "2d"
             ? (await import("../studio2d/studio2d.ts")).studio2dScreen
             : (await import("./studio.ts")).studioScreen;
       if (disposed) return;

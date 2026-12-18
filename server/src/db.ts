@@ -117,6 +117,25 @@ CREATE TABLE IF NOT EXISTS game_global (
   updated_at INTEGER NOT NULL
 );
 
+-- gry Waternelo: tabele wyników (score_add / score_set / score_max na serwerze gry)
+CREATE TABLE IF NOT EXISTS wn_scores (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  board TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  score REAL NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (world_id, board, user_id)
+);
+
+-- gry Waternelo: monety zarobione w danym dniu (limity dzienne chronią ekonomię przed błędnymi i złośliwymi grami)
+CREATE TABLE IF NOT EXISTS wn_earn (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  PRIMARY KEY (user_id, world_id, day)
+);
+
 -- zapisane światy z bloków (to, co gracze zbudowali i wykopali)
 CREATE TABLE IF NOT EXISTS world_saves (
   world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -388,13 +407,13 @@ export const worlds = {
       .prepare(
         "INSERT INTO worlds (owner_id, name, max_players, data, genre, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(ownerId, name, maxPlayers, JSON.stringify(data), data.genre ?? "", data.mode === "html" ? "html" : "", now, now);
+      .run(ownerId, name, maxPlayers, JSON.stringify(data), data.genre ?? "", kindOf(data.mode), now, now);
     return worlds.byId(Number(r.lastInsertRowid))!;
   },
   update(id: number, f: { name: string; description: string; maxPlayers: number; published: boolean; data: WorldData }) {
     db.prepare(
       "UPDATE worlds SET name = ?, description = ?, max_players = ?, published = ?, data = ?, genre = ?, kind = ?, updated_at = ? WHERE id = ?",
-    ).run(f.name, f.description, f.maxPlayers, f.published ? 1 : 0, JSON.stringify(f.data), f.data.genre ?? "", f.data.mode === "html" ? "html" : "", Date.now(), id);
+    ).run(f.name, f.description, f.maxPlayers, f.published ? 1 : 0, JSON.stringify(f.data), f.data.genre ?? "", kindOf(f.data.mode), Date.now(), id);
   },
   remove: (id: number) => db.prepare("DELETE FROM worlds WHERE id = ?").run(id),
   /** przekazanie gry innemu kontu (np. prawdziwemu twórcy) */
@@ -407,9 +426,12 @@ export const worlds = {
       .prepare(`SELECT ${LIST_COLS} FROM worlds w JOIN users u ON u.id = w.owner_id WHERE w.name LIKE ? OR u.username LIKE ? ORDER BY w.updated_at DESC LIMIT ?`)
       .all(`%${q}%`, `%${q}%`, limit) as unknown as WorldListRow[],
   /** podmiana samych danych gry (bez zmiany daty aktualizacji) */
-  setData: (id: number, data: WorldData) => db.prepare("UPDATE worlds SET data = ?, genre = ?, kind = ? WHERE id = ?").run(JSON.stringify(data), data.genre ?? "", data.mode === "html" ? "html" : "", id),
+  setData: (id: number, data: WorldData) => db.prepare("UPDATE worlds SET data = ?, genre = ?, kind = ? WHERE id = ?").run(JSON.stringify(data), data.genre ?? "", kindOf(data.mode), id),
   setPublished: (id: number, published: boolean) => db.prepare("UPDATE worlds SET published = ? WHERE id = ?").run(published ? 1 : 0, id),
 };
+
+/** rodzaj gry zapisany w kolumnie kind: strona HTML, gra silnika Waternelo albo zwykła gra Predatora ("") */
+export const kindOf = (mode?: string) => (mode === "html" ? "html" : mode === "wn" ? "wn" : "");
 
 export const badges = {
   /** zapisuje odznakę; true = nowa (jeszcze jej nie było) */
@@ -589,6 +611,44 @@ export const worldSaves = {
   /** twórca zaczyna świat od nowa */
   clear(worldId: number) {
     db.prepare("DELETE FROM world_saves WHERE world_id = ?").run(worldId);
+  },
+};
+
+/** wyniki w grach Waternelo */
+export const wnScores = {
+  apply(worldId: number, board: string, userId: number, op: "add" | "set" | "max", value: number) {
+    const row = db.prepare("SELECT score FROM wn_scores WHERE world_id = ? AND board = ? AND user_id = ?").get(worldId, board, userId) as { score: number } | undefined;
+    const old = row?.score ?? 0;
+    const next = op === "add" ? old + value : op === "max" ? Math.max(old, value) : value;
+    const clamped = Math.max(-1e12, Math.min(1e12, next));
+    db.prepare(
+      "INSERT INTO wn_scores (world_id, board, user_id, score, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(world_id, board, user_id) DO UPDATE SET score = excluded.score, updated_at = excluded.updated_at",
+    ).run(worldId, board, userId, clamped, Date.now());
+    return clamped;
+  },
+  top: (worldId: number, board: string, limit = 20) =>
+    db
+      .prepare("SELECT u.username AS name, s.score AS score FROM wn_scores s JOIN users u ON u.id = s.user_id WHERE s.world_id = ? AND s.board = ? ORDER BY s.score DESC, s.updated_at ASC LIMIT ?")
+      .all(worldId, board, limit) as unknown as { name: string; score: number }[],
+  boards: (worldId: number) => (db.prepare("SELECT DISTINCT board FROM wn_scores WHERE world_id = ? ORDER BY board").all(worldId) as unknown as { board: string }[]).map((r) => r.board),
+};
+
+/** monety z gier Waternelo: limity dzienne na grę i na gracza */
+export const wnEarn = {
+  today: (userId: number, worldId?: number) =>
+    Number(
+      (worldId === undefined
+        ? (db.prepare("SELECT COALESCE(SUM(amount), 0) AS a FROM wn_earn WHERE user_id = ? AND day = ?").get(userId, today()) as { a: number })
+        : (db.prepare("SELECT COALESCE(SUM(amount), 0) AS a FROM wn_earn WHERE user_id = ? AND world_id = ? AND day = ?").get(userId, worldId, today()) as { a: number })
+      ).a,
+    ),
+  /** wypłaca monety w granicach limitów; zwraca ile faktycznie dodano */
+  pay(userId: number, worldId: number, amount: number, perGameCap: number, perDayCap: number): number {
+    const give = Math.max(0, Math.min(Math.floor(amount), perGameCap - wnEarn.today(userId, worldId), perDayCap - wnEarn.today(userId)));
+    if (give <= 0) return 0;
+    db.prepare("INSERT INTO wn_earn (user_id, world_id, day, amount) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, world_id, day) DO UPDATE SET amount = amount + excluded.amount").run(userId, worldId, today(), give);
+    users.addCoins(userId, give);
+    return give;
   },
 };
 

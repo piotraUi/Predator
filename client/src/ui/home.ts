@@ -376,6 +376,7 @@ function gameCard(w: WorldInfo, onClick: () => void, extra?: Node) {
     { class: "g-card", role: "button", tabIndex: 0, onClick, onKeydown: (e: KeyboardEvent) => e.key === "Enter" && onClick() },
     // gra HTML to strona w ramce, nie gra Predatora - zawsze oznaczona
     w.kind === "html" ? h("span", { class: "g-html-tag", title: "Gra HTML - strona internetowa, nie gra Predatora" }, icon("globe", 12), "HTML") : null,
+    w.kind === "wn" ? h("span", { class: "g-html-tag", title: "Gra 2D zrobiona w silniku Waternelo" }, icon("gamepad", 12), "2D") : null,
     thumb(w),
     h("div", { class: "g-title" }, w.name),
     h(
@@ -686,13 +687,13 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
           {
             class: "pv-play",
             title: "Graj",
-            onClick: () => ctx.go(w.kind === "html" ? "htmlplay" : "play", { worldId: w.id, back: { screen: "home", params: { tab: "game", worldId: w.id } } }),
+            onClick: () => ctx.go(w.kind === "html" ? "htmlplay" : w.kind === "wn" ? "wnplay" : "play", { worldId: w.id, back: { screen: "home", params: { tab: "game", worldId: w.id } } }),
           },
           icon("play", 34),
           h("span", null, "Graj"),
         ),
         h("div", { class: "pv-votes" }, likeBtn, bar, dislikeBtn),
-        h("div", { class: "pv-game-extra" }, favBtn, w.kind === "html" ? null : h("button", { class: "btn small ghost", onClick: () => serversDialog(ctx, w) }, "Serwery"), mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, icon("flag", 16), "Zgłoś")),
+        h("div", { class: "pv-game-extra" }, favBtn, w.kind === "html" || w.kind === "wn" ? null : h("button", { class: "btn small ghost", onClick: () => serversDialog(ctx, w) }, "Serwery"), mine ? null : h("button", { class: "btn small ghost", onClick: () => reportDialog("world", w.id, w.name) }, icon("flag", 16), "Zgłoś")),
         mine
           ? h("button", { class: "btn", onClick: () => ctx.go("studio", { worldId: w.id }) }, icon("edit", 18), "Edytuj w Studio")
           : null,
@@ -703,6 +704,8 @@ async function gameView(el: HTMLElement, ctx: Ctx, id: number) {
       { class: "pv-stats" },
       ...(w.kind === "html"
         ? [stat("Wizyty", fmt.format(w.visits)), stat("Rodzaj", "Gra HTML (strona)")]
+        : w.kind === "wn"
+        ? [stat("Wizyty", fmt.format(w.visits)), stat("Rodzaj", "Gra 2D (silnik Waternelo)")]
         : [stat("Aktywni", fmt.format(w.playing)), stat("Wizyty", fmt.format(w.visits)), stat("Serwer", `${w.maxPlayers} graczy`)]),
       stat("Aktualizacja", new Date(w.updatedAt).toLocaleDateString("pl-PL")),
     ),
@@ -1047,7 +1050,7 @@ async function friendsView(el: HTMLElement, ctx: Ctx) {
 async function createView(el: HTMLElement, ctx: Ctx) {
   const newGame = () => {
     const input = h("input", { placeholder: "Nazwa gry", maxLength: 40, value: "Moja gra" });
-    let mode: "3d" | "2d" | "2dtop" | "blocks" | "html" = "3d";
+    let mode: "3d" | "2d" | "2dtop" | "blocks" | "html" | "wn" = "3d";
     const pick = h("div", { class: "mode-pick" });
     const renderPick = () =>
       pick.replaceChildren(
@@ -1057,6 +1060,7 @@ async function createView(el: HTMLElement, ctx: Ctx) {
             ["2d", "gamepad", "Gra 2D", "Platformówka z obrazków: skakanie, monety, poziomy"],
             ["2dtop", "map", "Gra 2D z góry", "Widok z góry jak w RPG: chodzenie w 4 strony"],
             ["blocks", "pickaxe", "Świat z bloków", "Jak Minecraft: kopanie, crafting, noc z potworami"],
+            ["wn", "gamepad", "Gra 2D (silnik Waternelo)", "Nowy silnik 2D: edytor scen, skrypty WaterScript, sterowanie dotykiem"],
             ["html", "globe", "Gra HTML", "Własna strona z grą (HTML, CSS, JS) - pokazuje się w ramce, nie jest grą Predatora"],
           ] as const
         ).map(([m, ic, label, desc]) =>

@@ -38,6 +38,7 @@ import { config } from "./config.ts";
 import { sourceHash } from "../../shared/sourceHash.ts";
 import { users, worlds } from "./db.ts";
 import { StudioRoom } from "./rooms/StudioRoom.ts";
+import { WnRoom } from "./rooms/WnRoom.ts";
 import { startBackups, updateState } from "./maintenance.ts";
 import { appUpdateRouter } from "./appUpdate.ts";
 import { downloadsRouter } from "./downloads.ts";
@@ -117,6 +118,8 @@ gameServer.define("world", WorldRoom).filterBy(["worldId", "placeId"]);
 gameServer.define("private", WorldRoom).filterBy(["worldId", "privateCode", "placeId"]);
 // wspólna edycja w Studiu - jeden pokój na grę
 gameServer.define("studio", StudioRoom).filterBy(["worldId"]);
+// gry 2D silnika Waternelo (wieloosobowe): jeden pokój na grę, dopóki są wolne miejsca
+gameServer.define("wn", WnRoom).filterBy(["worldId"]);
 // pokoje gier (multiplayer) zakładane przez graczy z okna "Pokoje" - zawsze nowy pokój, dołącza się po id
 gameServer.define("lobby", WorldRoom);
 

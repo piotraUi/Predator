@@ -1,0 +1,49 @@
+{
+  "background": "#0f172a",
+  "gravity": [
+    0,
+    0
+  ],
+  "script": "scripts/end.wl",
+  "entities": [
+    {
+      "name": "Bohater",
+      "x": 320,
+      "y": 252,
+      "w": 48,
+      "h": 48,
+      "sprite": {
+        "image": "assets/hero.png",
+        "frameWidth": 12,
+        "frameHeight": 12,
+        "frame": 0
+      }
+    },
+    {
+      "name": "Kryształ",
+      "x": 240,
+      "y": 252,
+      "w": 36,
+      "h": 36,
+      "sprite": {
+        "image": "assets/gem.png",
+        "frameWidth": 0,
+        "frameHeight": 0,
+        "frame": 0
+      }
+    },
+    {
+      "name": "Duch",
+      "x": 400,
+      "y": 252,
+      "w": 48,
+      "h": 48,
+      "sprite": {
+        "image": "assets/ghost.png",
+        "frameWidth": 12,
+        "frameHeight": 12,
+        "frame": 0
+      }
+    }
+  ]
+}

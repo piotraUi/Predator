@@ -80,6 +80,7 @@ export class WorldRoom extends Room {
     if (!world) throw new Error("Nie ma takiej gry");
     // gra HTML to strona w ramce - nie ma serwera gry
     if (world.kind === "html") throw new Error("To gra HTML - otwiera się jako strona, nie w serwerze gry");
+    if (world.kind === "wn") throw new Error("To gra 2D Waternelo - działa w odtwarzaczu silnika, nie w serwerze gry Predatora");
     this.world = world;
     this.haunt = world.id === hauntWorldId();
     this.scary = world.id === scaryWorldId();

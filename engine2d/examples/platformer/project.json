@@ -1,0 +1,6 @@
+{
+  "name": "platformer",
+  "width": 640,
+  "height": 360,
+  "mainScene": "scenes/level1.scene.json"
+}
