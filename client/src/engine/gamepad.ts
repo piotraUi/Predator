@@ -122,7 +122,7 @@ export class Gamepads {
   private lastStamp = new Map<number, number>();
   private cleanup: () => void;
 
-  constructor(private hint?: (kind: PadKind) => string) {
+  constructor(private hint?: (kind: PadKind) => string, quiet = false) {
     const on = (e: GamepadEvent) => {
       const name = padName(e.gamepad.id);
       toast(`🎮 Podłączono pad ${name}` + (this.hint ? " - " + this.hint(padKind(e.gamepad.id)) : ""), "good");
@@ -131,6 +131,10 @@ export class Gamepads {
       if (e.gamepad.index === this.active) this.active = -1;
       toast("🎮 Pad odłączony");
     };
+    if (quiet) {
+      this.cleanup = () => {};
+      return;
+    }
     window.addEventListener("gamepadconnected", on);
     window.addEventListener("gamepaddisconnected", off);
     this.cleanup = () => {
@@ -196,10 +200,17 @@ export class PadMenuNav {
   private focused: HTMLElement | null = null;
   private repeatAt = 0;
 
+  /** activate: co zrobić na A / ✕ (domyślnie kliknięcie) */
+  constructor(private activate: (e: HTMLElement) => void = (e) => e.click()) {}
+
+  get current() {
+    return this.focused;
+  }
+
   /** root: okno, w którym chodzimy; close: co zrobić na B / ○ */
   update(pad: PadState, root: HTMLElement | null, close?: () => void) {
     if (!root || !pad.connected) return this.clear();
-    const items = [...root.querySelectorAll<HTMLElement>("button, .gui-button, [data-pad]")].filter((e) => {
+    const items = [...root.querySelectorAll<HTMLElement>("button, a[href], input:not([type=hidden]):not([type=file]), select, textarea, summary, [role=button], [role=tab], .gui-button, [data-pad]")].filter((e) => {
       if ((e as HTMLButtonElement).disabled) return false;
       const r = e.getBoundingClientRect();
       return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden";
@@ -214,7 +225,7 @@ export class PadMenuNav {
       const next = nearest(this.focused!, items, dir);
       if (next) this.focus(next);
     } else if (!dir) this.repeatAt = 0;
-    if (pad.pressed.a && this.focused) this.focused.click();
+    if (pad.pressed.a && this.focused) this.activate(this.focused);
     else if (pad.pressed.b && close) close();
   }
 

@@ -15,6 +15,7 @@ import { initEasterEggs } from "./easter.ts";
 import { watchServer } from "./ui/downScreen.ts";
 import { parseGameFile } from "../../shared/gamefile.ts";
 import { icon } from "./ui/icons.ts";
+import { initPadUi } from "./ui/padUi.ts";
 
 type Screen = (root: HTMLElement, params: never, go: Go) => () => void;
 type Go = (screen: string, params?: Record<string, unknown>) => void;
@@ -248,4 +249,5 @@ try {
   console.warn("easter eggs:", e); // niespodzianki nigdy nie mogą zepsuć startu aplikacji
 }
 watchServer();
+initPadUi();
 boot();

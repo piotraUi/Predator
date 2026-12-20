@@ -1,0 +1,10 @@
+.pad-cursor { position: fixed; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; background: #4da3ff; box-shadow: 0 0 0 2px #0008; pointer-events: none; z-index: 100000; }
+.pad-cursor.hidden { display: none; }
+.pad-kb { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: flex-end; justify-content: center; background: #0008; }
+.pad-kb-box { width: min(720px, 100%); max-height: 100%; overflow: auto; padding: 12px; background: #1b1f2a; color: #fff; border-radius: 14px 14px 0 0; text-align: center; }
+.pad-kb-preview { min-height: 1.6em; margin-bottom: 8px; padding: 6px 10px; background: #0d1018; border-radius: 8px; text-align: left; overflow-wrap: anywhere; }
+.pad-kb-row { display: flex; gap: 4px; margin-bottom: 4px; justify-content: center; }
+.pad-kb-key { flex: 1 1 0; min-width: 0; padding: 9px 0; border: 0; border-radius: 6px; background: #343b4f; color: #fff; font: inherit; cursor: pointer; }
+.pad-kb-key.wide { flex-grow: 2; }
+.pad-kb-key.space { flex-grow: 4; }
+.pad-kb-key.on, .pad-kb-key.ok { background: #2e7d32; }

@@ -15,6 +15,8 @@ export function h<K extends keyof HTMLElementTagNameMap>(
       if (v === undefined || v === null || v === false) continue;
       if (k.startsWith("on") && typeof v === "function") {
         el.addEventListener(k.slice(2).toLowerCase(), v as EventListener);
+        // klikalne kafelki i wiersze: pad też ma je móc wybrać (tła okien pomijamy)
+        if (k === "onClick" && !/^(button|a|input|select|textarea|label)$/.test(tag) && !/(-bg|backdrop)\b/.test(String(props.class ?? ""))) el.setAttribute("data-pad", "");
       } else if (k === "class") el.className = String(v);
       else if (k === "style") el.setAttribute("style", String(v));
       // właściwości DOM (value, checked, maxLength...) ustawiamy bezpośrednio - np. textarea ignoruje atrybut value

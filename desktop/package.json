@@ -44,7 +44,7 @@
       "icon": "icon.png"
     },
     "linux": {
-      "target": "AppImage",
+      "target": "tar.gz",
       "icon": "icon.png"
     },
     "fileAssociations": [
