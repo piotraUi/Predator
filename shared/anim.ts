@@ -1,5 +1,5 @@
 // Animacje z edytora animacji: liczenie pozy w danej chwili i gotowe szablony.
-import type { AnimDef, AnimKeyframe, Joint, JointRot, Pose } from "./types.ts";
+import type { AnimDef, AnimKeyframe, Joint, JointRot, KeyEase, Pose } from "./types.ts";
 import { JOINTS } from "./types.ts";
 import { newId } from "./world.ts";
 import { LIMB_JOINTS } from "./rig.ts";
@@ -15,6 +15,19 @@ export const JOINT_LABELS: Record<Joint, string> = {
 
 const ZERO: JointRot = [0, 0, 0];
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+/** wygładzanie postępu 0-1 między dwiema klatkami (ease klatki początkowej) */
+export function applyEase(ease: KeyEase, k: number): number {
+  switch (ease) {
+    case "linear": return k;
+    case "smooth": return smoothstep(k);
+    case "in": return k * k;
+    case "out": return 1 - (1 - k) * (1 - k);
+    case "inout": return k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
+    case "step": return k >= 1 ? 1 : 0;
+  }
+  return k;
+}
 
 export function emptyPose(): Pose {
   return { joints: {}, y: 0 };
@@ -116,7 +129,7 @@ export function samplePose(anim: AnimDef, t: number): Pose {
     local = time - a.t;
   }
   let k = span > 0 ? local / span : 0;
-  if (anim.smooth) k = smoothstep(k);
+  k = applyEase(a.ease ?? (anim.smooth ? "smooth" : "linear"), k);
   return lerpPose(a.pose, b.pose, k);
 }
 

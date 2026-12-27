@@ -2,6 +2,7 @@ import type { PartMesh } from "./meshes.ts";
 // Typy wspólne dla serwera i klienta.
 import type { World2D } from "./types2d.ts";
 import type { GuiDef } from "./gui.ts";
+import type { TreeFile } from "./inst/serialize.ts";
 
 /** cornerwedge = klin narożny (szczyt w rogu +x +z), truss = kratownica, po której można się wspinać */
 export type PartShape = "box" | "sphere" | "cylinder" | "wedge" | "cornerwedge" | "truss";
@@ -65,7 +66,7 @@ export interface PartGui {
 }
 
 export interface PartLink {
-  type: "weld" | "hinge" | "ball" | "rope" | "spring";
+  type: "weld" | "hinge" | "ball" | "rope" | "spring" | "rod" | "prismatic" | "servo" | "motor";
   /** id albo nazwa drugiego klocka */
   to: string;
   /** punkt obrotu w świecie (zawias, przegub); brak = środek między klockami */
@@ -78,6 +79,11 @@ export interface PartLink {
   damping?: number;
   /** silnik zawiasu: stopnie na sekundę (0 = swobodny zawias) */
   speed?: number;
+  /** granice ruchu: zawias / servo - stopnie, prowadnica (prismatic) - jednostki wzdłuż osi */
+  min?: number;
+  max?: number;
+  /** servo: kąt docelowy w stopniach (sztywność = stiffness, tłumienie = damping) */
+  target?: number;
 }
 
 export interface Part {
@@ -150,8 +156,27 @@ export interface Part {
   union?: Part[];
   /** sprężystość odbić (0 - 1) dla klocka z fizyką */
   bounce?: number;
+  /** tarcie (0 - 2, brak = 0.5) - dotyczy klocków z fizyką i nieruchomych, o które się ocierają */
+  friction?: number;
+  /** gęstość materiału (0.05 - 30, brak = według materiału) - decyduje o masie klocka z fizyką */
+  density?: number;
+  /** grupa kolizji (1 - 15): klocki z tą samą grupą nie zderzają się ze sobą (0 / brak = zwykła) */
+  cgroup?: number;
+  /** połysk 0 - 1 (Reflectance) */
+  reflect?: number;
+  /** false = klocek nie wywołuje dotknięć (onTouch) */
+  canTouch?: boolean;
   /** klocek do kliknięcia (przycisk, drzwi): z bliska klikasz go albo wciskasz E; skrypt: onPartClick */
-  click?: { text: string; distance: number };
+  click?: PartClick;
+  /** Studio 3D v2 (Apex): wiązki, smugi, naklejki, reflektory, punkt kontrolny i teleport - patrz shared/worldFx.ts */
+  beams?: PartBeam[];
+  trails?: PartTrail[];
+  decals?: PartDecal[];
+  spots?: PartSpot[];
+  /** punkt kontrolny (Checkpoint): numer kolejności; dotknięcie = nowe miejsce odrodzenia */
+  checkpoint?: number;
+  /** teleport (Teleporter): po dotknięciu gracz ląduje na klocku `to` (id) albo w innym miejscu (`place`) */
+  teleport?: { to?: string; place?: string };
   /** światło punktowe świecące ze środka klocka */
   light?: PartLight;
   /** kind = "npc": zdrowie - można go zranić bronią (brak = nietykalny) */
@@ -181,6 +206,93 @@ export interface PartLight {
   color: string;
   range: number;
   brightness: number;
+  /** rzuca cień (PointLight.Shadows) - na razie tylko zapis, rysowanie w Apex dojdzie osobno */
+  shadow?: boolean;
+}
+
+export type PartFace = "front" | "back" | "left" | "right" | "top" | "bottom";
+type V3t = [number, number, number];
+
+/** Klocek do kliknięcia (ClickDetector) albo z podpowiedzią „Naciśnij E” (ProximityPrompt: `prompt` = true) */
+export interface PartClick {
+  text: string;
+  distance: number;
+  /** ProximityPrompt: pokazuje napis „klawisz + akcja” nad klockiem (brak = zwykły wykrywacz kliknięcia) */
+  prompt?: boolean;
+  /** ProximityPrompt.HoldDuration: ile sekund trzeba przytrzymać klawisz (0 / brak = od razu) */
+  hold?: number;
+  /** ProximityPrompt.KeyboardKeyCode: litera (domyślnie E) */
+  key?: string;
+  /** ProximityPrompt.ObjectText: drugi, mniejszy napis (nazwa obiektu) */
+  obj?: string;
+  /** ProximityPrompt.RequiresLineOfSight */
+  los?: boolean;
+}
+
+/** Wiązka (Beam) od punktu `a` (we współrzędnych klocka) do punktu `b` na klocku `to` (brak = ten sam klocek) */
+export interface PartBeam {
+  a: V3t;
+  b: V3t;
+  to?: string;
+  /** osie wygięcia (w układzie klocka): początek i koniec */
+  n0?: V3t;
+  n1?: V3t;
+  color: string;
+  w0: number;
+  w1: number;
+  transparency?: number;
+  glow?: number;
+  segments?: number;
+  c0?: number;
+  c1?: number;
+}
+
+/** Smuga (Trail) między dwoma punktami klocka, rysowana za poruszającym się klockiem */
+export interface PartTrail {
+  a: V3t;
+  b: V3t;
+  color: string;
+  life: number;
+  transparency?: number;
+  glow?: number;
+  minLength?: number;
+}
+
+/** Naklejka (Decal) albo powtarzany wzór (Texture: `tile`) na ścianie klocka; `img` jak Part.texture (wzór albo img:<id>) */
+export interface PartDecal {
+  img: string;
+  face: PartFace;
+  color?: string;
+  transparency?: number;
+  tile?: [number, number];
+}
+
+/** Reflektor (SpotLight) albo światło ściany (SurfaceLight) */
+export interface PartSpot {
+  surface?: boolean;
+  color: string;
+  range: number;
+  brightness: number;
+  angle: number;
+  face: PartFace;
+  shadow?: boolean;
+}
+
+/** Dodatki oświetlenia i obrazu (Studio 3D v2: Lighting, Sky, Atmosphere i efekty) - WorldData.fx */
+export interface WorldFx {
+  ambient?: string;
+  outdoorAmbient?: string;
+  exposure?: number;
+  fogColor?: string;
+  fogStart?: number;
+  sunSize?: number;
+  /** gwiazdy: mnożnik (1 = zwykłe, 0 = brak) */
+  stars?: number;
+  atmosphere?: { density: number; offset: number; color: string; decay: string; haze: number };
+  bloom?: { intensity: number; size: number; threshold: number };
+  colorCorrection?: { brightness: number; contrast: number; saturation: number; tint: string };
+  sunRays?: { intensity: number; spread: number };
+  dof?: { focusDistance: number; inFocusRadius: number; farIntensity: number };
 }
 
 // ---------- Postacie ----------
@@ -251,9 +363,13 @@ export interface Pose {
 /** miny twarzy, które animacja może ustawić */
 export const FACE_EXPRS = ["neutral", "happy", "wink", "wow", "calm", "zombie", "ko"] as const;
 export type FaceExprId = (typeof FACE_EXPRS)[number];
+/** wygładzanie od tej klatki do następnej (brak = jak ustawienie animacji „płynne”) */
+export const KEY_EASES = ["linear", "smooth", "in", "out", "inout", "step"] as const;
+export type KeyEase = (typeof KEY_EASES)[number];
 export interface AnimKeyframe {
   t: number;
   pose: Pose;
+  ease?: KeyEase;
 }
 export interface AnimDef {
   id: string;
@@ -426,6 +542,11 @@ export interface WorldData {
   currentPlace?: { id: string; name: string; gui?: boolean };
   /** świat z bloków (jak w Minecrafcie) - shared/voxel.ts */
   blocks?: BlockWorldDef;
+  /** Studio 3D v2: dodatki oświetlenia i efekty obrazu (Apex) - shared/worldFx.ts */
+  fx?: WorldFx;
+  /** Studio 3D v2: pełny zapis drzewa obiektów (shared/inst). Jest tylko wtedy, gdy drzewo ma coś, czego stare pola nie opisują
+   *  (needsTreeExtension); serwer i gra czytają stare pola, Studio v2 - to pole, jeśli jest. */
+  studio3?: TreeFile;
 }
 
 /** Ustawienia świata z bloków */
@@ -477,6 +598,11 @@ export interface WorldSound {
   speed?: number;
   /** autor / źródło (np. „Kevin MacLeod, CC BY 4.0”) - do napisów gry */
   credit?: string;
+  /** dźwięk przestrzenny: id klocka, z którego gra (Sound w klocku); głośność maleje z odległością */
+  at?: string;
+  /** dźwięk przestrzenny: pełna głośność do tej odległości (RollOffMinDistance) i cisza przy `far` (RollOffMaxDistance) */
+  near?: number;
+  far?: number;
 }
 
 export interface WorldLight {

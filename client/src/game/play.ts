@@ -80,6 +80,8 @@ export interface InitMsg {
   uses?: Record<string, number>;
   /** skrypty gracza (Lua działające w przeglądarce) */
   clientScripts?: { name: string; source: string }[];
+  /** skrypty z drzewa obiektów (Studio 3D v2): kopia drzewa bez kodu serwera; LocalScripty gracza uruchamiają się na niej (zmiany drzewa: wiadomość "tev") */
+  tree?: { file: import("../../../shared/inst/serialize.ts").TreeFile; place?: string };
   /** filmy grające na ekranach (Kino) - gracz dołączający w trakcie seansu widzi ten sam moment */
   videos?: import("../../../shared/video.ts").ScreenVideoMsg[];
   /** konto z zakładką Cheaty w menu (tylko GutoKid i ???, patrz shared/cheats.ts) */
@@ -103,7 +105,7 @@ export function playScreen(
     /** kod prywatnego serwera (do zaproszeń) */
     privateCode?: string;
     /** gra uruchomiona lokalnie, bez serwera (test ze Studio) */
-    offline?: { name: string; data: WorldData };
+    offline?: { name: string; data: WorldData; onLog?: (text: string, error: boolean, script?: string, line?: number) => void };
     /** dokąd wrócić po wyjściu z gry */
     back?: { screen: string; params?: Record<string, unknown> };
     /** połączenie już nawiązane przez ekran startu gry (launch.ts) */
@@ -139,7 +141,7 @@ export function playScreen(
   const join: Promise<GameConnection> = params.conn
     ? Promise.resolve(params.conn)
     : params.offline
-    ? Promise.resolve(new LocalRoom(params.offline.data, params.offline.name, me))
+    ? Promise.resolve(new LocalRoom(params.offline.data, params.offline.name, me, undefined, params.offline.onLog))
     : (() => {
         const client = new Client(wsUrl());
         const joining = params.roomId
@@ -684,6 +686,7 @@ export function playScreen(
       startClientScripts({
         conn: r,
         scripts: init.clientScripts ?? [],
+        tree: init.tree,
       gui: () => guiLayer,
         container: wrap,
         myName: me.username,

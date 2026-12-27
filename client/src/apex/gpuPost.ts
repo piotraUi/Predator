@@ -51,7 +51,7 @@ fn zAt(uv: vec2<f32>) -> f32 { return textureSampleLevel(zt, nn, uv, 0.0).r; }
   // i za płaszczyzną ostrości; ostre krawędzie bliższych rzeczy nie rozlewają się na rozmyte tło
   if (U.a.w > 0.5 && U.b.z > 0.0) {
     let focus = U.b.x;
-    let coc = clamp(U.b.z * abs(z0 - focus) / max(z0, 0.01), 0.0, 1.0);
+    let coc = clamp(U.b.z * max(abs(z0 - focus) - U.sun.w, 0.0) / max(z0, 0.01), 0.0, 1.0);
     if (coc > 0.03) {
       var acc = c;
       var wsum = 1.0;
@@ -62,7 +62,7 @@ fn zAt(uv: vec2<f32>) -> f32 { return textureSampleLevel(zt, nn, uv, 0.0).r; }
         let r = sqrt((f32(i) + 0.5) / 16.0) * coc * U.b.w;
         let suv = uv + vec2<f32>(cos(a), sin(a)) * r * texel;
         let zs = zAt(suv);
-        let cs = clamp(U.b.z * abs(zs - focus) / max(zs, 0.01), 0.0, 1.0);
+        let cs = clamp(U.b.z * max(abs(zs - focus) - U.sun.w, 0.0) / max(zs, 0.01), 0.0, 1.0);
         let w = select(1.0, select(cs, 1.0, zs > z0 * 0.7), behind);
         acc += textureSampleLevel(scene, lin, suv, 0.0).rgb * w;
         wsum += w;
@@ -158,6 +158,11 @@ export interface PostParams {
   focus: number;
   /** przysłona obiektywu (0 / brak = zwykłe lekkie rozmycie dalekiego tła) */
   aperture?: number;
+  /** poświata z efektu Studia: siła (domyślnie 0.6) i próg jasności (domyślnie 1.75) */
+  bloomAmount?: number;
+  bloomThr?: number;
+  /** głębia ostrości z efektu Studia: pas w pełni ostry wokół płaszczyzny ostrości */
+  band?: number;
   /** słońce na ekranie (uv, 0..1) i jego widoczność */
   sun: [number, number, number];
   sunCol: [number, number, number];
@@ -180,6 +185,8 @@ export class GpuPost {
   private lin: GPUSampler;
   private nn: GPUSampler;
   private composeBuf: GPUBuffer;
+  private brightBuf: GPUBuffer | null = null;
+  private brightThr = 1.75;
   private bufs: GPUBuffer[] = [];
   private t: { a1: Tgt; a2: Tgt; b1: Tgt; b2: Tgt } | null = null;
   private groups: { bright: GPUBindGroup; h1: GPUBindGroup; v1: GPUBindGroup; down: GPUBindGroup; h2: GPUBindGroup; v2: GPUBindGroup; compose: GPUBindGroup } | null = null;
@@ -229,7 +236,7 @@ export class GpuPost {
     const bg = (pipe: GPURenderPipeline, src: GPUTextureView, u: GPUBuffer) =>
       d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: src }, { binding: 1, resource: this.lin }, { binding: 2, resource: { buffer: u } }] });
     this.groups = {
-      bright: bg(this.bright, scene, ubuf([0, 0, 1.75, 0])),
+      bright: bg(this.bright, scene, (this.brightBuf = ubuf([0, 0, (this.brightThr = 1.75), 0]))),
       h1: bg(this.blur, t.a1.view, ubuf([1 / hw, 0, 0, 0])),
       v1: bg(this.blur, t.a2.view, ubuf([0, 1 / hh, 0, 0])),
       down: bg(this.blur, t.a1.view, ubuf([0, 0, 0, 0])),
@@ -264,11 +271,16 @@ export class GpuPost {
       this.pass(enc, this.blur, g.h2, t.b2.view);
       this.pass(enc, this.blur, g.v2, t.b1.view);
     }
+    const thr = p.bloomThr ?? 1.75;
+    if (this.brightBuf && thr !== this.brightThr) {
+      this.brightThr = thr;
+      this.device.queue.writeBuffer(this.brightBuf, 0, new Float32Array([0, 0, thr, 0]));
+    }
     const u = new Float32Array(32);
     u.set([1 / this.w, 1 / this.h, p.ssao, p.dof ? 1 : 0], 0);
     // największy promień rozmycia obiektywu: ok. 1,3% szerokości obrazu
-    u.set([p.focus, p.bloom ? 0.6 : 0, p.aperture ?? 0, Math.max(4, this.w * 0.013)], 4);
-    u.set([p.sun[0], p.sun[1], p.rays ? p.sun[2] : 0, 0], 8);
+    u.set([p.focus, p.bloom ? (p.bloomAmount ?? 0.6) : 0, p.aperture ?? 0, Math.max(4, this.w * 0.013)], 4);
+    u.set([p.sun[0], p.sun[1], p.rays ? p.sun[2] : 0, p.band ?? 0], 8);
     u.set([p.sunCol[0], p.sunCol[1], p.sunCol[2], 0], 12);
     u.set(p.grade, 16);
     u.set([p.tint[0], p.tint[1], p.tint[2], p.exposure ?? 1], 20);

@@ -1,6 +1,7 @@
 // Narzędzia Studia wystawione przez MCP (aplikacja na komputer): to samo, czym steruje się asystent AI w Studio,
 // plus dwa narzędzia pomocnicze. Wynik trafia do zewnętrznych programów (Claude Code, Codex, opencode...).
 import { TOOLS_2D, TOOLS_3D } from "./assistantTools.ts";
+import { TOOLS_TREE } from "./treeTools.ts";
 
 export interface McpTool {
   name: string;
@@ -162,4 +163,11 @@ export function mcpTools(): McpTool[] {
   for (const d of TOOLS_3D as Decl[]) add(d, "3d");
   for (const d of TOOLS_2D as Decl[]) add(d, "2d");
   return [...META_TOOLS, ...WN_TOOLS, ...map.values()];
+}
+
+/** Studio 3D v2: narzędzia nad drzewem obiektów (te same co w asystencie w oknie) + meta-narzędzia Studia */
+export function treeMcpTools(): McpTool[] {
+  const meta = META_TOOLS.filter((t) => ["studio_info", "lua_api_reference", "save_game"].includes(t.name));
+  const own = (TOOLS_TREE as Decl[]).map((d) => ({ name: d.name, description: d.description, inputSchema: (d.parameters ? toJsonSchema(d.parameters) : { type: "object", properties: {} }) as Schema }));
+  return [...meta, ...own];
 }

@@ -261,6 +261,11 @@ app.whenReady().then(() => {
     if (choice === 1) e.preventDefault();
   });
   win.webContents.on("will-prevent-unload", (e) => e.preventDefault());
+  // linki http(s) z aplikacji (np. "otwórz w przeglądarce") otwieramy w zwykłej przeglądarce
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
   // po systemowych okienkach Windows potrafi "zgubić" fokus pól tekstowych - przywracamy go
   win.on("focus", () => win.webContents.focus());
   // pobrana wersja gry się nie wczytała - wracamy do wbudowanej

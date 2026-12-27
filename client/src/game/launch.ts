@@ -33,7 +33,7 @@ export interface LaunchParams {
   roomId?: string;
   /** kod prywatnego serwera */
   privateCode?: string;
-  offline?: { name: string; data: WorldData };
+  offline?: { name: string; data: WorldData; onLog?: (text: string, error: boolean, script?: string, line?: number) => void };
   /** gry 3D z kilkoma miejscami: do którego miejsca wejść (brak = startowe) */
   place?: string;
   /** pokój gry (multiplayer): nowy albo istniejący */
@@ -60,7 +60,7 @@ export function launchScreen(root: HTMLElement, params: LaunchParams, go: Go) {
 
   const offline = params.offline;
   const joining: Promise<GameConnection> = offline
-    ? import("./connection.ts").then(({ LocalRoom }) => new LocalRoom(offline.data, offline.name, me, params.place))
+    ? import("./connection.ts").then(({ LocalRoom }) => new LocalRoom(offline.data, offline.name, me, params.place, offline.onLog))
     : (() => {
         const client = new Client(wsUrl());
         const lobby = params.lobby;

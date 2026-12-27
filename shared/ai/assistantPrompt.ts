@@ -2,6 +2,7 @@
 import { groupLuaHelp, LUA_HELP, LUA_HELP_2D } from "../luaHelp.ts";
 import { exampleOf } from "../blueprints/catalog.ts";
 import { PROMPT_WN } from "./wnAssistant.ts";
+import { PROMPT_TREE } from "./treeTools.ts";
 
 const COMMON = `You are Predator Studio Assistant - an expert game-building agent inside Predator, a Roblox-like platform where kids and teens make and play games. You work directly on the game open in Studio by calling tools. The user sees every change live and can undo the whole request with Ctrl+Z.
 
@@ -75,7 +76,8 @@ ${luaList(LUA_HELP_2D)}
 
 
 
-const PROMPTS = { "3d": PROMPT_3D + EXAMPLES_BLOCK, "2d": PROMPT_2D, wn: PROMPT_WN };
+const PROMPT_TREE_FULL = `${PROMPT_TREE}\n\nLua functions available to scripts (Luau, Roblox style; anything not listed here or in the Roblox API subset does not exist):\n${luaList(LUA_HELP)}`;
+const PROMPTS = { "3d": PROMPT_3D + EXAMPLES_BLOCK, "2d": PROMPT_2D, wn: PROMPT_WN, tree: PROMPT_TREE_FULL };
 
 /** dodatkowe zasady dla modeli open weights (DeepSeek...) - wybrane testami: kod, budowanie, GUI i polski */
 export const OPEN_MODEL_RULES = `# Working rules (always follow)
@@ -110,6 +112,6 @@ onTouch("Moneta1", function(p)
 end)`;
 
 /** pełna instrukcja dla modelu (tryb gry + nick twórcy; openModel = DeepSeek i inne open weights) */
-export type AssistantMode = "3d" | "2d" | "wn";
+export type AssistantMode = "3d" | "2d" | "wn" | "tree";
 export const assistantPrompt = (mode: AssistantMode, userName: string, openModel = false) =>
   PROMPTS[mode] + (openModel ? "\n\n" + OPEN_MODEL_RULES : "") + `\n\nThe user's name is ${userName}.`;

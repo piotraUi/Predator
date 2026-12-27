@@ -44,6 +44,8 @@ export const studioHub = {
       if (!set.size && listeners.get(worldId) === set) listeners.delete(worldId);
     };
   },
+  /** czy ktoś (ukryty podgląd admina) słucha tej gry */
+  watching: (worldId: number) => (listeners.get(worldId)?.size ?? 0) > 0,
   emit(worldId: number, type: string, payload: unknown) {
     for (const fn of listeners.get(worldId) ?? []) {
       // błąd u obserwatora nie może przeszkodzić twórcom

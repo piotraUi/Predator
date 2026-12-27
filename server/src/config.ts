@@ -11,7 +11,8 @@ export const config = {
   port: Number(process.env.PORT ?? 2567),
   host: process.env.HOST ?? "0.0.0.0",
   dataDir: path.resolve(process.env.DATA_DIR ?? path.join(root, "data")),
-  clientDist: path.join(root, "client", "dist"),
+  /** zbudowany klient; CLIENT_DIST pozwala testom e2e podać własny folder (bez nadpisywania client/dist) */
+  clientDist: process.env.CLIENT_DIST ? path.resolve(process.env.CLIENT_DIST) : path.join(root, "client", "dist"),
   /** Pliki dołączone do serwera (np. miniaturki przykładowych gier) */
   assetsDir: path.join(root, "server", "assets"),
   /** konta z dostępem do panelu admina */

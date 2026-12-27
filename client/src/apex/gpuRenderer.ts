@@ -4,7 +4,8 @@
 // (poświata, SSAO, głębia ostrości, promienie światła, korekcja kolorów - plik gpuPost.ts).
 import { SKYBOXES, type SkyboxDef } from "../../../shared/skybox.ts";
 import { TERRAIN_MATERIALS, type TerrainGrid } from "../../../shared/terrain.ts";
-import type { Part, WeatherId } from "../../../shared/types.ts";
+import type { Part, WeatherId, WorldFx } from "../../../shared/types.ts";
+import { applyFxSky, buildFxState, fxFog, fxGrade, type FxState } from "./worldFx.ts";
 import { partTextureCanvas } from "../engine/partTextures.ts";
 import { OVERCAST, skyAt } from "./atmosphere.ts";
 import { boxMesh, cylinderMesh, frustumMesh, hemiMesh, sphereMesh, torusMesh, wedgeMesh, cornerWedgeMesh, trussMesh, type Mesh } from "./geometry.ts";
@@ -186,6 +187,9 @@ fn shadowAt(l: vec4<f32>, n: vec3<f32>, frag: vec2<f32>) -> f32 {
   if (!ff) { n = -n; }
   var base = in.col.rgb;
   let mat = in.mat;
+  // połysk (Reflectance 0-1) niesie część ułamkowa numeru materiału: id + 0.45 * połysk
+  let rf0 = fract(mat + 0.0005) * (1.0 / 0.45);
+  let rf = select(min(rf0, 1.0), 0.0, rf0 < 0.01);
   var alpha = in.col.a;
   if (B.useTex > 0.5) {
     var tuv = in.t;
@@ -237,6 +241,11 @@ fn shadowAt(l: vec4<f32>, n: vec3<f32>, frag: vec2<f32>) -> f32 {
       let fres = pow(1.0 - max(dot(n, V), 0.0), 3.0);
       env = envAt(reflect(-V, n)) * base;
       envMix = 0.3 + 0.4 * fres;
+    }
+    if (rf > 0.0 && mat < 3.5) {
+      let fr = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+      if (envMix <= 0.0) { env = envAt(reflect(-V, n)); envMix = rf * (0.3 + 0.6 * fr); }
+      else { envMix = clamp(envMix + rf * 0.3, 0.0, 0.9); }
     }
     col = base * lit;
     if (envMix > 0.0) { col = mix(col, env, envMix); }
@@ -479,7 +488,8 @@ fn vn(p: vec2<f32>) -> f32 {
   }
   let sd = dot(d, U.sun.xyz);
   if (U.sunDisc.w > 0.01) {
-    c += U.sunDisc.xyz * U.sunDisc.w * (smoothstep(0.9975, 0.9992, sd) * 1.4 + pow(max(sd, 0.0), 24.0) * 0.28);
+    let sk2 = max(U.sun.w, 0.05) * max(U.sun.w, 0.05);
+    c += U.sunDisc.xyz * U.sunDisc.w * (smoothstep(1.0 - 0.0025 * sk2, 1.0 - 0.0008 * sk2, sd) * 1.4 + pow(max(sd, 0.0), 24.0 / sk2) * 0.28);
   }
   if (U.clouds.w > 0.02 && t > 0.02) {
     let cp = d.xz / (t + 0.25) * 1.2 + vec2<f32>(time * 0.012, 0.0);
@@ -1026,7 +1036,7 @@ export class GpuRenderer {
     return { samples: 1, zOut: false, mirror: true, fmt: SCENE_FMT };
   }
   private fxDepth() {
-    return this.q.ssao > 0 || this.q.dof || this.q.rays;
+    return this.q.ssao > 0 || this.q.dof || this.q.rays || !!this.fxs?.dof || !!this.fxs?.rays;
   }
 
   private pipeline(kind: PipeKind, transparent: boolean, cfg: PassCfg = this.cfg()): GPURenderPipeline {
@@ -1203,7 +1213,8 @@ export class GpuRenderer {
     out[a + 16] = c[0]; out[a + 17] = c[1]; out[a + 18] = c[2];
     out[a + 19] = (1 - p.transparency) * (glass ? 0.45 : 1) * (p.kind === "water" ? 0.62 : 1);
     out[a + 20] = p.sx; out[a + 21] = p.sy; out[a + 22] = p.sz;
-    out[a + 23] = p.kind === "water" ? MAT.water : MAT[p.material ?? "plastic"];
+    // połysk (Part.reflect) w części ułamkowej materiału - patrz shader
+    out[a + 23] = (p.kind === "water" ? MAT.water : MAT[p.material ?? "plastic"]) + (p.reflect && p.kind !== "water" ? Math.min(1, p.reflect) * 0.45 : 0);
   }
   private isTransparent(p: Part) {
     return p.transparency > 0.001 || p.material === "glass" || p.kind === "water";
@@ -1567,6 +1578,14 @@ export class GpuRenderer {
     this.indoorGoal = k;
   }
   /** piekielne niebo: k = 0..1 (0 = zwykłe niebo gry), rift = pęknięcia nieba 0..1 */
+  /** dodatki Studia 3D v2 (WorldData.fx) - patrz worldFx.ts */
+  private fxs: FxState | null = null;
+  setWorldFx(fx: WorldFx | undefined) {
+    this.fxs = buildFxState(fx);
+    const st = this.fxs;
+    this.skyOv.fx = st ? (sky, l) => applyFxSky(sky, st, l) : null;
+  }
+
   setSkyOverride(k: number, rift: number) {
     this.skyOv.set(k, rift);
   }
@@ -1665,8 +1684,9 @@ export class GpuRenderer {
     put(32, eye);
     put(36, sun);
     put(40, [tint[0] * light, tint[1] * light, tint[2] * light]);
-    put(44, [tint[0] * light, tint[1] * light, tint[2] * light]);
-    put(48, [sky.ground[0] * light, sky.ground[1] * light, sky.ground[2] * light]);
+    const am = this.fxs?.ambMul ?? [1, 1, 1];
+    put(44, [tint[0] * light * am[0], tint[1] * light * am[1], tint[2] * light * am[2]]);
+    put(48, [sky.ground[0] * light * am[0], sky.ground[1] * light * am[1], sky.ground[2] * light * am[2]]);
     put(52, e.fc);
     f.set([e.fogS, e.fogE, this.time, this.shadows && light > 0.1 ? 1 : 0], 56);
     put(60, [sky.top[0] * dim, sky.top[1] * dim, sky.top[2] * dim]);
@@ -1703,7 +1723,7 @@ export class GpuRenderer {
     a.set([sky.top[0] * dim, sky.top[1] * dim, sky.top[2] * dim, RIFT_COLOR[0]], 20);
     a.set([sky.hor[0] * dim, sky.hor[1] * dim, sky.hor[2] * dim, RIFT_COLOR[1]], 24);
     a.set([sky.bot[0] * dim, sky.bot[1] * dim, sky.bot[2] * dim, RIFT_COLOR[2]], 28);
-    a.set([sun[0], sun[1], sun[2], 0], 32);
+    a.set([sun[0], sun[1], sun[2], this.fxs?.sunSize ?? 1], 32);
     a.set(sky.sunDisc, 36);
     a.set(sky.clouds, 40);
     a.set([sky.stars, this.time, this.cover, 0], 44);
@@ -1755,15 +1775,21 @@ export class GpuRenderer {
     multiply(this.proj, this.view, this.vp);
     invert(this.vp, this.invVp);
     this.extractPlanes();
-    const aperture = Math.max(0, look.aperture ?? 0);
+    let aperture = Math.max(0, look.aperture ?? 0);
     const dist = Math.hypot(look.eye[0] - look.target[0], look.eye[1] - look.target[1], look.eye[2] - look.target[2]);
     this.focus = aperture > 0 ? Math.max(0.1, look.focus ?? dist) : Math.max(6, look.focus ?? dist);
+    // głębia ostrości z efektu Studia (gdy kamera filmowa nie ustawia własnej)
+    if (this.fxs?.dof && !aperture) {
+      aperture = this.fxs.dof.aperture;
+      this.focus = this.fxs.dof.focus;
+    }
     const vpGpu = multiply(CLIP, this.vp, new Float32Array(16));
 
     this.stepAtmosphere(look.dt);
     this.skyLight = this.skyOv.apply(this.sky, this.skyLight);
     const fogK = 1 - 0.55 * this.cover;
-    const fogS = this.fogStart * fogK * fogK, fogE = this.fogEnd * fogK;
+    let fogS = this.fogStart * fogK * fogK, fogE = this.fogEnd * fogK;
+    if (this.fxs) [fogS, fogE] = fxFog(this.fxs, fogS, fogE);
     const sky = this.sky;
     const light = this.brightness * this.skyLight * (1 + this.flash * 1.6);
     const sun = sky.sunDir;
@@ -1940,17 +1966,20 @@ export class GpuRenderer {
     const m = this.vp;
     const cw = m[3] * sx + m[7] * sy + m[11] * sz + m[15];
     const cx = m[0] * sx + m[4] * sy + m[8] * sz + m[12], cy = m[1] * sx + m[5] * sy + m[9] * sz + m[13];
-    const rays = fxZ && q.rays;
-    const vis = rays && cw > 0 ? sky.sunDisc[3] * (1 - this.cover) : 0;
+    const rays = fxZ && (q.rays || !!this.fxs?.rays);
+    const vis = rays && cw > 0 ? sky.sunDisc[3] * (1 - this.cover) * (this.fxs?.rays ?? 1) : 0;
     const tint = sky.tint;
-    this.fxInfo = { ssao: fxZ ? q.ssao : 0, dof: fxZ && q.dof, rays };
+    this.fxInfo = { ssao: fxZ ? q.ssao : 0, dof: fxZ && (q.dof || !!this.fxs?.dof), rays };
     // korekcja automatyczna (pora dnia, pogoda), Look.grade może ją nadpisać
-    const g = mergeGrade(
+    const g = fxGrade(mergeGrade(
       { contrast: 1.05 + 0.05 * (1 - this.cover), saturation: 1.1 - 0.25 * this.cover, vignette: 0.22, tint: [0.85 + 0.15 * tint[0], 0.9 + 0.1 * tint[1], 0.92 + 0.08 * tint[2]] },
       look.grade,
-    );
+    ), this.fxs);
     this.post!.run(enc, cur.createView(), {
       bloom: q.bloom && this.bloomUser,
+      bloomAmount: this.fxs?.bloom?.amount,
+      bloomThr: this.fxs?.bloom?.threshold,
+      band: aperture > 0 && this.fxs?.dof ? this.fxs.dof.band : 0,
       ssao: this.fxInfo.ssao,
       dof: this.fxInfo.dof,
       rays,

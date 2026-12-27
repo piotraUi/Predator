@@ -38,7 +38,8 @@ export class LocalRoom implements GameConnection {
   private timer: number;
   private readonly sid = "local";
 
-  constructor(data: WorldData, name: string, user: { username: string; avatar?: Avatar }, placeId?: string) {
+  /** komunikaty skryptów (log / błędy) - test w Studiu pokazuje je w oknie Wyjście; script + line = skąd błąd (skrypt z drzewa) */
+  constructor(data: WorldData, name: string, user: { username: string; avatar?: Avatar }, placeId?: string, private onLog?: (text: string, error: boolean, script?: string, line?: number) => void) {
     loadFilms();
     // kopia, żeby skrypty w teście nie zmieniały edytowanego świata; gra z miejscami - tylko jedno miejsce
     const copy = placeData(structuredClone(data), placeId);
@@ -73,6 +74,10 @@ export class LocalRoom implements GameConnection {
   }
 
   private deliver(type: string, msg: unknown) {
+    if (type === "log" && this.onLog) {
+      const l = msg as { text?: string; error?: boolean; script?: string; line?: number };
+      this.onLog(String(l.text ?? ""), !!l.error, l.script, l.line);
+    }
     // kopia jak przy wysyłce przez sieć - gra nie może zmieniać obiektów symulacji
     const m = msg === undefined ? undefined : structuredClone(msg);
     queueMicrotask(() => {

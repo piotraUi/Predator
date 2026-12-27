@@ -12,6 +12,8 @@ import type { VoxBucket, VoxGeo } from "../engine/voxelAtlas.ts";
 import { invert, lookAt, multiply, ortho, perspective, type Mat4, type V3 } from "./math.ts";
 import { TIERS, detectTier, type QualityTier } from "./quality.ts";
 import { cameraUp, mergeGrade, type ColorGrade } from "./cinema.ts";
+import { applyFxSky, buildFxState, fxFog, fxGrade, type FxState } from "./worldFx.ts";
+import type { WorldFx } from "../../../shared/types.ts";
 import { fitTileCode } from "./textureFit.ts";
 import { RIFT_COLOR, SkyOverrideState } from "./skyOverride.ts";
 
@@ -162,6 +164,9 @@ void main(){
   if (!gl_FrontFacing) n = -n;
   vec3 base = vCol.rgb;
   float mat = vMat;
+  // połysk (Reflectance 0-1) niesie część ułamkowa numeru materiału: id + 0.45 * połysk
+  float rf = fract(mat + 0.0005) * (1.0 / 0.45);
+  rf = rf < 0.01 ? 0.0 : min(rf, 1.0);
   float alpha = vCol.a;
   if (uUseTex > 0.5) {
     vec4 tx = texture(uTexD, uTile > 0.0 || uTile < -3.5 ? vT : vec2(vT.x, 1.0 - vT.y));
@@ -212,6 +217,11 @@ void main(){
       env = envAt(reflect(-V, n)) * base;
       envMix = 0.3 + 0.4 * fres;
     }
+    if (rf > 0.0 && mat < 3.5) {
+      float fr = pow(1.0 - max(dot(n,V),0.0), 3.0);
+      if (envMix <= 0.0) { env = envAt(reflect(-V, n)); envMix = rf * (0.3 + 0.6 * fr); }
+      else envMix = clamp(envMix + rf * 0.3, 0.0, 0.9);
+    }
     col = base * lit;
     if (envMix > 0.0) col = mix(col, env, envMix);
     if (uBevel > 0.5 && mat < 3.5) {
@@ -261,7 +271,7 @@ const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 vP; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uBot;
 uniform vec3 uSun; uniform vec4 uSunDisc; uniform float uStars; uniform vec4 uClouds; uniform float uTime; uniform float uCover;
-uniform vec4 uRift;
+uniform vec4 uRift; uniform float uSunK;
 out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
@@ -281,7 +291,8 @@ void main(){
   }
   float sd = dot(d, uSun);
   if (uSunDisc.w > 0.01) {
-    c += uSunDisc.rgb * uSunDisc.w * (smoothstep(0.9975, 0.9992, sd) * 1.4 + pow(max(sd,0.0), 24.0) * 0.28);
+    float sk2 = max(uSunK, 0.05) * max(uSunK, 0.05);
+    c += uSunDisc.rgb * uSunDisc.w * (smoothstep(1.0 - 0.0025 * sk2, 1.0 - 0.0008 * sk2, sd) * 1.4 + pow(max(sd,0.0), 24.0 / sk2) * 0.28);
   }
   if (uClouds.w > 0.02 && t > 0.02) {
     vec2 cp = d.xz / (t + 0.25) * 1.2 + vec2(uTime*0.012, 0.0);
@@ -445,7 +456,7 @@ precision highp float;
 in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uB1; uniform sampler2D uB2; uniform float uAmount;
 uniform sampler2D uDepth; uniform float uSsao; uniform float uDof; uniform vec2 uNF; uniform vec2 uTexel; uniform float uFocus;
 uniform vec3 uSunScr; uniform vec3 uSunCol; uniform vec4 uGrade; uniform vec3 uTint;
-uniform vec3 uLens; uniform vec3 uLift; uniform vec3 uGain;
+uniform vec3 uLens; uniform vec3 uLift; uniform vec3 uGain; uniform float uBand;
 out vec4 o;
 float lin(float d){ return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
 float h12(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p + 19.19); return fract(p.x * p.y); }
@@ -456,7 +467,7 @@ void main(){
   // głębia ostrości jak w obiektywie (uLens.x = przysłona, uLens.y = największy promień w pikselach): rozmyte to,
   // co przed i za płaszczyzną ostrości; ostre krawędzie bliższych rzeczy nie rozlewają się na rozmyte tło
   if (uDof > 0.5 && uLens.x > 0.0) {
-    float coc = clamp(uLens.x * abs(z0 - uFocus) / max(z0, 0.01), 0.0, 1.0);
+    float coc = clamp(uLens.x * max(abs(z0 - uFocus) - uBand, 0.0) / max(z0, 0.01), 0.0, 1.0);
     if (coc > 0.03) {
       vec3 acc = c; float wsum = 1.0;
       float rot = h12(gl_FragCoord.xy) * 6.2832;
@@ -466,7 +477,7 @@ void main(){
         float r = sqrt((float(i) + 0.5) / 16.0) * coc * uLens.y;
         vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uTexel;
         float zs = lin(texture(uDepth, uv).r);
-        float cs = clamp(uLens.x * abs(zs - uFocus) / max(zs, 0.01), 0.0, 1.0);
+        float cs = clamp(uLens.x * max(abs(zs - uFocus) - uBand, 0.0) / max(zs, 0.01), 0.0, 1.0);
         // tło: tylko próbki też rozmyte i niebliższe; przód: wszystko (rozmyty przód zachodzi na ostre)
         float w = behind ? (zs > z0 * 0.7 ? 1.0 : cs) : 1.0;
         acc += texture(uScene, uv).rgb * w; wsum += w;
@@ -756,7 +767,7 @@ export type Renderer = Pick<
   | "addPart" | "updatePart" | "removePart" | "registerColors" | "clearParts" | "setTerrain" | "setGrass" | "setSky" | "setAtmosphere" | "setIndoor" | "indoorLevel" | "setLight" | "addLight"
   | "followShadows" | "setQuality" | "resize" | "render" | "ray" | "project" | "inView" | "dispose" | "setVoxelAtlas" | "setVoxelChunk" | "removeVoxelChunk" | "clearVoxels"
   | "setVoxelBrightness" | "tierHint" | "width" | "height" | "time" | "stats" | "onThunder" | "extent" | "reflActive" | "fxInfo" | "canvas"
-  | "setSkyOverride" | "skyFlash"
+  | "setSkyOverride" | "skyFlash" | "setWorldFx"
 > &
   /** kontur postaci ma na razie tylko WebGL2 - inne silniki po prostu go nie rysują */
   Partial<Pick<ApexRenderer, "drawOutlineBox">>;
@@ -1085,7 +1096,7 @@ export class ApexRenderer {
   /** czy włączone są efekty ekranu wymagające głębi (SSAO, głębia ostrości, promienie światła) */
   private fxOn() {
     const q = this.q;
-    return !!(this.post && (q.ssao > 0 || q.dof || q.rays));
+    return !!(this.post && (q.ssao > 0 || q.dof || q.rays || this.fxs?.dof || this.fxs?.rays));
   }
   fxInfo = { ssao: 0, dof: false, rays: false };
 
@@ -1097,20 +1108,21 @@ export class ApexRenderer {
     gl.uniform1i(pg.loc("uDepth"), 3);
     gl.activeTexture(gl.TEXTURE0);
     const ssao = fx ? q.ssao : 0;
-    const rays = fx && q.rays;
-    const dof = fx && q.dof;
+    const rays = fx && (q.rays || !!this.fxs?.rays);
+    const dof = fx && (q.dof || !!this.fxs?.dof);
     this.fxInfo = { ssao, dof, rays };
     gl.uniform1f(pg.loc("uSsao"), ssao);
     gl.uniform1f(pg.loc("uDof"), dof ? 1 : 0);
     gl.uniform2f(pg.loc("uNF"), this.nearFar[0], this.nearFar[1]);
     gl.uniform2f(pg.loc("uTexel"), 1 / p.w, 1 / p.h);
     gl.uniform1f(pg.loc("uFocus"), this.focus);
+    gl.uniform1f(pg.loc("uBand"), this.aperture > 0 && this.fxs?.dof ? this.fxs.dof.band : 0);
     // słońce na ekranie
     const m = this.vp, e = this.eyePos, s = this.sky.sunDir;
     const sx = e[0] + s[0] * 1000, sy = e[1] + s[1] * 1000, sz = e[2] + s[2] * 1000;
     const cw = m[3] * sx + m[7] * sy + m[11] * sz + m[15];
     const cx = m[0] * sx + m[4] * sy + m[8] * sz + m[12], cy = m[1] * sx + m[5] * sy + m[9] * sz + m[13];
-    const vis = rays && cw > 0 ? this.sky.sunDisc[3] * (1 - this.cover) : 0;
+    const vis = rays && cw > 0 ? this.sky.sunDisc[3] * (1 - this.cover) * (this.fxs?.rays ?? 1) : 0;
     gl.uniform3f(pg.loc("uSunScr"), cw > 0 ? cx / cw * 0.5 + 0.5 : 0.5, cw > 0 ? cy / cw * 0.5 + 0.5 : 0.5, vis);
     const dc = this.sky.sunDisc;
     gl.uniform3f(pg.loc("uSunCol"), dc[0], dc[1], dc[2]);
@@ -1157,7 +1169,7 @@ export class ApexRenderer {
     this.fullscreen(pr.bright, a, a.w, a.h, (pg) => {
       tex(0, p.scene.tex);
       gl.uniform1i(pg.loc("uTex"), 0);
-      gl.uniform1f(pg.loc("uThr"), 1.75);
+      gl.uniform1f(pg.loc("uThr"), this.fxs?.bloom?.threshold ?? 1.75);
     });
     const blur = (src: Target, dst: Target, dx: number, dy: number) =>
       this.fullscreen(pr.blur, dst, dst.w, dst.h, (pg) => {
@@ -1182,7 +1194,7 @@ export class ApexRenderer {
       gl.uniform1i(pg.loc("uScene"), 0);
       gl.uniform1i(pg.loc("uB1"), 1);
       gl.uniform1i(pg.loc("uB2"), 2);
-      gl.uniform1f(pg.loc("uAmount"), 0.6);
+      gl.uniform1f(pg.loc("uAmount"), this.fxs?.bloom?.amount ?? 0.6);
       this.composeFx(pg, p, fx);
     });
     gl.activeTexture(gl.TEXTURE0);
@@ -1373,7 +1385,8 @@ export class ApexRenderer {
     out[a + 16] = c[0]; out[a + 17] = c[1]; out[a + 18] = c[2];
     out[a + 19] = (1 - p.transparency) * (glass ? 0.45 : 1) * (p.kind === "water" ? 0.62 : 1);
     out[a + 20] = p.sx; out[a + 21] = p.sy; out[a + 22] = p.sz;
-    out[a + 23] = p.kind === "water" ? MAT.water : MAT[p.material ?? "plastic"];
+    // połysk (Part.reflect) w części ułamkowej materiału - patrz shader
+    out[a + 23] = (p.kind === "water" ? MAT.water : MAT[p.material ?? "plastic"]) + (p.reflect && p.kind !== "water" ? Math.min(1, p.reflect) * 0.45 : 0);
   }
 
   private isTransparent(p: Part) {
@@ -1827,6 +1840,14 @@ export class ApexRenderer {
     this.sky.sunDir = norm3(d);
   }
 
+  /** dodatki Studia 3D v2 (WorldData.fx): światło otoczenia, mgła, atmosfera, słońce, korekcja kolorów, bloom, promienie, głębia ostrości */
+  private fxs: FxState | null = null;
+  setWorldFx(fx: WorldFx | undefined) {
+    this.fxs = buildFxState(fx);
+    const st = this.fxs;
+    this.skyOv.fx = st ? (sky, l) => applyFxSky(sky, st, l) : null;
+  }
+
   /** piekielne niebo: k = 0..1 (0 = zwykłe niebo gry), rift = pęknięcia nieba 0..1 */
   setSkyOverride(k: number, rift: number) {
     this.skyOv.set(k, rift);
@@ -2070,6 +2091,7 @@ export class ApexRenderer {
     gl.uniform4fv(sp.loc("uClouds"), sky.clouds);
     gl.uniform1f(sp.loc("uCover"), wCover);
     gl.uniform1f(sp.loc("uTime"), this.time);
+    gl.uniform1f(sp.loc("uSunK"), this.fxs?.sunSize ?? 1);
     gl.uniform4f(sp.loc("uRift"), this.skyOv.rift, RIFT_COLOR[0], RIFT_COLOR[1], RIFT_COLOR[2]);
     gl.bindVertexArray(null);
     if (!this.transparent) gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -2086,8 +2108,9 @@ export class ApexRenderer {
     gl.uniform3fv(p.loc("uSun"), sun);
     const sc = sky.tint;
     gl.uniform3f(p.loc("uSunCol"), sc[0] * light, sc[1] * light, sc[2] * light);
-    gl.uniform3f(p.loc("uSky"), sc[0] * light, sc[1] * light, sc[2] * light);
-    gl.uniform3f(p.loc("uGround"), sky.ground[0] * light, sky.ground[1] * light, sky.ground[2] * light);
+    const am = this.fxs?.ambMul ?? [1, 1, 1];
+    gl.uniform3f(p.loc("uSky"), sc[0] * light * am[0], sc[1] * light * am[1], sc[2] * light * am[2]);
+    gl.uniform3f(p.loc("uGround"), sky.ground[0] * light * am[0], sky.ground[1] * light * am[1], sky.ground[2] * light * am[2]);
     gl.uniform3fv(p.loc("uFogCol"), fc);
     gl.uniform2f(p.loc("uFog"), this.fogS, this.fogE);
     gl.uniform1f(p.loc("uTime"), this.time);
@@ -2127,6 +2150,11 @@ export class ApexRenderer {
     this.aperture = Math.max(0, look.aperture ?? 0);
     const dist = Math.hypot(look.eye[0] - look.target[0], look.eye[1] - look.target[1], look.eye[2] - look.target[2]);
     this.focus = this.aperture > 0 ? Math.max(0.1, look.focus ?? dist) : Math.max(6, look.focus ?? dist);
+    // głębia ostrości z efektu Studia (gdy kamera filmowa nie ustawia własnej)
+    if (this.fxs?.dof && !this.aperture) {
+      this.aperture = this.fxs.dof.aperture;
+      this.focus = this.fxs.dof.focus;
+    }
     const up = cameraUp(look.eye, look.target, look.roll ?? 0);
     perspective(look.fov, this.width / this.height, look.near ?? 0.2, look.far ?? 2000, this.proj);
     lookAt(look.eye, look.target, up, this.view);
@@ -2138,13 +2166,14 @@ export class ApexRenderer {
     const fogK = 1 - 0.55 * wCover;
     this.fogS = this.fogStart * fogK * fogK;
     this.fogE = this.fogEnd * fogK;
+    if (this.fxs) [this.fogS, this.fogE] = fxFog(this.fxs, this.fogS, this.fogE);
     {
       // barwa końcowa zależy od nieba: ciepła przy zachodzie słońca, chłodna w nocy (Look.grade może ją nadpisać)
       const t = this.sky.tint;
-      this.grade = mergeGrade(
+      this.grade = fxGrade(mergeGrade(
         { contrast: 1.05 + 0.05 * (1 - this.cover), saturation: 1.1 - 0.25 * this.cover, vignette: 0.22, tint: [0.85 + 0.15 * t[0], 0.9 + 0.1 * t[1], 0.92 + 0.08 * t[2]] },
         look.grade,
-      );
+      ), this.fxs);
     }
     const sky = this.sky;
     const light = this.brightness * this.skyLight * (1 + this.flash * 1.6);

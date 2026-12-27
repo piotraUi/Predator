@@ -46,7 +46,17 @@ export function dirToLocal(part: Part, d: [number, number, number]): [number, nu
   return [r.x, r.y, r.z];
 }
 
-export type JointType = "weld" | "hinge" | "ball" | "rope" | "spring";
+export type JointType = "weld" | "hinge" | "ball" | "rope" | "spring" | "rod" | "prismatic" | "servo" | "motor";
+/** złącza obrotowe (jedna oś swobody); servo trzyma kąt docelowy, motor kręci z prędkością, hinge: swobodny albo z silnikiem */
+const isRevolute = (t: JointType) => t === "hinge" || t === "servo" || t === "motor";
+
+/** grupy kolizji Rapiera z pola Part.cgroup: klocki z tą samą grupą (>0) nie zderzają się ze sobą, reszta jak zwykle */
+export function groupsOf(part: Part): number {
+  const g = part.cgroup && part.cgroup >= 1 && part.cgroup <= 15 ? Math.round(part.cgroup) : 0;
+  const member = 1 << g;
+  const filter = g ? 0xffff & ~member : 0xffff;
+  return ((member << 16) | filter) >>> 0;
+}
 
 export interface JointSpec {
   type: JointType;
@@ -64,6 +74,11 @@ export interface JointSpec {
   damping?: number;
   /** silnik zawiasu (radiany / s) */
   speed?: number;
+  /** granice ruchu: zawias / servo w radianach, prowadnica w jednostkach (względem położenia początkowego) */
+  min?: number;
+  max?: number;
+  /** servo: kąt docelowy (radiany) */
+  target?: number;
 }
 
 type V3 = { x: number; y: number; z: number };
@@ -137,7 +152,8 @@ export function staticCollider(box: Box): RAPIER.ColliderDesc {
   return (mesh || colliderFor(box.part.shape, box.hx, box.hy, box.hz))
     .setTranslation(box.part.x, box.part.y, box.part.z)
     .setRotation(quatOf(box.part))
-    .setFriction(0.5);
+    .setFriction(box.part.friction ?? 0.5)
+    .setCollisionGroups(groupsOf(box.part));
 }
 
 interface Joint {
@@ -196,8 +212,9 @@ export class RigidWorld {
     const desc = ((tris && pieces(tris)) || colliderFor(p.shape, p.sx / 2, p.sy / 2, p.sz / 2))
       .setRestitution(p.bounce ?? 0.3)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max)
-      .setFriction(0.5)
-      .setDensity(DENSITY[p.material ?? "plastic"] ?? 0.7);
+      .setFriction(p.friction ?? 0.5)
+      .setCollisionGroups(groupsOf(p))
+      .setDensity(p.density ?? DENSITY[p.material ?? "plastic"] ?? 0.7);
     if (!p.collide) desc.setSensor(true);
     engine.createCollider(desc, b.handle);
   }
@@ -311,7 +328,7 @@ export class RigidWorld {
     const j = this.joints.get(key);
     if (!j) return;
     j.spec.speed = speed;
-    if (j.joint && j.spec.type === "hinge") (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(speed, 2000);
+    if (j.joint && (j.spec.type === "hinge" || j.spec.type === "motor")) (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(speed, 2000);
     this.wake(j.spec.a);
     this.wake(j.spec.b);
   }
@@ -359,6 +376,10 @@ export class RigidWorld {
     if (spec.type === "weld") {
       // zostają w takim położeniu względem siebie, w jakim są teraz
       data = RAPIER.JointData.fixed(local(pa, qa, pb), mul(conj(qa), qb), zero, { x: 0, y: 0, z: 0, w: 1 });
+    } else if (spec.type === "rod") {
+      // sztywny drążek: stała odległość w obie strony (bardzo twarda sprężyna)
+      const length = spec.length ?? Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
+      data = RAPIER.JointData.spring(length, spec.stiffness ?? 20000, spec.damping ?? 400, point(spec.pa, zero), point(spec.pb, zero));
     } else if (spec.type === "rope" || spec.type === "spring") {
       const length = spec.length ?? Math.hypot(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z);
       data = spec.type === "rope"
@@ -369,11 +390,21 @@ export class RigidWorld {
       const world = turn(qa, at);
       const other = point(spec.pb, local(pb, qb, { x: pa.x + world.x, y: pa.y + world.y, z: pa.z + world.z }));
       const axis = point(spec.axis, { x: 0, y: 1, z: 0 });
-      data = spec.type === "hinge" ? RAPIER.JointData.revolute(at, other, axis) : RAPIER.JointData.spherical(at, other);
+      data = isRevolute(spec.type) ? RAPIER.JointData.revolute(at, other, axis) : spec.type === "prismatic" ? RAPIER.JointData.prismatic(at, other, axis) : RAPIER.JointData.spherical(at, other);
     }
     j.joint = this.rapier().createImpulseJoint(data, a, b, true);
     j.joint.setContactsEnabled(false);
-    if (spec.type === "hinge" && spec.speed) (j.joint as RAPIER.RevoluteImpulseJoint).configureMotorVelocity(spec.speed, 2000);
+    if (isRevolute(spec.type) || spec.type === "prismatic") {
+      const unit = j.joint as RAPIER.RevoluteImpulseJoint;
+      // współrzędna prowadnicy w Rapierze liczy się od B do A (odwrotnie niż "B względem A"), więc granice odwracamy
+      if (spec.min !== undefined || spec.max !== undefined) {
+        const lo = spec.min ?? -1e6, hi = spec.max ?? 1e6;
+        if (spec.type === "prismatic") unit.setLimits(-hi, -lo);
+        else unit.setLimits(lo, hi);
+      }
+      if ((spec.type === "hinge" || spec.type === "motor") && spec.speed) unit.configureMotorVelocity(spec.speed, 2000);
+      if (spec.type === "servo") unit.configureMotorPosition(spec.target ?? 0, spec.stiffness ?? 200, spec.damping ?? 20);
+    }
   }
 
   // ---------- krok ----------
@@ -384,7 +415,7 @@ export class RigidWorld {
     const engine = this.engine;
     engine.gravity = { x: 0, y: -this.gravity, z: 0 };
     // silnik zawiasu nie pozwala bryle zasnąć
-    for (const j of this.joints.values()) if (j.spec.speed && j.spec.type === "hinge") (this.wake(j.spec.a), this.wake(j.spec.b));
+    for (const j of this.joints.values()) if ((j.spec.speed && (j.spec.type === "hinge" || j.spec.type === "motor")) || j.spec.type === "servo") (this.wake(j.spec.a), this.wake(j.spec.b));
     const n = Math.max(1, Math.ceil(dt / SUBSTEP));
     engine.timestep = dt / n;
     this.syncStatics(dt);

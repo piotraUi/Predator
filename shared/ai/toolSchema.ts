@@ -1,10 +1,11 @@
 // Sprawdzanie wywołań narzędzi asystenta względem schematu (typy, wymagane pola, listy wartości).
 // Używa tego serwer (odpowiedzi własnego modelu), generator danych i ocena modelu.
 import { TOOLS_2D, TOOLS_3D } from "./assistantTools.ts";
+import { TOOLS_TREE } from "./treeTools.ts";
 
 type Schema = { type?: string; properties?: Record<string, Schema>; items?: Schema; required?: string[]; enum?: string[] };
 const DECLS = new Map<string, Schema | undefined>();
-for (const t of [...TOOLS_3D, ...TOOLS_2D] as { name: string; parameters?: Schema }[]) if (!DECLS.has(t.name)) DECLS.set(t.name, t.parameters);
+for (const t of [...TOOLS_3D, ...TOOLS_2D, ...TOOLS_TREE] as { name: string; parameters?: Schema }[]) if (!DECLS.has(t.name)) DECLS.set(t.name, t.parameters);
 
 export const knownTool = (name: string) => DECLS.has(name);
 

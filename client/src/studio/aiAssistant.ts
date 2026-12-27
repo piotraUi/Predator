@@ -12,7 +12,7 @@ import { activeByok, byokStep, ByokError } from "./aiProviders.ts";
 import { byokLabel, openAiSettings } from "./aiSettings.ts";
 
 export interface AiHost {
-  mode: "3d" | "2d" | "wn";
+  mode: "3d" | "2d" | "wn" | "tree";
   /** rozmowa zostaje po zamknięciu okna (osobno dla każdej gry) */
   key: string;
   run(name: string, args: Args): Promise<unknown>;
@@ -21,6 +21,8 @@ export interface AiHost {
   begin(): void;
   /** po każdej zmianie (zapis, współpraca, panele) */
   end(): void;
+  /** po całej prośbie (Studio 3D v2 łączy ją w jeden krok cofania) */
+  finish?(): void;
   /** surowe dane gry (MCP: world_get / world_patch) */
   raw?: { data(): unknown; refresh(): void; validate(clone: unknown): void };
 }
@@ -47,10 +49,25 @@ function takeScreenshot(result: unknown): string | undefined {
   return src;
 }
 
-const READ_ONLY = new Set(["wn_docs", "wn_list_files", "wn_read_file", "wn_check", "wn_run", "read_skill", "render_gui", "list_gui_components", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
+const READ_ONLY = new Set(["get_tree", "get_properties", "list_classes", "describe_class", "screenshot", "get_output", "list_toolbox", "select", "wn_docs", "wn_list_files", "wn_read_file", "wn_check", "wn_run", "read_skill", "render_gui", "list_gui_components", "list_sound_library", "list_examples", "get_example", "get_overview", "find_parts", "find_instances", "read_script", "get_gui", "run_test", "show_to_user", "generate_image", "generate_video"]);
 const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const q = (v: unknown) => `„${String(v ?? "")}”`;
 const LABELS: Record<string, (a: Args) => string> = {
+  get_tree: () => "Oglądam drzewo obiektów",
+  get_properties: (a) => `Czytam właściwości ${q(a.id)}`,
+  list_classes: () => "Sprawdzam dostępne klasy",
+  describe_class: (a) => `Sprawdzam klasę ${q(a.class)}`,
+  create_instance: (a) => `Dodaję ${q(a.class)}`,
+  create_instances: (a) => `Dodaję ${len(a.items)} obiektów`,
+  set_properties: () => "Zmieniam właściwości",
+  set_attributes: () => "Ustawiam atrybuty",
+  move_instance: () => "Przenoszę obiekty",
+  clone_instance: (a) => `Kopiuję ${q(a.id)}`,
+  destroy_instance: () => "Usuwam obiekty",
+  insert_toolbox: (a) => `Wstawiam model z Toolboksu ${q(a.id)}`,
+  select: () => "Zaznaczam obiekty",
+  screenshot: () => "Patrzę na widok 3D",
+  get_output: () => "Czytam okno Wyjście",
   wn_docs: (a) => `Czytam dokumentację silnika 2D (${q(a.topic)})`,
   wn_list_files: () => "Oglądam pliki projektu",
   wn_read_file: (a) => `Czytam ${q(a.path)}`,
@@ -85,8 +102,8 @@ const LABELS: Record<string, (a: Args) => string> = {
   clone_parts: (a) => `Kopiuję klocki (×${a.count ?? 1})`,
   group_parts: (a) => (a.ungroup ? "Rozdzielam model" : "Łączę klocki w model"),
   move_model: () => "Przesuwam / skaluję model",
-  read_script: (a) => `Czytam skrypt ${q(a.name)}`,
-  write_script: (a) => `Piszę skrypt ${q(a.name)}`,
+  read_script: (a) => `Czytam skrypt ${q(a.name ?? a.id)}`,
+  write_script: (a) => `Piszę skrypt ${q(a.name ?? a.id)}`,
   delete_script: (a) => `Usuwam skrypt ${q(a.name)}`,
   get_gui: (a) => `Czytam GUI ${q(a.name)}`,
   render_gui: (a) => `Patrzę na GUI ${q(a.name)}`,
@@ -119,7 +136,14 @@ function resultNote(name: string, res: unknown): { ok: boolean; note: string } {
   return { ok: true, note: "" };
 }
 
-const SUGGEST: Record<"3d" | "2d" | "wn", string[]> = {
+const SUGGEST: Record<"3d" | "2d" | "wn" | "tree", string[]> = {
+  tree: [
+    "Zbuduj mały domek z dachem i drzwiami",
+    "Zrób tor przeszkód z checkpointami",
+    "Dodaj licznik monet w GUI i skrypt do zbierania",
+    "Pokaż mi strukturę gry i powiedz, co poprawić",
+    "Sprawdź skrypty testem gry i napraw błędy",
+  ],
   wn: [
     "Zrób platformówkę z monetami, kolcami i metą",
     "Namaluj teren z kafelków i dodaj ruchome platformy",
@@ -537,6 +561,7 @@ export function openAssistant(parent: HTMLElement, host: AiHost, onClose: () => 
         chat.contents.push({ role: "user", parts: last.parts.filter((p) => p.functionCall).map((p) => ({ functionResponse: { name: p.functionCall!.name, response: { error: "Stopped by the user" }, ...(p.functionCall!.id ? { id: p.functionCall!.id } : {}) } })) });
       if (ctrl.signal.aborted) add({ kind: "step", text: "Zatrzymano", ok: false });
       thinking.remove();
+      host.finish?.();
       setBusy(false);
       ctrl = null;
       input.focus();

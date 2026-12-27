@@ -5,10 +5,13 @@ import { installObjects, UiTree, type EditorGuiHost } from "../../../shared/scri
 import { h, toast } from "../ui/dom.ts";
 import { UiTreeView } from "../ui/uiTree.ts";
 import type { GameConnection } from "./connection.ts";
+import type { TreeFile } from "../../../shared/inst/serialize.ts";
 
 export interface ClientScriptCtx {
   conn: GameConnection;
   scripts: { name: string; source: string }[];
+  /** skrypty z drzewa obiektów (Studio 3D v2): gdy jest, LocalScripty działają na kopii drzewa zamiast na liście `scripts` */
+  tree?: { file: TreeFile; place?: string };
   container: HTMLElement;
   /** GUI z edytora (skrypt gracza może je czytać i zmieniać u siebie) */
   gui?: () => { localHost(): EditorGuiHost; onLocalClick: ((gui: string, el: string, text?: string) => void) | null };
@@ -28,8 +31,10 @@ export interface ClientScripts {
 }
 
 export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientScripts | null> {
-  if (!ctx.scripts.length) return null;
   const { LuaEngine } = await import("../../../shared/scripting/lua.ts");
+  const { prepareTreeClient, startTreeClient } = await import("../../../shared/sim/treeClient.ts");
+  const prepared = ctx.tree ? prepareTreeClient(ctx.tree.file, ctx.tree.place) : null;
+  if (!ctx.scripts.length && !prepared) return null;
   let errored = false;
   // wszystko, co dotyczy serwera i świata, to puste funkcje - skrypt gracza ma tylko własne polecenia
   const host = new Proxy(
@@ -104,8 +109,10 @@ export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientSc
     ui.dirty = false;
     view.update(ui.visibleFor(ctx.myName));
   };
+  const treeClient = prepared ? startTreeClient(engine, prepared) : null;
   for (const s of ctx.scripts) engine.runScript(s.name, s.source);
   // dopiero po załadowaniu skryptów (zdarzenia z powitania czekają w buforze)
+  if (treeClient) ctx.conn.onMessage("tev", ((evs: unknown) => treeClient.apply(evs)) as never);
   ctx.conn.onMessage("sev", ((m: { n: string; a: unknown[] }) => {
     if (m && typeof m.n === "string") engine.fireNet(m.n, Array.isArray(m.a) ? (m.a as LuaValue[]) : []);
   }) as never);
@@ -128,6 +135,7 @@ export async function startClientScripts(ctx: ClientScriptCtx): Promise<ClientSc
       banner.remove();
       view.dispose();
       if (layer) layer.onLocalClick = null;
+      treeClient?.dispose();
       engine.close();
     },
   };

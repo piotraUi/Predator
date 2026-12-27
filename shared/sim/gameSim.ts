@@ -17,7 +17,10 @@ import type { ActionAnim, Anim, Atmosphere, Avatar, ChatMsg, NetPlayer, Part, To
 import { isUgcAnimId } from "../ugcItem.ts";
 import { DEFAULT_ATMOSPHERE, EMOTES, MAX_HP, MAX_INVENTORY, SHOP_EMOTES, WEATHERS, type ShopEmote } from "../types.ts";
 
-import { MAX_LABEL, MAX_TOOL_USES } from "../world.ts";
+import { MAX_LABEL, MAX_TOOL_USES, sanitizeClick } from "../world.ts";
+import { installInstanceApi, type InstRuntime } from "../scripting/instRuntime.ts";
+import { parseLuaError, runTreeScripts, type RunningScripts } from "../scripting/instScripts.ts";
+import { TreeSim, treeForGame } from "./treeSim.ts";
 import { toolAction, toolActionTime } from "../toolAnim.ts";
 import { clientGuiAction, GuiRuntime, guiLuaFunctions, roomLuaFunctions, type RoomInfo } from "../gui.ts";
 import { findPlace, MAIN_PLACE } from "../places.ts";
@@ -172,6 +175,12 @@ export class GameSim {
   private chaosHits = new Map<string, number>();
   private scoresDirty = false;
   private lua: LuaEngine | null = null;
+  /** skrypty z drzewa obiektów (WorldData.studio3): kopia drzewa zgrywana ze światem gry; null = stara ścieżka skryptów */
+  private treeSim: TreeSim | null = null;
+  private treeRt: InstRuntime | null = null;
+  private treeScripts: RunningScripts | null = null;
+  /** początek przytrzymania podpowiedzi z HoldDuration: "sid|klocek" -> kiedy */
+  private holds = new Map<string, number>();
   private logs: { text: string; error: boolean }[] = [];
   private sky: string;
   /** zapisany postęp graczy (saveData / loadData) */
@@ -241,6 +250,15 @@ export class GameSim {
         gravity: data.gravity,
         worldSave: t.worldSave,
       });
+    const tree = treeForGame(data);
+    if (tree)
+      this.treeSim = new TreeSim(tree, {
+        parts: this.partsById,
+        add: (part) => this.treeAddPart(part),
+        remove: (part) => this.treeRemovePart(part),
+        change: (part, props) => this.treeChangePart(part, props),
+        broadcast: (type, msg) => this.t.broadcast(type, msg),
+      }, data.currentPlace?.id);
     this.startScripts();
   }
 
@@ -287,7 +305,8 @@ export class GameSim {
     this.players.set(sid, p);
     this.resetInventory(p);
 
-    const { scripts: _hidden, ...publicData } = this.data;
+    // kod serwera nie idzie do graczy: ani lista skryptów, ani pełne drzewo (gracz dostaje osobno drzewo bez kodu serwera)
+    const { scripts: _hidden, studio3: _tree, ...publicData } = this.data;
     this.t.send(sid, "init", {
       you: sid,
       world: {
@@ -305,7 +324,9 @@ export class GameSim {
       inventory: p.tools,
       ...(p.uses.size ? { uses: Object.fromEntries(p.uses) } : {}),
       // skrypty gracza (działają w przeglądarce): kod jest jawny jak w LocalScript
-      clientScripts: this.data.scripts.filter((s) => s.enabled && s.side === "client" && s.source.trim()).map((s) => ({ name: s.name, source: s.source })),
+      clientScripts: this.treeSim ? [] : this.data.scripts.filter((s) => s.enabled && s.side === "client" && s.source.trim()).map((s) => ({ name: s.name, source: s.source })),
+      // skrypty z drzewa: gracz dostaje kopię drzewa (bez kodu serwera) i sam uruchamia swoje LocalScripty; zmiany drzewa przychodzą wiadomością "tev"
+      ...(this.treeSim ? { tree: { file: this.treeSim.clientTree(), ...(this.treeSim.place ? { place: this.treeSim.place } : {}) } } : {}),
       // filmy na ekranach: gracz wchodzący w trakcie seansu widzi ten sam moment co reszta
       ...(this.screens.size ? { videos: [...this.screens].map(([name, s]) => videoMsg(name, s, Date.now())) } : {}),
     });
@@ -318,6 +339,7 @@ export class GameSim {
     this.chat({ from: "", text: `${user.username} dołączył do gry`, system: true });
     if (user.isOwner) for (const l of this.logs) this.t.send(sid, "log", l);
     this.shop.attach(sid, user.owned, user.isOwner);
+    this.treeSim?.playerJoined(sid, user.username);
     this.lua?.playerJoined(sid);
     this.scoresDirty = true;
   }
@@ -328,6 +350,7 @@ export class GameSim {
     if (!p) return;
     this.standUp(p);
     this.lua?.playerLeft(sid);
+    this.treeSim?.playerLeft(sid);
     this.vox?.leave(sid);
     this.dataStore.detach(sid);
     this.shop.detach(sid);
@@ -653,6 +676,9 @@ export class GameSim {
   dispose() {
     for (const sid of [...this.ragdolls.keys()]) this.dropRagdoll(sid);
     this.vox?.dispose();
+    this.treeScripts?.stop();
+    this.treeRt?.dispose();
+    this.treeSim?.dispose();
     this.lua?.close();
     this.lua = null;
   }
@@ -720,6 +746,8 @@ export class GameSim {
         return this.onTouch(sid, msg);
       case "click":
         return this.onPartClick(sid, msg);
+      case "clickStart":
+        return this.onClickStart(sid, msg);
       case "equip":
         return this.onEquip(sid, msg);
       case "use":
@@ -864,7 +892,7 @@ export class GameSim {
   private onTouch(sid: string, partId: unknown) {
     const p = this.players.get(sid);
     const part = typeof partId === "string" ? this.partsById.get(partId) : undefined;
-    if (!p || !part || p.dead) return;
+    if (!p || !part || p.dead || part.canTouch === false) return;
     // czy gracz jest naprawdę blisko klocka (ochrona przed oszustwami); w szybkim pojeździe pozycja z serwera bywa trochę spóźniona
     const vehicle = p.seat ? this.partsById.get(p.seat)?.vehicle : undefined;
     const margin = vehicle === "plane" ? 20 : vehicle ? 12 : 8;
@@ -878,7 +906,36 @@ export class GameSim {
     if (now - (p.lastTouch.get(part.id) ?? 0) < 300) return;
     p.lastTouch.set(part.id, now);
     if (part.kind === "pickup" && part.toolId && part.transparency < 0.999) this.giveTool(p, part.toolId, true);
+    if (part.teleport) this.useTeleporter(sid, p, part);
     this.lua?.touched(part.name, sid);
+    // jedna droga do sygnałów Touched obiektów drzewa (stare onTouch idzie przez lua.touched powyżej)
+    const inst = this.treeSim?.instOf(part.id);
+    if (inst) this.treeRt?.touched(inst, sid);
+  }
+
+  /** Teleporter (Studio 3D v2): dotknięcie przenosi gracza na klocek docelowy albo do innego miejsca gry; krótka przerwa, żeby dwa teleporty nie odbijały gracza w kółko */
+  private useTeleporter(sid: string, p: PlayerState, part: Part) {
+    const now = Date.now();
+    if (now - (p.lastTouch.get("teleport") ?? 0) < 2000) return;
+    const t = part.teleport!;
+    const dest = t.to ? this.partsById.get(t.to) : undefined;
+    if (dest) {
+      p.lastTouch.set("teleport", now);
+      const x = dest.x, y = dest.y + dest.sy / 2 + 3, z = dest.z;
+      Object.assign(p, { x, y, z });
+      this.moveGrace(p, 1500);
+      this.t.send(sid, "tp", { x, y, z });
+    } else if (t.place) {
+      p.lastTouch.set("teleport", now);
+      this.teleportToPlace(sid, t.place);
+    }
+  }
+
+  /** gracz zaczął przytrzymywać klawisz podpowiedzi (HoldDuration > 0) - serwer pilnuje, żeby czas faktycznie minął */
+  private onClickStart(sid: string, partId: unknown) {
+    const part = typeof partId === "string" ? this.partsById.get(partId) : undefined;
+    if (!part?.click?.hold || !this.players.has(sid)) return;
+    this.holds.set(sid + "|" + part.id, Date.now());
   }
 
   /** gracz kliknął klocek z polem click: musi być blisko */
@@ -890,9 +947,17 @@ export class GameSim {
     if (Math.hypot(p.x - part.x, p.y + 3 - part.y, p.z - part.z) > reach) return;
     const now = Date.now();
     if (now - (p.lastTouch.get("click:" + part.id) ?? 0) < 200) return;
+    const hold = part.click.hold ?? 0;
+    if (hold > 0) {
+      const began = this.holds.get(sid + "|" + part.id);
+      this.holds.delete(sid + "|" + part.id);
+      if (began === undefined || now - began < hold * 1000 * 0.85) return;
+    }
     p.lastTouch.set("click:" + part.id, now);
     if (part.screen?.onClick && part.screen.video) this.toggleScreenVideo(part.name, part.screen.video);
     this.lua?.fire("partClick", sid, part.name);
+    const inst = this.treeSim?.instOf(part.id);
+    if (inst) this.treeRt?.clicked(inst, sid);
   }
 
   /** klocek-ekran kliknięty (Part.screen.onClick): włącza film od początku, a kolejne kliknięcia zatrzymują / wznawiają */
@@ -1201,6 +1266,10 @@ export class GameSim {
       stiffness: l.stiffness,
       damping: l.damping,
       speed: l.speed ? (l.speed * Math.PI) / 180 : undefined,
+      // zawias i servo: granice w stopniach, prowadnica: w jednostkach
+      min: l.min === undefined ? undefined : l.type === "prismatic" ? l.min : (l.min * Math.PI) / 180,
+      max: l.max === undefined ? undefined : l.type === "prismatic" ? l.max : (l.max * Math.PI) / 180,
+      target: l.target === undefined ? undefined : (l.target * Math.PI) / 180,
     });
   }
 
@@ -2004,6 +2073,11 @@ export class GameSim {
 
   tick() {
     this.lua?.tick();
+    if (this.treeSim) {
+      this.treeSim.flush();
+      // ruch z fizyki / tweenPart / starych funkcji wraca do obiektów drzewa (skrypty czytają aktualne Position)
+      if (this.dirtyParts.size) this.treeSim.mirror(this.dirtyParts.entries());
+    }
     this.stepVideos();
     this.stepConsumed();
     this.gui.flush();
@@ -2178,8 +2252,8 @@ export class GameSim {
   // ---------- Skrypty ----------
 
   private startScripts() {
-    const scripts = this.data.scripts.filter((s) => s.enabled && s.source.trim() && s.side !== "client");
-    if (scripts.length === 0) return;
+    const scripts = this.treeSim ? [] : this.data.scripts.filter((s) => s.enabled && s.source.trim() && s.side !== "client");
+    if (scripts.length === 0 && !this.treeSim) return;
     const player = (sid: string) => this.players.get(sid);
     const host: ScriptHost = {
       say: (text) => this.chat({ from: "", text: filterChat(text), system: true }),
@@ -2311,7 +2385,7 @@ export class GameSim {
     installObjects(this.lua, {
       ui: this.gui.ui,
       editor: this.gui.editorHost(),
-      moduleSource: (name) => this.data.scripts.find((s) => s.enabled && s.side !== "client" && s.name === name)?.source,
+      moduleSource: (name) => (this.treeSim ? undefined : this.data.scripts.find((s) => s.enabled && s.side !== "client" && s.name === name)?.source),
       parts: partHost({
         parts: this.partsById,
         change: (part, props) => this.updateParts([part], () => props),
@@ -2567,7 +2641,62 @@ export class GameSim {
         }),
     });
     this.lua.defineFunctions(this.videoFunctions());
+    if (this.treeSim) {
+      // skrypty z drzewa: API obiektów (workspace, Instance.new, Raycast, ClickDetector, RemoteEvent...) na kopii drzewa
+      this.treeRt = installInstanceApi(this.lua, { tree: this.treeSim.tree, side: "server", place: this.treeSim.place });
+      this.treeSim.attach(this.treeRt);
+      this.treeScripts = runTreeScripts(this.lua, this.treeRt);
+      this.treeSim.flush();
+    }
     for (const s of scripts) this.lua.runScript(s.name, s.source, s.parent);
+  }
+
+  // ---------- klocki z drzewa obiektów (TreeSim) ----------
+
+  private treeAddPart(part: Part) {
+    Object.assign(part, this.cleanProps(part as unknown as Record<string, unknown>));
+    this.partsById.set(part.id, part);
+    this.collisions.set(part);
+    if (part.dynamic) this.rigid.add(part);
+    this.linkPart(part);
+    this.t.broadcast("partAdd", part);
+  }
+
+  private treeRemovePart(part: Part) {
+    this.partsById.delete(part.id);
+    this.collisions.remove(part.id);
+    this.rigid.remove(part.id);
+    this.rigid.unjoint("link:" + part.id);
+    this.dirtyParts.delete(part.id);
+    this.t.broadcast("partRemove", part.id);
+  }
+
+  /** zmiana klocka z drzewa: pola znane skryptom starego typu przechodzą przez cleanProps (zakresy), reszta (np. link, light, click) wprost */
+  private treeChangePart(part: Part, props: Record<string, unknown>) {
+    const checked = ["color", "x", "y", "z", "sx", "sy", "sz", "transparency", "ry", "rx", "rz", "collide", "dynamic", "mesh", "exactMesh", "usePartColor", "animId", "material", "label"];
+    const direct: Record<string, unknown> = {};
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "id" || k === "tw") continue;
+      if (v !== null && checked.includes(k)) clean[k] = v;
+      else direct[k] = v;
+    }
+    if (Object.keys(clean).length) this.updateParts([part], () => clean);
+    if (!Object.keys(direct).length) return;
+    const rec = part as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(direct)) {
+      if (v === null) delete rec[k];
+      else rec[k] = k === "click" ? sanitizeClick(v as Record<string, unknown>) : v;
+    }
+    this.collisions.set(part);
+    if ("link" in direct) {
+      this.rigid.unjoint("link:" + part.id);
+      this.linkPart(part);
+    }
+    if ("shape" in direct || "kind" in direct) this.rigid.reshape(part.id);
+    const out: Record<string, unknown> = { ...this.dirtyParts.get(part.id) };
+    for (const [k, v] of Object.entries(direct)) out[k] = k === "click" && v ? rec.click : v;
+    this.dirtyParts.set(part.id, out as PartChange);
   }
 
   // ---------- filmy na ekranach ----------
@@ -2681,7 +2810,16 @@ export class GameSim {
   }
 
   private log(text: string, error: boolean) {
-    const entry = { text: text.slice(0, 500), error };
+    const entry: { text: string; error: boolean; script?: string; line?: number } = { text: text.slice(0, 500), error };
+    // błąd skryptu z drzewa: wskazuje obiekt skryptu i linię (Studio otwiera skrypt po kliknięciu w Wyjściu)
+    if (error && this.treeRt) {
+      const e = parseLuaError(text);
+      const script = e && this.treeRt.chunks.get(e.chunk);
+      if (e && script) {
+        entry.script = script;
+        entry.line = e.line;
+      }
+    }
     this.logs.push(entry);
     if (this.logs.length > 50) this.logs.shift();
     for (const p of this.players.values()) if (p.isOwner) this.t.send(p.sid, "log", entry);
@@ -2697,6 +2835,8 @@ export class GameSim {
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-LIMIT, Math.min(LIMIT, v)) : 0);
     return {
       __raycast: (ox: LuaValue, oy: LuaValue, oz: LuaValue, dx: LuaValue, dy: LuaValue, dz: LuaValue, skip: LuaValue, only: LuaValue) => {
+        // klocki, które skrypt dopiero stworzył albo przesunął, mają być w świecie zanim promień poleci
+        this.treeSim?.flush();
         const len = Math.hypot(n(dx), n(dy), n(dz));
         if (len < 1e-6) return null;
         const [x, y, z, ux, uy, uz] = [n(ox), n(oy), n(oz), n(dx) / len, n(dy) / len, n(dz) / len];
@@ -2776,7 +2916,7 @@ export class GameSim {
     if (typeof props.animId === "string") clean.animId = props.animId;
     // ClickDetector / ProximityPrompt i part.Material ze skryptów
     const click = props.click as { text?: unknown; distance?: unknown } | undefined;
-    if (click && typeof click === "object") clean.click = { text: filterChat(String(click.text ?? "Kliknij").slice(0, 40)), distance: finite(click.distance, 1, 100) ?? 10 };
+    if (click && typeof click === "object") clean.click = { ...sanitizeClick(click as Record<string, unknown>), text: filterChat(String(click.text ?? "Kliknij").slice(0, 40)), distance: finite(click.distance, 1, 100) ?? 10 };
     if (typeof props.material === "string" && ["plastic", "neon", "metal", "glass"].includes(props.material)) clean.material = props.material as Part["material"];
     if (typeof props.label === "string") clean.label = filterChat(props.label.slice(0, MAX_LABEL));
     return clean;

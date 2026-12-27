@@ -25,6 +25,37 @@ export const desktopMcp = (): DesktopMcp | undefined => (window as unknown as { 
 
 /** ostatnio otwarte Studio (jedno naraz); null = żadne */
 let active: { host: () => AiHost; name: string } | null = null;
+/** Studio 3D v2: narzędzia nad drzewem obiektów (zastępują stare narzędzia, dopóki nowe Studio jest otwarte) */
+export interface TreeMcp {
+  name: string;
+  tools: ReturnType<typeof mcpTools>;
+  info(): unknown;
+  call(name: string, args: Args): Promise<unknown>;
+}
+let activeTree: TreeMcp | null = null;
+export function setTreeMcp(t: TreeMcp): () => void {
+  const mcp = desktopMcp();
+  if (!mcp) return () => {};
+  activeTree = t;
+  void mcp.setTools(t.tools);
+  void mcp.setSession({ mode: "3d", name: t.name });
+  if (!wired) {
+    wired = true;
+    mcp.onCall((c) => {
+      handle(c).then(
+        (result) => mcp.reply(c.id, { result }),
+        (e) => mcp.reply(c.id, { error: e instanceof ToolError || e instanceof WnToolError ? e.message : "Tool crashed: " + ((e as Error)?.message ?? e) }),
+      );
+    });
+  }
+  return () => {
+    if (activeTree === t) {
+      activeTree = null;
+      void mcp.setTools(mcpTools());
+      void mcp.setSession(null);
+    }
+  };
+}
 /** otwarte Studio gry 2D Waternelo (jedno naraz): narzędzia wn_* działają na jego projekcie */
 let activeWn: { host: WnMcpHost; name: string } | null = null;
 
@@ -80,6 +111,10 @@ function applyOps(root: unknown, ops: { op: string; path: unknown; value?: unkno
 }
 
 async function handle(c: McpCall): Promise<unknown> {
+  if (activeTree) {
+    if (c.name === "studio_info") return { open: true, ...(activeTree.info() as object), note: "Everything is an object in one tree (like Roblox Studio). Use get_overview, get_tree, describe_class, create_instances, set_properties, write_script." };
+    return activeTree.call(c.name, c.args);
+  }
   if (WN_NAMES.has(c.name)) {
     if (c.name === "wn_docs") return handleWnTool({ getPack: async () => "", setPack: async () => {} }, c.name, c.args);
     if (!activeWn) throw new ToolError("No Waternelo (new 2D engine) game is open in Predator Studio. Ask the user to open or create a 'Gra 2D' game in Studio.");
@@ -94,7 +129,7 @@ async function handle(c: McpCall): Promise<unknown> {
   if (!active) throw new ToolError("No game is open in Predator Studio. Ask the user to open a game in Studio first.");
   const host = active.host();
   if (c.name === "lua_api_reference") {
-    const mode = c.args.mode === "2d" ? "2d" : c.args.mode === "3d" ? "3d" : host.mode === "wn" ? "2d" : host.mode;
+    const mode = c.args.mode === "2d" ? "2d" : c.args.mode === "3d" ? "3d" : host.mode === "wn" ? "2d" : host.mode === "tree" ? "3d" : host.mode;
     return { mode, reference: luaReference(mode, typeof c.args.topic === "string" ? c.args.topic : undefined) };
   }
   if (c.name === "world_get") {
@@ -148,7 +183,7 @@ export function registerStudioMcp(host: () => AiHost, name: string): () => void 
   active = me;
   void mcp.setTools(mcpTools());
   const hostMode = host().mode;
-  void mcp.setSession({ mode: hostMode === "wn" ? "2d" : hostMode, name });
+  void mcp.setSession({ mode: hostMode === "wn" ? "2d" : hostMode === "tree" ? "3d" : hostMode, name });
   if (!wired) {
     wired = true;
     mcp.onCall((c) => {

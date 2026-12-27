@@ -1689,6 +1689,7 @@ html[data-studio-theme="roblox"] .studio-mtabs { background: #1b1b1b; }
 .dl-banner { position: fixed; left: 50%; bottom: calc(12px + var(--safe-bottom, 0px)); transform: translateX(-50%); z-index: 900; display: flex; gap: 10px; align-items: center; width: max-content; background: var(--bg3); color: var(--text); border: 1px solid var(--edge); border-radius: var(--radius); padding: 6px 6px 6px 12px; max-width: calc(100vw - 24px); box-shadow: 0 6px 18px #0008; }
 .dl-banner .dl-text { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .dl-banner a.btn { text-decoration: none; white-space: nowrap; }
+.dl-banner.browser-link { bottom: calc(64px + var(--safe-bottom, 0px)); }
 body[data-screen="play"] .dl-banner, body[data-screen="studio"] .dl-banner { display: none; }
 
 /* ekran zbanowania */
@@ -2152,3 +2153,16 @@ html.scary .g-title::after, html.scary .pv-game-top h1::after { content: "???"; 
 .wn-net-log { flex: 1; min-height: 60px; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 .wn-net-line.system { color: #9bd6fa; }
 .wn-net-input { width: 100%; box-sizing: border-box; }
+
+/* Apex: podpowiedź ProximityPrompt (Studio 3D v2) - klawisz, akcja, nazwa obiektu i pasek przytrzymania */
+.apex-prompt { position: absolute; z-index: 9; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 14px; background: rgba(12, 14, 24, 0.82); color: #fff; font-family: inherit; transform: translate(-50%, -100%); cursor: pointer; user-select: none; touch-action: none; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.18); }
+.apex-prompt.hidden { display: none; }
+.apex-prompt.docked { left: 50% !important; top: auto !important; bottom: 150px; transform: translateX(-50%); }
+.apex-prompt-ring { --p: 0; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#ffd54a calc(var(--p) * 360deg), rgba(255, 255, 255, 0.22) 0); flex: none; }
+.apex-prompt-key { width: 36px; height: 36px; border-radius: 50%; background: #1b1f33; display: grid; place-items: center; font-weight: 800; font-size: 18px; border: 2px solid rgba(255, 255, 255, 0.5); }
+.apex-prompt.hold .apex-prompt-key::after { content: ""; }
+.apex-prompt.holding { transform: translate(-50%, -100%) scale(1.06); }
+.apex-prompt-text { display: flex; flex-direction: column; line-height: 1.15; }
+.apex-prompt-action { font-weight: 700; font-size: 16px; }
+.apex-prompt-obj { font-size: 12px; opacity: 0.75; }
+@media (pointer: coarse) { .apex-prompt { padding: 10px 18px 10px 10px; } .apex-prompt-action { font-size: 18px; } .apex-prompt-ring { width: 52px; height: 52px; } .apex-prompt-key { width: 42px; height: 42px; } }

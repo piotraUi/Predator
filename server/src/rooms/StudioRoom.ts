@@ -4,6 +4,7 @@
 import { Room, type Client } from "colyseus";
 import type { Part, WorldData } from "../../../shared/types.ts";
 import { MAX_PARTS, sanitizeWorld } from "../../../shared/world.ts";
+import { RemoteTree } from "../../../shared/inst/index.ts";
 import { applyOps2d, flatten2d } from "../../../shared/collab2d.ts";
 import { userFromToken } from "../auth.ts";
 import { canEdit, worlds, type UserRow } from "../db.ts";
@@ -40,7 +41,7 @@ export class StudioRoom extends Room {
   /** ostatnie położenie każdego twórcy - dla ukrytego podglądu admina, który dołącza później */
   private cursors = new Map<string, [type: "cursor" | "cursor2d", payload: unknown]>();
   /** to, co widzi ukryty podgląd admina (tylko odczyt, przez studioHub) */
-  private session: StudioSession = { data: () => this.data, editors: () => [...this.editors.values()], cursors: () => [...this.cursors.values()] };
+  private session: StudioSession = { data: () => this.currentData(), editors: () => [...this.editors.values()], cursors: () => [...this.cursors.values()] };
 
   onCreate(options: { worldId?: number }) {
     const w = worlds.byId(Number(options.worldId));
@@ -52,6 +53,13 @@ export class StudioRoom extends Room {
     studioHub.open(this.worldId, this.session);
 
     this.onMessage("ops", (client, m: { parts?: unknown; del?: unknown; fields?: unknown }) => this.onOps(client, m));
+    // nowe Studio 3D v2: zmiany drzewa obiektów (docs/studio3d-v2.md, rozdział 10)
+    this.onMessage("inst", (client, m: { changes?: unknown }) => this.onInst(client, m));
+    this.onMessage("inst:hello", (client) => this.sendSync(client));
+    this.onMessage("sel", (client, m: { ids?: unknown }) => {
+      const ids = Array.isArray(m?.ids) ? m.ids.filter((x): x is string => typeof x === "string" && x.length <= 80).slice(0, 60) : [];
+      this.broadcast("sel", { sid: client.sessionId, ids }, { except: client });
+    });
     this.onMessage("ops2d", (client, m: { set?: unknown }) => this.onOps2d(client, m));
     this.onMessage("cursor2d", (client, m: { x?: unknown; y?: unknown; level?: unknown; sel?: unknown }) => {
       const x = Number(m?.x), y = Number(m?.y);
@@ -82,7 +90,7 @@ export class StudioRoom extends Room {
     const color = COLORS.find((c) => !used.has(c)) ?? COLORS[this.editors.size % COLORS.length];
     const ed: Editor = { sid: client.sessionId, userId: user.id, username: user.username, color };
     this.editors.set(client.sessionId, ed);
-    client.send("state", { you: client.sessionId, data: this.data, editors: [...this.editors.values()] });
+    client.send("state", { you: client.sessionId, data: this.currentData(), editors: [...this.editors.values()] });
     this.broadcast("joined", ed, { except: client });
     studioHub.emit(this.worldId, "joined", ed);
   }
@@ -107,7 +115,56 @@ export class StudioRoom extends Room {
     studioHub.emit(this.worldId, type, payload);
   }
 
+  /** drzewo gry Studia 3D v2 - powstaje, gdy przyjdzie pierwsza wiadomość "inst" albo "inst:hello" (stare Studio go nie potrzebuje) */
+  private hub: RemoteTree | null = null;
+  private hubDirty = false;
+  private observerTimer: { clear(): void } | null = null;
+
+  private getHub(): RemoteTree {
+    if (this.data.mode && this.data.mode !== "3d") throw new Error("To nie jest gra 3D");
+    return (this.hub ??= new RemoteTree(this.data));
+  }
+
+  /** aktualny stan gry w starym formacie (dla zapisu i ukrytego podglądu) */
+  private currentData(): WorldData {
+    if (this.hub && this.hubDirty) {
+      try {
+        this.data = sanitizeWorld(this.hub.toWorld());
+        this.hubDirty = false;
+      } catch (e) {
+        console.warn("Studio: składanie gry z drzewa", e);
+      }
+    }
+    return this.data;
+  }
+
+  private sendSync(client: Client) {
+    const hub = this.getHub();
+    client.send("inst:sync", { file: hub.file(), seq: hub.seq });
+  }
+
+  private onInst(client: Client, m: { changes?: unknown }) {
+    const hub = this.getHub();
+    const r = hub.apply(m?.changes);
+    if (r.changed) {
+      this.hubDirty = true;
+      this.dirty = true;
+      this.broadcast("inst", { from: client.sessionId, seq: hub.seq, changes: r.accepted }, { except: client });
+      // ukryty podgląd admina czyta stary format - odświeżamy go co chwilę, nie przy każdej zmianie
+      if (studioHub.watching(this.worldId) && !this.observerTimer) {
+        this.observerTimer = this.clock.setTimeout(() => {
+          this.observerTimer = null;
+          studioHub.emit(this.worldId, "inst", { from: client.sessionId, data: this.currentData() });
+        }, 1500);
+      }
+    }
+    // coś odrzucono albo wartości zostały przycięte - nadawca dostaje pełny, poprawny stan
+    if (r.rejected > 0 || JSON.stringify(r.accepted) !== JSON.stringify(m.changes)) this.sendSync(client);
+  }
+
   private onOps(client: Client, m: { parts?: unknown; del?: unknown; fields?: unknown }) {
+    // gra jest edytowana w nowym Studiu 3D (drzewo na serwerze): stary kanał nie może jej po cichu rozjechać
+    if (this.hub) return void client.send("inst:conflict", { text: "Ta gra jest edytowana w nowym Studiu 3D - odśwież Studio, żeby widzieć zmiany." });
     const out: { from: string; parts?: Part[]; del?: string[]; fields?: Partial<Record<Field, unknown>> } = { from: client.sessionId };
     if (Array.isArray(m?.parts) && m.parts.length) {
       // każdy klocek czyścimy tak samo jak przy zapisie gry (id zostaje)
@@ -177,7 +234,7 @@ export class StudioRoom extends Room {
     if (!this.dirty) return;
     this.dirty = false;
     try {
-      worlds.setData(this.worldId, this.data);
+      worlds.setData(this.worldId, this.currentData());
       // opublikowana gra zmieniona we wspólnej edycji - moderacja sprawdzi ją jeszcze raz
       if (worlds.byId(this.worldId)?.published) queueWorldScan(this.worldId, 30_000);
     } catch (e) {

@@ -1,6 +1,7 @@
 // Lista funkcji Lua dla twórców (pomoc w edytorze skryptów i wiedza asystenta AI).
+import { INST_LUA_HELP } from "./scripting/instApiDesc.ts";
 
-export const LUA_HELP: [string, string][] = [
+const LUA_HELP_BASE: [string, string][] = [
   ['StarterGui.Menu.Graj.Text = "Start"', "GUI z edytora jako obiekty: StarterGui = wszyscy, player.PlayerGui = jeden gracz; Text, Visible, Position, Size, kolory, Image, Activated:Connect, a na całym GUI Enabled"],
   ['player.WalkSpeed = 30  player:Kick("powód")', "gracz jak obiekt: Name, UserId, Health, Score, WalkSpeed, JumpPower, Position, Team, PlayerGui; Kill, TakeDamage, Heal, GiveTool, RemoveTool, Tell"],
   ["Players.PlayerAdded:Connect(function(player) end)", "także Players.PlayerRemoving, Players:GetPlayers(), a w skrypcie gracza Players.LocalPlayer"],
@@ -155,6 +156,9 @@ export const LUA_HELP: [string, string][] = [
   ["choice(lista) · shuffle(lista) · contains(lista, wartość)", "losowy element / pomieszaj listę / czy lista zawiera"],
   ["formatTime(sekundy) · formatNumber(n)", '"2:05" / "12 345"'],
 ];
+
+/** funkcje gry + API obiektów drzewa (Studio 3D v2: workspace, Raycast, ClickDetector, RemoteEvent, TweenService...) */
+export const LUA_HELP: [string, string][] = [...LUA_HELP_BASE, ...INST_LUA_HELP];
 
 export const LUA_HELP_2D: [string, string][] = [
   ['saveData(player, "monety", 10)', "zapisz postęp gracza (zostaje po wyjściu z gry): liczba, tekst albo true/false"],

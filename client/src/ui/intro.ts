@@ -81,6 +81,41 @@ export async function showTrailerOnce(): Promise<void> {
   });
 }
 
+const BROWSER_URL = "http://93.105.244.219:2567";
+
+/** pasek z linkiem "Otwórz w przeglądarce" (w aplikacji i na stronie; nie na samym tym adresie) */
+export function showBrowserLink() {
+  if (location.host === new URL(BROWSER_URL).host) return;
+  try {
+    if (Number(localStorage.getItem("predator.browserLinkHidden") ?? 0) > Date.now()) return;
+  } catch {
+    /* brak */
+  }
+  const bar = h(
+    "div",
+    { class: "dl-banner browser-link" },
+    h("span", { class: "dl-text" }, icon("monitor", 18), "Otwórz Predatora w przeglądarce"),
+    h("a", { class: "btn primary small", href: BROWSER_URL, target: "_blank", rel: "noopener" }, "93.105.244.219:2567"),
+    h(
+      "button",
+      {
+        class: "icon-btn",
+        title: "Ukryj na tydzień",
+        onClick: () => {
+          bar.remove();
+          try {
+            localStorage.setItem("predator.browserLinkHidden", String(Date.now() + 7 * 86400_000));
+          } catch {
+            /* brak */
+          }
+        },
+      },
+      icon("close", 16),
+    ),
+  );
+  document.body.append(bar);
+}
+
 /** pasek "Pobierz aplikację" na stronie internetowej: APK na Androidzie, instalator na Windows, na iOS nic */
 export async function showDownloadBanner() {
   if (__APP_MODE__) return;

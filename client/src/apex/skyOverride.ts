@@ -88,8 +88,13 @@ export class SkyOverrideState {
 
   /** po policzeniu atmosfery: kopia na bok i mieszanie z piekłem; zwraca światło do rysowania */
   apply(sky: SkyLike, light: number): number {
-    if (this.k <= 0.001 && this.rift <= 0.001) return light;
+    const hell = this.k > 0.001 || this.rift > 0.001;
+    if (!hell && !this.fx) return light;
     this.base = { sky: snapshotSky(sky), light };
-    return hellSky(sky, light, this.k);
+    const l = hell ? hellSky(sky, light, this.k) : light;
+    return this.fx ? this.fx(sky, l) : l;
   }
+
+  /** dodatki Studia 3D v2 (mgła, atmosfera, gwiazdy - patrz worldFx.ts): stosowane po policzeniu nieba, cofane razem z nakładką */
+  fx: ((sky: SkyLike, light: number) => number) | null = null;
 }

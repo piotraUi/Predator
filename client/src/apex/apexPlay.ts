@@ -10,6 +10,10 @@ import { drive, forward, Rides, startDrive, type DriveState, type Pose, type Rid
 import { FlightHud } from "../game/flightHud.ts";
 import { crashMessage, heightAboveGround, KMH, type CrashReason } from "../../../shared/flight.ts";
 import { SurfaceGuis } from "./surfaceGui.ts";
+import { PartFx } from "./partFx.ts";
+import { pickPrompt, ProximityPromptUi } from "./proximityPrompt.ts";
+import { partTextureCanvas } from "../engine/partTextures.ts";
+import type { DynLight } from "./renderer.ts";
 import { VideoScreens } from "./videoScreen.ts";
 import type { ScreenVideoMsg } from "../../../shared/video.ts";
 import { getServerUrl } from "../api.ts";
@@ -150,6 +154,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   };
   applyQuality();
   const fx = new Particles();
+  // efekty ze Studia 3D v2 przypięte do klocków: wiązki, smugi, naklejki, reflektory (oba silniki: WebGL2 i WebGPU)
+  const partFx = new PartFx(rend);
+  partFx.canvasFor = partTextureCanvas;
+  cleanups.push(() => partFx.dispose());
   // limit cząsteczek według jakości (telefony mniej) - odświeżany co klatkę razem z poziomem jakości
   fx.budget = TIERS[gov.tier].particles;
   const padNav = new PadMenuNav();
@@ -196,6 +204,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const isNpc = (p: Part) => p.kind === "npc" && p.transparency < 0.999;
   const refreshPart = (p: Part) => {
     rend.updatePart(p, rot(p));
+    partFx.set(p);
     fx.setEmitter(p.id, p.emitter ?? null, [p.x, p.y, p.z], [p.sx, p.sy, p.sz], p.emitterCfg);
     if (p.spin) spinning.set(p.id, p.ry);
     else spinning.delete(p.id);
@@ -285,6 +294,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const setSkybox = (id: string | null | undefined) => rend.setSky(skyColor, findSkybox(id));
   setSkybox(init.world.skybox);
   rend.setLight(light.brightness, light.fog);
+  rend.setWorldFx(init.world.fx);
   // pora dnia i pogoda: serwer podaje godzinę, my liczymy upływ czasu sami
   const atm = { on: false, hour: 12, cycle: 0, weather: "clear" as WeatherId, wind: 0.15, t0: performance.now() };
   const setAtm = (a: Atmosphere | undefined) => {
@@ -299,6 +309,11 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   setAtm(init.world.atmosphere);
   const spatial = new SpatialAudio(init.world.sounds ?? []);
   spatial.cast = (from, dir, max) => raycastParts(collisions, from[0], from[1], from[2], dir[0], dir[1], dir[2], max)?.dist ?? null;
+  spatial.setEmitters(init.world.sounds ?? []);
+  // uchwyty do testów w przeglądarce (scripts/e2e/studio3-apex-fx.mjs): tylko z localStorage.apexDebug
+  const debugHandles = () => {
+    if (localStorage.getItem("apexDebug")) (window as unknown as Record<string, unknown>).__apexFx = { rend, partFx, spatial, promptUi, body, parts, checkpoint: () => checkpoint };
+  };
   cleanups.push(() => spatial.dispose());
   const weatherAudio = new WeatherAudio();
   rend.onThunder = () => weatherAudio.thunder(rend.indoorLevel());
@@ -346,7 +361,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let sendTimer = 0;
   let vox: ApexVoxels | null = null;
   let shakeAmt = 0;
-  const spawnPoint = () => (vox ? vox.spawn() : { x: init.spawn.x, y: init.spawn.y, z: init.spawn.z });
+  // punkt kontrolny (Checkpoint ze Studia 3D v2): po dotknięciu gracz odradza się tutaj (rośnie numer kolejności)
+  let checkpoint: { order: number; x: number; y: number; z: number } | null = null;
+  const spawnPoint = () => (vox ? vox.spawn() : checkpoint ?? { x: init.spawn.x, y: init.spawn.y, z: init.spawn.z });
 
   // ---------- kamera ----------
   let alpha = Math.atan2(init.spawn.z, init.spawn.x);
@@ -779,16 +796,40 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   const clickBtn = h("button", { class: "btn primary click-prompt hidden", onClick: () => nearClick && r.send("click", nearClick.id) });
   wrap.append(clickBtn);
   let nearClick: Part | null = null;
+  const promptUi = new ProximityPromptUi((id) => r.send("click", id), (id) => r.send("clickStart", id));
+  wrap.append(promptUi.el);
+  debugHandles();
+  cleanups.push(() => promptUi.dispose());
+  const onPromptKey = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.code === "KeyE" && nearSeat) return;
+    if (promptUi.keyDown(e.code, e.repeat)) e.preventDefault();
+  };
+  const onPromptKeyUp = (e: KeyboardEvent) => promptUi.keyUp(e.code);
+  window.addEventListener("keydown", onPromptKey);
+  window.addEventListener("keyup", onPromptKeyUp);
+  cleanups.push(() => (window.removeEventListener("keydown", onPromptKey), window.removeEventListener("keyup", onPromptKeyUp)));
   const inReach = (p: Part) => Math.hypot(p.x - body.x, p.y - body.y - 3, p.z - body.z) <= p.click!.distance + Math.max(p.sx, p.sy, p.sz) / 2;
   const scanClicks = () => {
     let best: Part | null = null;
     let bestD = Infinity;
     if (!dead)
       for (const p of clickables.values()) {
+        if (p.click!.prompt) continue; // podpowiedzi ProximityPrompt mają własny napis (proximityPrompt.ts)
         const d = Math.hypot(p.x - body.x, p.y - body.y - 3, p.z - body.z);
         if (d < bestD && inReach(p)) (best = p), (bestD = d);
       }
     nearClick = best;
+    // ProximityPrompt: najbliższy klocek z podpowiedzią (RequiresLineOfSight: nic nie może zasłaniać)
+    promptUi.setTarget(
+      dead ? null : pickPrompt(clickables.values(), [body.x, body.y, body.z], (p) => {
+        const dx = p.x - eye[0], dy = p.y - eye[1], dz = p.z - eye[2];
+        const dd = Math.hypot(dx, dy, dz) || 1;
+        const hit = raycastParts(collisions, eye[0], eye[1], eye[2], dx / dd, dy / dd, dz / dd, dd);
+        return !hit || hit.part.id === p.id || hit.dist >= dd - Math.max(p.sx, p.sy, p.sz) / 2 - 0.3;
+      }),
+      input.pad?.connected ? input.pad.kind : null,
+    );
     clickBtn.classList.toggle("hidden", !best);
     if (best) clickBtn.textContent = (best.click!.text || "Użyj") + " (E)";
   };
@@ -803,14 +844,14 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     const dir = rend.ray(locked ? 0.5 : (e.clientX - rect.left) / rect.width, locked ? 0.5 : (e.clientY - rect.top) / rect.height, eye);
     const hit = raycastParts(collisions, eye[0], eye[1], eye[2], dir[0], dir[1], dir[2], 200);
     const part = hit && parts.get(hit.part.id);
-    if (part?.click && inReach(part)) r.send("click", part.id);
+    if (part?.click && !part.click.prompt && inReach(part)) r.send("click", part.id);
   };
   canvas.addEventListener("pointerdown", onClickDown);
   canvas.addEventListener("pointerup", onClickUp);
   const onSeatKey = (e: KeyboardEvent) => {
     if (e.code !== "KeyE" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (nearSeat) trySit();
-    else if (nearClick && !e.repeat) r.send("click", nearClick.id);
+    else if (nearClick && !e.repeat && !promptUi.current) r.send("click", nearClick.id);
   };
   window.addEventListener("keydown", onSeatKey);
   cleanups.push(() => window.removeEventListener("keydown", onSeatKey));
@@ -905,6 +946,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     startClientScripts({
       conn: r,
       scripts: init.clientScripts ?? [],
+      tree: init.tree,
       gui: () => guiLayer,
       container: wrap,
       myName: me.username,
@@ -1408,6 +1450,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
   let fpsAcc = 0, fpsN = 0, fps = 0;
   let dynAcc = 0, dynN = 0;
   let raf = 0;
+  let frameNo = 0;
   const frame = (now: number) => {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
@@ -1486,7 +1529,9 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
         if (vox) vox.pad(pad);
         else {
           if (pad.down.rt && !myRide) useTool();
-          if (pad.pressed.x) myRide ? leaveSeat(true) : trySit();
+          if (pad.pressed.x && !promptUi.current) myRide ? leaveSeat(true) : trySit();
+          // podpowiedź ProximityPrompt: X / □ (też A / ✕), przytrzymanie działa jak klawisz
+          promptUi.padDown(!!(pad.down.x || (promptUi.current && pad.down.a)));
           if (pad.pressed.rb || pad.pressed.right) hotbar.cycle(1);
           if (pad.pressed.lb || pad.pressed.left) hotbar.cycle(-1);
         }
@@ -1592,6 +1637,10 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       for (const p of res.touched) {
         newTouch.add(p.id);
         if (p.kind === "kill" && (!dead || ragSince)) die();
+        if (p.checkpoint !== undefined && !dead && (!checkpoint || p.checkpoint >= checkpoint.order) && !(checkpoint && checkpoint.x === p.x && checkpoint.z === p.z)) {
+          checkpoint = { order: p.checkpoint, x: p.x, y: p.y + p.sy / 2 + 0.5, z: p.z };
+          toast("✔ Punkt kontrolny", "good");
+        }
       }
       if (res.landedOn?.kind === "bounce" && !dead) body.vy = BOUNCE_POWER;
       groundPartId = res.landedOn?.id ?? null;
@@ -1713,6 +1762,7 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
     wrap.classList.toggle("underwater", under);
     rend.followShadows(head);
     spatial.update(eye, [-dir[0], -dir[1], -dir[2]], performance.now());
+    if (frameNo++ % 10 === 0) spatial.updateEmitters(eye, (id) => { const p = parts.get(id); return p ? shownPos(p) : null; });
 
     // inni gracze
     const k = Math.min(1, dt * 12);
@@ -1829,14 +1879,27 @@ export function apexPlayScreen(root: HTMLElement, params: ApexParams, go: (scree
       if (now > f.until) { flashes.splice(i, 1); continue; }
       rend.addLight({ pos: f.pos, color: f.color, intensity: 2.5, range: 22 });
     }
-    // światła klocków: najbliższe gracza (renderer przyjmuje najwyżej 8 świateł na klatkę)
-    if (lamps.size) {
-      const near = [...lamps.values()].map((p) => [p, (p.x - body.x) ** 2 + (p.y - body.y) ** 2 + (p.z - body.z) ** 2] as const);
-      near.sort((a, b) => a[1] - b[1]);
-      for (const [p] of near.slice(0, 8)) {
+    // światła klocków: najbliższe gracza (renderer przyjmuje najwyżej 8 świateł na klatkę); reflektory ze Studia 3D v2 liczą się do tego samego limitu
+    const fxFrame = { eye, now, dt, parts, pos: shownPos, rot, maxDist: TIERS[gov.tier].drawDist };
+    const spots = partFx.active ? partFx.spotLights(fxFrame) : [];
+    if (lamps.size || spots.length) {
+      const near: { d2: number; light: DynLight }[] = [...lamps.values()].map((p) => {
         const c = parseInt(p.light!.color.slice(1), 16);
-        rend.addLight({ pos: [p.x, p.y, p.z], color: [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], intensity: p.light!.brightness, range: p.light!.range });
-      }
+        return {
+          d2: (p.x - body.x) ** 2 + (p.y - body.y) ** 2 + (p.z - body.z) ** 2,
+          light: { pos: [p.x, p.y, p.z], color: [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255], intensity: p.light!.brightness, range: p.light!.range },
+        };
+      });
+      near.push(...spots);
+      near.sort((a, b) => a.d2 - b.d2);
+      for (const l of near.slice(0, 8)) rend.addLight(l.light);
+    }
+    if (partFx.active) partFx.draw(fxFrame);
+    {
+      // podpowiedź ProximityPrompt: pasek przytrzymania, wykonanie akcji i położenie nad klockiem
+      const pp = promptUi.current;
+      const at = pp ? shownPos(pp) : null;
+      promptUi.tick(now, (v) => rend.project(v, wrap.clientWidth, wrap.clientHeight), pp && at ? [at[0], at[1] + pp.sy / 2 + 1.2, at[2]] : null);
     }
     for (const [id, p] of guis) {
       if (!parts.has(id)) guis.delete(id);

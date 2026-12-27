@@ -461,6 +461,15 @@ test("znajomi, czat, blokady, prywatność, współtwórcy, wymiany", async () =
   await ok("POST", "/api/notifications/read", bob.token);
   assert.equal((await call("POST", "/api/invite", ala.token, { friendId: bob.id })).status, 400);
   await ok("GET", `/api/users/${bob.name}/profile`, ala.token);
+  // wyszukiwanie wyglądu graczy: tylko id, nazwa i awatar; wymaga logowania; pusta fraza = pusta lista
+  const found = await ok("GET", `/api/avatars/search?q=${encodeURIComponent(bob.name.slice(0, 3))}`, ala.token);
+  const hit = found.find((u: { username: string }) => u.username === bob.name);
+  assert.ok(hit, "znaleziono gracza po początku nazwy");
+  assert.deepEqual(Object.keys(hit).sort(), ["avatar", "id", "username"]);
+  assert.equal(typeof hit.avatar.torso, "string");
+  assert.deepEqual(await ok("GET", "/api/avatars/search?q=", ala.token), []);
+  assert.deepEqual(await ok("GET", "/api/avatars/search?q=zzzNieMaTakiego", ala.token), []);
+  assert.equal((await call("GET", "/api/avatars/search?q=a")).status, 401);
 
   const world = (await ok("GET", "/api/worlds/mine", ala.token))[0];
   assert.equal((await call("POST", `/api/worlds/${world.id}/editors`, ala.token, { username: eve.name })).status, 400);

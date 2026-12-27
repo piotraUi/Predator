@@ -99,6 +99,71 @@ export class SpatialAudio {
     }
   }
 
+  /**
+   * Dźwięki przypięte do klocków (WorldSound.at, Sound w klocku): grają z miejsca klocka, ściszane liniowo od `near` do `far`.
+   * Zaczynają się dopiero, gdy gracz jest w zasięgu, i kończą po jego opuszczeniu (oszczędza pamięć i procesor).
+   */
+  private emitters = new Map<string, { s: WorldSound; src: AudioBufferSourceNode | null; panner: PannerNode | null; loading: boolean; done: boolean }>();
+  setEmitters(list: WorldSound[]) {
+    for (const s of list) {
+      if (!s.at || !s.playing) continue;
+      this.sounds.set(s.name, s);
+      if (!this.emitters.has(s.id)) this.emitters.set(s.id, { s, src: null, panner: null, loading: false, done: false });
+    }
+  }
+  /** wywołuj co kilka klatek: `where` podaje położenie klocka (null = klocka nie ma) */
+  updateEmitters(listener: V3, where: (partId: string) => V3 | null) {
+    if (!this.emitters.size) return;
+    for (const e of this.emitters.values()) {
+      const pos = e.s.at ? where(e.s.at) : null;
+      const far = e.s.far ?? 80;
+      const d = pos ? Math.hypot(pos[0] - listener[0], pos[1] - listener[1], pos[2] - listener[2]) : Infinity;
+      if (e.panner && pos) {
+        e.panner.positionX.value = pos[0]; e.panner.positionY.value = pos[1]; e.panner.positionZ.value = pos[2];
+      }
+      if (e.src && d > far * 1.2) {
+        try { e.src.stop(); } catch { /* już zatrzymany */ }
+        e.src = null;
+        e.panner = null;
+        if (!e.s.looping) e.done = false;
+      } else if (!e.src && !e.loading && !e.done && d <= far) void this.startEmitter(e, pos!);
+    }
+  }
+  private async startEmitter(e: { s: WorldSound; src: AudioBufferSourceNode | null; panner: PannerNode | null; loading: boolean; done: boolean }, pos: V3) {
+    const ctx = this.init();
+    if (!ctx || !this.master) return;
+    e.loading = true;
+    const buf = await this.load(e.s.name);
+    e.loading = false;
+    if (!buf || e.src) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = !!e.s.looping;
+    if (e.s.speed) src.playbackRate.value = e.s.speed;
+    const gain = ctx.createGain();
+    gain.gain.value = e.s.volume;
+    const panner = ctx.createPanner();
+    panner.panningModel = "HRTF";
+    panner.distanceModel = "linear";
+    panner.refDistance = Math.max(0.1, e.s.near ?? 10);
+    panner.maxDistance = Math.max(panner.refDistance + 1, e.s.far ?? 80);
+    panner.rolloffFactor = 1;
+    panner.positionX.value = pos[0]; panner.positionY.value = pos[1]; panner.positionZ.value = pos[2];
+    src.connect(gain).connect(panner).connect(this.master);
+    src.onended = () => {
+      if (e.src === src) (e.src = null, (e.panner = null), (e.done = !e.s.looping));
+    };
+    src.start();
+    e.src = src;
+    e.panner = panner;
+  }
+  /** ilu emiterów gra teraz (do testów w przeglądarce) */
+  get playingEmitters() {
+    let n = 0;
+    for (const e of this.emitters.values()) if (e.src) n++;
+    return n;
+  }
+
   /** zagraj dźwięk w punkcie świata */
   async playAt(name: string, pos: V3, volume = 1) {
     const ctx = this.init();

@@ -462,6 +462,17 @@ export function openStudioWatch(worldId: number, worldName: string) {
         Object.assign(p, { x: m.x, y: m.y, level: m.level });
         onSelect(p, m.sel);
       });
+      // nowe Studio 3D v2: serwer co chwilę przysyła cały stan gry w starym formacie
+      r.onMessage("inst", (m: { from: string; data: WorldData }) => {
+        if (!m?.data || !data || data.mode === "2d") return;
+        data = m.data;
+        reload3d();
+        sky();
+        fillPlaces();
+        view.setTools(data.tools);
+        view.setCharacters(data.characters, data.animations);
+        note(`${who(m.from)} zmienił(a) obiekty w nowym Studiu`);
+      });
       r.onMessage("ops", onOps);
       r.onMessage("ops2d", onOps2d);
       r.onLeave(() => {

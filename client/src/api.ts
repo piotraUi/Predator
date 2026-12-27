@@ -251,6 +251,8 @@ export const api = {
   // społeczność
   report: (kind: "user" | "world" | "group", targetId: number, reason: string, text: string) =>
     req("POST", "/reports", { kind, targetId, reason, text }),
+  /** wygląd graczy po nazwie (import postaci w Studiu): tylko id, nazwa i awatar */
+  searchAvatars: (q: string) => req<{ id: number; username: string; avatar: Avatar }[]>("GET", `/avatars/search?q=${encodeURIComponent(q)}`),
   profile: (name: string) => req<PlayerProfile>("GET", `/users/${encodeURIComponent(name)}/profile`),
   favorite: (id: number, on?: boolean) =>
     on === undefined
@@ -427,7 +429,7 @@ export const aiApi = {
   status: () => req<{ enabled: boolean; model: string; used: number; limit: number | null; pack?: { steps: number; coins: number }; coins?: number }>("GET", "/ai/status"),
   /** przedłużenie na dziś za monety */
   buy: () => req<{ ok: true; limit: number; used: number; coins: number; user: PublicUser }>("POST", "/ai/buy"),
-  step: (mode: "3d" | "2d" | "wn", contents: AiContent[], signal?: AbortSignal) =>
+  step: (mode: "3d" | "2d" | "wn" | "tree", contents: AiContent[], signal?: AbortSignal) =>
     req<{ content: AiContent; finish: string; used: number; limit: number | null }>("POST", "/ai/assistant", { mode, contents }, 200_000, signal),
   mediaStatus: () =>
     req<{ enabled: boolean; image: { model: string; coins: number; left: number | null }; video: { model: string; coins: number; left: number | null }; coins: number }>("GET", "/ai/media-status"),

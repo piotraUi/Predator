@@ -38,6 +38,8 @@ export class GameAudio {
     window.addEventListener("keydown", this.unlock);
     // stare gry: pole „music” = dźwięk grający od razu w pętli
     for (const s of sounds) {
+      // dźwięk przestrzenny z klocka (Sound w klocku, Studio 3D v2) gra w Apex z miejsca klocka (spatialAudio.ts), nie w tle
+      if (s.at) continue;
       if (!(s.playing || (music && s.name === music))) continue;
       const a = this.make(s, s.looping ?? (music === s.name));
       this.ambient.push(a);

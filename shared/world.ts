@@ -1,4 +1,5 @@
 // Szablony światów i walidacja danych świata.
+import { sanitizeTreeFile } from "./inst/serialize.ts";
 import { meshId, sanitizeMeshes } from "./meshes.ts";
 import { sanitizeGuis } from "./gui.ts";
 import { sanitizePlaces } from "./places.ts";
@@ -14,6 +15,7 @@ import { filterChat } from "./chatFilter.ts";
 import { isVideoId } from "./video.ts";
 import { isLibraryMusicUrl } from "./music.ts";
 import type {
+  PartClick,
   PartLink,
   BadgeDef,
   BlockWorldDef,
@@ -40,7 +42,8 @@ import type {
   WeatherId,
   WorldSound,
 } from "./types.ts";
-import { FACE_EXPRS, PART_EMITTERS, PART_TEXTURES, WEATHERS, type FaceExprId, type Pose } from "./types.ts";
+import { sanitizeBeams, sanitizeDecals, sanitizeFx, sanitizeSpots, sanitizeTeleport, sanitizeTrails } from "./worldFx.ts";
+import { FACE_EXPRS, KEY_EASES, PART_EMITTERS, PART_TEXTURES, WEATHERS, type FaceExprId, type KeyEase, type Pose } from "./types.ts";
 import { DEFAULT_BODY, isBodyId, LIMB_JOINTS } from "./rig.ts";
 import type { GuiFace, PartGui, PartScreen } from "./types.ts";
 import { findGenre, VEHICLE_TYPES, type VehicleType, JOINTS, MAX_BADGE_REWARD, MAX_PRODUCT_PRICE, type ProductDef } from "./types.ts";
@@ -145,6 +148,7 @@ const sanitizePartLight = (l: Record<string, unknown>) => ({
   color: typeof l.color === "string" && COLOR_RE.test(l.color) ? l.color : "#ffffff",
   range: num(l.range, 1, 120, 12),
   brightness: num(l.brightness, 0, 10, 1),
+  ...(l.shadow === true ? { shadow: true } : {}),
 });
 
 export function sanitizeWorld(input: unknown): WorldData {
@@ -191,13 +195,24 @@ export function sanitizeWorld(input: unknown): WorldData {
       ...(p.usePartColor === true ? { usePartColor: true } : {}),
       ...(Array.isArray(p.union) && depth < 3 ? { union: p.union.slice(0, 100).map((part) => sanitizePart(part, depth + 1)) } : {}),
       ...(p.click && typeof p.click === "object"
-        ? { click: { text: filterChat(str((p.click as Record<string, unknown>).text, 40, "")), distance: num((p.click as Record<string, unknown>).distance, 2, 64, 12) } }
+        ? { click: sanitizeClick(p.click as Record<string, unknown>) }
         : {}),
+      ...((b) => (b ? { beams: b } : {}))(sanitizeBeams(p.beams)),
+      ...((b) => (b ? { trails: b } : {}))(sanitizeTrails(p.trails)),
+      ...((b) => (b ? { decals: b } : {}))(sanitizeDecals(p.decals)),
+      ...((b) => (b ? { spots: b } : {}))(sanitizeSpots(p.spots)),
+      ...(typeof p.checkpoint === "number" && Number.isFinite(p.checkpoint) ? { checkpoint: Math.round(num(p.checkpoint, 0, 9999, 0)) } : {}),
+      ...((t) => (t ? { teleport: t } : {}))(sanitizeTeleport(p.teleport)),
       ...(p.light && typeof p.light === "object" ? { light: sanitizePartLight(p.light as Record<string, unknown>) } : {}),
       ...(p.kind === "npc" && typeof p.npcHp === "number" && p.npcHp > 0 ? { npcHp: num(p.npcHp, 1, 100000, 100), respawn: num(p.respawn, 0, 600, 5) } : {}),
       ...(p.dynamic === true && p.kind !== "water" && p.kind !== "seat" ? { dynamic: true, bounce: num(p.bounce, 0, 1, 0.3) } : {}),
       ...(p.kind === "seat" && VEHICLE_TYPES.includes(p.vehicle as VehicleType) ? { vehicle: p.vehicle as VehicleType } : {}),
       ...(p.kind === "seat" && p.breakable === true ? { breakable: true } : {}),
+      ...(typeof p.friction === "number" && Number.isFinite(p.friction) ? { friction: num(p.friction, 0, 2, 0.5) } : {}),
+      ...(typeof p.density === "number" && Number.isFinite(p.density) ? { density: num(p.density, 0.05, 30, 0.7) } : {}),
+      ...(typeof p.cgroup === "number" && p.cgroup >= 1 && p.cgroup <= 15 ? { cgroup: Math.round(p.cgroup) } : {}),
+      ...(typeof p.reflect === "number" && p.reflect > 0 ? { reflect: num(p.reflect, 0, 1, 0) } : {}),
+      ...(p.canTouch === false ? { canTouch: false } : {}),
       ...(p.shred === true ? { shred: true } : {}),
       ...((l) => (l ? { link: l } : {}))(sanitizeLink(p.link)),
       ...(p.destructible === true ? { destructible: true } : {}),
@@ -271,8 +286,10 @@ export function sanitizeWorld(input: unknown): WorldData {
       : {}),
     ...(Array.isArray(w.products) && w.products.length ? { products: sanitizeProducts(w.products) } : {}),
     ...sanitizeAudioLight(w),
+    ...((f) => (f ? { fx: f } : {}))(sanitizeFx(w.fx)),
     ...(w.mode === "2d" ? { mode: "2d" as const, world2d: sanitizeWorld2D(w.world2d) } : {}),
     ...(places ? { places } : {}),
+    ...(w.studio3 && w.mode !== "2d" ? ((t) => (t ? { studio3: t } : {}))(sanitizeTreeFile(w.studio3)) : {}),
     ...(typeof w.startPlace === "string" && placeIds.has(w.startPlace) ? { startPlace: w.startPlace } : {}),
     ...(() => {
       const guis = sanitizeGuis(w.guis);
@@ -460,7 +477,7 @@ export function sanitizeAnimation(input: unknown): AnimDef {
         if (Array.isArray(v) && v.length === 3) reach[r] = v.map((x) => Math.round(num(x, -3, 3, 0) * 100) / 100) as [number, number, number];
       }
       if (Object.keys(reach).length) out.reach = reach;
-      return { t: num(k.t, 0, duration, 0), pose: out };
+      return { t: num(k.t, 0, duration, 0), pose: out, ...(KEY_EASES.includes(k.ease as KeyEase) ? { ease: k.ease as KeyEase } : {}) };
     })
     .sort((x, y) => x.t - y.t);
   return {
@@ -536,8 +553,19 @@ const SOUND_URL_RE = /^(data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+|\/game-a
 export const MAX_SOUND_LINK = 600;
 export const isSoundLink = (u: string) => u.length <= MAX_SOUND_LINK && /^https:\/\/[A-Za-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/.test(u);
 
+/** klocek do kliknięcia / podpowiedź „Naciśnij E” (ClickDetector, ProximityPrompt): pola prompt, hold, key, obj, los - patrz PartClick */
+export function sanitizeClick(c: Record<string, unknown>): PartClick {
+  const out: PartClick = { text: filterChat(str(c.text, 40, "")), distance: num(c.distance, 2, 64, 12) };
+  if (c.prompt === true) out.prompt = true;
+  if (typeof c.hold === "number" && c.hold > 0) out.hold = num(c.hold, 0, 10, 0);
+  if (typeof c.key === "string" && /^[A-Za-z0-9]$/.test(c.key)) out.key = c.key.toUpperCase();
+  if (typeof c.obj === "string" && c.obj) out.obj = filterChat(str(c.obj, 40, ""));
+  if (c.los === true) out.los = true;
+  return out;
+}
+
 /** dźwięki, muzyka i światło gry 3D */
-const LINK_TYPES = ["weld", "hinge", "ball", "rope", "spring"] as const;
+const LINK_TYPES = ["weld", "hinge", "ball", "rope", "spring", "rod", "prismatic", "servo", "motor"] as const;
 function sanitizeLink(v: unknown): PartLink | null {
   if (!v || typeof v !== "object") return null;
   const l = v as Record<string, unknown>;
@@ -547,7 +575,7 @@ function sanitizeLink(v: unknown): PartLink | null {
   const vec = (a: unknown): [number, number, number] | undefined =>
     Array.isArray(a) && a.length >= 3 ? [num(a[0], -5000, 5000, 0), num(a[1], -5000, 5000, 0), num(a[2], -5000, 5000, 0)] : undefined;
   const opt = (k: string, lo: number, hi: number) => (typeof l[k] === "number" && Number.isFinite(l[k]) ? { [k]: num(l[k], lo, hi, 0) } : {});
-  return { type, to, ...(vec(l.pivot) ? { pivot: vec(l.pivot) } : {}), ...(vec(l.axis) ? { axis: vec(l.axis) } : {}), ...opt("length", 0.1, 500), ...opt("stiffness", 0, 100000), ...opt("damping", 0, 10000), ...opt("speed", -3600, 3600) };
+  return { type, to, ...(vec(l.pivot) ? { pivot: vec(l.pivot) } : {}), ...(vec(l.axis) ? { axis: vec(l.axis) } : {}), ...opt("length", 0.1, 500), ...opt("stiffness", 0, 100000), ...opt("damping", 0, 10000), ...opt("speed", -3600, 3600), ...opt("min", -5000, 5000), ...opt("max", -5000, 5000), ...opt("target", -360, 360) };
 }
 
 export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, "sounds" | "music" | "light" | "atmosphere" | "nature" | "gore" | "goreStyle"> {
@@ -570,6 +598,11 @@ export function sanitizeAudioLight(w: Record<string, unknown>): Pick<WorldData, 
     if (speed !== 1) snd.speed = speed;
     const credit = str(s.credit, 120, "").trim();
     if (credit) snd.credit = credit;
+    if (typeof s.at === "string" && s.at) {
+      snd.at = s.at.slice(0, 40);
+      snd.near = Math.round(num(s.near, 0, 1000, 10) * 100) / 100;
+      snd.far = Math.round(num(s.far, 1, 5000, 80) * 100) / 100;
+    }
     sounds.push(snd);
   }
   // stara „muzyka w tle” to teraz dźwięk, który gra od razu i w pętli

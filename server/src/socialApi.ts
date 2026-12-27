@@ -77,6 +77,26 @@ function badgeLookup() {
   };
 }
 
+// ---------- wygląd graczy (import postaci w Studiu) ----------
+
+const avatarHits = new Map<number, number[]>();
+/**
+ * Szukanie graczy po nazwie: zwraca TYLKO id, nazwę i wygląd (bez maila, monet, roli i innych danych). Do 8 wyników,
+ * 30 zapytań na minutę na gracza; bez frazy - pusta lista. Zbanowani się nie pokazują.
+ */
+social.get("/avatars/search", requireAuth, (req, res) => {
+  const viewer = me(req);
+  const now = Date.now();
+  const hits = (avatarHits.get(viewer.id) ?? []).filter((t) => now - t < 60_000);
+  if (hits.length >= 30) return fail(res, 429, "Za dużo zapytań, spróbuj za chwilę");
+  hits.push(now);
+  avatarHits.set(viewer.id, hits);
+  const q = String(req.query.q ?? "").trim().slice(0, 30);
+  if (!q) return res.json([]);
+  const list = users.search(q, 24).filter((u) => !u.banned).slice(0, 8);
+  res.json(list.map((u) => ({ id: u.id, username: u.username, avatar: parseAvatar(u.avatar) })));
+});
+
 social.get("/users/:name/profile", requireAuth, (req, res) => {
   const viewer = me(req);
   const u = users.byName(String(req.params.name));

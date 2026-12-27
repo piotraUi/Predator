@@ -9,13 +9,15 @@ import { startLiveNotifications } from "./ui/liveNotify.ts";
 import { autoUpdate, confirmAppStarted, lastUpdateError } from "./appUpdate.ts";
 import { checkShellUpdate } from "./shellUpdate.ts";
 import { h, logo, toast } from "./ui/dom.ts";
-import { showDownloadBanner, showTrailerOnce } from "./ui/intro.ts";
+import { showBrowserLink, showDownloadBanner, showTrailerOnce } from "./ui/intro.ts";
 import { desktop, launchFile, type OpenedFile } from "./files.ts";
 import { initEasterEggs } from "./easter.ts";
 import { watchServer } from "./ui/downScreen.ts";
 import { parseGameFile } from "../../shared/gamefile.ts";
 import { icon } from "./ui/icons.ts";
 import { initPadUi } from "./ui/padUi.ts";
+import { emptyWorld } from "../../shared/world.ts";
+import { setStudio3 } from "./studio3/switch.ts";
 
 type Screen = (root: HTMLElement, params: never, go: Go) => () => void;
 type Go = (screen: string, params?: Record<string, unknown>) => void;
@@ -201,6 +203,12 @@ function watchConnection() {
 async function boot() {
   // telefon: nowa (pobrana) wersja gry wystartowała poprawnie
   void confirmAppStarted();
+  // /studionew: od razu nowe Studio 3D (v2) z pustą grą, bez logowania i serwera gier
+  if (/^\/studionew\/?$/.test(location.pathname)) {
+    setStudio3(true);
+    go("studio", { file: { meta: { name: "Nowa gra", description: "", maxPlayers: 8 }, data: emptyWorld() } });
+    return;
+  }
   const loading = loadingScreen("Predator", true);
   root.append(loading.el);
   const launched = await launchFile();
@@ -219,6 +227,7 @@ async function boot() {
     /* trailer nie może blokować gry */
   }
   root.append(loading.el);
+  showBrowserLink();
   void showDownloadBanner();
   try {
     // aplikacja: najpierw sprawdzamy, czy serwer odpowiada (domyślnie serwer Predator)
